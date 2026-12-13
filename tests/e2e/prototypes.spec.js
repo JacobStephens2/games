@@ -227,6 +227,7 @@ test("a captured Milepost Flag completes its visible ring without rewinding", as
   await expect(flag).toContainText("Player held");
   expect(angles.length).toBeGreaterThan(1);
   expect(angles).toEqual(angles.toSorted((left, right) => left - right));
+  await expect(flag.locator(".capture-ring")).toHaveCSS("--capture-angle", "360deg");
 });
 
 test("dragging on a canvas completes without scrolling the mobile page", async ({ page, context }) => {
