@@ -8,7 +8,7 @@ function storedMute() {
   }
 }
 
-export function mountAudio() {
+export function mountAudio(container = document.body) {
   const AudioContext = window.AudioContext ?? window.webkitAudioContext;
   let muted = storedMute();
   let context;
@@ -18,13 +18,15 @@ export function mountAudio() {
 
   const toggle = document.createElement("button");
   toggle.type = "button";
-  Object.assign(toggle.style, {
-    position: "fixed",
-    right: "max(1rem, env(safe-area-inset-right))",
-    bottom: "max(1rem, env(safe-area-inset-bottom))",
-    minHeight: "44px",
-    minWidth: "44px",
-  });
+  if (container === document.body) {
+    Object.assign(toggle.style, {
+      position: "fixed",
+      right: "max(1rem, env(safe-area-inset-right))",
+      bottom: "max(1rem, env(safe-area-inset-bottom))",
+      minHeight: "44px",
+      minWidth: "44px",
+    });
+  }
   toggle.textContent = muted ? "Unmute" : "Mute";
   toggle.addEventListener("click", () => {
     muted = !muted;
@@ -36,7 +38,7 @@ export function mountAudio() {
       // Keep the current page's preference when browser storage is unavailable.
     }
   });
-  document.body.append(toggle);
+  container.append(toggle);
 
   function finishPointerActivation(result) {
     pendingPointerActivation?.finish(result);
@@ -95,14 +97,16 @@ export function mountAudio() {
     if (!unlocked || muted || context?.state !== "running") return false;
 
     let start = context.currentTime;
-    for (const { frequency, seconds = 0.12 } of notes) {
+    for (const { frequency, seconds = 0.12, type = "sine", endFrequency = frequency, volume = 0.18 } of notes) {
       const end = start + seconds;
       const oscillator = context.createOscillator();
       const envelope = context.createGain();
-      oscillator.frequency.value = frequency;
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency, start);
+      if (endFrequency !== frequency) oscillator.frequency.exponentialRampToValueAtTime(endFrequency, end);
       oscillator.connect(envelope).connect(output);
       envelope.gain.setValueAtTime(0, start);
-      envelope.gain.linearRampToValueAtTime(0.18, start + Math.min(0.01, seconds / 2));
+      envelope.gain.linearRampToValueAtTime(volume, start + Math.min(0.01, seconds / 2));
       envelope.gain.linearRampToValueAtTime(0, end);
       oscillator.start(start);
       oscillator.stop(end);

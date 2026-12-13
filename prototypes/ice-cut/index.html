@@ -16,21 +16,37 @@
         <div class="run-header">
           <h1>Ice Cut</h1>
           <dl class="scoreboard">
+            <div><dt>Pond</dt><dd id="pond-number">1 / 3</dd></div>
             <div><dt>Cleared</dt><dd id="cleared">0%</dd></div>
-            <div class="gold"><dt>Golden Fish</dt><dd id="score">0</dd></div>
+            <div class="gold"><dt>Score</dt><dd id="score">0</dd></div>
             <div><dt>Lives</dt><dd id="lives">3</dd></div>
           </dl>
         </div>
       </header>
       <div class="playfield">
         <canvas aria-label="Frozen pond" aria-describedby="ice-help" role="img"></canvas>
+        <p id="ice-help" class="hint">Drag from snow to snow.</p>
+        <div id="rewards" class="rewards" aria-live="polite"></div>
+        <section id="result" class="result" aria-labelledby="result-title" hidden>
+          <div class="result-card">
+            <h2 id="result-title" tabindex="-1"></h2>
+            <dl class="result-stats">
+              <div class="result-score"><dt>Total score</dt><dd id="result-score"></dd></div>
+              <div><dt>Ponds cleared</dt><dd id="result-ponds"></dd></div>
+              <div><dt>Biggest single slice</dt><dd id="result-slice"></dd></div>
+              <div><dt>Golden Fish caught</dt><dd id="result-fish"></dd></div>
+              <div><dt>Pike trapped</dt><dd id="result-pike"></dd></div>
+            </dl>
+            <a id="share" class="share" target="_blank" rel="noopener">Share on WhatsApp</a>
+          </div>
+        </section>
       </div>
       <footer class="game-footer">
-        <div class="instructions">
-          <p id="notice" role="status">Drag from snow to snow.</p>
-          <p id="ice-help">Catch Golden Fish, dodge Pike, and clear 80% of the pond.</p>
+        <p id="notice" role="status">Clear 80% to advance.</p>
+        <div class="game-actions">
+          <div id="seed-controls" class="seed-controls"></div>
+          <div id="audio-control"></div>
         </div>
-        <div id="seed-controls" class="seed-controls"></div>
       </footer>
     </main>
   </body>
