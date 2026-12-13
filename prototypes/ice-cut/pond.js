@@ -4,9 +4,17 @@ import { along, crossesCrack, iceArea, iceSpans, insideIce, samePoint, segmentsW
 export const POND_SIZE = 100;
 export const PIKE_RADIUS = 1.8;
 export const CLEAR_GOAL = 80;
+const PIKE_BONUS = 100;
+const ponds = [
+  { lanes: [32, 58], speeds: [17, 24], fishValue: 100 },
+  { lanes: [24, 48, 72], speeds: [25, 32], fishValue: 150 },
+  { lanes: [17, 36, 55, 74], speeds: [33, 40], fishValue: 200 },
+];
+export const POND_COUNT = ponds.length;
 
-export function createPond(seed) {
-  const random = createRandom(seed);
+export function createPond(seed, { number = 1, lives = 3 } = {}) {
+  const { lanes, speeds, fishValue } = ponds[number - 1];
+  const random = createRandom(number === 1 ? seed : JSON.stringify([seed, number]));
   const ice = [
     { x: 0, y: 0 }, { x: POND_SIZE, y: 0 },
     { x: POND_SIZE, y: POND_SIZE }, { x: 0, y: POND_SIZE },
@@ -15,16 +23,16 @@ export function createPond(seed) {
     x: random.range(8, 92),
     y: random.range(8, 92),
   }));
-  const pike = [32, 58].map((lane) => ({
+  const pike = lanes.map((lane) => ({
     x: random.range(12, 88),
     y: lane + random.range(0, 12),
     left: PIKE_RADIUS,
     right: POND_SIZE - PIKE_RADIUS,
-    speed: random.range(17, 24),
+    speed: random.range(...speeds),
     direction: random.int(0, 1) === 0 ? -1 : 1,
   }));
 
-  return { ice, fish, pike, lives: 3, cleared: 0, score: 0, cut: null, notice: "ready" };
+  return { ice, fish, pike, fishValue, lives, cleared: 0, score: 0, cut: null, capture: null, notice: "ready" };
 }
 
 function movePike(pike, seconds) {
@@ -83,6 +91,10 @@ export function cancelCut(pond) {
   return { ...pond, cut: null, notice: pond.cut.points.length ? "canceled" : "ready" };
 }
 
+export function captureSince(previous, pond) {
+  return pond.capture === previous.capture ? null : pond.capture;
+}
+
 function patrolInIce(pike, ice) {
   const openSpans = (y) => iceSpans(ice, { x: 0, y }, { x: POND_SIZE, y });
   const fitsPike = ([start, end]) => (end - start) * POND_SIZE > 2 * PIKE_RADIUS;
@@ -116,11 +128,18 @@ function commitCut(pond, points) {
   // Discard floating-point noise before comparing an exact cut with the clear goal.
   const remaining = iceArea(ice) / POND_SIZE ** 2;
   const cleared = Number(((1 - remaining) * 100).toFixed(8));
+  const chunkPercent = Number((cleared - pond.cleared).toFixed(8));
   const fish = pond.fish.filter((position) => insideIce(ice, position));
+  const pike = pond.pike.filter((position) => insideIce(ice, position));
+  const fishCaught = pond.fish.length - fish.length;
+  const pikeTrapped = pond.pike.length - pike.length;
+  const fishScore = Math.round(fishCaught * pond.fishValue * chunkPercent / 100);
+  const pikeScore = pikeTrapped * PIKE_BONUS;
   return {
     ...pond, ice, cleared, fish,
-    pike: pond.pike.map((pike) => patrolInIce(pike, ice)),
-    score: pond.score + pond.fish.length - fish.length,
+    pike: pike.map((position) => patrolInIce(position, ice)),
+    score: pond.score + fishScore + pikeScore,
+    capture: { chunkPercent, fishCaught, fishScore, pikeTrapped, pikeScore },
     cut: null,
     notice: cleared >= CLEAR_GOAL ? "cleared" : "captured",
   };

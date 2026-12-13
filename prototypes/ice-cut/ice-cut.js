@@ -1,40 +1,118 @@
 import { mountSeedControls } from "../shared/seed-controls.js";
-import { advancePike, beginCut, cancelCut, CLEAR_GOAL, createPond, extendCut } from "./pond.js";
+import { copyWhatsAppResult, formatWhatsAppResult } from "../shared/share.js";
+import { mountIceAudio } from "./ice-audio.js";
+import { advancePike, beginCut, cancelCut, captureSince, CLEAR_GOAL, extendCut, POND_COUNT } from "./pond.js";
 import { createPondView } from "./pond-view.js";
+import { createRun, updateRun } from "./run.js";
 
 const THUMB_OFFSET = 28;
+const HIT_STOP_MS = 180;
 const messages = {
-  ready: "Drag from snow to snow.",
+  ready: "Clear 80% to advance.",
   drawing: "Keep dragging to snow.",
   canceled: "Cut canceled. Drag from snow to snow.",
   captured: "Ice captured. Start another cut on snow.",
   "start-on-snow": "Start the cut on snow.",
   pike: "A Pike broke the crack. Try another cut.",
   "game-over": "Game Over. Replay to try again.",
-  cleared: "Pond cleared! Replay or try a new seed.",
+  cleared: "All three ponds cleared.",
 };
 
 const canvas = document.querySelector("canvas");
+canvas.style.setProperty("--hit-stop-duration", `${HIT_STOP_MS}ms`);
 const view = createPondView(canvas);
+const audio = mountIceAudio(document.querySelector("#audio-control"));
+const hint = document.querySelector("#ice-help");
 const notice = document.querySelector("#notice");
 const lives = document.querySelector("#lives");
 const score = document.querySelector("#score");
 const cleared = document.querySelector("#cleared");
-let pond;
+const pondNumber = document.querySelector("#pond-number");
+const rewards = document.querySelector("#rewards");
+const result = document.querySelector("#result");
+const resultTitle = document.querySelector("#result-title");
+const share = document.querySelector("#share");
+const copy = document.querySelector("#copy-result");
+const copyStatus = document.querySelector("#copy-status");
+const copyText = document.querySelector("#copy-text");
+const percentage = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+let run;
 let guide = null;
 let pointerId = null;
+let hitStopUntil = 0;
+let lastFrame = performance.now();
 
 function show(element, text) {
   if (element.textContent !== text) element.textContent = text;
 }
 
 function updateHud() {
+  const { pond } = run;
   const reachedGoal = pond.cleared >= CLEAR_GOAL;
   const rounded = Math.round(pond.cleared);
   show(cleared, `${reachedGoal ? rounded : Math.min(CLEAR_GOAL - 1, rounded)}%`);
   show(lives, String(pond.lives));
-  show(score, String(pond.score));
+  show(score, String(run.score));
+  show(pondNumber, `${run.pondNumber} / ${POND_COUNT}`);
   show(notice, messages[pond.notice]);
+}
+
+function showResult() {
+  const biggest = `${percentage.format(run.biggestSlice)}%`;
+  const ponds = `${run.pondsCleared}/${POND_COUNT}`;
+  const stats = [
+    ["score", "Score", run.score], ["ponds", "Ponds cleared", ponds],
+    ["slice", "Biggest slice", biggest], ["fish", "Golden Fish caught", run.fishCaught],
+    ["pike", "Pike trapped", run.pikeTrapped],
+  ];
+  for (const [id, , value] of stats) show(document.querySelector(`#result-${id}`), String(value));
+  const card = formatWhatsAppResult({
+    title: "Ice Cut", seed: run.seed, url: window.location.href,
+    scores: stats.map(([, label, value]) => `${label}: ${value}`),
+  });
+  const destination = new URL("https://api.whatsapp.com/send");
+  destination.searchParams.set("text", card);
+  share.href = destination.href;
+  copyStatus.hidden = true;
+  copyText.hidden = true;
+  copy.onclick = () => copyWhatsAppResult(card, { status: copyStatus, fallback: copyText });
+  show(resultTitle, run.status === "victory" ? "Victory" : "Game Over");
+  result.hidden = false;
+  resultTitle.focus({ preventScroll: true });
+}
+
+function addReward(text, pike = false) {
+  const tag = document.createElement("p");
+  tag.className = pike ? "reward pike" : "reward";
+  tag.textContent = text;
+  tag.addEventListener("animationend", () => tag.remove(), { once: true });
+  rewards.append(tag);
+}
+
+function showCapture(capture) {
+  const { chunkPercent, fishCaught, fishScore, pikeTrapped, pikeScore } = capture;
+  if (fishCaught) addReward(`${fishCaught} Golden Fish × ${percentage.format(chunkPercent)}%  +${fishScore}`);
+  if (pikeTrapped) addReward(`${pikeTrapped} Pike trapped  +${pikeScore}`, true);
+  audio.capture(capture);
+}
+
+function play(pond) {
+  const previous = run.pond;
+  run = updateRun(run, pond);
+  if (pond === previous) return;
+  const capture = captureSince(previous, pond);
+
+  if (pond.lives < previous.lives) {
+    hitStopUntil = performance.now() + HIT_STOP_MS;
+    canvas.classList.add("hit-stop");
+    endDrag();
+    audio.loseLife();
+  } else if (capture) {
+    endDrag();
+    showCapture(capture);
+    if (run.status === "victory") showResult();
+  }
+  if (run.pond !== pond || pond.notice !== previous.notice) updateHud();
 }
 
 function aim(event) {
@@ -53,28 +131,30 @@ function endDrag() {
   }
 }
 
+window.addEventListener("pointerdown", () => { hint.hidden = true; }, { once: true });
+
 canvas.addEventListener("pointerdown", (event) => {
-  if (pointerId !== null || event.button !== 0) return;
+  if (pointerId !== null || event.button !== 0 || run.status !== "playing" || performance.now() < hitStopUntil) return;
   pointerId = event.pointerId;
   canvas.setPointerCapture(pointerId);
-  pond = beginCut(pond, aim(event));
-  updateHud();
+  play(beginCut(run.pond, aim(event)));
 });
 
 canvas.addEventListener("pointermove", (event) => {
   if (event.pointerId !== pointerId) return;
   const samples = event.getCoalescedEvents?.() ?? [];
+  const previousCut = run.pond.cut;
   for (const sample of [...samples, event]) {
-    pond = extendCut(pond, aim(sample));
+    play(extendCut(run.pond, aim(sample)));
+    if (pointerId === null) break;
   }
-  updateHud();
+  if (run.pond.cut?.points.length > (previousCut?.points.length ?? 0)) audio.scrape(performance.now());
 });
 
 function cancelDrag(event) {
   if (event.pointerId !== pointerId) return;
   endDrag();
-  pond = cancelCut(pond);
-  updateHud();
+  play(cancelCut(run.pond));
 }
 
 canvas.addEventListener("pointerup", cancelDrag);
@@ -83,17 +163,23 @@ canvas.addEventListener("lostpointercapture", cancelDrag);
 
 mountSeedControls(document.querySelector("#seed-controls"), (seed) => {
   endDrag();
-  pond = createPond(seed);
+  run = createRun(seed);
+  hitStopUntil = 0;
+  canvas.classList.remove("hit-stop");
+  result.hidden = true;
+  rewards.replaceChildren();
   updateHud();
-});
+}, { replayLabel: "Replay Seed" });
 
-let lastFrame = performance.now();
 function frame(now) {
-  const previousNotice = pond.notice;
-  pond = advancePike(pond, Math.min((now - lastFrame) / 1000, 0.1));
-  if (pond.notice !== previousNotice) updateHud();
+  if (lastFrame < hitStopUntil && now >= hitStopUntil) {
+    canvas.classList.remove("hit-stop");
+    if (run.status === "game-over") showResult();
+  }
+  const seconds = (now - Math.max(lastFrame, hitStopUntil)) / 1000;
+  play(advancePike(run.pond, Math.min(seconds, 0.1)));
   lastFrame = now;
-  view.draw(pond, guide);
+  view.draw(run.pond, guide);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

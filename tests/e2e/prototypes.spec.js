@@ -29,6 +29,18 @@ test.afterAll(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
 });
 
+async function horizontalPondCut(page, context) {
+  const bounds = await page.getByRole("img", { name: "Frozen pond" }).boundingBox();
+  const touch = await context.newCDPSession(page);
+  return async (percent) => {
+    // The ice has 42px of snow above and below, and the cursor sits 28px above the thumb.
+    const y = bounds.y + 42 + (bounds.height - 84) * percent / 100 + 28;
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: bounds.x + 8, y }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: bounds.x + bounds.width - 8, y }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+}
+
 test("mobile landing fits the viewport and every game link opens cleanly", async ({ page }) => {
   const landing = await page.goto(origin);
   expect(landing.status()).toBe(200);
@@ -76,7 +88,10 @@ test("Ice Cut mobile drags cancel safely, capture ice and Golden Fish, and repla
   const move = (x) => touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
   const end = () => touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 
+  const hint = page.getByText("Drag from snow to snow.", { exact: true });
+  await expect(hint).toBeVisible();
   await start(left);
+  await expect(hint).toBeHidden();
   await move(middle);
   await expect(page.getByRole("status")).toHaveText("Keep dragging to snow.");
   await end();
@@ -93,8 +108,8 @@ test("Ice Cut mobile drags cancel safely, capture ice and Golden Fish, and repla
   await expect(page.locator("#score")).toHaveText(/^[1-9]\d*$/);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
-  await page.getByRole("button", { name: "Replay Same Seed" }).tap();
-  await expect(page.getByRole("status")).toHaveText("Drag from snow to snow.");
+  await page.getByRole("button", { name: "Replay Seed", exact: true }).tap();
+  await expect(page.getByRole("status")).toHaveText("Clear 80% to advance.");
   await expect(page.getByText("0%", { exact: true })).toBeVisible();
   await expect(page.getByText("3", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/seed=first\+snow/);
@@ -106,7 +121,143 @@ test("Ice Cut keeps the pond, status and replay in view on a short landscape pho
 
   await expect(page.getByRole("img", { name: "Frozen pond" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("status")).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole("button", { name: "Replay Same Seed" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Replay Seed", exact: true })).toBeInViewport({ ratio: 1 });
+});
+
+test("Ice Cut mobile result shares the exact seed and lets players replay or switch it", async ({ page, context }) => {
+  const seedUrl = origin + "/ice-cut/?seed=first+snow%2B%E2%9D%84";
+  await context.route("https://api.whatsapp.com/**", (route) => route.fulfill({ body: "WhatsApp test destination" }));
+  await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", {
+    value: { async writeText(text) {
+      if (window.rejectCopy) throw new DOMException("Denied", "NotAllowedError");
+      window.copiedResult = text;
+    } },
+  }));
+  await page.goto(seedUrl);
+  const pond = page.getByRole("img", { name: "Frozen pond" });
+  const hint = page.getByText("Drag from snow to snow.", { exact: true });
+  const mute = page.getByRole("button", { name: "Mute", exact: true });
+  await expect(hint).toBeVisible();
+  await expect(mute).toBeVisible();
+  await mute.tap();
+  await expect(hint).toBeHidden();
+  await page.getByRole("button", { name: "Unmute", exact: true }).tap();
+  await expect(mute).toBeVisible();
+
+  const cut = await horizontalPondCut(page, context);
+  await cut(23);
+  await expect(page.getByText("1 Golden Fish × 23%", { exact: false })).toBeVisible();
+  for (const remaining of [2, 1, 0]) {
+    await cut(34);
+    await expect(page.locator("#lives")).toHaveText(String(remaining));
+    if (remaining) await expect(pond).not.toHaveClass(/hit-stop/);
+  }
+  await expect(page.getByRole("heading", { name: "Game Over" })).toBeFocused();
+  const result = page.getByRole("region", { name: "Game Over" });
+  await expect(result).toContainText("Total score");
+  await expect(result).toContainText("Biggest single slice");
+  const [destination] = await Promise.all([
+    context.waitForEvent("page"),
+    result.getByRole("link", { name: "Share on WhatsApp" }).tap(),
+  ]);
+  await expect(destination.getByText("WhatsApp test destination")).toBeVisible();
+  const share = new URL(destination.url());
+  expect(share.origin + share.pathname).toBe("https://api.whatsapp.com/send");
+  const card = [
+    "Ice Cut", "Seed: first snow+❄", "Score: 23", "Ponds cleared: 0/3",
+    "Biggest slice: 23%", "Golden Fish caught: 1", "Pike trapped: 0", seedUrl,
+  ].join("\n");
+  expect(share.searchParams.get("text")).toBe(card);
+  await destination.close();
+
+  const copy = result.getByRole("button", { name: "Copy result" });
+  const fallback = result.getByRole("textbox", { name: "Result text" });
+  await expect(fallback).toBeHidden();
+  await copy.tap();
+  await expect(result.getByRole("status")).toHaveText("Result copied for WhatsApp.");
+  expect(await page.evaluate(() => window.copiedResult)).toBe(card);
+  await page.evaluate(() => { window.rejectCopy = true; });
+  await copy.tap();
+  await expect(fallback).toBeFocused();
+  await expect(fallback).toHaveValue(card);
+  expect(await fallback.evaluate((field) => [field.selectionStart, field.selectionEnd])).toEqual([0, card.length]);
+
+  await page.getByRole("button", { name: "Replay Seed", exact: true }).tap();
+  await expect(result).toBeHidden();
+  await expect(page.locator("#lives")).toHaveText("3");
+  await expect(page).toHaveURL(seedUrl);
+  await page.getByRole("button", { name: "New Seed", exact: true }).tap();
+  await expect(page).toHaveURL(/\?seed=[0-9a-f]{16}$/);
+});
+
+test("Ice Cut lets a Golden Fish reward finish floating after an empty cut", async ({ page, context }) => {
+  await page.goto(origin + "/ice-cut/?seed=first+snow");
+  const cut = await horizontalPondCut(page, context);
+  await cut(20);
+  const popup = page.getByText("4 Golden Fish × 20%", { exact: false });
+  await expect(popup).toBeVisible();
+  await popup.evaluate((node) => {
+    const animation = node.getAnimations()[0];
+    animation.pause();
+    animation.currentTime = 300;
+  });
+  await cut(25);
+  await expect(page.locator("#cleared")).toHaveText("25%");
+  await expect(popup).toBeVisible();
+});
+
+test("Ice Cut scrapes during an activated drag and drops a scrape when the first touch cancels", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    window.oscillatorStarts = [];
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) {
+      window.oscillatorStarts.push(this.type);
+      return start.apply(this, args);
+    };
+  });
+  await page.goto(origin + "/ice-cut/?seed=first+snow");
+  const touch = await context.newCDPSession(page);
+  // Reading through CDP keeps Playwright from granting activation while inspecting the page.
+  const read = async (expression) => (await touch.send("Runtime.evaluate", {
+    expression, returnByValue: true, userGesture: false, awaitPromise: true,
+  })).result.value;
+  const { x, y: top, width, height } = await read("document.querySelector('canvas').getBoundingClientRect().toJSON()");
+  const y = top + 42 + (height - 84) * 0.2 + 28;
+  const startCut = async () => {
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + 8, y }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + width / 2, y }] });
+  };
+  const release = () => touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+
+  expect(await read("navigator.userActivation.isActive")).toBe(false);
+  await startCut();
+  expect(await read("[document.querySelector('#notice').textContent, navigator.userActivation.isActive, window.oscillatorStarts]")).toEqual([
+    "Keep dragging to snow.", false, [],
+  ]);
+  await release();
+  expect(await read("new Promise(resolve => setTimeout(() => resolve([document.querySelector('#notice').textContent, window.oscillatorStarts]), 100))")).toEqual([
+    "Cut canceled. Drag from snow to snow.", [],
+  ]);
+
+  await startCut();
+  expect(await read("window.oscillatorStarts")).toEqual(["sawtooth"]);
+  await release();
+});
+
+test("Ice Cut advances through three ponds on mobile and opens the Victory result", async ({ page, context }) => {
+  await page.goto(origin + "/ice-cut/?seed=first+snow");
+  const cut = await horizontalPondCut(page, context);
+  for (const [number, cuts] of [[1, [20, 40, 61, 80.4]], [2, [20, 40, 61, 80.4]], [3, [20, 41, 63, 80.4]]]) {
+    await expect(page.locator("#pond-number")).toHaveText(`${number} / 3`);
+    await expect(page.locator("#cleared")).toHaveText("0%");
+    for (const percent of cuts) await cut(percent);
+    await expect(page.locator("#lives")).toHaveText("3");
+  }
+  const result = page.getByRole("region", { name: "Victory" });
+  await expect(result).toBeInViewport({ ratio: 1 });
+  await expect(result.getByText("3/3", { exact: true })).toBeVisible();
+  await expect(result.getByText("8", { exact: true })).toBeVisible();
+  await expect(result.getByRole("link", { name: "Share on WhatsApp" })).toBeInViewport({ ratio: 1 });
 });
 
 test("dragging on a canvas completes without scrolling the mobile page", async ({ page, context }) => {

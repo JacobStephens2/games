@@ -8,9 +8,9 @@ function runButton(label, onClick) {
   return button;
 }
 
-export function mountSeedControls(container, startRun) {
+export function mountSeedControls(container, startRun, { replayLabel = "Replay Same Seed" } = {}) {
   let seed = getSeed();
-  const replay = runButton("Replay Same Seed", () => startRun(seed));
+  const replay = runButton(replayLabel, () => startRun(seed));
   const random = runButton("New Seed", () => {
     const parts = Array.from(crypto.getRandomValues(new Uint32Array(2)));
     seed = parts.map((part) => part.toString(16).padStart(8, "0")).join("");
