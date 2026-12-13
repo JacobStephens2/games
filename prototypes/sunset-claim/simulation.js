@@ -139,14 +139,19 @@ function advanceRaid(raid, tiles, events) {
   const tile = tiles[position];
   if (tile.building?.kind === "Wall") {
     const health = tile.building.health - 1;
-    tiles[position] = { ...tile, building: health > 0 ? { kind: "Wall", health } : null };
-    events.push({ kind: health > 0 ? "WallHit" : "WallBreak", position });
+    const held = health > 0;
+    tiles[position] = { ...tile, building: held ? { kind: "Wall", health } : null };
+    events.push({
+      kind: held ? "WallHit" : "WallBreak",
+      position,
+      message: held ? "Raiders strike the Wall." : "The Wall breaks.",
+    });
   }
 
   let raiders = raid.raiders;
   tiles.forEach(({ building }, tower) => {
     if (raiders > 0 && building?.kind === "Watchtower" && distance(position, tower) <= 2) {
-      events.push({ kind: "TowerFire", position, tower });
+      events.push({ kind: "TowerFire", position, tower, message: "Watchtower fire drives back raiders." });
       raiders -= 1;
     }
   });
@@ -200,13 +205,8 @@ export function tickNight(state) {
     if (advanced.position === CENTER) damage += advanced.raiders;
     return advanced;
   });
-  if (damage) events.push({ kind: "CampfireHit", position: CENTER });
-  const messages = new Set(events.map(({ kind }) => {
-    if (kind === "WallHit") return "Raiders strike the Wall.";
-    if (kind === "WallBreak") return "The Wall breaks.";
-    if (kind === "TowerFire") return "Watchtower fire drives back raiders.";
-    return `The Campfire takes ${damage} damage.`;
-  }));
+  if (damage) events.push({ kind: "CampfireHit", position: CENTER, message: `The Campfire takes ${damage} damage.` });
+  const messages = new Set(events.map(({ message }) => message));
   return {
     ...state,
     tiles,

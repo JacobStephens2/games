@@ -13,11 +13,16 @@ function resolveNight(day) {
   return state;
 }
 
-test("five defended Nights broaden the raids and award Victory with the intact structure bonus", () => {
+function defendFirstDay() {
   const { act } = simulation;
   let day = startRun("ember");
-  day = act(act(act(day, 17), 31), 23);
-  day = act(act(day, 25, "Wall"), 17, "Watchtower");
+  for (const index of [17, 31, 23]) day = act(day, index);
+  return act(act(day, 25, "Wall"), 17, "Watchtower");
+}
+
+test("five defended Nights broaden the raids and award Victory with the intact structure bonus", () => {
+  const { act } = simulation;
+  let day = defendFirstDay();
   const waves = [];
 
   for (let number = 1; number <= 5; number += 1) {
@@ -43,11 +48,7 @@ test("five defended Nights broaden the raids and award Victory with the intact s
 });
 
 test("Defeat on Night 3 counts the two earlier Nights and only structures still standing", () => {
-  const { act } = simulation;
-  let day = startRun("ember");
-  for (const index of [17, 31, 23]) day = act(day, index);
-  day = act(act(day, 25, "Wall"), 17, "Watchtower");
-  const secondDay = resolveNight(day);
+  const secondDay = resolveNight(defendFirstDay());
   const thirdDay = resolveNight(secondDay);
   assert.equal(thirdDay.campfireHealth, 2);
   const defeat = resolveNight(thirdDay);
@@ -114,7 +115,7 @@ test("an early End Day sends unopposed raiders from the telegraphed edge to the 
   assert.equal(advance.raids[0].position, 26);
   const breach = tickNight(tickNight(advance));
   assert.equal(breach.raids[0].position, 24);
-  assert.deepEqual(breach.events, [{ kind: "CampfireHit", position: 24 }]);
+  assert.equal(breach.message, "The Campfire takes 3 damage.");
   const finish = tickNight(breach);
   assert.equal(finish.campfireHealth, 0);
   assert.equal(finish.phase, "Defeat");
