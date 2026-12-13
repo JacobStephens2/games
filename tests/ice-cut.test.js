@@ -60,7 +60,7 @@ test("Pike crossing an unfinished crack cost a single life and preserve captured
   assert.equal(beginCut(pond, { x: -5, y: 25 }).cut, null);
 });
 
-test("lifting mid-cut leaves the pond unchanged and a run clears at 80 percent", () => {
+test("lifting mid-cut leaves the pond unchanged and a diagonal cut clears exactly 80 percent", () => {
   const initial = createPond("first snow");
   const pending = drag(initial, { x: -5, y: 20 }, { x: 30, y: 20 });
   const canceled = cancelCut(pending);
@@ -74,9 +74,18 @@ test("lifting mid-cut leaves the pond unchanged and a run clears at 80 percent",
     pond = drag(pond, { x: -5, y }, { x: 105, y });
     assert.equal(pond.cleared, y);
   }
-  pond = drag(pond, { x: 50, y: 50 }, { x: 50, y: 105 });
+  // These endpoints split the last rectangle into two equal trapezoids.
+  pond = drag(pond, { x: 79.9, y: 60 }, { x: 20.1, y: 100 });
   assert.equal(pond.cleared, 80);
   assert.equal(pond.notice, "cleared");
   assert.equal(pond.lives, 3);
   assert.equal(beginCut(pond, { x: -5, y: 90 }).cut, null);
+});
+
+test("a Pike leaves a narrow lane and keeps patrolling after a cut", () => {
+  const pond = drag(createPond("first snow"), { x: 0, y: 80 }, { x: 2, y: 60 }, { x: 100, y: 60 });
+
+  assert.equal(pond.cleared, 39.8);
+  assert.equal(pond.lives, 3);
+  assert.notEqual(advancePike(pond, 1).pike[1].x, pond.pike[1].x);
 });

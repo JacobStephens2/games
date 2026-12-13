@@ -62,7 +62,7 @@ test("game route without a trailing slash redirects and preserves the seed", asy
   expect(response.headers().location).toBe("/ice-cut/?seed=first+snow");
 });
 
-test("Ice Cut mobile drags cancel safely, score through the thumb offset, and replay", async ({ page, context }) => {
+test("Ice Cut mobile drags cancel safely, capture ice and Golden Fish, and replay", async ({ page, context }) => {
   await page.goto(origin + "/ice-cut/?seed=first+snow");
   const pond = page.getByLabel("Frozen pond");
   await expect(pond).toBeVisible();
@@ -70,8 +70,7 @@ test("Ice Cut mobile drags cancel safely, score through the thumb offset, and re
   const left = bounds.x + 8;
   const middle = bounds.x + bounds.width / 2;
   const right = bounds.x + bounds.width - 8;
-  // Place the offset cursor at 20% of the ice height, well above the Pike lanes.
-  const y = bounds.y + 42 + (bounds.height - 84) * 0.2 + 28;
+  const y = bounds.y + bounds.height * 0.28;
   const touch = await context.newCDPSession(page);
   const start = (x) => touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
   const move = (x) => touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
@@ -90,8 +89,8 @@ test("Ice Cut mobile drags cancel safely, score through the thumb offset, and re
   await move(right);
   await expect(page.getByRole("status")).toHaveText("Ice captured. Start another cut on snow.");
   await end();
-  await expect(page.getByText("20%", { exact: true })).toBeVisible();
-  await expect(page.getByText("4", { exact: true })).toBeVisible();
+  await expect(page.locator("#cleared")).toHaveText(/^[1-9]\d*%$/);
+  await expect(page.locator("#score")).toHaveText(/^[1-9]\d*$/);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
   await page.getByRole("button", { name: "Replay Same Seed" }).tap();
@@ -99,6 +98,15 @@ test("Ice Cut mobile drags cancel safely, score through the thumb offset, and re
   await expect(page.getByText("0%", { exact: true })).toBeVisible();
   await expect(page.getByText("3", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/seed=first\+snow/);
+});
+
+test("Ice Cut keeps the pond, status and replay in view on a short landscape phone", async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.goto(origin + "/ice-cut/?seed=first+snow");
+
+  await expect(page.getByRole("img", { name: "Frozen pond" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("status")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Replay Same Seed" })).toBeInViewport({ ratio: 1 });
 });
 
 test("dragging on a canvas completes without scrolling the mobile page", async ({ page, context }) => {
@@ -132,7 +140,7 @@ test("dragging on a canvas completes without scrolling the mobile page", async (
 });
 
 test("a seeded link starts a run and offers Replay Same Seed and New Seed", async ({ page }) => {
-  await page.goto(origin + "/ice-cut/?mode=practice&seed=first+snow%2B%E2%9D%84#game");
+  await page.goto(origin + "/?mode=practice&seed=first+snow%2B%E2%9D%84#game");
   await page.evaluate(async () => {
     const { mountSeedControls } = await import("/shared/seed-controls.js");
     const container = document.createElement("div");

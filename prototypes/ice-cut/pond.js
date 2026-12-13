@@ -84,19 +84,22 @@ export function cancelCut(pond) {
 }
 
 function patrolInIce(pike, ice) {
-  const lane = (y) => iceSpans(ice, { x: 0, y }, { x: POND_SIZE, y });
+  const openSpans = (y) => iceSpans(ice, { x: 0, y }, { x: POND_SIZE, y });
+  const fitsPike = ([start, end]) => (end - start) * POND_SIZE > 2 * PIKE_RADIUS;
   let { y } = pike;
-  let spans = lane(y);
+  let spans = openSpans(y).filter(fitsPike);
   if (spans.length === 0) {
     const heights = ice.map((point) => point.y);
     y = (Math.min(...heights) + Math.max(...heights)) / 2;
-    spans = lane(y);
+    const middle = openSpans(y);
+    spans = middle.some(fitsPike) ? middle.filter(fitsPike) : middle;
   }
 
-  // Stay on the same lane if it still exists, choosing the nearest open span.
+  // Prefer the nearest span on the same lane if it has room to patrol.
   let nearest;
-  for (const [start, end] of spans) {
-    const inset = Math.min(PIKE_RADIUS, (end - start) * POND_SIZE / 2);
+  for (const span of spans) {
+    const [start, end] = span;
+    const inset = fitsPike(span) ? PIKE_RADIUS : (end - start) * POND_SIZE / 4;
     const left = start * POND_SIZE + inset;
     const right = end * POND_SIZE - inset;
     const x = Math.max(left, Math.min(pike.x, right));
@@ -110,7 +113,9 @@ function patrolInIce(pike, ice) {
 function commitCut(pond, points) {
   const ice = splitIce(pond.ice, points);
   if (!ice) return { ...pond, cut: null, notice: "canceled" };
-  const cleared = (POND_SIZE ** 2 - iceArea(ice)) / POND_SIZE;
+  // Discard floating-point noise before comparing an exact cut with the clear goal.
+  const remaining = iceArea(ice) / POND_SIZE ** 2;
+  const cleared = Number(((1 - remaining) * 100).toFixed(8));
   const fish = pond.fish.filter((position) => insideIce(ice, position));
   return {
     ...pond, ice, cleared, fish,

@@ -11,14 +11,14 @@ export const along = (a, b, amount) => ({
   y: a.y + (b.y - a.y) * amount,
 });
 
-function projection(point, from, to) {
-  const length = subtract(to, from);
-  const squaredLength = dot(length, length);
-  return squaredLength === 0 ? 0 : dot(subtract(point, from), length) / squaredLength;
+function projectionFraction(point, from, to) {
+  const segmentVector = subtract(to, from);
+  const squaredLength = dot(segmentVector, segmentVector);
+  return squaredLength === 0 ? 0 : dot(subtract(point, from), segmentVector) / squaredLength;
 }
 
 function distanceToSegment(point, from, to) {
-  const closest = along(from, to, clampUnit(projection(point, from, to)));
+  const closest = along(from, to, clampUnit(projectionFraction(point, from, to)));
   return Math.hypot(point.x - closest.x, point.y - closest.y);
 }
 
@@ -37,8 +37,8 @@ function segmentContacts(from, to, a, b) {
 
   if (samePoint(from, to)) return distanceToSegment(from, a, b) <= EPSILON ? [0] : [];
   if (Math.abs(cross(separation, travel)) > EPSILON) return [];
-  const first = projection(a, from, to);
-  const last = projection(b, from, to);
+  const first = projectionFraction(a, from, to);
+  const last = projectionFraction(b, from, to);
   const start = Math.max(0, Math.min(first, last));
   const end = Math.min(1, Math.max(first, last));
   return start <= end ? [start, end] : [];
@@ -105,7 +105,7 @@ function boundaryPosition(ice, point) {
   const vertex = ice.findIndex((candidate) => samePoint(candidate, point));
   if (vertex >= 0) return vertex;
   const edge = ice.findIndex((a, index) => distanceToSegment(point, a, ice[(index + 1) % ice.length]) <= EPSILON);
-  return edge < 0 ? null : edge + projection(point, ice[edge], ice[(edge + 1) % ice.length]);
+  return edge < 0 ? null : edge + projectionFraction(point, ice[edge], ice[(edge + 1) % ice.length]);
 }
 
 function boundaryBetween(ice, start, end) {

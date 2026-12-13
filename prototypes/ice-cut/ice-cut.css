@@ -127,3 +127,30 @@ body {
     gap: 0.5rem;
   }
 }
+
+@media (orientation: landscape) and (max-height: 28rem) {
+  .game {
+    grid-template-rows: auto minmax(8rem, 1fr) auto;
+    gap: 0.4rem;
+    padding-bottom: 0.45rem;
+  }
+
+  .game-header {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+  }
+
+  .run-header {
+    flex: 1;
+  }
+
+  .game h1 {
+    font-size: 1.9rem;
+  }
+
+  .game-footer {
+    flex-flow: row wrap;
+    align-items: center;
+  }
+}
