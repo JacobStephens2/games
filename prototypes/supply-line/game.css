@@ -230,9 +230,10 @@ progress::-moz-progress-bar { background: currentColor; }
   background: conic-gradient(var(--ring) var(--capture-angle), #111a128c 0);
   mask-image: radial-gradient(transparent 55%, #000 58%);
   opacity: 0;
-  transition: --capture-angle 100ms linear, opacity 160ms ease;
+  transition: opacity 160ms ease;
 }
 
+.capture-ring.progressing { transition: --capture-angle 100ms linear, opacity 160ms ease; }
 .capture-ring.capturing { opacity: 1; }
 .capture-ring[data-side="player"] { --ring: var(--player); }
 .capture-ring[data-side="enemy"] { --ring: var(--enemy); }
@@ -443,5 +444,5 @@ progress::-moz-progress-bar { background: currentColor; }
 #share { grid-column: 1 / -1; color: var(--player); }
 
 @media (prefers-reduced-motion: reduce) {
-  .unit, .capture-ring { transition: none; }
+  .unit, .capture-ring, .capture-ring.progressing { transition: none; }
 }

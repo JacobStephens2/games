@@ -1,5 +1,5 @@
 import { mountAudio } from "../shared/audio.js";
-import { createRandomSeed, getSeed } from "../shared/seed.js";
+import { mountSeedControls } from "../shared/seed-controls.js";
 import { formatWhatsAppResult } from "../shared/share.js";
 import { mountBattleFeedback } from "./feedback.js";
 import {
@@ -8,7 +8,8 @@ import {
 
 const MARKER_COLUMNS = 4;
 const MARKER_GAP = 0.035;
-let match = createMatch(getSeed());
+let match;
+let flagMarkers;
 let frameTime = null;
 let elapsed = 0;
 let frameRequest;
@@ -45,16 +46,19 @@ supplyBar.max = SUPPLY_CAP;
 
 const mileposts = document.querySelector("#mileposts");
 const milepostTemplate = document.querySelector("#milepost-template");
-const flagMarkers = match.flags.map((flag, index) => {
-  const marker = milepostTemplate.content.firstElementChild.cloneNode(true);
-  const title = marker.querySelector("strong");
-  title.id = `milepost-${index + 1}`;
-  title.textContent = `Milepost Flag ${index + 1}`;
-  marker.setAttribute("aria-labelledby", title.id);
-  marker.style.bottom = `${flag.position * 100}%`;
-  mileposts.append(marker);
-  return marker;
-});
+function mountFlagMarkers(flags) {
+  const markers = flags.map((flag, index) => {
+    const marker = milepostTemplate.content.firstElementChild.cloneNode(true);
+    const title = marker.querySelector("strong");
+    title.id = `milepost-${index + 1}`;
+    title.textContent = `Milepost Flag ${index + 1}`;
+    marker.setAttribute("aria-labelledby", title.id);
+    marker.style.bottom = `${flag.position * 100}%`;
+    return marker;
+  });
+  mileposts.replaceChildren(...markers);
+  return markers;
+}
 
 function updateStronghold(element, side) {
   const health = element.querySelector("progress");
@@ -68,16 +72,18 @@ function updateFlag(element, flag) {
   element.dataset.owner = flag.owner ?? "neutral";
   let state = flag.owner === null ? "Neutral" : flag.owner === "player" ? "Player held" : "Enemy held";
   const ring = element.querySelector(".capture-ring");
-  ring.classList.toggle("capturing", Boolean(flag.capture));
+  const wasCapturing = ring.classList.contains("capturing");
   if (flag.capture) {
     const { side, progress } = flag.capture;
     const capturing = side === "player" ? "Player" : "Enemy";
     state += ` · ${capturing} ${Math.floor(100 * progress / CAPTURE_GOAL)}%`;
+    ring.classList.toggle("progressing", wasCapturing && ring.dataset.side === side);
     ring.dataset.side = side;
     ring.style.setProperty("--capture-angle", `${360 * progress / CAPTURE_GOAL}deg`);
-  } else {
-    ring.style.removeProperty("--capture-angle");
+  } else if (wasCapturing && ring.dataset.side === flag.owner) {
+    ring.style.setProperty("--capture-angle", "360deg");
   }
+  ring.classList.toggle("capturing", Boolean(flag.capture));
   element.querySelector(".flag-state").textContent = state;
   element.querySelector(".fort-label").hidden = !flag.fort;
 }
@@ -92,9 +98,12 @@ function placeUnitMarkers() {
     const sideColumns = columns[unit.side];
     const column = sideColumns.findIndex((entry) => !entry || unit.position - entry.unit.position >= MARKER_GAP);
     if (column === -1) {
-      sideColumns.at(-1).count += 1;
+      const stack = sideColumns.at(-1);
+      stack.count += 1;
+      stack.hp += unit.hp;
+      stack.maxHp += unit.maxHp;
     } else {
-      const placement = { unit, column, count: 1 };
+      const placement = { unit, column, count: 1, hp: unit.hp, maxHp: unit.maxHp };
       sideColumns[column] = placement;
       placements.push(placement);
     }
@@ -104,7 +113,7 @@ function placeUnitMarkers() {
 
 function updateUnits() {
   const active = new Set();
-  for (const { unit, column, count } of placeUnitMarkers()) {
+  for (const { unit, column, count, hp, maxHp } of placeUnitMarkers()) {
     let marker = unitMarkers.get(unit.id);
     if (!marker) {
       marker = document.createElement("span");
@@ -120,13 +129,13 @@ function updateUnits() {
     }
     const team = unit.side === "player" ? "Player" : "Enemy";
     marker.setAttribute("aria-label", count > 1 ? `${count} ${team} units` : `${team} ${unit.type}`);
-    marker.setAttribute("aria-description", `${unit.hp} of ${unit.maxHp} HP`);
+    marker.setAttribute("aria-description", `${hp} of ${maxHp} ${count > 1 ? "combined HP" : "HP"}`);
     const badge = marker.firstElementChild;
     badge.hidden = count === 1;
     badge.textContent = `×${count}`;
     marker.style.bottom = `${unit.position * 100}%`;
     marker.style.setProperty("--column", column);
-    marker.style.setProperty("--health", `${100 * unit.hp / unit.maxHp}%`);
+    marker.style.setProperty("--health", `${100 * hp / maxHp}%`);
     active.add(unit.id);
   }
   for (const [id, marker] of unitMarkers) {
@@ -203,6 +212,7 @@ function startRun(seed) {
   const resultHadFocus = gameOver.contains(document.activeElement);
   cancelAnimationFrame(frameRequest);
   match = createMatch(seed);
+  flagMarkers = mountFlagMarkers(match.flags);
   for (const marker of unitMarkers.values()) marker.remove();
   unitMarkers.clear();
   feedback.reset();
@@ -213,21 +223,6 @@ function startRun(seed) {
   render();
   if (resultHadFocus) buttons[0].focus();
   frameRequest = requestAnimationFrame(frame);
-}
-
-for (const control of document.querySelectorAll("[data-seed-action]")) {
-  control.addEventListener("click", () => {
-    const action = control.dataset.seedAction;
-    if (action === "replay") {
-      startRun(match.seed);
-      return;
-    }
-    const url = new URL(window.location.href);
-    if (action === "new") url.searchParams.set("seed", createRandomSeed());
-    else url.searchParams.delete("seed");
-    window.history.replaceState(window.history.state, "", url);
-    startRun(getSeed(url));
-  });
 }
 
 document.addEventListener("visibilitychange", () => { frameTime = null; });
@@ -248,6 +243,4 @@ function frame(time) {
   if (!match.result) frameRequest = requestAnimationFrame(frame);
 }
 
-renderSeed();
-render();
-frameRequest = requestAnimationFrame(frame);
+mountSeedControls(document.querySelector(".game"), startRun);

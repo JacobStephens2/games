@@ -25,6 +25,7 @@ const ORDER_RULES = {
     place(match, side) {
       const target = getFortifyTarget(match, side);
       target.fort = { position: target.position, hp: FORT_HP, maxHp: FORT_HP };
+      match.events.push({ type: "fortify" });
     },
   },
 };
@@ -106,7 +107,6 @@ function applyOrder(match, side, action) {
   const commander = match.sides[side];
   commander.supply = Math.round((commander.supply - getOrderCost(match, side, action)) * 100) / 100;
   ORDER_RULES[action].place(match, side, action);
-  if (action === "Fortify") match.events.push({ type: "fortify" });
 }
 
 function trainUnit(match, side, action) {

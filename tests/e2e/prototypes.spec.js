@@ -188,6 +188,47 @@ test("Supply Line dismisses its hint and shares the exact mobile result for a se
   expect(new URL(page.url()).searchParams.has("seed")).toBe(false);
 });
 
+test("Supply Line shows combined health for grouped units", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-13T15:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-13T15:00:01Z"));
+  await page.goto(origin + "/supply-line/?seed=forts");
+
+  const buy = (name) => page.getByRole("button", { name }).evaluate((button) => button.click());
+  await buy(/^Mill /);
+  await page.clock.runFor(19_300);
+  for (let recruit = 0; recruit < 4; recruit += 1) await buy(/^Skirmisher /);
+  await buy(/^Vanguard /);
+
+  const stack = page.getByRole("img", { name: "2 Player units", exact: true });
+  await expect(stack).toBeVisible();
+  await expect(stack).toHaveAccessibleDescription("142 of 142 combined HP");
+});
+
+test("a captured Milepost Flag completes its visible ring without rewinding", async ({ page }) => {
+  await page.goto(origin + "/supply-line/?seed=advance");
+  const flag = page.getByRole("group", { name: "Milepost Flag 1" });
+  const progress = flag.evaluate((marker) => new Promise((resolve) => {
+    const ring = marker.querySelector(".capture-ring");
+    const angles = [];
+    const start = performance.now();
+    function sample() {
+      const style = getComputedStyle(ring);
+      if (marker.dataset.owner === "player" && Number(style.opacity) > 0.15) {
+        angles.push(parseFloat(style.getPropertyValue("--capture-angle")));
+      }
+      if (performance.now() - start < 4_000) requestAnimationFrame(sample);
+      else resolve(angles);
+    }
+    requestAnimationFrame(sample);
+  }));
+  await page.getByRole("button", { name: /^Skirmisher / }).tap();
+
+  const angles = await progress;
+  await expect(flag).toContainText("Player held");
+  expect(angles.length).toBeGreaterThan(1);
+  expect(angles).toEqual(angles.toSorted((left, right) => left - right));
+});
+
 test("dragging on a canvas completes without scrolling the mobile page", async ({ page, context }) => {
   await page.goto(origin);
   await expect(page.locator("body")).toHaveCSS("min-height", "844px");
