@@ -52,7 +52,7 @@ test("Clear grants 10 Harvest and Redraw deterministically deals fresh Holdings"
 
   equal(cleared.orders, 3);
   deepEqual(cleared.valley[plotIndex], { terrain: "Meadow", holding: null });
-  equal(cleared.clearBonus, 10);
+  equal(calculateHarvest(cleared).clearBonus, 10);
   equal(applyOrder(cleared, clear), cleared);
 
   const redrawn = applyOrder(cleared, redraw);
@@ -226,7 +226,10 @@ test("the drafted Land Grant changes Clear Harvest beginning the next Season", (
   equal(run.harvest.total, 30);
   run = advanceSeason(run, { charterId: "clear-bonus" });
   run = applyOrder(run, { type: "Clear", plotIndex: brambles[3] });
-  equal(endSeason(run).harvest.total, 15);
+  const { harvest } = endSeason(run);
+  equal(harvest.steps[0].harvest, 15);
+  equal(harvest.clearBonus, 15);
+  equal(harvest.total, 15);
 });
 
 test("eight escalating Quotas lead to Victory and optional Endless Seasons with Cumulative Harvest", () => {
@@ -249,9 +252,13 @@ test("eight escalating Quotas lead to Victory and optional Endless Seasons with 
     equal(run.cumulativeHarvest, cumulative[index]);
     equal(endSeason(run), run);
     if (index === 7) {
-      deepEqual(run.charterDraft, []);
       equal(run.season.year, 2);
-      run = advanceSeason(run);
+      equal(run.charterDraft.length, 3);
+      equal(advanceSeason(run), run);
+      const charter = run.charterDraft.find(({ id }) => id !== "hill-quarries" && id !== "tended-producers");
+      equal(advanceSeason(run, { charterId: charter.id }), run);
+      run = advanceSeason(run, { charterId: charter.id, replaceSlot: 0 });
+      equal(run.charters[0].id, charter.id);
       equal(run.season.year, 3);
     } else if (index < 7) {
       const charter = run.charterDraft.find(({ id }) => id !== "hill-quarries" && id !== "tended-producers");
@@ -259,7 +266,8 @@ test("eight escalating Quotas lead to Victory and optional Endless Seasons with 
     }
   }
   run = advanceSeason(run, { charterId: run.charterDraft[0].id, replaceSlot: 0 });
-  run = endSeason({ ...run, valley: run.valley.map(() => ({ terrain: "Meadow", holding: null })), clearBonus: 10 });
+  const valley = run.valley.map((_, index) => ({ terrain: index === 0 ? "Brambles" : "Meadow", holding: null }));
+  run = endSeason(applyOrder({ ...run, valley }, { type: "Clear", plotIndex: 0 }));
   equal(run.harvest.passed, false);
   equal(run.cumulativeHarvest, 1726);
   deepEqual(run.charterDraft, []);

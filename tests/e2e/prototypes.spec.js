@@ -209,7 +209,7 @@ test("Cleared Brambles play a rising pluck and pop on each Plot during the Harve
   expect(notes[2].pitch).toBeGreaterThan(notes[1].pitch);
 });
 
-test("Order Ledger previews Winter dormancy and adjacent warmth in Autumn", async ({ page }) => {
+test("Order Ledger previews Winter warmth and shows the effective Spring rule after Early Rains", async ({ page }) => {
   await page.goto(origin + "/order-ledger/?seed=ledger-demo");
   await page.getByRole("button", { name: "Quarry", exact: true }).tap();
   await page.getByRole("button", { name: "Plot B2, Hill", exact: true }).tap();
@@ -227,6 +227,66 @@ test("Order Ledger previews Winter dormancy and adjacent warmth in Autumn", asyn
   await charterDraft.getByRole("button", { name: /^Early Rains/ }).tap();
   await expect(page.getByText("Next Winter", { exact: true })).toBeVisible();
   await expect(page.locator("#next-rule")).toHaveText(/dormant.*adjacent Hearth.*Mill for Farms/i);
+
+  await harvest.tap();
+  await charterDraft.getByRole("button").first().tap();
+  await expect(page.getByText("Next Spring", { exact: true })).toBeVisible();
+  await expect(page.locator("#next-rule")).toHaveText("Farms & Orchards +100%.");
+  expect(await page.locator("#season-rule").evaluate((rule) => rule.getClientRects().length)).toBe(1);
+
+  for (let order = 0; order < 2; order += 1) {
+    await page.getByRole("button", { name: /, Brambles$/ }).first().tap();
+    await page.getByRole("button", { name: "Clear", exact: true }).tap();
+  }
+  await harvest.tap();
+  await charterDraft.getByRole("button").first().tap();
+  await expect(page.locator("#season")).toHaveText("Spring");
+  await expect(page.locator("#season-rule")).toHaveText("Farms & Orchards +100%.");
+});
+
+test("Order Ledger awards Victory before offering a Charter for the Endless Season", async ({ page }) => {
+  await page.goto(origin + "/order-ledger/?seed=ledger-demo");
+  const button = (name) => page.getByRole("button", { name, exact: typeof name === "string" });
+  const build = async (holding, plot) => {
+    await button(holding).tap();
+    await button(plot).tap();
+  };
+  const tend = async (plot) => {
+    await button(new RegExp(`^Plot ${plot},`)).tap();
+    await button("Tend").tap();
+  };
+  const chooseFirstCharter = async (slotsFull) => {
+    const offers = page.getByRole("group", { name: "Choose a Charter" }).getByRole("button");
+    await expect(offers).toHaveCount(3);
+    await offers.first().tap();
+    if (slotsFull) await button(/^Replace /).first().tap();
+  };
+
+  await build("Quarry", "Plot D1, Meadow");
+  await tend("D1");
+  await tend("D1");
+  await build("Market", "Plot E1, Meadow");
+  await chooseFirstCharter(false);
+  await build("Market", "Plot D2, Hill");
+  await tend("E1");
+  await tend("D2");
+  await tend("E1");
+  await chooseFirstCharter(false);
+
+  for (let season = 3; season <= 8; season += 1) {
+    await button("Harvest now").tap();
+    if (season < 8) await chooseFirstCharter(season >= 5);
+  }
+
+  await expect(page.getByRole("heading", { name: "Victory", exact: true })).toBeFocused();
+  await expect(page.getByText("8 (Year 2 Winter)", { exact: true })).toBeVisible();
+  await expect(button("Share on WhatsApp")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Choose a Charter" })).toBeHidden();
+  await button("Continue Endless").tap();
+  await expect(page.getByRole("heading", { name: "Choose a Charter" })).toBeFocused();
+  await chooseFirstCharter(true);
+  await expect(page.getByText("Endless · Year 3", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("orders")).toHaveText("4 / 4");
 });
 
 test("a Hearth shows how much it boosts the adjacent Mill in the Harvest Cascade", async ({ page }) => {

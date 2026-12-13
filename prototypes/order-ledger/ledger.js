@@ -8,10 +8,10 @@ import {
 } from "./simulation.js";
 
 const HOLDING_DETAILS = {
-  Farm: ({ base, bonus }) => `${base} + ${bonus} per River`,
-  Orchard: ({ base, bonus }) => `${base} + ${bonus} per Farm or Orchard`,
-  Quarry: ({ base, bonus }) => `${base} + ${bonus} near Hill`,
-  Mill: ({ bonus }) => `×${1 + bonus} Farm & Orchard`,
+  Farm: ({ base, bonus, terrain }) => `${base} + ${bonus} per ${terrain}`,
+  Orchard: ({ base, bonus, targets }) => `${base} + ${bonus} per ${targets.join(" or ")}`,
+  Quarry: ({ base, bonus, terrain }) => `${base} + ${bonus} near ${terrain}`,
+  Mill: ({ bonus, targets }) => `×${1 + bonus} ${targets.join(" & ")}`,
   Market: ({ bonus }) => `+${bonus}× per neighbor type`,
   Hearth: ({ bonus }) => `×${1 + bonus} & Winter warmth`,
 };
@@ -286,7 +286,7 @@ async function showHarvest(message) {
 function render(message) {
   const harvest = run.harvest ?? calculateHarvest(run);
   const { season, orders } = run;
-  const upcoming = seasonAt(season.number + 1);
+  const upcoming = seasonAt(season.number + 1, run.charters);
   byId("season").textContent = season.name;
   byId("quota").textContent = number.format(season.quota);
   byId("orders").textContent = `${orders} / ${ORDERS_PER_SEASON}`;
@@ -340,7 +340,12 @@ function beginNextSeason(choice) {
   hand.firstElementChild.focus();
 }
 
-byId("continue-endless").addEventListener("click", () => beginNextSeason());
+byId("continue-endless").addEventListener("click", () => {
+  byId("continue-endless").hidden = true;
+  byId("charter-selection").hidden = false;
+  renderCharterDraft();
+  byId("charter-title").focus();
+});
 byId("share-result").addEventListener("click", () => {
   const result = formatWhatsAppResult({
     title: "Order Ledger",

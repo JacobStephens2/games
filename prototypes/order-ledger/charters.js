@@ -2,22 +2,35 @@ import { createRandom } from "../shared/seed.js";
 
 export const CHARTER_SLOTS = 4;
 
-const SPRING_BONUS = 0.5;
-const SUMMER_BONUS = 0.5;
+function defineCharter(id, name, effect, value, describe) {
+  return { id, name, description: describe(value), effects: { [effect]: value } };
+}
 
 const CHARTERS = [
-  { id: "river-farms", name: "River Rights", description: "Farms gain +2 per adjacent River.", effects: { river: 2 } },
-  { id: "orchard-neighbors", name: "Orchard Guild", description: "Orchards gain +2 per adjacent Farm or Orchard.", effects: { orchard: 2 } },
-  { id: "hill-quarries", name: "Stonemasons", description: "Quarries gain +4 on or beside a Hill.", effects: { quarry: 4 } },
-  { id: "mill-bonus", name: "Millwrights", description: "Mills gain +0.25× to Farms & Orchards.", effects: { mill: 0.25 } },
-  { id: "market-bonus", name: "Trade Route", description: "Markets gain +0.25× per adjacent Holding type.", effects: { market: 0.25 } },
-  { id: "hearth-bonus", name: "Common Hearth", description: "Hearths gain +0.25× to neighbors.", effects: { hearth: 0.25 } },
-  { id: "clear-bonus", name: "Land Grant", description: "Clear gives +5 extra Harvest.", effects: { clear: 5 } },
-  { id: "winter-crops", name: "Frost Cloth", description: "Farms & Orchards stay active in Winter.", effects: { winterCrops: true } },
-  { id: "tended-producers", name: "Deep Roots", description: "Tier 2+ Producers gain +4 base Harvest.", effects: { tended: 4 } },
-  { id: "spring-crops", name: "Early Rains", description: `Spring crop bonus rises by ${SPRING_BONUS * 100} percentage points.`, effects: { spring: SPRING_BONUS } },
-  { id: "summer-trade", name: "Long Summer", description: `Summer River & Market bonuses rise by ${SUMMER_BONUS * 100} percentage points.`, effects: { summer: SUMMER_BONUS } },
-  { id: "meadow-producers", name: "Homestead", description: "Producers on Meadows gain +3 base Harvest.", effects: { meadow: 3 } },
+  defineCharter("river-farms", "River Rights", "river", 2,
+    (bonus) => `Farms gain +${bonus} per adjacent River.`),
+  defineCharter("orchard-neighbors", "Orchard Guild", "orchard", 2,
+    (bonus) => `Orchards gain +${bonus} per adjacent Farm or Orchard.`),
+  defineCharter("hill-quarries", "Stonemasons", "quarry", 4,
+    (bonus) => `Quarries gain +${bonus} on or beside a Hill.`),
+  defineCharter("mill-bonus", "Millwrights", "mill", 0.25,
+    (bonus) => `Mills gain +${bonus}× to Farms & Orchards.`),
+  defineCharter("market-bonus", "Trade Route", "market", 0.25,
+    (bonus) => `Markets gain +${bonus}× per adjacent Holding type.`),
+  defineCharter("hearth-bonus", "Common Hearth", "hearth", 0.25,
+    (bonus) => `Hearths gain +${bonus}× to neighbors.`),
+  defineCharter("clear-bonus", "Land Grant", "clear", 5,
+    (bonus) => `Clear gives +${bonus} extra Harvest.`),
+  defineCharter("winter-crops", "Frost Cloth", "winterCrops", true,
+    () => "Farms & Orchards stay active in Winter."),
+  defineCharter("tended-producers", "Deep Roots", "tended", 4,
+    (bonus) => `Tier 2+ Producers gain +${bonus} base Harvest.`),
+  defineCharter("spring-crops", "Early Rains", "spring", 0.5,
+    (bonus) => `Spring crop bonus rises by ${bonus * 100} percentage points.`),
+  defineCharter("summer-trade", "Long Summer", "summer", 0.5,
+    (bonus) => `Summer River & Market bonuses rise by ${bonus * 100} percentage points.`),
+  defineCharter("meadow-producers", "Homestead", "meadow", 3,
+    (bonus) => `Producers on Meadows gain +${bonus} base Harvest.`),
 ];
 
 export function dealCharters({ seed, season, charters }) {
