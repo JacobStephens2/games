@@ -43,6 +43,7 @@ test("mobile landing fits the viewport and every game link opens cleanly", async
     ["Sunset Claim", "/sunset-claim/", "Explore and fortify before dark."],
     ["Supply Line", "/supply-line/", "Capture flags and storm the keep."],
     ["Ice Cut", "/ice-cut/", "Slice the frozen pond to catch fish."],
+    ["Order Ledger", "/order-ledger/", "Build your Valley before the Harvest."],
   ]) {
     const game = page.getByRole("link", { name: title, exact: true });
     await expect(game).toHaveAttribute("href", path);
@@ -54,6 +55,96 @@ test("mobile landing fits the viewport and every game link opens cleanly", async
     await page.getByRole("link", { name: "All prototypes" }).tap();
     await expect(page).toHaveURL(origin + "/");
   }
+});
+
+test("Order Ledger plays four shared Orders and an early Harvest at 390×844", async ({ page }) => {
+  await page.goto(origin + "/order-ledger/?seed=ledger-demo");
+  const valley = page.getByRole("group", { name: "Valley" });
+  const hand = page.getByRole("group", { name: "Draft Hand" });
+  const orders = page.getByTestId("orders");
+
+  await expect(valley.getByRole("button")).toHaveCount(25);
+  await expect(hand.getByRole("button")).toHaveCount(3);
+  await expect(hand).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await expect(orders).toHaveText("4 / 4");
+
+  const hill = valley.getByRole("button", { name: /, Hill$/ }).first();
+  const river = valley.getByRole("button", { name: /, River$/ }).first();
+  await hand.getByRole("button", { name: "Quarry" }).tap();
+  await river.tap();
+  await expect(orders).toHaveText("4 / 4");
+  await hand.getByRole("button", { name: "Quarry" }).tap();
+  await hill.tap();
+  await expect(orders).toHaveText("3 / 4");
+  await valley.getByRole("button", { name: /Quarry, Tier 1/ }).tap();
+  await page.getByRole("button", { name: "Tend" }).tap();
+  await expect(valley.getByRole("button", { name: /Quarry, Tier 2/ })).toBeVisible();
+  await expect(orders).toHaveText("2 / 4");
+
+  await valley.getByRole("button", { name: /, Brambles$/ }).first().tap();
+  await page.getByRole("button", { name: "Clear" }).tap();
+  await expect(orders).toHaveText("1 / 4");
+  await page.getByRole("button", { name: "Redraw" }).tap();
+  await expect(orders).toHaveText("0 / 4");
+  await expect(page.getByRole("heading", { name: "Quota met" })).toBeVisible();
+  await expect(page.getByText("36 / 30 Harvest")).toBeVisible();
+
+  await page.getByRole("button", { name: "Next Season" }).tap();
+  await expect(orders).toHaveText("4 / 4");
+  await page.getByRole("button", { name: "Harvest now" }).tap();
+  await expect(page.getByRole("heading", { name: "Quota missed" })).toBeFocused();
+  await expect(page.getByText("26 / 40 Harvest")).toBeVisible();
+
+  await page.getByRole("button", { name: "Replay Same Seed" }).tap();
+  await expect(orders).toHaveText("4 / 4");
+  await expect(hand.getByRole("button", { name: "Quarry" })).toBeVisible();
+  await expect(valley.getByRole("button", { name: /Tier/ })).toHaveCount(0);
+});
+
+test("occupied Plots keep their terrain visible in the Valley", async ({ page }) => {
+  await page.goto(origin + "/order-ledger/?seed=ledger-demo");
+  const hand = page.getByRole("group", { name: "Draft Hand" });
+  const quarry = hand.getByRole("button", { name: "Quarry" });
+  const hill = page.getByRole("button", { name: /^Plot B2, Hill/ });
+  const meadow = page.getByRole("button", { name: /^Plot A1, Meadow/ });
+
+  await quarry.tap();
+  await hill.tap();
+  await page.getByRole("button", { name: "Redraw" }).tap();
+  await quarry.tap();
+  await meadow.tap();
+
+  await expect(hill.getByText("Quarry", { exact: true })).toBeVisible();
+  await expect(hill.getByText("Hill", { exact: true })).toBeVisible();
+  await expect(meadow.getByText("Quarry", { exact: true })).toBeVisible();
+  await expect(meadow.getByText("Meadow", { exact: true })).toBeVisible();
+});
+
+test("inspecting tended Multipliers shows their current Tier effects", async ({ page }) => {
+  await page.goto(origin + "/order-ledger/?seed=ledger-demo");
+  const valley = page.getByRole("group", { name: "Valley" });
+  const status = page.getByRole("status");
+  const tend = page.getByRole("button", { name: "Tend" });
+  await page.getByRole("button", { name: "Hearth", exact: true }).tap();
+  await valley.getByRole("button", { name: /^Plot A1, Meadow/ }).tap();
+  await valley.getByRole("button", { name: /Hearth, Tier 1/ }).tap();
+  await tend.tap();
+  await valley.getByRole("button", { name: /Hearth, Tier 2/ }).tap();
+  await expect(status).toContainText("Hearth, Tier 2. ×1.5 & Winter warmth.");
+
+  await page.goto(origin + "/order-ledger/?seed=mill-tier-0");
+  await page.getByRole("button", { name: "Farm", exact: true }).tap();
+  await valley.getByRole("button", { name: /^Plot C1, Meadow/ }).tap();
+  const harvest = page.locator("#projected-harvest");
+  const unboostedHarvest = Number(await harvest.innerText());
+  await page.getByRole("button", { name: "Mill", exact: true }).tap();
+  await valley.getByRole("button", { name: /^Plot D1, Hill/ }).tap();
+  await valley.getByRole("button", { name: /Mill, Tier 1/ }).tap();
+  await tend.tap();
+  await valley.getByRole("button", { name: /Mill, Tier 2/ }).tap();
+  await expect(status).toContainText("Mill, Tier 2. ×2 Farm & Orchard.");
+  await expect(harvest).toHaveText(String(unboostedHarvest * 2));
 });
 
 test("game route without a trailing slash redirects and preserves the seed", async ({ request }) => {

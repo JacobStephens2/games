@@ -1,0 +1,310 @@
+:root {
+  color-scheme: light;
+  color: #292e23;
+  background: #eee9d9;
+}
+
+.ledger {
+  width: min(54rem, calc(100% - 1.5rem));
+  padding-block: 0.75rem 1rem;
+}
+
+.ledger-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.ledger h1,
+.ledger h2,
+.season-hud dd,
+.result-total {
+  font-family: Georgia, serif;
+}
+
+.ledger h1 {
+  margin: 0;
+  font-size: clamp(1.85rem, 7vw, 3.25rem);
+  letter-spacing: -0.06em;
+}
+
+.ledger h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.ledger .back {
+  margin: 0;
+  flex-shrink: 0;
+  font-size: 0.8rem;
+}
+
+.ledger :focus-visible {
+  outline: 2px solid #283a8e;
+  outline-offset: 2px;
+}
+
+.season-hud {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0.5rem 0;
+  border-radius: 0.65rem;
+  background: #283d32;
+  color: #faf4e6;
+}
+
+.season-hud div {
+  min-width: 0;
+  padding: 0.55rem 0.5rem;
+}
+
+.season-hud div + div {
+  border-left: 1px solid #627164;
+}
+
+.season-hud dt {
+  color: #eddaaa;
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.season-hud dd {
+  margin: 0;
+  font-size: clamp(1rem, 4.6vw, 1.55rem);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.season-note {
+  margin: 0.5rem 0;
+  font-size: 0.85rem;
+}
+
+.play-area {
+  display: grid;
+  gap: 0.5rem;
+  align-items: start;
+}
+
+.valley-panel,
+.orders-panel {
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid #cfc4a8;
+  border-radius: 0.65rem;
+  padding: 0.625rem;
+  background: #faf6e9;
+}
+
+.valley,
+.draft-hand {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.valley {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.ledger button {
+  box-sizing: border-box;
+  border: 1px solid #a99e83;
+  border-radius: 0.4rem;
+  padding: 0.25rem 0.5rem;
+  color: inherit;
+  background-color: #f2ebd8;
+  font: inherit;
+  font-weight: 650;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.ledger .plot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  align-items: center;
+  aspect-ratio: 1.1;
+  min-width: 0;
+  padding: 0 0 0.32rem;
+  font-size: clamp(0.61rem, 2.65vw, 0.86rem);
+}
+
+.plot::before {
+  content: "";
+  width: 60%;
+  flex: 1;
+  margin-block: 0.36rem 0.25rem;
+  border-radius: 40%;
+}
+
+.plot[data-terrain="meadow"] {
+  background: #d9e3b6;
+  border-color: #a6b384;
+}
+
+.plot[data-terrain="meadow"]::before {
+  background: repeating-linear-gradient(111deg, transparent 0 5px, #708a55 5px 7px, transparent 7px 10px);
+  clip-path: polygon(7% 76%, 31% 33%, 63% 25%, 92% 59%, 78% 83%);
+}
+
+.plot[data-terrain="river"] {
+  background: #c4e2e3;
+  border-color: #8db9bd;
+}
+
+.plot[data-terrain="river"]::before {
+  background: repeating-linear-gradient(161deg, transparent 0 4px, #4d8c9c 4px 6px, transparent 6px 9px);
+  clip-path: polygon(0 68%, 28% 24%, 64% 25%, 100% 15%, 70% 75%, 38% 81%);
+}
+
+.plot[data-terrain="hill"] {
+  background: #e9ddb5;
+  border-color: #c7b785;
+}
+
+.plot[data-terrain="hill"]::before {
+  background: #ac884e;
+  clip-path: polygon(0 83%, 30% 38%, 47% 62%, 67% 19%, 100% 83%);
+}
+
+.plot[data-terrain="brambles"] {
+  background: #ecccb9;
+  border-color: #c9a396;
+}
+
+.plot[data-terrain="brambles"]::before {
+  background: repeating-linear-gradient(47deg, transparent 0 5px, #a56351 5px 7px),
+    repeating-linear-gradient(-54deg, transparent 0 6px, #a56351 6px 8px);
+  clip-path: polygon(7% 84%, 14% 38%, 36% 18%, 55% 35%, 70% 23%, 94% 52%, 91% 84%);
+}
+
+.ledger .plot.occupied {
+  justify-content: center;
+  background: #3f5745;
+  border-color: #3f5745;
+  color: #fff7e7;
+  padding-bottom: 0;
+}
+
+.plot.occupied::before {
+  display: none;
+}
+
+.plot small {
+  color: #f1da9c;
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+
+.ledger button[aria-pressed="true"],
+.ledger .plot.buildable {
+  border-color: #465990;
+  box-shadow: inset 0 0 0 1px #465990;
+}
+
+.ledger .plot:disabled {
+  cursor: default;
+}
+
+.plot-inspector {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.plot-inspector p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.25;
+}
+
+.draft-hand {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ledger .draft-offer {
+  display: grid;
+  align-content: start;
+  gap: 0.15rem;
+  min-width: 0;
+  min-height: 66px;
+  border-top: 3px solid #b48d44;
+  text-align: left;
+  line-height: 1.1;
+}
+
+.ledger .draft-offer[aria-pressed="true"] {
+  background: #e8ecf6;
+}
+
+.draft-offer span {
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.order-controls,
+.seed-controls {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.order-controls button {
+  flex: 1;
+  font-size: 0.85rem;
+}
+
+.ledger .primary {
+  border-color: #283d32;
+  background: #283d32;
+  color: #fff7e7;
+}
+
+.seed-controls button {
+  font-size: 0.75rem;
+}
+
+.result-total {
+  margin: 0.5rem 0;
+  font-size: 1.6rem;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+.result-breakdown {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+}
+
+.result-breakdown li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.3rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid #cfc4a8;
+}
+
+@media (min-width: 46rem) {
+  .ledger {
+    padding-block: 2rem;
+  }
+
+  .play-area {
+    grid-template-columns: 3fr 2fr;
+  }
+
+  .valley-panel,
+  .orders-panel {
+    padding: 0.875rem;
+  }
+}

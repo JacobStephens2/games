@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Order Ledger</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/shared/index.css">
+    <link rel="stylesheet" href="./ledger.css">
+    <script type="module" src="./ledger.js"></script>
+  </head>
+  <body>
+    <main class="ledger">
+      <header class="ledger-header">
+        <h1>Order Ledger</h1>
+        <a class="back" href="/">All prototypes</a>
+      </header>
+
+      <dl class="season-hud">
+        <div><dt>Season</dt><dd id="season"></dd></div>
+        <div><dt>Quota</dt><dd id="quota"></dd></div>
+        <div><dt>Orders</dt><dd id="orders" data-testid="orders"></dd></div>
+        <div><dt>Harvest</dt><dd id="projected-harvest"></dd></div>
+      </dl>
+      <p class="season-note" id="season-note" hidden></p>
+
+      <div class="play-area">
+        <section class="valley-panel" aria-labelledby="valley-title">
+          <h2 id="valley-title">Valley</h2>
+          <div class="valley" id="valley" role="group" aria-labelledby="valley-title"></div>
+          <div class="plot-inspector">
+            <p id="order-status" role="status"></p>
+            <button class="primary" id="plot-order" type="button" hidden></button>
+          </div>
+        </section>
+
+        <div class="orders-panel">
+          <section id="play-orders" aria-labelledby="draft-title">
+            <h2 id="draft-title">Draft Hand</h2>
+            <div class="draft-hand" id="draft-hand" role="group" aria-labelledby="draft-title"></div>
+            <div class="order-controls">
+              <button id="redraw" type="button">Redraw</button>
+              <button class="primary" id="end-season" type="button">Harvest now</button>
+            </div>
+          </section>
+
+          <section class="harvest-result" id="harvest-result" aria-labelledby="result-title" hidden>
+            <h2 id="result-title" tabindex="-1"></h2>
+            <p class="result-total" id="result-total"></p>
+            <ul class="result-breakdown" id="result-breakdown"></ul>
+            <button class="primary" id="next-season" type="button" hidden>Next Season</button>
+          </section>
+        </div>
+      </div>
+
+      <footer class="seed-controls" id="seed-controls" aria-label="Seed controls"></footer>
+    </main>
+  </body>
+</html>
