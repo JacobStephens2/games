@@ -28,7 +28,7 @@ test("a bent edge-to-edge crack rewards four Golden Fish at 17% of their value",
 
   assert.equal(first.cleared, 17);
   assert.equal(first.score, 68);
-  assert.deepEqual(first.capture, { chunkPercent: 17, fishCaught: 4, fishScore: 68, pikeTrapped: 0, pikeScore: 0 });
+  assert.deepEqual(first.capture, { chunkPercent: 17, fishCaught: 4, fishScore: 68, pikeTrapped: 0, pikeScore: 0, trappedPike: [] });
   assert.equal(first.fish.length, 3);
   assert.equal(first.cut, null);
 
@@ -85,11 +85,14 @@ test("lifting mid-cut leaves the pond unchanged and a diagonal cut clears exactl
 });
 
 test("sealing a Pike in the smaller chunk removes it and scores a bonus", () => {
-  const pond = drag(createPond("first snow"), { x: 0, y: 80 }, { x: 2, y: 60 }, { x: 100, y: 60 });
+  const initial = createPond("first snow");
+  const pond = drag(initial, { x: 0, y: 80 }, { x: 2, y: 60 }, { x: 100, y: 60 });
 
   assert.equal(pond.cleared, 39.8);
   assert.equal(pond.lives, 3);
-  assert.deepEqual(pond.capture, { chunkPercent: 39.8, fishCaught: 3, fishScore: 119, pikeTrapped: 1, pikeScore: 100 });
+  assert.deepEqual(pond.capture, {
+    chunkPercent: 39.8, fishCaught: 3, fishScore: 119, pikeTrapped: 1, pikeScore: 100, trappedPike: [initial.pike[1]],
+  });
   assert.equal(pond.score, 219);
   assert.equal(pond.pike.length, 1);
   assert.notEqual(advancePike(pond, 1).pike[0].x, pond.pike[0].x);

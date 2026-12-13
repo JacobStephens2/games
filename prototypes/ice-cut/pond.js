@@ -1,5 +1,5 @@
 import { createRandom } from "../shared/seed.js";
-import { along, crossesCrack, iceArea, iceSpans, insideIce, samePoint, segmentsWithin, splitIce } from "./geometry.js";
+import { along, crossesCrack, iceArea, iceSpans, insideIce, remainingIceAfterCut, samePoint, segmentsWithin } from "./geometry.js";
 
 export const POND_SIZE = 100;
 export const PIKE_RADIUS = 1.8;
@@ -123,36 +123,42 @@ function patrolInIce(pike, ice) {
 }
 
 function commitCut(pond, points) {
-  const ice = splitIce(pond.ice, points);
+  const ice = remainingIceAfterCut(pond.ice, points);
   if (!ice) return { ...pond, cut: null, notice: "canceled" };
   // Discard floating-point noise before comparing an exact cut with the clear goal.
   const remaining = iceArea(ice) / POND_SIZE ** 2;
   const cleared = Number(((1 - remaining) * 100).toFixed(8));
   const chunkPercent = Number((cleared - pond.cleared).toFixed(8));
   const fish = pond.fish.filter((position) => insideIce(ice, position));
-  const pike = pond.pike.filter((position) => insideIce(ice, position));
+  const pike = [];
+  const trappedPike = [];
+  for (const position of pond.pike) {
+    (insideIce(ice, position) ? pike : trappedPike).push(position);
+  }
   const fishCaught = pond.fish.length - fish.length;
-  const pikeTrapped = pond.pike.length - pike.length;
+  const pikeTrapped = trappedPike.length;
   const fishScore = Math.round(fishCaught * pond.fishValue * chunkPercent / 100);
   const pikeScore = pikeTrapped * PIKE_BONUS;
   return {
     ...pond, ice, cleared, fish,
     pike: pike.map((position) => patrolInIce(position, ice)),
     score: pond.score + fishScore + pikeScore,
-    capture: { chunkPercent, fishCaught, fishScore, pikeTrapped, pikeScore },
+    capture: { chunkPercent, fishCaught, fishScore, pikeTrapped, pikeScore, trappedPike },
     cut: null,
     notice: cleared >= CLEAR_GOAL ? "cleared" : "captured",
   };
 }
 
-export function extendCut(pond, cursor) {
+export function extendCut(pond, cursor, { completingOnly = false } = {}) {
   const { cut, ice } = pond;
   if (!cut || samePoint(cut.cursor, cursor)) return pond;
 
   const [span] = iceSpans(ice, cut.cursor, cursor);
-  if (!span) return { ...pond, cut: { ...cut, cursor } };
+  if (!span) return completingOnly ? pond : { ...pond, cut: { ...cut, cursor } };
 
   const [entry, exit] = span;
+  const reachesSnow = exit < 1 || !insideIce(ice, cursor);
+  if (completingOnly && !reachesSnow) return pond;
   const points = cut.points.length ? cut.points : [along(cut.cursor, cursor, entry)];
   const tip = along(cut.cursor, cursor, exit);
   if (crossesCrack(points, tip)) return { ...pond, cut: null, notice: "canceled" };
@@ -161,6 +167,6 @@ export function extendCut(pond, cursor) {
   }
 
   const crack = [...points, tip];
-  if (exit < 1 || !insideIce(ice, cursor)) return commitCut(pond, crack);
+  if (reachesSnow) return commitCut(pond, crack);
   return { ...pond, cut: { cursor, points: crack }, notice: "drawing" };
 }

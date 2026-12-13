@@ -238,8 +238,12 @@ body {
 }
 
 #copy-status {
-  margin: 0.5rem 0 0;
+  margin: 0;
   font-size: 0.82rem;
+}
+
+#copy-status:not(:empty) {
+  margin-top: 0.5rem;
 }
 
 #copy-text {

@@ -5,7 +5,7 @@ import { advancePike, beginCut, cancelCut, captureSince, CLEAR_GOAL, extendCut, 
 import { createPondView } from "./pond-view.js";
 import { createRun, updateRun } from "./run.js";
 
-const THUMB_OFFSET = 28;
+const THUMB_OFFSET = 40;
 const HIT_STOP_MS = 180;
 const messages = {
   ready: "Clear 80% to advance.",
@@ -73,7 +73,7 @@ function showResult() {
   const destination = new URL("https://api.whatsapp.com/send");
   destination.searchParams.set("text", card);
   share.href = destination.href;
-  copyStatus.hidden = true;
+  show(copyStatus, "");
   copyText.hidden = true;
   copy.onclick = () => copyWhatsAppResult(card, { status: copyStatus, fallback: copyText });
   show(resultTitle, run.status === "victory" ? "Victory" : "Game Over");
@@ -89,10 +89,11 @@ function addReward(text, pike = false) {
   rewards.append(tag);
 }
 
-function showCapture(capture) {
+function showCapture(capture, clearedIce) {
   const { chunkPercent, fishCaught, fishScore, pikeTrapped, pikeScore } = capture;
   if (fishCaught) addReward(`${fishCaught} Golden Fish × ${percentage.format(chunkPercent)}%  +${fishScore}`);
   if (pikeTrapped) addReward(`${pikeTrapped} Pike trapped  +${pikeScore}`, true);
+  view.animateCapture(capture.trappedPike, clearedIce, performance.now());
   audio.capture(capture);
 }
 
@@ -109,7 +110,7 @@ function play(pond) {
     audio.loseLife();
   } else if (capture) {
     endDrag();
-    showCapture(capture);
+    showCapture(capture, pond.cleared >= CLEAR_GOAL ? previous.ice : null);
     if (run.status === "victory") showResult();
   }
   if (run.pond !== pond || pond.notice !== previous.notice) updateHud();
@@ -118,8 +119,14 @@ function play(pond) {
 function aim(event) {
   const bounds = canvas.getBoundingClientRect();
   const contact = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
-  guide = { contact, cursor: { x: contact.x, y: contact.y - THUMB_OFFSET } };
-  return view.toPond(guide.cursor);
+  // Taper the offset near the bottom so the thumb can still reach its snow bank.
+  const offset = event.pointerType === "touch" ? Math.min(THUMB_OFFSET, 2 * Math.max(0, bounds.height - contact.y)) : 0;
+  const cursor = {
+    x: Math.max(0, Math.min(bounds.width, contact.x)),
+    y: Math.max(0, Math.min(bounds.height, contact.y - offset)),
+  };
+  guide = event.pointerType === "touch" ? { contact, cursor } : null;
+  return view.toPond(cursor);
 }
 
 function endDrag() {
@@ -157,7 +164,11 @@ function cancelDrag(event) {
   play(cancelCut(run.pond));
 }
 
-canvas.addEventListener("pointerup", cancelDrag);
+canvas.addEventListener("pointerup", (event) => {
+  if (event.pointerId !== pointerId) return;
+  play(extendCut(run.pond, aim(event), { completingOnly: true }));
+  cancelDrag(event);
+});
 canvas.addEventListener("pointercancel", cancelDrag);
 canvas.addEventListener("lostpointercapture", cancelDrag);
 
@@ -168,6 +179,7 @@ mountSeedControls(document.querySelector("#seed-controls"), (seed) => {
   canvas.classList.remove("hit-stop");
   result.hidden = true;
   rewards.replaceChildren();
+  view.resetEffects();
   updateHud();
 }, { replayLabel: "Replay Seed" });
 
@@ -179,7 +191,7 @@ function frame(now) {
   const seconds = (now - Math.max(lastFrame, hitStopUntil)) / 1000;
   play(advancePike(run.pond, Math.min(seconds, 0.1)));
   lastFrame = now;
-  view.draw(run.pond, guide);
+  view.draw(run.pond, guide, now);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

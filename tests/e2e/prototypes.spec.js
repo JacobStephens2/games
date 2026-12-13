@@ -29,16 +29,54 @@ test.afterAll(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
 });
 
+function pondTouchY({ y, height }, percent) {
+  const snowBankHeight = 42;
+  const thumbOffset = 40;
+  return y + snowBankHeight + (height - 2 * snowBankHeight) * percent / 100 + thumbOffset;
+}
+
 async function horizontalPondCut(page, context) {
   const bounds = await page.getByRole("img", { name: "Frozen pond" }).boundingBox();
   const touch = await context.newCDPSession(page);
   return async (percent) => {
-    // The ice has 42px of snow above and below, and the cursor sits 28px above the thumb.
-    const y = bounds.y + 42 + (bounds.height - 84) * percent / 100 + 28;
+    const y = pondTouchY(bounds, percent);
     await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: bounds.x + 8, y }] });
     await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: bounds.x + bounds.width - 8, y }] });
     await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   };
+}
+
+async function recordPondFrames(page, selector, label, crop, duration) {
+  const canvas = page.getByRole("img", { name: "Frozen pond" });
+  await canvas.evaluate((element, { selector, label, crop, duration }) => {
+    const context = element.getContext("2d");
+    const { width, height } = element.getBoundingClientRect();
+    const [left, top, right, bottom] = crop;
+    const x = Math.round((24 + (width - 48) * left) * devicePixelRatio);
+    const y = Math.round((42 + (height - 84) * top) * devicePixelRatio);
+    const sampleWidth = Math.round((width - 48) * (right - left) * devicePixelRatio);
+    const sampleHeight = Math.round((height - 84) * (bottom - top) * devicePixelRatio);
+    const signatures = new Set();
+    let started;
+    window.pondFrameCount = new Promise((resolve) => {
+      function sample(now) {
+        if (document.querySelector(selector).textContent === label) {
+          started ??= now;
+          const { data } = context.getImageData(x, y, sampleWidth, sampleHeight);
+          let signature = 5381;
+          for (const channel of data) signature = Math.imul(33, signature) ^ channel;
+          signatures.add(signature);
+          if (now - started >= duration) {
+            resolve(signatures.size);
+            return;
+          }
+        }
+        requestAnimationFrame(sample);
+      }
+      requestAnimationFrame(sample);
+    });
+  }, { selector, label, crop, duration });
+  return () => page.evaluate(() => window.pondFrameCount);
 }
 
 test("mobile landing fits the viewport and every game link opens cleanly", async ({ page }) => {
@@ -82,7 +120,7 @@ test("Ice Cut mobile drags cancel safely, capture ice and Golden Fish, and repla
   const left = bounds.x + 8;
   const middle = bounds.x + bounds.width / 2;
   const right = bounds.x + bounds.width - 8;
-  const y = bounds.y + bounds.height * 0.28;
+  const y = pondTouchY(bounds, 20);
   const touch = await context.newCDPSession(page);
   const start = (x) => touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
   const move = (x) => touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
@@ -113,6 +151,40 @@ test("Ice Cut mobile drags cancel safely, capture ice and Golden Fish, and repla
   await expect(page.getByText("0%", { exact: true })).toBeVisible();
   await expect(page.getByText("3", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/seed=first\+snow/);
+});
+
+test("Ice Cut commits when the first sample on snow is the pointerup", async ({ page, context }) => {
+  await page.goto(origin + "/ice-cut/?seed=first+snow");
+  const { x, y: top, width, height } = await page.locator("canvas").boundingBox();
+  const y = top + height * 0.28;
+  const session = await context.newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + width / 2, y: top + 16 }] });
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await session.send("Input.dispatchMouseEvent", { type: "mousePressed", x: x + 8, y, button: "left", buttons: 1, clickCount: 1 });
+  await session.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + width / 2, y, button: "none", buttons: 1 });
+  await expect(page.locator("#notice")).toHaveText("Keep dragging to snow.");
+  await session.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: x + width - 8, y, button: "left", buttons: 0, clickCount: 1 });
+  await expect(page.locator("#cleared")).toHaveText(/^[1-9]\d*%$/);
+  await expect(page.locator("#lives")).toHaveText("3");
+});
+
+test("Ice Cut keeps the touch cursor visible on the top snow bank", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    const arc = CanvasRenderingContext2D.prototype.arc;
+    CanvasRenderingContext2D.prototype.arc = function (x, y, radius, ...args) {
+      if (radius === 6) window.cursorY = y;
+      return arc.call(this, x, y, radius, ...args);
+    };
+  });
+  await page.goto(origin + "/ice-cut/?seed=first+snow");
+  const { x, y, width } = await page.locator("canvas").boundingBox();
+  const touch = await context.newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchStart", touchPoints: [{ x: x + width / 2, y: y + 16 }],
+  });
+  await page.waitForFunction(() => typeof window.cursorY === "number");
+  expect(await page.evaluate(() => window.cursorY)).toBeGreaterThanOrEqual(0);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 });
 
 test("Ice Cut keeps the pond, status and replay in view on a short landscape phone", async ({ page }) => {
@@ -154,6 +226,7 @@ test("Ice Cut mobile result shares the exact seed and lets players replay or swi
   }
   await expect(page.getByRole("heading", { name: "Game Over" })).toBeFocused();
   const result = page.getByRole("region", { name: "Game Over" });
+  await expect(result.getByRole("status")).toHaveCount(1);
   await expect(result).toContainText("Total score");
   await expect(result).toContainText("Biggest single slice");
   const [destination] = await Promise.all([
@@ -206,6 +279,34 @@ test("Ice Cut lets a Golden Fish reward finish floating after an empty cut", asy
   await expect(popup).toBeVisible();
 });
 
+test("Ice Cut draws a shatter when a Pike is trapped", async ({ page, context }) => {
+  await page.goto(origin + "/ice-cut/?seed=first+snow");
+  const cut = await horizontalPondCut(page, context);
+  await cut(20);
+  await cut(40);
+  const frames = await recordPondFrames(page, "#cleared", "61%", [0, 0.4, 1, 0.605], 350);
+  await cut(61);
+  await expect(page.getByText("1 Pike trapped", { exact: false })).toBeVisible();
+  expect(await frames()).toBeGreaterThan(1);
+});
+
+test("Ice Cut draws a shatter while advancing to the next pond", async ({ page, context }) => {
+  await page.goto(origin + "/ice-cut/?seed=first+snow");
+  const cut = await horizontalPondCut(page, context);
+  for (const percent of [20, 40, 61]) await cut(percent);
+  // Sample the departing ice away from both the Pike splash and Pond 2's fish.
+  const frames = await recordPondFrames(page, "#pond-number", "2 / 3", [0, 0.79, 0.3, 0.81], 350);
+  await cut(80.4);
+  await expect(page.locator("#pond-number")).toHaveText("2 / 3");
+  expect(await frames()).toBeGreaterThan(1);
+});
+
+test("Ice Cut shimmers the first pond's Golden Fish", async ({ page }) => {
+  await page.goto(origin + "/ice-cut/?seed=first+snow");
+  const frames = await recordPondFrames(page, "#pond-number", "1 / 3", [0.12, 0.116, 0.25, 0.19], 1200);
+  expect(await frames()).toBeGreaterThan(1);
+});
+
 test("Ice Cut scrapes during an activated drag and drops a scrape when the first touch cancels", async ({ page, context }) => {
   await page.addInitScript(() => {
     window.oscillatorStarts = [];
@@ -221,8 +322,9 @@ test("Ice Cut scrapes during an activated drag and drops a scrape when the first
   const read = async (expression) => (await touch.send("Runtime.evaluate", {
     expression, returnByValue: true, userGesture: false, awaitPromise: true,
   })).result.value;
-  const { x, y: top, width, height } = await read("document.querySelector('canvas').getBoundingClientRect().toJSON()");
-  const y = top + 42 + (height - 84) * 0.2 + 28;
+  const bounds = await read("document.querySelector('canvas').getBoundingClientRect().toJSON()");
+  const { x, width } = bounds;
+  const y = pondTouchY(bounds, 20);
   const startCut = async () => {
     await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + 8, y }] });
     await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + width / 2, y }] });

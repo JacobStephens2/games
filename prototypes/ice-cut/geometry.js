@@ -117,7 +117,7 @@ function boundaryBetween(ice, start, end) {
   return corners;
 }
 
-export function splitIce(ice, crack) {
+export function remainingIceAfterCut(ice, crack) {
   const start = boundaryPosition(ice, crack[0]);
   const end = boundaryPosition(ice, crack.at(-1));
   if (start === null || end === null || samePoint(crack[0], crack.at(-1))) return null;
