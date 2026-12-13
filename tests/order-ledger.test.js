@@ -140,8 +140,21 @@ test("Harvest Cascade lists Holdings in Valley order and shows the Multiplier th
   equal(harvest.steps[0].total, 14.625);
   equal(harvest.steps[1].factor, 1.625);
   equal(harvest.steps[1].applies, true);
-  equal(harvest.steps[2].strengthens, true);
+  equal(harvest.steps[2].bonusFactor, 1.25);
   equal(harvest.steps[3].applies, false);
+});
+
+test("a Plot cleared and built on in the same Season animates once with both contributions", () => {
+  let run = startRun("ledger-demo");
+  const plotIndex = run.valley.findIndex(({ terrain }) => terrain === "Brambles");
+  run = applyOrder(run, { type: "Clear", plotIndex });
+  run = applyOrder(run, { type: "Build", holding: "Quarry", plotIndex });
+  const { steps, total } = endSeason(run).harvest;
+  equal(steps.length, 1);
+  equal(steps[0].kind, "Producer");
+  equal(steps[0].clearedHarvest, 10);
+  equal(steps[0].harvest, 23);
+  equal(total, 23);
 });
 
 test("the fourth Order closes the Season and its surplus cannot pay the next Quota", () => {

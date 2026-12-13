@@ -120,6 +120,7 @@ test("Order Ledger dismisses its hint, mutes, and shares the exact active seed o
   await harvest.tap();
   await expect(page.getByRole("heading", { name: "Quota missed" })).toBeFocused();
   await expect(page.getByText("Cumulative Harvest", { exact: true })).toBeVisible();
+  await expect(page.locator('#share-status[role="status"]')).not.toHaveCSS("display", "none");
   await share.tap();
   await expect(page.getByText("Result copied for WhatsApp.")).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
@@ -139,7 +140,7 @@ test("Order Ledger dismisses its hint, mutes, and shares the exact active seed o
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`\n${page.url()}`);
 });
 
-test("Order Ledger's Harvest Cascade plays rising plucks and respects Mute", async ({ page }) => {
+async function recordHarvestNotes(page) {
   await page.addInitScript(() => {
     window.harvestNotes = [];
     const start = OscillatorNode.prototype.start;
@@ -148,6 +149,10 @@ test("Order Ledger's Harvest Cascade plays rising plucks and respects Mute", asy
       return start.apply(this, args);
     };
   });
+}
+
+test("Order Ledger's Harvest Cascade plays rising plucks and respects Mute", async ({ page }) => {
+  await recordHarvestNotes(page);
   await page.goto(origin + "/order-ledger/?seed=mill-tier-0");
   const harvestPair = async () => {
     await page.getByRole("button", { name: "Farm", exact: true }).tap();
@@ -169,6 +174,72 @@ test("Order Ledger's Harvest Cascade plays rising plucks and respects Mute", asy
   await page.getByRole("button", { name: "Mute", exact: true }).tap();
   await harvestPair();
   expect(await page.evaluate(() => window.harvestNotes)).toEqual(notes);
+});
+
+test("Cleared Brambles play a rising pluck and pop on each Plot during the Harvest Cascade", async ({ page }) => {
+  await recordHarvestNotes(page);
+  await page.addInitScript(() => {
+    window.harvestPops = [];
+    const observePops = (changes) => {
+      for (const change of changes) {
+        for (const node of change.addedNodes) {
+          if (node instanceof HTMLElement && node.matches(".harvest-pop")) {
+            window.harvestPops.push({ plot: change.target.getAttribute("aria-label"), value: node.textContent });
+          }
+        }
+      }
+    };
+    new MutationObserver(observePops).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto(origin + "/order-ledger/?seed=ledger-demo");
+  for (let order = 0; order < 3; order += 1) {
+    await page.getByRole("button", { name: /, Brambles$/ }).first().tap();
+    await page.getByRole("button", { name: "Clear", exact: true }).tap();
+  }
+  await page.getByRole("button", { name: "Harvest now" }).tap();
+  await expect(page.getByRole("heading", { name: "Quota met", exact: true })).toBeFocused();
+  expect(await page.evaluate(() => window.harvestPops)).toEqual([
+    { plot: "Plot B1, Meadow", value: "+10 Clear" },
+    { plot: "Plot C2, Meadow", value: "+10 Clear" },
+    { plot: "Plot B5, Meadow", value: "+10 Clear" },
+  ]);
+  const notes = await page.evaluate(() => window.harvestNotes);
+  expect(notes).toHaveLength(3);
+  expect(notes[1].pitch).toBeGreaterThan(notes[0].pitch);
+  expect(notes[2].pitch).toBeGreaterThan(notes[1].pitch);
+});
+
+test("Order Ledger previews Winter dormancy and adjacent warmth in Autumn", async ({ page }) => {
+  await page.goto(origin + "/order-ledger/?seed=ledger-demo");
+  await page.getByRole("button", { name: "Quarry", exact: true }).tap();
+  await page.getByRole("button", { name: "Plot B2, Hill", exact: true }).tap();
+  for (const tier of [1, 2]) {
+    await page.getByRole("button", { name: new RegExp(`Quarry, Tier ${tier}`) }).tap();
+    await page.getByRole("button", { name: "Tend", exact: true }).tap();
+  }
+  const harvest = page.getByRole("button", { name: "Harvest now" });
+  const charterDraft = page.getByRole("group", { name: "Choose a Charter" });
+  await harvest.tap();
+  await charterDraft.getByRole("button", { name: /^Land Grant/ }).tap();
+  await page.getByRole("button", { name: /, Brambles$/ }).first().tap();
+  await page.getByRole("button", { name: "Clear", exact: true }).tap();
+  await harvest.tap();
+  await charterDraft.getByRole("button", { name: /^Early Rains/ }).tap();
+  await expect(page.getByText("Next Winter", { exact: true })).toBeVisible();
+  await expect(page.locator("#next-rule")).toHaveText(/dormant.*adjacent Hearth.*Mill for Farms/i);
+});
+
+test("a Hearth shows how much it boosts the adjacent Mill in the Harvest Cascade", async ({ page }) => {
+  await page.goto(origin + "/order-ledger/?seed=hearth-chain-52");
+  for (const [holding, plot] of [["Farm", "Plot A1, Meadow"], ["Mill", "Plot B1, Hill"], ["Hearth", "Plot C1, Meadow"]]) {
+    await page.getByRole("button", { name: holding, exact: true }).tap();
+    await page.getByRole("button", { name: plot, exact: true }).tap();
+  }
+  await page.getByRole("button", { name: "Harvest now" }).tap();
+  const hearth = page.getByRole("button", { name: /Plot C1, Meadow, Hearth/ });
+  await expect(hearth.locator(".harvest-pop")).toHaveText("×1.25 Multiplier bonus");
+  await page.getByText("Harvest breakdown", { exact: true }).tap();
+  await expect(page.getByText("Hearth · Plot C1 · Tier 1")).toHaveText(/×1\.25 Multiplier bonus/);
 });
 
 test("occupied Plots keep their terrain visible in the Valley", async ({ page }) => {

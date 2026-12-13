@@ -324,6 +324,7 @@
   outline: 2px solid #b48d44;
   outline-offset: 1px;
   background: #304849;
+  color: #fff7e7;
 }
 
 .harvest-pop {
@@ -332,6 +333,7 @@
   left: 50%;
   width: max-content;
   max-width: 7rem;
+  overflow-wrap: anywhere;
   transform: translate(-50%, -40%);
   padding: 0.15rem 0.4rem;
   border-radius: 0.35rem;
@@ -409,9 +411,13 @@
 
 #charter-replacement,
 #cascade-step,
-#share-status {
+#share-status:not(:empty) {
   margin: 0.45rem 0;
   font-size: 0.85rem;
+}
+
+#share-status:empty {
+  margin: 0;
 }
 
 .run-stats {

@@ -2,6 +2,9 @@ import { createRandom } from "../shared/seed.js";
 
 export const CHARTER_SLOTS = 4;
 
+const SPRING_BONUS = 0.5;
+const SUMMER_BONUS = 0.5;
+
 const CHARTERS = [
   { id: "river-farms", name: "River Rights", description: "Farms gain +2 per adjacent River.", effects: { river: 2 } },
   { id: "orchard-neighbors", name: "Orchard Guild", description: "Orchards gain +2 per adjacent Farm or Orchard.", effects: { orchard: 2 } },
@@ -12,8 +15,8 @@ const CHARTERS = [
   { id: "clear-bonus", name: "Land Grant", description: "Clear gives +5 extra Harvest.", effects: { clear: 5 } },
   { id: "winter-crops", name: "Frost Cloth", description: "Farms & Orchards stay active in Winter.", effects: { winterCrops: true } },
   { id: "tended-producers", name: "Deep Roots", description: "Tier 2+ Producers gain +4 base Harvest.", effects: { tended: 4 } },
-  { id: "spring-crops", name: "Early Rains", description: "In Spring, Farm & Orchard Harvest doubles.", effects: { spring: 0.5 } },
-  { id: "summer-trade", name: "Long Summer", description: "In Summer, River & Market bonuses double.", effects: { summer: 0.5 } },
+  { id: "spring-crops", name: "Early Rains", description: `Spring crop bonus rises by ${SPRING_BONUS * 100} percentage points.`, effects: { spring: SPRING_BONUS } },
+  { id: "summer-trade", name: "Long Summer", description: `Summer River & Market bonuses rise by ${SUMMER_BONUS * 100} percentage points.`, effects: { summer: SUMMER_BONUS } },
   { id: "meadow-producers", name: "Homestead", description: "Producers on Meadows gain +3 base Harvest.", effects: { meadow: 3 } },
 ];
 

@@ -143,14 +143,15 @@ function renderDraft() {
   }
 }
 
-function stepValue(step) {
+function holdingValue(step) {
   if (step.dormant) return "Dormant";
-  if ("total" in step) {
+  if (step.kind === "Producer") {
     const yieldText = `+${number.format(step.total)}`;
     return step.multiplier > 1 ? `${yieldText} (×${number.format(step.multiplier)})` : yieldText;
   }
-  if (step.applies) return `×${number.format(step.factor)}${step.strengthens ? " & Hearth boost" : ""}`;
-  return step.strengthens ? "Hearth boost" : "No boost";
+  const bonus = step.bonusFactor ? `×${number.format(step.bonusFactor)} Multiplier bonus` : "";
+  if (step.applies) return `×${number.format(step.factor)}${bonus ? ` & ${bonus}` : ""}`;
+  return bonus || "No boost";
 }
 
 function seasonReached() {
@@ -164,8 +165,8 @@ function renderResult() {
   const finished = victory || !passed;
   resultTitle.textContent = victory ? "Victory" : passed ? "Quota met" : "Quota missed";
   byId("result-total").textContent = `${number.format(total)} / ${number.format(run.season.quota)} Harvest`;
-  const lines = steps.map((step) => (
-    [`${step.type} · ${plotName(step.plotIndex)} · Tier ${step.tier}`, stepValue(step)]
+  const lines = steps.filter(({ kind }) => kind !== "Clear").map((step) => (
+    [`${step.type} · ${plotName(step.plotIndex)} · Tier ${step.tier}`, holdingValue(step)]
   ));
   if (clearBonus) lines.push(["Cleared Brambles", `+${number.format(clearBonus)}`]);
   if (!lines.length) lines.push(["No Producers or cleared Brambles", "0"]);
@@ -184,7 +185,7 @@ function renderResult() {
   if (finished) {
     byId("cumulative-harvest").textContent = number.format(run.cumulativeHarvest);
     byId("season-reached").textContent = seasonReached();
-    shareStatus.hidden = true;
+    shareStatus.textContent = "";
     shareFallback.hidden = true;
     byId("run-summary").append(seedControls);
   } else {
@@ -246,7 +247,7 @@ function renderActiveCharters() {
 
 async function showHarvest(message) {
   const closedRun = run;
-  const { steps, clearBonus, total } = closedRun.harvest;
+  const { steps, total } = closedRun.harvest;
   render(message);
   const harvestHud = byId("projected-harvest");
   const cascadeStep = byId("cascade-step");
@@ -261,15 +262,16 @@ async function showHarvest(message) {
 
   for (const [index, step] of steps.entries()) {
     const plot = valley.children[step.plotIndex];
-    const value = stepValue(step);
+    const clearValue = step.clearedHarvest ? `+${number.format(step.clearedHarvest)} Clear` : "";
+    const value = step.kind === "Clear" ? clearValue : [holdingValue(step), clearValue].filter(Boolean).join(" · ");
     const pop = document.createElement("span");
     pop.className = "harvest-pop";
     pop.setAttribute("aria-hidden", "true");
     pop.textContent = value;
     plot.append(pop);
     plot.classList.add("harvesting");
-    cascadeStep.textContent = `${step.type} · ${plotName(step.plotIndex)} · ${value}`;
-    runningHarvest += step.total ?? 0;
+    cascadeStep.textContent = `${step.type ?? "Cleared Brambles"} · ${plotName(step.plotIndex)} · ${value}`;
+    runningHarvest += step.harvest;
     harvestHud.textContent = number.format(runningHarvest);
     void audio.playPluck(220 * 2 ** (index / 12));
     await pause(stepTime);
@@ -277,12 +279,7 @@ async function showHarvest(message) {
     plot.classList.remove("harvesting");
     pop.remove();
   }
-  if (clearBonus) {
-    harvestHud.textContent = number.format(total);
-    cascadeStep.textContent = `Cleared Brambles · +${number.format(clearBonus)}`;
-    await pause(380);
-    if (run !== closedRun) return;
-  }
+  harvestHud.textContent = number.format(total);
   renderResult();
 }
 

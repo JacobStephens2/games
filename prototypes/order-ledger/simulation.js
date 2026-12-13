@@ -20,11 +20,13 @@ const HOLDING_RULES = {
   Hearth: { bonus: 0.25 },
 };
 const HOLDINGS = Object.keys(HOLDING_RULES);
+const SPRING_CROP_BONUS = 0.5;
+const SUMMER_TRADE_BONUS = 0.5;
 const SEASON_RULES = {
-  Spring: { modifier: "Farms & Orchards +50%.", cropFactor: 1.5 },
-  Summer: { modifier: "River & Market bonuses +50%.", tradeFactor: 1.5 },
+  Spring: { modifier: `Farms & Orchards +${SPRING_CROP_BONUS * 100}%.`, cropFactor: 1 + SPRING_CROP_BONUS },
+  Summer: { modifier: `River & Market bonuses +${SUMMER_TRADE_BONUS * 100}%.`, tradeFactor: 1 + SUMMER_TRADE_BONUS },
   Autumn: { modifier: "Tier 2+ Holdings score twice.", repeatTended: true },
-  Winter: { modifier: "Hearth warms both crops. Mill warms Farms.", dormantCrops: true },
+  Winter: { modifier: "Dormant crops need an adjacent Hearth (or Mill for Farms).", dormantCrops: true },
 };
 const SEASONS = Object.keys(SEASON_RULES);
 const DRAFT_SIZE = 3;
@@ -54,6 +56,7 @@ export function startRun(seed) {
     season: seasonAt(1),
     orders: ORDERS_PER_SEASON,
     clearBonus: 0,
+    clearedBrambles: [],
     harvest: null,
     cumulativeHarvest: 0,
     charters: [],
@@ -86,10 +89,14 @@ const ORDER_RULES = {
   },
   Clear: {
     allowed: (plot) => plot?.terrain === "Brambles",
-    apply: (run, { plotIndex }) => ({
-      valley: run.valley.with(plotIndex, { terrain: "Meadow", holding: null }),
-      clearBonus: run.clearBonus + clearHarvestBonus(run),
-    }),
+    apply(run, { plotIndex }) {
+      const bonus = clearHarvestBonus(run);
+      return {
+        valley: run.valley.with(plotIndex, { terrain: "Meadow", holding: null }),
+        clearBonus: run.clearBonus + bonus,
+        clearedBrambles: [...run.clearedBrambles, { plotIndex, bonus }],
+      };
+    },
   },
   Redraw: {
     allowed: () => true,
@@ -171,21 +178,21 @@ function multiplierAt(valley, plotIndex, holding, { seasonRule, tradeFactor, eff
   }
 
   // A Hearth scales the adjacent Multiplier's bonus using its own Tier effect.
-  const hearths = neighbors.filter(({ holding }) => holding?.type === "Hearth");
-  for (const { holding: hearth } of hearths) {
+  const hearths = neighbors.filter(({ holding }) => holding?.type === "Hearth").map(({ plotIndex: hearthIndex, holding: hearth }) => {
     const hearthBonus = holdingEffect("Hearth", hearth.tier).bonus + (effects.hearth ?? 0);
-    bonus *= (1 + hearthBonus) ** scoringTimes(seasonRule, hearth.tier);
-  }
+    return { plotIndex: hearthIndex, factor: (1 + hearthBonus) ** scoringTimes(seasonRule, hearth.tier) };
+  });
+  for (const hearth of hearths) bonus *= hearth.factor;
   return {
-    plotIndex, type, tier,
+    kind: "Multiplier", plotIndex, type, tier,
     factor: (1 + bonus) ** scoringTimes(seasonRule, tier),
     applies: false,
-    strengthens: false,
-    hearths: hearths.map(({ plotIndex }) => plotIndex),
+    bonusFactor: null,
+    hearths,
   };
 }
 
-export function calculateHarvest({ valley, season, clearBonus, charters = [] }) {
+export function calculateHarvest({ valley, season, clearBonus, clearedBrambles = [], charters = [] }) {
   const seasonRule = SEASON_RULES[season.name];
   const effects = charterEffects(charters);
   const tradeFactor = seasonRule.tradeFactor ? seasonRule.tradeFactor + (effects.summer ?? 0) : 1;
@@ -219,13 +226,23 @@ export function calculateHarvest({ valley, season, clearBonus, charters = [] }) 
         if (!boost || (boost.type === "Mill" && !isCrop(type))) continue;
         multiplier *= boost.factor;
         boost.applies = true;
-        for (const hearth of boost.hearths) multipliers.get(hearth).strengthens = true;
+        for (const hearth of boost.hearths) multipliers.get(hearth.plotIndex).bonusFactor = hearth.factor;
       }
     }
-    producerResults.push({ plotIndex, type, tier, base, multiplier, dormant, total: base * multiplier });
+    producerResults.push({ kind: "Producer", plotIndex, type, tier, base, multiplier, dormant, total: base * multiplier });
   }
 
-  const steps = [...producerResults, ...multipliers.values()].sort((a, b) => a.plotIndex - b.plotIndex);
+  const holdingResults = new Map([...producerResults, ...multipliers.values()].map((result) => [result.plotIndex, result]));
+  const cleared = new Map(clearedBrambles.map(({ plotIndex, bonus }) => [plotIndex, bonus]));
+  const steps = valley.flatMap((_, plotIndex) => {
+    const holding = holdingResults.get(plotIndex);
+    const clearedHarvest = cleared.get(plotIndex) ?? 0;
+    if (!holding && !clearedHarvest) return [];
+    return [{
+      ...holding, kind: holding?.kind ?? "Clear", plotIndex, clearedHarvest,
+      harvest: (holding?.total ?? 0) + clearedHarvest,
+    }];
+  });
   const total = producerResults.reduce((sum, result) => sum + result.total, clearBonus);
   return { steps, producerResults, clearBonus, total, passed: total >= season.quota };
 }
@@ -264,6 +281,7 @@ export function advanceSeason(run, { charterId, replaceSlot } = {}) {
     season: seasonAt(run.season.number + 1),
     orders: ORDERS_PER_SEASON,
     clearBonus: 0,
+    clearedBrambles: [],
     harvest: null,
     charters,
     charterDraft: [],
