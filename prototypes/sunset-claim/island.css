@@ -108,7 +108,7 @@
 
 .island {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--board-size), minmax(0, 1fr));
   gap: 3px;
   padding: 4px;
   border: 3px solid #344d4b;
@@ -150,8 +150,6 @@
   position: relative;
   display: grid;
   place-items: center;
-  min-width: 0;
-  min-height: 0;
   aspect-ratio: 1;
   padding: 0;
   border-color: transparent;
@@ -253,7 +251,13 @@
   display: block;
   color: var(--muted);
   font-size: 0.68rem;
-  white-space: nowrap;
+}
+
+.tools button:disabled {
+  opacity: 1;
+  border-color: #40514a;
+  background: #1c2b27;
+  color: var(--muted);
 }
 
 .tools button[aria-pressed="true"] {
@@ -274,6 +278,11 @@
 .seed-controls {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: 0.45rem;
+}
+
+@media (max-width: 375px) {
+  .shore { margin-inline: -11px; }
+  .island { gap: 1px; padding: 0; border-width: 2px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

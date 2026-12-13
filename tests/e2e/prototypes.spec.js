@@ -101,6 +101,38 @@ test("Sunset Claim plays a seeded Day and Night with mobile taps", async ({ page
   await expect(status).toContainText("The Campfire went out.", { timeout: 7000 });
 });
 
+test("Sunset Claim keeps 44px tile targets at 360px and 320px", async ({ page }) => {
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(origin + "/sunset-claim/?seed=ember");
+    const tiles = page.getByRole("group", { name: "Island", exact: true })
+      .getByRole("button", { disabled: false });
+    await expect(tiles.first()).toBeVisible();
+    const smallestSide = await tiles.evaluateAll((buttons) => Math.min(...buttons.map((button) => {
+      const { width, height } = button.getBoundingClientRect();
+      return Math.min(width, height);
+    })));
+    expect(smallestSide).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+});
+
+test("Sunset Claim keeps Gather available when defenses are unaffordable", async ({ page }) => {
+  await page.goto(origin + "/sunset-claim/?seed=ember");
+  const wall = page.getByRole("button", { name: /^Wall 1 Wood/ });
+  const watchtower = page.getByRole("button", { name: /^Watchtower 2 Wood/ });
+  const gather = page.getByRole("button", { name: "Explore / Gather" });
+  await expect(wall).toBeDisabled();
+  await expect(watchtower).toBeDisabled();
+  await expect(gather).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("status")).toHaveText("Tap outlined tiles to explore or gather.");
+  await page.getByRole("button", { name: "Harvest Forest at row 3, column 4" }).tap();
+  await expect(wall).toBeDisabled();
+  await page.getByRole("button", { name: "Harvest Quarry at row 5, column 4" }).tap();
+  await expect(wall).toBeEnabled();
+  await expect(watchtower).toBeEnabled();
+});
+
 test("dragging on a canvas completes without scrolling the mobile page", async ({ page, context }) => {
   await page.goto(origin);
   await expect(page.locator("body")).toHaveCSS("min-height", "844px");

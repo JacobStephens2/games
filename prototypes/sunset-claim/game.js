@@ -30,6 +30,7 @@ const resourceReadouts = {
 const raidDirection = document.querySelector("#raid-direction");
 const raidWarning = document.querySelector("#raid-warning");
 const report = document.querySelector("#report");
+const firstHint = report.textContent;
 const endDayButton = document.querySelector("#end-day");
 const tools = document.querySelectorAll("#tools button");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -54,18 +55,23 @@ const squares = Array.from({ length: BOARD_SIZE ** 2 }, (_, index) => {
   const column = index % BOARD_SIZE + 1;
   return { button, symbol, marker, coordinates: `row ${row}, column ${column}` };
 });
+island.style.setProperty("--board-size", BOARD_SIZE);
 island.append(...squares.map(({ button }) => button));
 
 for (const tool of tools) {
   const choice = tool.dataset.mode;
   if (choice !== "Gather") {
-    const cost = BUILD_COSTS[choice];
-    tool.querySelector("small").textContent = `${cost.Wood} Wood · ${cost.Stone} Stone`;
+    const cost = Object.entries(BUILD_COSTS[choice]).map(([resource, amount]) => `${amount} ${resource}`);
+    tool.querySelector("small").textContent = cost.join(" · ");
   }
   tool.addEventListener("click", () => {
     mode = choice;
     render();
   });
+}
+
+function canBuild(choice) {
+  return run.tiles.some((_, index) => tileAction(run, index, choice) === "Build");
 }
 
 function renderTile(tile, index) {
@@ -107,11 +113,11 @@ function render() {
   shore.dataset.edge = run.raid.edge;
   raidDirection.textContent = raidArrows[run.raid.edge];
   raidWarning.textContent = `Raid from the ${run.raid.edge}`;
-  const message = showHint ? "Tap outlined tiles to explore or gather." : run.message;
+  const message = showHint ? firstHint : run.message || "Choose an outlined tile.";
   if (report.textContent !== message) report.textContent = message;
   endDayButton.disabled = !isDay;
   for (const tool of tools) {
-    tool.disabled = !isDay;
+    tool.disabled = !isDay || (tool.dataset.mode !== "Gather" && !canBuild(tool.dataset.mode));
     tool.setAttribute("aria-pressed", String(tool.dataset.mode === mode));
   }
   run.tiles.forEach(renderTile);
@@ -137,6 +143,7 @@ function animateTowerFire() {
 
 function update(next) {
   run = next;
+  if (run.phase === "Day" && mode !== "Gather" && !canBuild(mode)) mode = "Gather";
   render();
   animateTowerFire();
   if (run.phase === "Night") {

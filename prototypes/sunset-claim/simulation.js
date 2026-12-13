@@ -8,12 +8,13 @@ export const BUILD_COSTS = {
   Watchtower: { Wood: 2, Stone: 1 },
 };
 
-const CENTER = 24;
+const MIDDLE = Math.floor(BOARD_SIZE / 2);
+const CENTER = MIDDLE * BOARD_SIZE + MIDDLE;
 const APPROACHES = {
-  North: [3, 10, 17, CENTER],
-  East: [27, 26, 25, CENTER],
-  South: [45, 38, 31, CENTER],
-  West: [21, 22, 23, CENTER],
+  North: { entry: CENTER - MIDDLE * BOARD_SIZE, step: BOARD_SIZE },
+  East: { entry: CENTER + MIDDLE, step: -1 },
+  South: { entry: CENTER + MIDDLE * BOARD_SIZE, step: -BOARD_SIZE },
+  West: { entry: CENTER - MIDDLE, step: 1 },
 };
 const TERRAIN = ["Meadow", "Meadow", "Forest", "Forest", "Quarry", "Relic Shrine"];
 const HARVESTS = {
@@ -66,8 +67,9 @@ export function tileAction(state, index, mode = "Gather") {
   }
 
   if (!tile.revealed || tile.terrain !== "Meadow" || !Object.hasOwn(BUILD_COSTS, mode)) return null;
-  const cost = BUILD_COSTS[mode];
-  return state.resources.Wood >= cost.Wood && state.resources.Stone >= cost.Stone ? "Build" : null;
+  const affordable = Object.entries(BUILD_COSTS[mode])
+    .every(([resource, amount]) => state.resources[resource] >= amount);
+  return affordable ? "Build" : null;
 }
 
 export function act(state, index, mode = "Gather") {
@@ -88,9 +90,9 @@ export function act(state, index, mode = "Gather") {
     tile.terrain = "Meadow";
     message = resource === "Relics" ? "Claimed 1 Relic." : `Gathered ${amount} ${resource}.`;
   } else {
-    const cost = BUILD_COSTS[mode];
-    resources.Wood -= cost.Wood;
-    resources.Stone -= cost.Stone;
+    for (const [resource, amount] of Object.entries(BUILD_COSTS[mode])) {
+      resources[resource] -= amount;
+    }
     tile.building = mode === "Wall" ? { kind: mode, health: 2 } : { kind: mode };
     message = `${mode} built.`;
   }
@@ -113,9 +115,11 @@ function distance(from, to) {
 export function tickNight(state) {
   if (state.phase !== "Night") return state;
 
-  const path = APPROACHES[state.raid.edge];
-  const waitingAtWall = state.tiles[state.raid.position]?.building?.kind === "Wall";
-  const position = waitingAtWall ? state.raid.position : path[path.indexOf(state.raid.position) + 1];
+  const { entry, step } = APPROACHES[state.raid.edge];
+  const previous = state.raid.position;
+  let position = previous;
+  if (previous === null) position = entry;
+  else if (state.tiles[previous].building?.kind !== "Wall") position += step;
   const tile = state.tiles[position];
   const wallHit = tile.building?.kind === "Wall";
   const tiles = [...state.tiles];
