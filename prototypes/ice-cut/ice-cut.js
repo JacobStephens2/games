@@ -70,7 +70,7 @@ function showResult() {
     title: "Ice Cut", seed: run.seed, url: window.location.href,
     scores: stats.map(([, label, value]) => `${label}: ${value}`),
   });
-  const destination = new URL("https://wa.me/");
+  const destination = new URL("https://api.whatsapp.com/send");
   destination.searchParams.set("text", card);
   share.href = destination.href;
   copyStatus.hidden = true;

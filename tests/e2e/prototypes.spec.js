@@ -126,7 +126,7 @@ test("Ice Cut keeps the pond, status and replay in view on a short landscape pho
 
 test("Ice Cut mobile result shares the exact seed and lets players replay or switch it", async ({ page, context }) => {
   const seedUrl = origin + "/ice-cut/?seed=first+snow%2B%E2%9D%84";
-  await context.route("https://wa.me/**", (route) => route.fulfill({ body: "WhatsApp test destination" }));
+  await context.route("https://api.whatsapp.com/**", (route) => route.fulfill({ body: "WhatsApp test destination" }));
   await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", {
     value: { async writeText(text) {
       if (window.rejectCopy) throw new DOMException("Denied", "NotAllowedError");
@@ -162,7 +162,7 @@ test("Ice Cut mobile result shares the exact seed and lets players replay or swi
   ]);
   await expect(destination.getByText("WhatsApp test destination")).toBeVisible();
   const share = new URL(destination.url());
-  expect(share.origin).toBe("https://wa.me");
+  expect(share.origin + share.pathname).toBe("https://api.whatsapp.com/send");
   const card = [
     "Ice Cut", "Seed: first snow+❄", "Score: 23", "Ponds cleared: 0/3",
     "Biggest slice: 23%", "Golden Fish caught: 1", "Pike trapped: 0", seedUrl,
