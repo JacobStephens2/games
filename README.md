@@ -4,14 +4,16 @@ Serve `prototypes/` as the site root. The pages and ES modules run directly in t
 
 ## Shared harness
 
-- Import `getSeed()` and `createRandom(seed)` from `/shared/seed.js` to start a reproducible run from the URL seed or local date.
+- Import `getSeed()` and `createRandom(seed)` from `/shared/seed.js` to start a reproducible run from the URL seed or local date. The generator returns a value in `[0, 1)` when called directly. Use `random.int(min, max)` for inclusive integer bounds, `random.range(min, max)` for a half-open numeric range, and `random.shuffle(items)` for a shuffled copy. All share the same seeded stream.
+- Call `mountSeedControls(container, startRun)` from `/shared/seed-controls.js` once per game page. It calls `startRun(seed)` immediately and on each replay or new run. **New Seed** updates the URL in place so the new run can be shared.
+- Load `/shared/index.css` for the mobile viewport and canvas touch rules.
 - Call `mountAudio()` from `/shared/audio.js` once per game page. It adds the mute toggle and returns `playTone(frequency, seconds)` and `playNotes([{ frequency, seconds }])`. Use frequencies in hertz and positive durations in seconds. Both helpers return a promise for whether playback was scheduled.
 - Build a result with `formatWhatsAppResult({ title, seed, scores, url })` from `/shared/share.js`, giving it an absolute game URL and an array of score lines. In a click handler, pass the result to `copyWhatsAppResult(result, { status, fallback })` with a visible `role="status"` region and an initially hidden, labeled `textarea` for manual copying.
 
 ## Tests
 
-Run `npm ci` with Node.js 22 or later. Use `npm test` for unit tests, then `npx playwright install chromium` and `npm run test:e2e` for touch-enabled mobile Chrome smoke tests at 390×844.
+Run `npm ci` with Node.js 22 or later. Use `npm test` for unit tests, then `npx playwright install chromium` and `npm run test:e2e` for touch-enabled mobile Chrome smoke tests at 390×844. The Prototype tests workflow runs both suites for pull requests targeting `prototypes/round-1`.
 
 ## Deploy
 
-Run `./scripts/deploy.sh` to sync the contents of `prototypes/` to `jacob@stephens.page:/var/www/fun.stephens.page/` over SSH. The script requires `rsync` and SSH access to the host.
+Run `./scripts/deploy.sh` to mirror the contents of `prototypes/` to `jacob@stephens.page:/var/www/fun.stephens.page/` over SSH. The script requires `rsync` and SSH access to the host and deletes files from the dedicated web root when they are absent from the source tree.

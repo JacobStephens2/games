@@ -39,13 +39,15 @@ test("mobile landing fits the viewport and every game link opens cleanly", async
     touch: navigator.maxTouchPoints > 0,
   }))).toEqual({ viewport: 390, content: 390, touch: true });
 
-  for (const [title, path] of [
-    ["Sunset Claim", "/sunset-claim/"],
-    ["Supply Line", "/supply-line/"],
-    ["Ice Cut", "/ice-cut/"],
+  for (const [title, path, hook] of [
+    ["Sunset Claim", "/sunset-claim/", "Explore and fortify before dark."],
+    ["Supply Line", "/supply-line/", "Capture flags and storm the keep."],
+    ["Ice Cut", "/ice-cut/", "Slice the frozen pond to catch fish."],
   ]) {
     const game = page.getByRole("link", { name: title, exact: true });
     await expect(game).toHaveAttribute("href", path);
+    await expect(game).toHaveAccessibleDescription(hook);
+    await expect(game.getByText(hook)).toBeVisible();
     await game.tap();
     await expect(page).toHaveURL(origin + path);
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
@@ -58,6 +60,69 @@ test("game route without a trailing slash redirects and preserves the seed", asy
   const response = await request.get(origin + "/ice-cut?seed=first+snow", { maxRedirects: 0 });
   expect(response.status()).toBe(301);
   expect(response.headers().location).toBe("/ice-cut/?seed=first+snow");
+});
+
+test("dragging on a canvas completes without scrolling the mobile page", async ({ page, context }) => {
+  await page.goto(origin);
+  await expect(page.locator("body")).toHaveCSS("min-height", "844px");
+  await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.setAttribute("aria-label", "Play surface");
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    document.querySelector("main").prepend(canvas, status);
+    document.body.style.paddingBottom = "100vh";
+    canvas.addEventListener("pointerup", () => { status.textContent = "Drag complete"; });
+  });
+
+  const surface = page.getByLabel("Play surface");
+  await expect(surface).toHaveCSS("user-select", "none");
+  const bounds = await surface.boundingBox();
+  const x = bounds.x + 60;
+  const y = bounds.y + 115;
+  const session = await context.newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  for (const distance of [20, 50, 80]) {
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove", touchPoints: [{ x, y: y - distance }],
+    });
+  }
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(page.getByRole("status")).toHaveText("Drag complete");
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("a seeded link starts a run and offers Replay Same Seed and New Seed", async ({ page }) => {
+  await page.goto(origin + "/ice-cut/?mode=practice&seed=first+snow%2B%E2%9D%84#game");
+  await page.evaluate(async () => {
+    const { mountSeedControls } = await import("/shared/seed-controls.js");
+    const container = document.createElement("div");
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    document.querySelector("main").append(container, status);
+    let runs = 0;
+    mountSeedControls(container, (seed) => {
+      runs += 1;
+      status.textContent = `Run ${runs}: ${seed}`;
+    });
+  });
+
+  const status = page.getByRole("status");
+  const replay = page.getByRole("button", { name: "Replay Same Seed" });
+  const random = page.getByRole("button", { name: "New Seed" });
+  await expect(status).toHaveText("Run 1: first snow+❄");
+  await replay.tap();
+  await expect(status).toHaveText("Run 2: first snow+❄");
+  await random.tap();
+  const url = new URL(page.url());
+  const freshSeed = url.searchParams.get("seed");
+  expect(freshSeed).toBeTruthy();
+  expect(freshSeed).not.toBe("first snow+❄");
+  expect(url.searchParams.get("mode")).toBe("practice");
+  expect(url.hash).toBe("#game");
+  await expect(status).toHaveText(`Run 3: ${freshSeed}`);
+  await replay.tap();
+  await expect(status).toHaveText(`Run 4: ${freshSeed}`);
 });
 
 test("audio plays on the first tap and remembers a muted choice", async ({ page }) => {

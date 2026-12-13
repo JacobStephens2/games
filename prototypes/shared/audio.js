@@ -13,8 +13,8 @@ export function mountAudio() {
   let muted = storedMute();
   let context;
   let output;
-  let ready;
-  let pendingTouch;
+  let resumeAttempt;
+  let pendingPointerActivation;
 
   const toggle = document.createElement("button");
   toggle.type = "button";
@@ -38,34 +38,36 @@ export function mountAudio() {
   });
   document.body.append(toggle);
 
-  function finishTouch(result) {
-    pendingTouch?.finish(result);
-    pendingTouch = undefined;
+  function finishPointerActivation(result) {
+    pendingPointerActivation?.finish(result);
+    pendingPointerActivation = undefined;
   }
 
   function unlock(event) {
     if (!AudioContext || !event.isTrusted) return;
 
     if (event.type === "pointercancel") {
-      if (pendingTouch?.pointerId === event.pointerId) finishTouch(false);
+      if (pendingPointerActivation?.pointerId === event.pointerId) finishPointerActivation(false);
       return;
     }
     if (context?.state === "running") {
-      finishTouch(true);
+      finishPointerActivation(true);
       return;
     }
     if (event.type === "pointerdown" && event.pointerType !== "mouse") {
       // Wait for release if a game requests a tone before touch or pen activation.
       if (event.isPrimary) {
-        finishTouch(false);
+        finishPointerActivation(false);
         const gesture = { pointerId: event.pointerId };
-        gesture.released = new Promise((resolve) => { gesture.finish = resolve; });
-        pendingTouch = gesture;
+        gesture.activationResult = new Promise((resolve) => { gesture.finish = resolve; });
+        pendingPointerActivation = gesture;
       }
       return;
     }
     if (navigator.userActivation?.isActive === false) {
-      if (event.type === "pointerup" && pendingTouch?.pointerId === event.pointerId) finishTouch(false);
+      if (event.type === "pointerup" && pendingPointerActivation?.pointerId === event.pointerId) {
+        finishPointerActivation(false);
+      }
       return;
     }
 
@@ -76,11 +78,11 @@ export function mountAudio() {
         output.gain.value = muted ? 0 : 1;
         output.connect(context.destination);
       }
-      ready = context.resume().then(() => true, () => false);
+      resumeAttempt = context.resume().then(() => true, () => false);
     } catch {
-      ready = Promise.resolve(false);
+      resumeAttempt = Promise.resolve(false);
     }
-    finishTouch(ready);
+    finishPointerActivation(resumeAttempt);
   }
 
   for (const event of ["pointerdown", "pointerup", "pointercancel", "touchend", "keydown"]) {
@@ -89,7 +91,7 @@ export function mountAudio() {
 
   async function playNotes(notes) {
     if (!notes.length || muted) return false;
-    const unlocked = context?.state === "running" || await (pendingTouch?.released ?? ready);
+    const unlocked = context?.state === "running" || await (pendingPointerActivation?.activationResult ?? resumeAttempt);
     if (!unlocked || muted || context?.state !== "running") return false;
 
     let start = context.currentTime;
