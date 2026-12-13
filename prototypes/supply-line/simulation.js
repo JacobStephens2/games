@@ -7,6 +7,7 @@ const TICKS_PER_SECOND = 1000 / TICK_MS;
 const MILL_CAP = 3;
 const BASE_INCOME = 3;
 const CAPTURE_RADIUS = 0.032;
+const MELEE_RANGE = 0.04;
 export const CAPTURE_GOAL = 16;
 
 const ORDER_RULES = {
@@ -18,7 +19,9 @@ const ORDER_RULES = {
     },
   },
   Skirmisher: { cost: () => 25, place: trainUnit, hp: 34, speed: 0.14, capture: 2, damage: 2, siege: 2 },
-  Vanguard: { cost: () => 55, place: trainUnit, hp: 108, speed: 0.085, capture: 1, damage: 4, siege: 7 },
+  Vanguard: {
+    cost: () => 55, place: trainUnit, hp: 108, speed: 0.085, capture: 1, damage: 4, siege: 7, splash: 1, armor: 0.5,
+  },
   Fortify: {
     cost: () => 35,
     canPlace: (match, side) => (getFortifyTarget(match, side).fort?.hp ?? 0) <= FORT_HP / 2,
@@ -31,7 +34,7 @@ const ORDER_RULES = {
 };
 const FORT_HP = 110;
 const COMMANDER_STYLES = [
-  { opening: ["Skirmisher", "Skirmisher"], preferences: ["Skirmisher", "Skirmisher", "Vanguard", "Fortify", "Mill"] },
+  { opening: ["Skirmisher", "Skirmisher"], preferences: ["Skirmisher", "Skirmisher", "Vanguard", "Fortify"] },
   { opening: ["Mill", "Mill"], preferences: ["Mill", "Skirmisher", "Vanguard", "Vanguard", "Fortify"] },
   { opening: ["Fortify", "Vanguard"], preferences: ["Fortify", "Vanguard", "Vanguard", "Skirmisher", "Mill"] },
   { opening: ["Vanguard", "Skirmisher"], preferences: ["Vanguard", "Vanguard", "Skirmisher", "Skirmisher", "Mill", "Fortify"] },
@@ -104,8 +107,8 @@ export function canOrder(match, side, action) {
 }
 
 function applyOrder(match, side, action) {
-  const commander = match.sides[side];
-  commander.supply = Math.round((commander.supply - getOrderCost(match, side, action)) * 100) / 100;
+  const orderingSide = match.sides[side];
+  orderingSide.supply = Math.round((orderingSide.supply - getOrderCost(match, side, action)) * 100) / 100;
   ORDER_RULES[action].place(match, side, action);
 }
 
@@ -125,8 +128,12 @@ export function order(match, side, action) {
   return next;
 }
 
+function isInCaptureRange(flag, unit) {
+  return Math.abs(flag.position - unit.position) <= CAPTURE_RADIUS;
+}
+
 function nearbyFlag(match, unit) {
-  return match.flags.find((flag) => Math.abs(flag.position - unit.position) <= CAPTURE_RADIUS);
+  return match.flags.find((flag) => isInCaptureRange(flag, unit));
 }
 
 function stepLane(match) {
@@ -143,6 +150,7 @@ function stepLane(match) {
   const damage = new Map();
   const movement = new Map();
   const attack = (target, amount) => damage.set(target, (damage.get(target) ?? 0) + amount);
+  const meleeAttack = (target, amount) => attack(target, Math.max(1, amount - (ORDER_RULES[target.type].armor ?? 0)));
   for (const side of SIDES) {
     const opponent = side === "player" ? "enemy" : "player";
     const goal = match.sides[opponent];
@@ -150,9 +158,17 @@ function stepLane(match) {
     const targets = [...forts[opponent], ...forces[opponent], goal];
     for (const unit of forces[side]) {
       const stats = ORDER_RULES[unit.type];
-      const target = closestInRange(unit, targets, 0.04);
+      const target = closestInRange(unit, targets, MELEE_RANGE);
       if (target) {
-        attack(target, target.type ? stats.damage : stats.siege);
+        if (target.type) meleeAttack(target, stats.damage);
+        else attack(target, stats.siege);
+        if (target.type && stats.splash) {
+          for (const enemy of forces[opponent]) {
+            if (enemy !== target && Math.abs(enemy.position - unit.position) <= MELEE_RANGE) {
+              meleeAttack(enemy, stats.splash);
+            }
+          }
+        }
       } else {
         const flag = nearbyFlag(match, unit);
         const destination = flag && flag.owner !== side ? flag.position : goal.position;
@@ -178,7 +194,9 @@ function stepLane(match) {
   }
   match.units = match.units.filter((unit) => unit.hp > 0);
   for (const site of [...match.flags, ...Object.values(match.sides)]) {
-    if (site.fort?.hp === 0) site.fort = null;
+    if (site.fort?.hp !== 0) continue;
+    site.fort = null;
+    match.events.push({ type: "barricade-break" });
   }
   if (match.sides.player.hp === 0) match.result = "loss";
   else if (match.sides.enemy.hp === 0) match.result = "win";
@@ -199,7 +217,7 @@ function captureFlags(match) {
   for (const flag of match.flags) {
     const strength = { player: 0, enemy: 0 };
     for (const unit of match.units) {
-      if (Math.abs(flag.position - unit.position) <= CAPTURE_RADIUS) {
+      if (isInCaptureRange(flag, unit)) {
         strength[unit.side] = Math.max(strength[unit.side], ORDER_RULES[unit.type].capture);
       }
     }

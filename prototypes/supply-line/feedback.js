@@ -3,6 +3,7 @@ const SOUNDS = {
   fortify: [{ frequency: 180, seconds: 0.09 }, { frequency: 310, seconds: 0.12 }],
   capture: [{ frequency: 520 }, { frequency: 660 }, { frequency: 780 }],
   hit: [{ frequency: 120, seconds: 0.055 }],
+  "barricade-break": [{ frequency: 165, seconds: 0.08 }, { frequency: 82, seconds: 0.17 }],
   win: [{ frequency: 392 }, { frequency: 523 }, { frequency: 659 }, { frequency: 784, seconds: 0.22 }],
   loss: [{ frequency: 392 }, { frequency: 311 }, { frequency: 196, seconds: 0.24 }],
 };
@@ -52,7 +53,7 @@ export function mountBattleFeedback(track, audio) {
         ], 150);
       }
     }
-    for (const type of ["spawn", "fortify", "capture"]) {
+    for (const type of ["spawn", "fortify", "capture", "barricade-break"]) {
       if (types.has(type)) audio.playNotes(SOUNDS[type]);
     }
     if (result) audio.playNotes(SOUNDS[result]);

@@ -243,4 +243,6 @@ function frame(time) {
   if (!match.result) frameRequest = requestAnimationFrame(frame);
 }
 
-mountSeedControls(document.querySelector(".game"), startRun);
+const game = document.querySelector(".game");
+game.style.setProperty("--tick-duration", `${TICK_MS}ms`);
+mountSeedControls(game, startRun);

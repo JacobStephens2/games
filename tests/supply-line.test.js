@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mountBattleFeedback } from "../prototypes/supply-line/feedback.js";
 import { advanceMatch, createMatch, getIncome, getOrderCost, order } from "../prototypes/supply-line/simulation.js";
 
 function advance(match, ticks) {
@@ -97,6 +98,33 @@ test("Rush punishes Boom, Turtle holds off Rush, and Boom outgrows Turtle across
   }
 });
 
+test("Vanguard attack splashes both adjacent Skirmishers", () => {
+  const opening = advance(createMatch("storm"), 54);
+  const before = advance(order(opening, "player", "Vanguard"), 33);
+  const vanguard = before.units.find((unit) => unit.side === "player");
+  const targets = before.units.filter((unit) => unit.side === "enemy" && unit.type === "Skirmisher"
+    && Math.abs(unit.position - vanguard.position) <= 0.04);
+  const after = advanceMatch(before);
+  assert.equal(targets.length, 2);
+  assert.ok(targets.every((unit) => (after.units.find((next) => next.id === unit.id)?.hp ?? 0) < unit.hp),
+    "both adjacent Skirmishers should take damage");
+});
+
+test("Vanguard armor reduces damage from a Skirmisher melee strike", () => {
+  function firstMeleeDamage(type) {
+    let match = order(createMatch("storm"), "player", type);
+    for (let tick = 0; tick < 100; tick += 1) {
+      const unit = match.units.find((unit) => unit.side === "player");
+      const next = advanceMatch(match);
+      const hp = next.units.find((entry) => entry.id === unit.id)?.hp ?? 0;
+      if (hp < unit.hp) return unit.hp - hp;
+      match = next;
+    }
+    assert.fail("no melee hit occurred");
+  }
+  assert.ok(firstMeleeDamage("Vanguard") < firstMeleeDamage("Skirmisher"));
+});
+
 test("Fortify protects the Base or the forward flag until a Vanguard breaks through", () => {
   const opening = createMatch("advance");
   const baseDefense = order(opening, "player", "Fortify");
@@ -122,6 +150,38 @@ test("Fortify protects the Base or the forward flag until a Vanguard breaks thro
   assert.ok(recaptured.flags[0].fort);
   assert.equal(getIncome(recaptured, "player"), 5);
   assert.equal(getIncome(recaptured, "enemy"), 7);
+});
+
+test("a barricade break plays its own sound during the normal hit cooldown", (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  globalThis.window = { matchMedia: () => ({ matches: true }) };
+  globalThis.document = { createElement: () => ({ style: { setProperty() {} }, addEventListener() {} }) };
+  t.after(() => {
+    delete globalThis.window;
+    delete globalThis.document;
+  });
+  const sounds = [];
+  const track = { querySelector: () => ({ append() {} }) };
+  const feedback = mountBattleFeedback(track, { playNotes: (notes) => sounds.push(notes) });
+
+  let match = order(createMatch("advance"), "player", "Skirmisher");
+  while (match.tick < 105) {
+    if (match.tick === 30 || match.tick === 50) match = order(match, "player", "Fortify");
+    match = advanceMatch(match);
+  }
+  const unitMarkers = new Map();
+  assert.ok(match.flags[1].fort);
+  feedback.play(match.events, unitMarkers);
+  const hitSound = sounds.pop();
+  assert.ok(hitSound, "the previous tick plays the normal hit sound");
+
+  now += 100;
+  match = advanceMatch(match);
+  assert.equal(match.flags[1].fort, null);
+  feedback.play(match.events, unitMarkers);
+  assert.ok(sounds.length > 0, "the destroyed barricade plays a sound");
+  assert.notDeepEqual(sounds[0], hitSound);
 });
 
 test("Keep destruction wins and Base destruction loses, ending further ticks and orders", () => {

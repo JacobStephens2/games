@@ -233,7 +233,7 @@ progress::-moz-progress-bar { background: currentColor; }
   transition: opacity 160ms ease;
 }
 
-.capture-ring.progressing { transition: --capture-angle 100ms linear, opacity 160ms ease; }
+.capture-ring.progressing { transition: --capture-angle var(--tick-duration) linear, opacity 160ms ease; }
 .capture-ring.capturing { opacity: 1; }
 .capture-ring[data-side="player"] { --ring: var(--player); }
 .capture-ring[data-side="enemy"] { --ring: var(--enemy); }
@@ -277,7 +277,7 @@ progress::-moz-progress-bar { background: currentColor; }
   border-radius: 50% 50% 25% 25%;
   background: var(--team);
   box-shadow: 0 1px 3px #181e16;
-  transition: bottom 100ms linear;
+  transition: bottom var(--tick-duration) linear;
 }
 
 .unit[data-side="player"] { --team: var(--player); left: calc(50% - 8px - var(--column) * 11px); }
