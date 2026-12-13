@@ -8,11 +8,13 @@ export function formatWhatsAppResult({ title, seed, scores, url }) {
   return [title, `Seed: ${seed}`, ...scores, shareUrl].join("\n");
 }
 
-export async function copyWhatsAppResult(result, { status, fallback }) {
+export async function copyWhatsAppResult(result, { status, fallback, signal }) {
+  if (signal?.aborted) return false;
   status.hidden = false;
   try {
     await navigator.clipboard.writeText(result);
   } catch {
+    if (signal?.aborted) return false;
     status.textContent = "Copy the selected result to share on WhatsApp.";
     fallback.value = result;
     fallback.readOnly = true;
@@ -22,6 +24,7 @@ export async function copyWhatsAppResult(result, { status, fallback }) {
     return false;
   }
 
+  if (signal?.aborted) return false;
   fallback.hidden = true;
   status.textContent = "Result copied for WhatsApp.";
   return true;
