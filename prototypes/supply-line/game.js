@@ -4,6 +4,8 @@ import {
 } from "./simulation.js";
 
 const seed = getSeed();
+const MARKER_COLUMNS = 4;
+const MARKER_GAP = 0.035;
 let match = createMatch(seed);
 let frameTime = null;
 let elapsed = 0;
@@ -57,21 +59,49 @@ function updateFlag(element, flag) {
   element.querySelector(".fort-label").hidden = !flag.fort;
 }
 
+function placeUnitMarkers() {
+  const columns = {
+    player: Array(MARKER_COLUMNS).fill(null),
+    enemy: Array(MARKER_COLUMNS).fill(null),
+  };
+  const placements = [];
+  for (const unit of match.units.toSorted((a, b) => a.position - b.position)) {
+    const sideColumns = columns[unit.side];
+    const column = sideColumns.findIndex((entry) => !entry || unit.position - entry.unit.position >= MARKER_GAP);
+    if (column === -1) {
+      sideColumns.at(-1).count += 1;
+    } else {
+      const placement = { unit, column, count: 1 };
+      sideColumns[column] = placement;
+      placements.push(placement);
+    }
+  }
+  return placements;
+}
+
 function updateUnits() {
   const active = new Set();
-  for (const unit of match.units) {
+  for (const { unit, column, count } of placeUnitMarkers()) {
     let marker = unitMarkers.get(unit.id);
     if (!marker) {
       marker = document.createElement("span");
       marker.className = `unit ${unit.type.toLowerCase()}`;
       marker.dataset.side = unit.side;
       marker.setAttribute("role", "img");
-      marker.setAttribute("aria-label", `${unit.side === "player" ? "Player" : "Enemy"} ${unit.type}`);
-      marker.style.setProperty("--file", unit.id % 3);
+      const badge = document.createElement("span");
+      badge.className = "unit-count";
+      badge.setAttribute("aria-hidden", "true");
+      marker.append(badge);
       unitMarkers.set(unit.id, marker);
       units.append(marker);
     }
+    const team = unit.side === "player" ? "Player" : "Enemy";
+    marker.setAttribute("aria-label", count > 1 ? `${count} ${team} units` : `${team} ${unit.type}`);
+    const badge = marker.firstElementChild;
+    badge.hidden = count === 1;
+    badge.textContent = `×${count}`;
     marker.style.bottom = `${unit.position * 100}%`;
+    marker.style.setProperty("--column", column);
     marker.style.setProperty("--health", `${100 * unit.hp / unit.maxHp}%`);
     active.add(unit.id);
   }

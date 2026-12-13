@@ -117,6 +117,28 @@ test("Supply Line is playable with four thumb controls and no scrolling", async 
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
+test("Supply Line shows all four Skirmishers when they converge on a flag", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install({ time: new Date("2026-12-13T15:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-13T15:00:01Z"));
+  await page.goto(origin + "/supply-line/?seed=advance");
+  await page.clock.runFor(3_500);
+  const button = await page.getByRole("button", { name: /^Skirmisher / }).boundingBox();
+  for (let recruit = 0; recruit < 4; recruit += 1) {
+    await page.touchscreen.tap(button.x + button.width / 2, button.y + button.height / 2);
+    await page.clock.runFor(100);
+  }
+  await page.clock.runFor(1_700);
+
+  const markers = page.getByRole("img", { name: "Player Skirmisher" });
+  await expect(markers).toHaveCount(4);
+  const distinctMarkers = await markers.evaluateAll((units) => units.filter((unit) => {
+    const { x, y, width, height } = unit.getBoundingClientRect();
+    return document.elementFromPoint(x + width / 2, y + height / 2) === unit;
+  }).length);
+  expect(distinctMarkers).toBe(4);
+});
+
 test("dragging on a canvas completes without scrolling the mobile page", async ({ page, context }) => {
   await page.goto(origin);
   await expect(page.locator("body")).toHaveCSS("min-height", "844px");

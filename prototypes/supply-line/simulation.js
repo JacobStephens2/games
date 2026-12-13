@@ -8,11 +8,25 @@ const MILL_CAP = 3;
 const CAPTURE_RADIUS = 0.032;
 export const CAPTURE_GOAL = 16;
 
-const UNIT_TYPES = {
-  Skirmisher: { cost: 25, hp: 34, speed: 0.14, capture: 2, damage: 2, siege: 2 },
-  Vanguard: { cost: 55, hp: 108, speed: 0.085, capture: 1, damage: 4, siege: 7 },
+const ORDER_RULES = {
+  Mill: {
+    cost: (match, side) => 40 + match.sides[side].mills * 20,
+    canPlace: (match, side) => match.sides[side].mills < MILL_CAP,
+    place(match, side) {
+      match.sides[side].mills += 1;
+    },
+  },
+  Skirmisher: { cost: () => 25, place: trainUnit, hp: 34, speed: 0.14, capture: 2, damage: 2, siege: 2 },
+  Vanguard: { cost: () => 55, place: trainUnit, hp: 108, speed: 0.085, capture: 1, damage: 4, siege: 7 },
+  Fortify: {
+    cost: () => 35,
+    canPlace: (match, side) => (getFortifyTarget(match, side).fort?.hp ?? 0) < FORT_HP,
+    place(match, side) {
+      const target = getFortifyTarget(match, side);
+      target.fort = { position: target.position, hp: FORT_HP, maxHp: FORT_HP };
+    },
+  },
 };
-const FORT_COST = 35;
 const FORT_HP = 110;
 const COMMANDER_STYLES = [
   ["Skirmisher", "Skirmisher", "Skirmisher", "Vanguard", "Fortify", "Mill"],
@@ -49,21 +63,22 @@ export function getIncome(match, side) {
 }
 
 export function getOrderCost(match, side, action) {
-  if (action === "Mill") return 40 + match.sides[side].mills * 20;
-  if (action === "Fortify") return FORT_COST;
-  return Object.hasOwn(UNIT_TYPES, action) ? UNIT_TYPES[action].cost : Infinity;
+  return orderRule(action)?.cost(match, side) ?? Infinity;
 }
 
-export function getFortifyTarget(match, side) {
+function getFortifyTarget(match, side) {
   const held = (flag) => flag.owner === side;
   const forward = side === "player" ? match.flags.findLast(held) : match.flags.find(held);
   return forward ?? match.sides[side];
 }
 
+function orderRule(action) {
+  return Object.hasOwn(ORDER_RULES, action) ? ORDER_RULES[action] : null;
+}
+
 function hasRoomForOrder(match, side, action) {
-  if (action === "Mill") return match.sides[side].mills < MILL_CAP;
-  if (action === "Fortify") return (getFortifyTarget(match, side).fort?.hp ?? 0) < FORT_HP;
-  return Object.hasOwn(UNIT_TYPES, action);
+  const rule = orderRule(action);
+  return rule !== null && (rule.canPlace?.(match, side) ?? true);
 }
 
 export function canOrder(match, side, action) {
@@ -74,16 +89,13 @@ export function canOrder(match, side, action) {
 function applyOrder(match, side, action) {
   const commander = match.sides[side];
   commander.supply = Math.round((commander.supply - getOrderCost(match, side, action)) * 100) / 100;
-  if (action === "Mill") {
-    commander.mills += 1;
-  } else if (action === "Fortify") {
-    const target = getFortifyTarget(match, side);
-    target.fort = { position: target.position, hp: FORT_HP, maxHp: FORT_HP };
-  } else {
-    const { hp } = UNIT_TYPES[action];
-    match.units.push({ id: match.nextUnitId, side, type: action, position: commander.position, hp, maxHp: hp });
-    match.nextUnitId += 1;
-  }
+  ORDER_RULES[action].place(match, side, action);
+}
+
+function trainUnit(match, side, action) {
+  const { hp } = ORDER_RULES[action];
+  match.units.push({ id: match.nextUnitId, side, type: action, position: match.sides[side].position, hp, maxHp: hp });
+  match.nextUnitId += 1;
 }
 
 export function order(match, side, action) {
@@ -117,7 +129,7 @@ function stepLane(match) {
     // Prefer a barricade to the keep/base behind it when both sit at the same position.
     const targets = [...forts[opponent], ...forces[opponent], goal];
     for (const unit of forces[side]) {
-      const stats = UNIT_TYPES[unit.type];
+      const stats = ORDER_RULES[unit.type];
       const target = closestInRange(unit, targets, 0.04);
       if (target) {
         attack(target, target.type ? stats.damage : stats.siege);
@@ -161,7 +173,7 @@ function captureFlags(match) {
     const strength = { player: 0, enemy: 0 };
     for (const unit of match.units) {
       if (Math.abs(flag.position - unit.position) <= CAPTURE_RADIUS) {
-        strength[unit.side] = Math.max(strength[unit.side], UNIT_TYPES[unit.type].capture);
+        strength[unit.side] = Math.max(strength[unit.side], ORDER_RULES[unit.type].capture);
       }
     }
     const claimant = strength.player && !strength.enemy ? "player"
