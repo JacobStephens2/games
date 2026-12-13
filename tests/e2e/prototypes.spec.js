@@ -221,6 +221,39 @@ test("Sunset Claim animates both directions when two raids breach the Campfire t
   expect(await page.evaluate(() => [...new Set(window.breachApproaches)].sort())).toEqual(["East", "South"]);
 });
 
+test("Sunset Claim keeps both Campfire raid counts readable on mobile", async ({ page }) => {
+  await page.clock.install();
+  await page.goto(origin + "/sunset-claim/?seed=32");
+  for (const name of [
+    /^Harvest Forest/,
+    /^Harvest Quarry/,
+    /^Harvest Relic Shrine/,
+    /^Wall 1 Wood/,
+    "Build Wall at row 3, column 4",
+    /^Watchtower 2 Wood/,
+    "Build Watchtower at row 5, column 4",
+  ]) {
+    await page.getByRole("button", { name }).tap();
+  }
+  for (let night = 1; night <= 3; night += 1) {
+    await page.getByRole("button", { name: "End Day" }).tap();
+    await page.clock.runFor(night < 3 ? 5100 : 4300);
+  }
+  const paintedEdge = await page.locator(".tile.campfire").evaluate((tile) => {
+    const north = tile.querySelector('.raiders[data-edge="North"]');
+    const east = tile.querySelector('.raiders[data-edge="East"]');
+    for (const badge of [north, east]) {
+      for (const animation of badge.getAnimations()) animation.finish();
+    }
+    const digit = document.createRange();
+    digit.setStart(north.firstChild, 1);
+    digit.setEnd(north.firstChild, 2);
+    const bounds = digit.getBoundingClientRect();
+    return document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)?.dataset.edge;
+  });
+  expect(paintedEdge).toBe("North");
+});
+
 test("Sunset Claim discards a pending share when the player starts a new seed", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", {

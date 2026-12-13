@@ -214,6 +214,14 @@
 .raiders[data-edge="South"] { inset: auto 2px 2px auto; }
 .raiders[data-edge="West"] { inset: auto auto 2px 2px; }
 
+.tile.campfire .raiders {
+  box-sizing: border-box;
+  inline-size: calc(50% - 3px);
+  padding-inline: 0;
+  font-size: 0.6rem;
+  text-align: center;
+}
+
 .tile.wall-hit, .tile.firing {
   box-shadow: inset 0 0 0 2px var(--sunset);
 }
