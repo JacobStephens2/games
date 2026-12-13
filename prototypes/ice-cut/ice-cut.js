@@ -7,6 +7,7 @@ import { createRun, updateRun } from "./run.js";
 
 const THUMB_OFFSET = 40;
 const HIT_STOP_MS = 180;
+const SHARE_TAP_SLOP = 10;
 const messages = {
   ready: "Clear 80% to advance.",
   drawing: "Keep dragging to snow.",
@@ -41,6 +42,36 @@ let guide = null;
 let pointerId = null;
 let hitStopUntil = 0;
 let lastFrame = performance.now();
+let shareTouch = null;
+
+function withinShareTap(touch) {
+  return shareTouch?.identifier === touch.identifier &&
+    Math.hypot(touch.clientX - shareTouch.clientX, touch.clientY - shareTouch.clientY) <= SHARE_TAP_SLOP;
+}
+
+share.addEventListener("touchstart", ({ touches }) => {
+  shareTouch = touches.length === 1 ? touches[0] : null;
+}, { passive: true });
+
+share.addEventListener("touchmove", ({ touches, changedTouches }) => {
+  if (touches.length !== 1 || !withinShareTap(changedTouches[0])) shareTouch = null;
+}, { passive: true });
+
+for (const type of ["touchcancel", "contextmenu"]) {
+  share.addEventListener(type, () => { shareTouch = null; });
+}
+
+share.addEventListener("touchend", (event) => {
+  const release = event.changedTouches[0];
+  const tap = withinShareTap(release);
+  shareTouch = null;
+  if (!tap || event.touches.length || !event.cancelable) return;
+  if (!share.contains(document.elementFromPoint(release.clientX, release.clientY))) return;
+
+  // Activate on release even when Chrome omits the click after a touch gesture.
+  event.preventDefault();
+  share.click();
+}, { passive: false });
 
 function show(element, text) {
   if (element.textContent !== text) element.textContent = text;

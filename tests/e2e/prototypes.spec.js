@@ -229,19 +229,31 @@ test("Ice Cut mobile result shares the exact seed and lets players replay or swi
   await expect(result.getByRole("status")).toHaveCount(1);
   await expect(result).toContainText("Total score");
   await expect(result).toContainText("Biggest single slice");
-  const [destination] = await Promise.all([
-    context.waitForEvent("page"),
-    result.getByRole("link", { name: "Share on WhatsApp" }).tap(),
-  ]);
-  await expect(destination.getByText("WhatsApp test destination")).toBeVisible();
-  const share = new URL(destination.url());
-  expect(share.origin + share.pathname).toBe("https://api.whatsapp.com/send");
+
+  const shareLink = result.getByRole("link", { name: "Share on WhatsApp" });
+  await expect(shareLink).toBeInViewport({ ratio: 1 });
+  const { x, y, width, height } = await shareLink.boundingBox();
+  const touch = await context.newCDPSession(page);
   const card = [
     "Ice Cut", "Seed: first snow+❄", "Score: 23", "Ponds cleared: 0/3",
     "Biggest slice: 23%", "Golden Fish caught: 1", "Pike trapped: 0", seedUrl,
   ].join("\n");
-  expect(share.searchParams.get("text")).toBe(card);
-  await destination.close();
+  const taps = [
+    // Headless Chromium can deliver this touch gesture without generating a click.
+    () => touch.send("Input.synthesizeTapGesture", {
+      x: x + width / 2, y: y + height / 2, gestureSourceType: "touch",
+    }),
+    () => shareLink.tap(),
+  ];
+  for (const tap of taps) {
+    const [destination] = await Promise.all([context.waitForEvent("page"), tap()]);
+    await expect(destination.getByText("WhatsApp test destination")).toBeVisible();
+    const share = new URL(destination.url());
+    expect(share.origin + share.pathname).toBe("https://api.whatsapp.com/send");
+    expect(share.searchParams.get("text")).toBe(card);
+    expect(context.pages()).toEqual([page, destination]);
+    await destination.close();
+  }
 
   const copy = result.getByRole("button", { name: "Copy result" });
   const fallback = result.getByRole("textbox", { name: "Result text" });
@@ -261,6 +273,7 @@ test("Ice Cut mobile result shares the exact seed and lets players replay or swi
   await expect(page).toHaveURL(seedUrl);
   await page.getByRole("button", { name: "New Seed", exact: true }).tap();
   await expect(page).toHaveURL(/\?seed=[0-9a-f]{16}$/);
+  expect(context.pages()).toEqual([page]);
 });
 
 test("Ice Cut lets a Golden Fish reward finish floating after an empty cut", async ({ page, context }) => {
