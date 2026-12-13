@@ -8,7 +8,7 @@ function storedMute() {
   }
 }
 
-export function mountAudio() {
+export function mountAudio(container) {
   const AudioContext = window.AudioContext ?? window.webkitAudioContext;
   let muted = storedMute();
   let context;
@@ -18,13 +18,15 @@ export function mountAudio() {
 
   const toggle = document.createElement("button");
   toggle.type = "button";
-  Object.assign(toggle.style, {
-    position: "fixed",
-    right: "max(1rem, env(safe-area-inset-right))",
-    bottom: "max(1rem, env(safe-area-inset-bottom))",
-    minHeight: "44px",
-    minWidth: "44px",
-  });
+  if (!container) {
+    Object.assign(toggle.style, {
+      position: "fixed",
+      right: "max(1rem, env(safe-area-inset-right))",
+      bottom: "max(1rem, env(safe-area-inset-bottom))",
+      minHeight: "44px",
+      minWidth: "44px",
+    });
+  }
   toggle.textContent = muted ? "Unmute" : "Mute";
   toggle.addEventListener("click", () => {
     muted = !muted;
@@ -36,7 +38,7 @@ export function mountAudio() {
       // Keep the current page's preference when browser storage is unavailable.
     }
   });
-  document.body.append(toggle);
+  (container ?? document.body).append(toggle);
 
   function finishPointerActivation(result) {
     pendingPointerActivation?.finish(result);

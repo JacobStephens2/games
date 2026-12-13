@@ -14,9 +14,9 @@ test("Supply regenerates each tick and Mills boost income at an escalating cost"
   const built = order(opening, "player", "Mill");
   assert.equal(opening.sides.player.supply, 90);
   assert.equal(built.sides.player.supply, 50);
-  assert.equal(getIncome(built, "player"), 4.5);
+  assert.equal(getIncome(built, "player"), 5.5);
   assert.equal(getOrderCost(built, "player", "Mill"), 60);
-  assert.equal(advance(built, 10).sides.player.supply, 54.5);
+  assert.equal(advance(built, 10).sides.player.supply, 55.5);
   assert.equal(order(built, "player", "Mill"), built);
 });
 
@@ -62,6 +62,41 @@ test("the same seed repeats the enemy's purchases at the same Supply prices", ()
   assert.ok(Math.abs(firstOrderCost - getOrderCost(createMatch("advance"), "player", action)) < 0.01);
 });
 
+test("Rush punishes Boom, Turtle holds off Rush, and Boom outgrows Turtle across seeds", () => {
+  const rush = (match) => order(match, "player", "Skirmisher");
+  const turtle = (match) => order(order(match, "player", "Fortify"), "player", "Vanguard");
+  const boom = (match) => order(match, "player", match.sides.player.mills < 2 ? "Mill" : "Vanguard");
+
+  function play(seed, buy) {
+    let match = createMatch(seed);
+    while (!match.result && match.tick < 750) match = advanceMatch(buy(match));
+    return match;
+  }
+
+  for (const seed of ["forts", "ridge"]) {
+    const opening = advance(createMatch(seed), 55);
+    assert.equal(opening.sides.enemy.mills, 2, `${seed} opens with two Mills`);
+    const raid = play(seed, rush);
+    assert.equal(raid.result, "win", `Rush beats Boom on ${seed}`);
+    assert.ok(raid.tick < 200, `Rush wins before Boom pays off on ${seed}`);
+  }
+  for (const seed of ["storm", "dune"]) {
+    const opening = advance(createMatch(seed), 51);
+    assert.ok(opening.units.filter((unit) => unit.side === "enemy" && unit.type === "Skirmisher").length >= 2);
+    const defense = play(seed, turtle);
+    assert.equal(defense.result, "win", `Turtle beats Rush on ${seed}`);
+    assert.equal(defense.sides.player.hp, defense.sides.player.maxHp);
+    assert.notEqual(play(seed, boom).result, "win", `Rush keeps Boom in check on ${seed}`);
+  }
+  for (const seed of ["economy", "delta"]) {
+    const opening = advance(createMatch(seed), 51);
+    assert.ok(opening.sides.enemy.fort, `${seed} opens with Fortify`);
+    assert.ok(opening.units.some((unit) => unit.side === "enemy" && unit.type === "Vanguard"));
+    assert.equal(play(seed, rush).result, "loss", `Turtle stops Rush on ${seed}`);
+    assert.equal(play(seed, boom).result, "win", `Boom beats Turtle on ${seed}`);
+  }
+});
+
 test("Fortify protects the Base or the forward flag until a Vanguard breaks through", () => {
   const opening = createMatch("advance");
   const baseDefense = order(opening, "player", "Fortify");
@@ -76,8 +111,8 @@ test("Fortify protects the Base or the forward flag until a Vanguard breaks thro
   assert.ok(middleFlag.flags[1].fort);
   assert.equal(middleFlag.sides.player.fort, null);
 
-  const counterattack = advance(middleFlag, 30);
-  const wounded = counterattack.units.find((unit) => unit.side === "enemy" && unit.type === "Skirmisher");
+  const counterattack = advance(middleFlag, 40);
+  const wounded = counterattack.units.find((unit) => unit.side === "enemy" && unit.type === "Vanguard");
   assert.ok(wounded.hp < wounded.maxHp);
   assert.equal(counterattack.flags[1].owner, "player");
 

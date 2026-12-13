@@ -5,6 +5,7 @@ export const SUPPLY_CAP = 160;
 const SIDES = ["player", "enemy"];
 const TICKS_PER_SECOND = 1000 / TICK_MS;
 const MILL_CAP = 3;
+const BASE_INCOME = 3;
 const CAPTURE_RADIUS = 0.032;
 export const CAPTURE_GOAL = 16;
 
@@ -20,19 +21,20 @@ const ORDER_RULES = {
   Vanguard: { cost: () => 55, place: trainUnit, hp: 108, speed: 0.085, capture: 1, damage: 4, siege: 7 },
   Fortify: {
     cost: () => 35,
-    canPlace: (match, side) => (getFortifyTarget(match, side).fort?.hp ?? 0) < FORT_HP,
+    canPlace: (match, side) => (getFortifyTarget(match, side).fort?.hp ?? 0) <= FORT_HP / 2,
     place(match, side) {
       const target = getFortifyTarget(match, side);
       target.fort = { position: target.position, hp: FORT_HP, maxHp: FORT_HP };
+      match.events.push({ type: "fortify" });
     },
   },
 };
 const FORT_HP = 110;
 const COMMANDER_STYLES = [
-  ["Skirmisher", "Skirmisher", "Skirmisher", "Vanguard", "Fortify", "Mill"],
-  ["Mill", "Mill", "Skirmisher", "Vanguard", "Vanguard", "Fortify"],
-  ["Fortify", "Fortify", "Vanguard", "Vanguard", "Skirmisher", "Mill"],
-  ["Vanguard", "Vanguard", "Skirmisher", "Skirmisher", "Mill", "Fortify"],
+  { opening: ["Skirmisher", "Skirmisher"], preferences: ["Skirmisher", "Skirmisher", "Vanguard", "Fortify", "Mill"] },
+  { opening: ["Mill", "Mill"], preferences: ["Mill", "Skirmisher", "Vanguard", "Vanguard", "Fortify"] },
+  { opening: ["Fortify", "Vanguard"], preferences: ["Fortify", "Vanguard", "Vanguard", "Skirmisher", "Mill"] },
+  { opening: ["Vanguard", "Skirmisher"], preferences: ["Vanguard", "Vanguard", "Skirmisher", "Skirmisher", "Mill", "Fortify"] },
 ];
 
 function createSide(position) {
@@ -45,6 +47,8 @@ export function createMatch(seed) {
     seed,
     tick: 0,
     result: null,
+    peakIncome: BASE_INCOME,
+    events: [],
     sides: { player: createSide(0), enemy: createSide(1) },
     flags: [0.25, 0.5, 0.75].map((position) => ({ position, owner: null, capture: null, fort: null })),
     units: [],
@@ -52,6 +56,7 @@ export function createMatch(seed) {
     commander: {
       style: random.int(0, COMMANDER_STYLES.length - 1),
       nextDecision: random.int(12, 19),
+      purchases: 0,
       pending: null,
     },
   };
@@ -59,7 +64,19 @@ export function createMatch(seed) {
 
 export function getIncome(match, side) {
   const held = match.flags.filter((flag) => flag.owner === side).length;
-  return 3 + match.sides[side].mills * 1.5 + held * 2;
+  return BASE_INCOME + match.sides[side].mills * 2.5 + held * 2;
+}
+
+export function getRunSummary(match) {
+  const seconds = match.tick / TICKS_PER_SECOND;
+  const flagsHeld = match.flags.filter((flag) => flag.owner === "player").length;
+  const victoryPoints = match.result === "win" ? 1000 + Math.max(0, 600 - Math.floor(seconds * 8)) : 0;
+  return {
+    seconds,
+    peakIncome: match.peakIncome,
+    flagsHeld,
+    score: victoryPoints + match.peakIncome * 40 + flagsHeld * 100,
+  };
 }
 
 export function getOrderCost(match, side, action) {
@@ -95,13 +112,16 @@ function applyOrder(match, side, action) {
 function trainUnit(match, side, action) {
   const { hp } = ORDER_RULES[action];
   match.units.push({ id: match.nextUnitId, side, type: action, position: match.sides[side].position, hp, maxHp: hp });
+  match.events.push({ type: "spawn" });
   match.nextUnitId += 1;
 }
 
 export function order(match, side, action) {
   if (!canOrder(match, side, action)) return match;
   const next = structuredClone(match);
+  next.events = [];
   applyOrder(next, side, action);
+  next.peakIncome = Math.max(next.peakIncome, getIncome(next, "player"));
   return next;
 }
 
@@ -143,12 +163,19 @@ function stepLane(match) {
     }
     for (const fort of forts[side]) {
       const target = closestInRange(fort, forces[opponent], 0.14);
-      if (target) attack(target, 4);
+      if (target) {
+        attack(target, target.type === "Skirmisher" ? 6 : 3);
+        match.events.push({ type: "turret", side, from: fort.position, to: target.position });
+      }
     }
   }
 
   for (const [unit, position] of movement) unit.position = position;
-  for (const [target, amount] of damage) target.hp = Math.max(0, target.hp - amount);
+  for (const [target, amount] of damage) {
+    target.hp = Math.max(0, target.hp - amount);
+    const stronghold = target === match.sides.player || target === match.sides.enemy;
+    match.events.push({ type: "hit", position: target.position, unitId: target.id, stronghold });
+  }
   match.units = match.units.filter((unit) => unit.hp > 0);
   for (const site of [...match.flags, ...Object.values(match.sides)]) {
     if (site.fort?.hp === 0) site.fort = null;
@@ -187,6 +214,7 @@ function captureFlags(match) {
     if (progress >= CAPTURE_GOAL) {
       flag.owner = claimant;
       flag.capture = null;
+      match.events.push({ type: "capture" });
     } else {
       flag.capture = { side: claimant, progress };
     }
@@ -198,12 +226,13 @@ function stepCommander(match) {
   if (match.tick < commander.nextDecision) return;
   const random = createRandom(`${match.seed}:${match.tick}`);
   if (!commander.pending || !hasRoomForOrder(match, "enemy", commander.pending)) {
-    const preferences = COMMANDER_STYLES[commander.style];
+    const { opening, preferences } = COMMANDER_STYLES[commander.style];
     const options = preferences.filter((action) => hasRoomForOrder(match, "enemy", action));
-    commander.pending = match.tick <= 19 ? options[0] : options[random.int(0, options.length - 1)];
+    commander.pending = opening[commander.purchases] ?? options[random.int(0, options.length - 1)];
   }
   if (canOrder(match, "enemy", commander.pending)) {
     applyOrder(match, "enemy", commander.pending);
+    commander.purchases += 1;
     commander.pending = null;
     commander.nextDecision = match.tick + random.int(20, 32);
   }
@@ -212,6 +241,7 @@ function stepCommander(match) {
 export function advanceMatch(match) {
   if (match.result) return match;
   const next = structuredClone(match);
+  next.events = [];
   next.tick += 1;
   for (const side of SIDES) {
     const supply = next.sides[side].supply + getIncome(next, side) / TICKS_PER_SECOND;
@@ -222,5 +252,6 @@ export function advanceMatch(match) {
     captureFlags(next);
     stepCommander(next);
   }
+  next.peakIncome = Math.max(next.peakIncome, getIncome(next, "player"));
   return next;
 }

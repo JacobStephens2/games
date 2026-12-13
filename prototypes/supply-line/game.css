@@ -26,10 +26,12 @@
 .masthead {
   display: flex;
   justify-content: space-between;
-  align-items: end;
+  align-items: center;
   padding: 0 2px 2px;
   gap: 12px;
 }
+
+.heading { min-width: 0; }
 
 .masthead .back {
   color: var(--muted);
@@ -45,21 +47,33 @@
 }
 
 .seed {
+  display: flex;
+  gap: 4px;
   color: var(--muted);
   font-size: 0.69rem;
-  text-align: right;
-  min-width: 0;
-  max-width: 42%;
   padding-bottom: 2px;
 }
 
-.seed span {
-  display: block;
+#seed {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--ink);
   font-family: ui-monospace, monospace;
+}
+
+.run-controls {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 4px;
+}
+
+#audio-controls { grid-column: 1 / -1; justify-self: end; }
+
+.run-controls button {
+  min-height: 44px;
+  padding-inline: 7px;
+  font-size: 0.72rem;
 }
 
 .economy {
@@ -128,6 +142,22 @@ progress::-moz-progress-bar { background: currentColor; }
     #141c1570;
 }
 
+#hint {
+  position: absolute;
+  z-index: 3;
+  inset: 52px 0 auto;
+  width: max-content;
+  max-width: calc(100% - 12px);
+  margin: 0 auto;
+  padding: 4px 10px;
+  border: 1px solid #77896b;
+  border-radius: 20px;
+  background: #1b271d;
+  color: var(--ink);
+  font-size: clamp(0.65rem, 3vw, 0.8rem);
+  white-space: nowrap;
+}
+
 .stronghold {
   position: absolute;
   z-index: 2;
@@ -177,8 +207,38 @@ progress::-moz-progress-bar { background: currentColor; }
 
 .flag-state { display: block; color: var(--ink); font-size: 0.65rem; }
 
-.flag-marker {
+.flag-token {
   justify-self: center;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+}
+
+@property --capture-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.capture-ring {
+  --ring: var(--team);
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--ring) var(--capture-angle), #111a128c 0);
+  mask-image: radial-gradient(transparent 55%, #000 58%);
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.capture-ring.progressing { transition: --capture-angle 100ms linear, opacity 160ms ease; }
+.capture-ring.capturing { opacity: 1; }
+.capture-ring[data-side="player"] { --ring: var(--player); }
+.capture-ring[data-side="enemy"] { --ring: var(--enemy); }
+
+.flag-marker {
   width: 16px;
   height: 19px;
   border-left: 2px solid currentColor;
@@ -245,8 +305,52 @@ progress::-moz-progress-bar { background: currentColor; }
   content: "";
   position: absolute;
   inset: auto 0 -4px;
-  height: 2px;
+  height: 3px;
   background: linear-gradient(90deg, var(--team) var(--health), #141c15 var(--health));
+}
+
+.battle-effects {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  pointer-events: none;
+}
+
+.turret-shot,
+.impact {
+  position: absolute;
+  left: 50%;
+  animation: fade-hit 180ms ease-out both;
+}
+
+.turret-shot {
+  width: 3px;
+  height: max(4px, var(--shot-length));
+  border-radius: 2px;
+  background: linear-gradient(0deg, transparent, #ffe7a5);
+  box-shadow: 0 0 6px #ffc86a;
+}
+
+.turret-shot.up { translate: -13px 0; }
+.turret-shot.down {
+  translate: 12px 0;
+  background: linear-gradient(180deg, transparent, #ffe7a5);
+}
+
+.impact {
+  width: 25px;
+  height: 14px;
+  translate: -50% 50%;
+  border: 2px solid #ffe7a5;
+  border-radius: 50%;
+  box-shadow: 0 0 8px #ffbf55;
+}
+
+.stronghold-impact { width: 100px; height: 20px; }
+
+@keyframes fade-hit {
+  from { opacity: 0.9; }
+  to { opacity: 0; }
 }
 
 .orders {
@@ -256,7 +360,8 @@ progress::-moz-progress-bar { background: currentColor; }
 }
 
 .orders button,
-#replay {
+.control,
+#audio-controls button {
   color: var(--ink);
   border: 1px solid #738569;
   border-radius: 8px;
@@ -265,6 +370,14 @@ progress::-moz-progress-bar { background: currentColor; }
   font-weight: 700;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+.control {
+  display: inline-grid;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 10px;
+  text-decoration: none;
 }
 
 .orders button {
@@ -285,8 +398,8 @@ progress::-moz-progress-bar { background: currentColor; }
   cursor: default;
 }
 
-.orders button:active:not(:disabled), #replay:active { background: #476141; }
-button:focus-visible { outline: 2px solid var(--supply); outline-offset: 2px; }
+.orders button:active:not(:disabled), .control:active, #audio-controls button:active { background: #476141; }
+:is(button, .control):focus-visible { outline: 2px solid var(--supply); outline-offset: 2px; }
 .cost { color: var(--supply); font-size: 0.65rem; font-weight: 500; }
 .orders button:disabled .cost { color: var(--muted); }
 
@@ -303,17 +416,18 @@ button:focus-visible { outline: 2px solid var(--supply); outline-offset: 2px; }
 
 .game-over {
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   inset: 0;
   display: grid;
   place-items: center;
+  overflow: auto;
   background: #111911c9;
   border-radius: inherit;
 }
 
 .result-card {
-  max-width: calc(100% - 20px);
-  padding: 20px;
+  width: min(20rem, calc(100% - 20px));
+  padding: 14px;
   border: 1px solid var(--edge);
   border-radius: 12px;
   background: var(--surface);
@@ -321,9 +435,14 @@ button:focus-visible { outline: 2px solid var(--supply); outline-offset: 2px; }
 }
 
 .result-card h2 { margin: 0; font: 700 2.125rem Georgia, serif; }
-.result-card p { margin: 8px 0 16px; }
-#replay { padding: 0 12px; }
+.result-card p { margin: 4px 0 10px; color: var(--muted); font-size: 0.8rem; }
+.run-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 0 10px; }
+.run-stats div { padding: 5px; border: 1px solid var(--edge); border-radius: 5px; }
+.run-stats dt { color: var(--muted); font-size: 0.7rem; }
+.run-stats dd { margin: 0; color: var(--supply); font-weight: 700; }
+.result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; font-size: 0.85rem; }
+#share { grid-column: 1 / -1; color: var(--player); }
 
 @media (prefers-reduced-motion: reduce) {
-  .unit { transition: none; }
+  .unit, .capture-ring, .capture-ring.progressing { transition: none; }
 }
