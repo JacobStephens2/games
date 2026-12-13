@@ -62,6 +62,174 @@ test("game route without a trailing slash redirects and preserves the seed", asy
   expect(response.headers().location).toBe("/ice-cut/?seed=first+snow");
 });
 
+test("Supply Line is playable with four thumb controls and no scrolling", async ({ page }) => {
+  await page.clock.install();
+  await page.goto(origin + "/supply-line/?seed=advance");
+  const keep = page.getByRole("group", { name: "Enemy Keep" });
+  const base = page.getByRole("group", { name: "Player Base" });
+  const flags = page.getByRole("group", { name: /Milepost Flag/ });
+  const mill = page.getByRole("button", { name: /^Mill / });
+  const skirmisher = page.getByRole("button", { name: /^Skirmisher / });
+  const vanguard = page.getByRole("button", { name: /^Vanguard / });
+  const fortify = page.getByRole("button", { name: /^Fortify / });
+
+  await expect(keep).toBeInViewport({ ratio: 1 });
+  await expect(base).toBeInViewport({ ratio: 1 });
+  await expect(flags).toHaveCount(3);
+  const flagRows = [];
+  for (const flag of await flags.all()) {
+    await expect(flag).toBeInViewport({ ratio: 1 });
+    await expect(flag).toContainText("Neutral");
+    flagRows.push((await flag.boundingBox()).y);
+  }
+  const keepBounds = await keep.boundingBox();
+  const baseBounds = await base.boundingBox();
+  expect(keepBounds.y).toBeLessThan(Math.min(...flagRows));
+  expect(baseBounds.y).toBeGreaterThan(Math.max(...flagRows));
+  for (const button of [mill, skirmisher, vanguard, fortify]) {
+    await expect(button).toBeInViewport({ ratio: 1 });
+    const bounds = await button.boundingBox();
+    expect(bounds.width).toBeGreaterThanOrEqual(64);
+    expect(bounds.height).toBeGreaterThanOrEqual(64);
+    expect(bounds.y).toBeGreaterThan(baseBounds.y + baseBounds.height);
+  }
+  expect(await page.evaluate(() => [
+    document.documentElement.scrollWidth,
+    document.documentElement.scrollHeight,
+  ])).toEqual([390, 844]);
+
+  await mill.tap();
+  await expect(page.getByText("+5.5/sec")).toBeVisible();
+  await expect(mill).toHaveAccessibleName("Mill 60 Supply");
+  await skirmisher.tap();
+  const unit = page.getByRole("img", { name: "Player Skirmisher" });
+  await expect(unit).toBeVisible();
+  const startY = (await unit.boundingBox()).y;
+  await expect(vanguard).toBeDisabled();
+  await page.clock.runFor(3_000);
+  await expect.poll(async () => (await unit.boundingBox()).y).toBeLessThan(startY - 20);
+  await expect(flags.filter({ hasText: "Milepost Flag 1" })).toContainText("Player held");
+  await fortify.tap();
+  await expect(flags.filter({ hasText: "Milepost Flag 1" }).getByText("Barricade")).toBeVisible();
+  await page.clock.runFor(8_000);
+  await vanguard.tap();
+  await expect(page.getByRole("img", { name: "Player Vanguard" })).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("Supply Line shows all four Skirmishers when they converge on a flag", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install({ time: new Date("2026-12-13T15:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-13T15:00:01Z"));
+  await page.goto(origin + "/supply-line/?seed=advance");
+  await page.clock.runFor(3_500);
+  const button = await page.getByRole("button", { name: /^Skirmisher / }).boundingBox();
+  for (let recruit = 0; recruit < 4; recruit += 1) {
+    await page.touchscreen.tap(button.x + button.width / 2, button.y + button.height / 2);
+    await page.clock.runFor(100);
+  }
+  await page.clock.runFor(1_700);
+
+  const markers = page.getByRole("img", { name: "Player Skirmisher" });
+  await expect(markers).toHaveCount(4);
+  const distinctMarkers = await markers.evaluateAll((units) => units.filter((unit) => {
+    const { x, y, width, height } = unit.getBoundingClientRect();
+    return document.elementFromPoint(x + width / 2, y + height / 2) === unit;
+  }).length);
+  expect(distinctMarkers).toBe(4);
+});
+
+test("Supply Line dismisses its hint and shares the exact mobile result for a seed", async ({ page, context }) => {
+  await page.clock.install({ time: new Date("2026-12-13T15:00:00Z") });
+  await page.goto(origin + "/supply-line/?seed=first+snow%2B%E2%9D%84");
+  const hint = page.getByText("Send Skirmishers to capture flags.");
+  await expect(hint).toBeVisible();
+  await page.getByRole("button", { name: "Mute", exact: true }).tap();
+  await expect(hint).toBeHidden();
+  await expect(page.getByRole("button", { name: "Unmute", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Unmute", exact: true }).tap();
+  await expect(page.getByRole("button", { name: "Mute", exact: true })).toBeVisible();
+
+  await page.clock.runFor(45_000);
+  await expect(page.getByRole("heading", { name: "Defeat" })).toBeFocused();
+  for (const label of ["Elapsed time", "Peak Supply/sec", "Flags held", "Total score"]) {
+    await expect(page.getByText(label, { exact: true })).toBeVisible();
+  }
+
+  await context.route("https://wa.me/**", (route) => route.fulfill({ body: "WhatsApp handoff" }));
+  const popupPromise = page.waitForEvent("popup");
+  await page.getByRole("link", { name: "Share on WhatsApp" }).tap();
+  const popup = await popupPromise;
+  await expect(popup.getByText("WhatsApp handoff")).toBeVisible();
+  const message = new URL(popup.url()).searchParams.get("text");
+  expect(message.split("\n")).toEqual([
+    "Supply Line — Defeat",
+    "Seed: first snow+❄",
+    expect.stringMatching(/^Elapsed time: \d+\.\d s$/),
+    "Peak Supply/sec: 3",
+    "Flags held: 0",
+    "Total score: 120",
+    origin + "/supply-line/?seed=first+snow%2B%E2%9D%84",
+  ]);
+  await popup.close();
+
+  await page.getByRole("button", { name: "Replay Seed", exact: true }).tap();
+  await expect(page.getByRole("heading", { name: "Defeat" })).toBeHidden();
+  await expect(page.locator("#seed")).toHaveText("first snow+❄");
+  await page.clock.runFor(45_000);
+  await expect(page.getByRole("heading", { name: "Defeat" })).toBeVisible();
+  await page.getByRole("group", { name: "Run result" }).getByRole("button", { name: "New Seed" }).tap();
+  const freshSeed = new URL(page.url()).searchParams.get("seed");
+  expect(freshSeed).toMatch(/^[0-9a-f]{16}$/);
+  await expect(page.locator("#seed")).toHaveText(freshSeed);
+  await page.getByRole("button", { name: "Daily Seed" }).tap();
+  const localDate = await page.evaluate(() => new Intl.DateTimeFormat("en-CA").format(new Date()));
+  await expect(page.locator("#seed")).toHaveText(localDate);
+  expect(new URL(page.url()).searchParams.has("seed")).toBe(false);
+});
+
+test("Supply Line shows combined health for grouped units", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-13T15:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-13T15:00:01Z"));
+  await page.goto(origin + "/supply-line/?seed=forts");
+
+  const buy = (name) => page.getByRole("button", { name }).evaluate((button) => button.click());
+  await buy(/^Mill /);
+  await page.clock.runFor(19_300);
+  for (let recruit = 0; recruit < 4; recruit += 1) await buy(/^Skirmisher /);
+  await buy(/^Vanguard /);
+
+  const stack = page.getByRole("img", { name: "2 Player units", exact: true });
+  await expect(stack).toBeVisible();
+  await expect(stack).toHaveAccessibleDescription("142 of 142 combined HP");
+});
+
+test("a captured Milepost Flag completes its visible ring without rewinding", async ({ page }) => {
+  await page.goto(origin + "/supply-line/?seed=advance");
+  const flag = page.getByRole("group", { name: "Milepost Flag 1" });
+  const progress = flag.evaluate((marker) => new Promise((resolve) => {
+    const ring = marker.querySelector(".capture-ring");
+    const angles = [];
+    const start = performance.now();
+    function sample() {
+      const style = getComputedStyle(ring);
+      if (marker.dataset.owner === "player" && Number(style.opacity) > 0.15) {
+        angles.push(parseFloat(style.getPropertyValue("--capture-angle")));
+      }
+      if (performance.now() - start < 4_000) requestAnimationFrame(sample);
+      else resolve(angles);
+    }
+    requestAnimationFrame(sample);
+  }));
+  await page.getByRole("button", { name: /^Skirmisher / }).tap();
+
+  const angles = await progress;
+  await expect(flag).toContainText("Player held");
+  expect(angles.length).toBeGreaterThan(1);
+  expect(angles).toEqual(angles.toSorted((left, right) => left - right));
+  await expect(flag.locator(".capture-ring")).toHaveCSS("--capture-angle", "360deg");
+});
+
 test("Sunset Claim plays a seeded Day and Night with mobile taps", async ({ page }) => {
   await page.goto(origin + "/sunset-claim/?seed=ember");
   const island = page.getByRole("group", { name: "Island", exact: true });
