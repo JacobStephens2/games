@@ -6,12 +6,84 @@
     <title>Supply Line</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="/shared/index.css">
+    <link rel="stylesheet" href="./game.css">
+    <script type="module" src="./game.js"></script>
   </head>
   <body>
-    <main>
-      <a class="back" href="/">All prototypes</a>
-      <h1>Supply Line</h1>
-      <p>This prototype is coming soon.</p>
+    <main class="game">
+      <header class="masthead">
+        <div>
+          <a class="back" href="/">All prototypes</a>
+          <h1>Supply Line</h1>
+        </div>
+        <div class="seed">Seed <span id="seed"></span></div>
+      </header>
+
+      <section class="economy" aria-label="Supply economy">
+        <div class="supply-readout">
+          <label for="supply-bar">Supply</label>
+          <span class="supply-total"><strong id="supply"></strong><span id="supply-cap"></span></span>
+          <span id="income"></span>
+        </div>
+        <progress id="supply-bar" value="0"></progress>
+      </section>
+
+      <section class="board" aria-label="Battlefield">
+        <div class="track">
+          <div class="stronghold keep" role="group" aria-labelledby="keep-title">
+            <strong id="keep-title">Enemy Keep</strong>
+            <span class="fort-label" hidden>Barricade</span>
+            <progress aria-label="Enemy Keep health" value="0"></progress>
+            <span class="health"></span>
+          </div>
+          <div id="mileposts"></div>
+          <div id="units"></div>
+          <div class="stronghold base" role="group" aria-labelledby="base-title">
+            <strong id="base-title">Player Base</strong>
+            <span class="fort-label" hidden>Barricade</span>
+            <progress aria-label="Player Base health" value="0"></progress>
+            <span class="health"></span>
+          </div>
+        </div>
+
+        <div class="game-over" hidden>
+          <div class="result-card">
+            <h2 id="result" tabindex="-1"></h2>
+            <p id="result-detail"></p>
+            <button type="button" id="replay">Replay Same Seed</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="orders" aria-label="Orders">
+        <button type="button" data-order="Mill" title="Increase Supply income" disabled>
+          <span class="glyph mill-glyph" aria-hidden="true"></span>
+          <span>Mill</span><span class="cost"></span>
+        </button>
+        <button type="button" data-order="Skirmisher" title="Send a fast flag-capturing unit" disabled>
+          <span class="glyph skirmisher-glyph" aria-hidden="true"></span>
+          <span>Skirmisher</span><span class="cost"></span>
+        </button>
+        <button type="button" data-order="Vanguard" title="Send a heavy siege unit" disabled>
+          <span class="glyph vanguard-glyph" aria-hidden="true"></span>
+          <span>Vanguard</span><span class="cost"></span>
+        </button>
+        <button type="button" data-order="Fortify" title="Defend your forward Milepost Flag or Base" disabled>
+          <span class="glyph fortify-glyph" aria-hidden="true"></span>
+          <span>Fortify</span><span class="cost"></span>
+        </button>
+      </section>
     </main>
+
+    <template id="milepost-template">
+      <div class="milepost" role="group">
+        <div class="flag-label">
+          <strong></strong>
+          <span class="flag-state"></span>
+        </div>
+        <span class="flag-marker" aria-hidden="true"></span>
+        <span class="fort-label" hidden>Barricade</span>
+      </div>
+    </template>
   </body>
 </html>
