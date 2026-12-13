@@ -1,6 +1,8 @@
+import { mountAudio } from "../shared/audio.js";
 import { mountSeedControls } from "../shared/seed-controls.js";
+import { copyWhatsAppResult, formatWhatsAppResult } from "../shared/share.js";
 import {
-  act, BOARD_SIZE, BUILD_COSTS, CAMPFIRE_HEALTH, DAYLIGHT, endDay, startRun, tickNight, tileAction,
+  act, BOARD_SIZE, BUILD_COSTS, CAMPFIRE_HEALTH, DAYLIGHT, endDay, RUN_DAYS, startRun, tickNight, tileAction,
 } from "./simulation.js";
 
 const pieces = {
@@ -14,7 +16,22 @@ const pieces = {
   Fog: ["", "fog"],
 };
 const raidArrows = { North: "↓", East: "←", South: "↑", West: "→" };
-const nightTickMs = 950;
+const nightDurationMs = 5000;
+const tones = {
+  Explore: [530, 750],
+  Forest: [260, 375],
+  Quarry: [245, 190],
+  "Relic Shrine": [660, 880, 1100],
+  Build: [330, 495],
+  TowerFire: [800, 390],
+  WallHit: [160],
+  WallBreak: [220, 125],
+  CampfireHit: [145, 85],
+  Night: [390, 260, 195],
+  Day: [392, 523, 659],
+  Victory: [523, 659, 784, 1047],
+  Defeat: [330, 247, 165],
+};
 
 const game = document.querySelector(".game");
 const island = document.querySelector("#island");
@@ -31,14 +48,24 @@ const raidDirection = document.querySelector("#raid-direction");
 const raidWarning = document.querySelector("#raid-warning");
 const report = document.querySelector("#report");
 const firstHint = report.textContent;
+const actions = document.querySelector("#tools");
 const endDayButton = document.querySelector("#end-day");
-const tools = document.querySelectorAll("#tools button");
+const tools = actions.querySelectorAll("button");
+const seedReadout = document.querySelector("#seed");
+const resultPanel = document.querySelector("#result");
+const resultRelics = document.querySelector("#result-relics");
+const resultDays = document.querySelector("#result-days");
+const resultScore = document.querySelector("#result-score");
+const shareButton = document.querySelector("#share");
+const shareStatus = document.querySelector("#share-status");
+const shareFallback = document.querySelector("#share-fallback");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const audio = mountAudio(document.querySelector("#audio-controls"));
 
 let run;
 let mode;
 let nightTimer;
-let showHint;
+let showHint = true;
 
 const squares = Array.from({ length: BOARD_SIZE ** 2 }, (_, index) => {
   const button = document.createElement("button");
@@ -74,12 +101,11 @@ function canBuild(choice) {
   return run.tiles.some((_, index) => tileAction(run, index, choice) === "Build");
 }
 
-function renderTile(tile, index) {
+function renderTile(tile, index, raiders) {
   const { button, symbol, marker, coordinates } = squares[index];
   const piece = tile.revealed ? tile.building?.kind ?? tile.terrain : "Fog";
   const [glyph, style] = pieces[piece];
   const action = tileAction(run, index, mode);
-  const raiders = run.raid.position === index ? run.raid.raiders : 0;
   const extinguished = piece === "Campfire" && run.campfireHealth === 0;
   let description = extinguished ? "Extinguished Campfire" : piece;
   if (action === "Explore") description = "Explore fog";
@@ -93,8 +119,6 @@ function renderTile(tile, index) {
   button.setAttribute("aria-disabled", String(!action));
   button.setAttribute("aria-label", label);
   button.title = label;
-  button.classList.toggle("wall-hit", run.raid.wallHit && run.raid.position === index);
-  button.classList.toggle("firing", run.raid.firingTowers.includes(index));
   symbol.textContent = extinguished ? "✕" : glyph;
   marker.textContent = raiders ? `⚔${raiders}` : "";
   marker.hidden = raiders === 0;
@@ -103,70 +127,164 @@ function renderTile(tile, index) {
 function render() {
   const isDay = run.phase === "Day";
   game.dataset.phase = run.phase;
-  phase.textContent = run.phase === "Complete" ? "Night resolved" : run.phase;
+  phase.textContent = run.result ? run.phase : `${run.phase} ${run.day} / ${RUN_DAYS}`;
   daylight.textContent = `${run.daylight} / ${DAYLIGHT}`;
   campfire.textContent = `${run.campfireHealth} / ${CAMPFIRE_HEALTH}`;
   for (const [resource, output] of Object.entries(resourceReadouts)) {
     output.textContent = run.resources[resource];
   }
 
-  shore.dataset.edge = run.raid.edge;
-  raidDirection.textContent = raidArrows[run.raid.edge];
-  raidWarning.textContent = `Raid from the ${run.raid.edge}`;
-  const message = showHint ? firstHint : run.message || "Choose an outlined tile.";
-  if (report.textContent !== message) report.textContent = message;
+  const edges = run.raids.map(({ edge }) => edge);
+  shore.dataset.edges = edges.join(" ");
+  raidDirection.textContent = edges.map((edge) => raidArrows[edge]).join(" ");
+  raidWarning.textContent = `Raid from the ${edges.join(" · ")}`;
+  renderReport();
+  actions.hidden = Boolean(run.result);
+  endDayButton.hidden = Boolean(run.result);
   endDayButton.disabled = !isDay;
   for (const tool of tools) {
     tool.disabled = !isDay || (tool.dataset.mode !== "Gather" && !canBuild(tool.dataset.mode));
     tool.setAttribute("aria-pressed", String(tool.dataset.mode === mode));
   }
-  run.tiles.forEach(renderTile);
+  const raidersByTile = new Map();
+  for (const { position, raiders } of run.raids) {
+    if (position !== null) raidersByTile.set(position, (raidersByTile.get(position) ?? 0) + raiders);
+  }
+  run.tiles.forEach((tile, index) => renderTile(tile, index, raidersByTile.get(index) ?? 0));
+
+  seedReadout.textContent = `Seed: ${run.seed}`;
+  resultPanel.hidden = !run.result;
+  if (run.result) {
+    resultRelics.textContent = run.result.relics;
+    resultDays.textContent = `${run.result.daysSurvived} / ${RUN_DAYS}`;
+    resultScore.textContent = run.result.score;
+  }
 }
 
-function animateTowerFire() {
-  if (reducedMotion.matches || !run.raid.firingTowers.length) return;
-  const target = squares[run.raid.position].button.getBoundingClientRect();
-  for (const index of run.raid.firingTowers) {
-    const button = squares[index].button;
-    const source = button.getBoundingClientRect();
-    const shot = document.createElement("span");
-    shot.className = "shot";
-    shot.setAttribute("aria-hidden", "true");
-    button.append(shot);
-    const flight = shot.animate(
-      [{ transform: "translate(0, 0)" }, { transform: `translate(${target.x - source.x}px, ${target.y - source.y}px)` }],
-      { duration: 300, easing: "ease-in" },
+function renderReport() {
+  const message = showHint ? firstHint : run.message;
+  if (report.textContent !== message) report.textContent = message;
+}
+
+function offset(from, to) {
+  const source = squares[from].button.getBoundingClientRect();
+  const target = squares[to].button.getBoundingClientRect();
+  return `translate(${target.x - source.x}px, ${target.y - source.y}px)`;
+}
+
+function animateMarch(previousRaids) {
+  if (reducedMotion.matches) return;
+  const animated = new Set();
+  for (const [index, { position, raiders }] of run.raids.entries()) {
+    const previous = previousRaids[index].position;
+    if (!raiders || previous === position || animated.has(position)) continue;
+    const arrival = previous === null ? "scale(0.4)" : offset(position, previous);
+    squares[position].marker.animate(
+      [{ transform: arrival }, { transform: "none" }],
+      { duration: 320, easing: "ease-out" },
     );
-    flight.onfinish = () => shot.remove();
+    animated.add(position);
   }
 }
 
-function update(next) {
-  run = next;
-  if (run.phase === "Day" && mode !== "Gather" && !canBuild(mode)) mode = "Gather";
-  render();
-  animateTowerFire();
-  if (run.phase === "Night") {
-    nightTimer = setTimeout(() => update(tickNight(run)), nightTickMs);
+function animateTowerFire(tower, position) {
+  const button = squares[tower].button;
+  button.classList.add("firing");
+  if (reducedMotion.matches) return;
+  const shot = document.createElement("span");
+  shot.className = "shot";
+  shot.setAttribute("aria-hidden", "true");
+  button.append(shot);
+  const flight = shot.animate(
+    [{ transform: "none" }, { transform: offset(tower, position) }],
+    { duration: 240, easing: "ease-in" },
+  );
+  flight.onfinish = () => shot.remove();
+}
+
+function playSound(sound) {
+  void audio.playNotes(tones[sound].map((frequency) => ({ frequency, seconds: 0.09 })));
+}
+
+function showCombat(previousRaids) {
+  animateMarch(previousRaids);
+  for (const { kind, position, tower } of run.events) {
+    if (kind === "TowerFire") animateTowerFire(tower, position);
+    if (kind === "WallHit") squares[position].button.classList.add("wall-hit");
+    if (kind === "WallBreak") squares[position].button.classList.add("wall-break");
+    if (kind === "CampfireHit") squares[position].button.classList.add("campfire-hit");
   }
+  for (const sound of new Set(run.events.map(({ kind }) => kind))) playSound(sound);
+}
+
+function playNight() {
+  // Plan the deterministic beats first so short and long battles fit the same five seconds.
+  const frames = [];
+  for (let frame = tickNight(run); ; frame = tickNight(frame)) {
+    frames.push(frame);
+    if (frame.phase !== "Night") break;
+  }
+  const interval = nightDurationMs / frames.length;
+  playSound("Night");
+
+  function advance() {
+    const previous = run;
+    run = frames.shift();
+    if (run.phase === "Day") mode = "Gather";
+    render();
+    if (run.phase === "Night") {
+      showCombat(previous.raids);
+      nightTimer = setTimeout(advance, interval);
+    } else {
+      playSound(run.phase);
+    }
+  }
+  nightTimer = setTimeout(advance, interval);
 }
 
 function playTile(index) {
-  if (run.phase !== "Day") return;
-  const next = act(run, index, mode);
-  if (next === run && !showHint) return;
-  showHint = false;
-  update(next);
+  const action = tileAction(run, index, mode);
+  if (!action) return;
+  playSound(action === "Harvest" ? run.tiles[index].terrain : action);
+  run = act(run, index, mode);
+  if (run.phase === "Day" && mode !== "Gather" && !canBuild(mode)) mode = "Gather";
+  render();
+  if (run.phase === "Night") playNight();
 }
 
-endDayButton.addEventListener("click", () => {
+function dismissHint() {
   showHint = false;
-  update(endDay(run));
+  renderReport();
+}
+
+document.addEventListener("click", dismissHint, { capture: true, once: true });
+document.addEventListener("touchend", dismissHint, { capture: true, once: true, passive: true });
+
+endDayButton.addEventListener("click", () => {
+  if (run.phase !== "Day") return;
+  run = endDay(run);
+  render();
+  playNight();
+});
+
+shareButton.addEventListener("click", () => {
+  if (!run.result) return;
+  const { relics, daysSurvived, score } = run.result;
+  const result = formatWhatsAppResult({
+    title: `Sunset Claim — ${run.phase}`,
+    seed: run.seed,
+    scores: [`Days survived: ${daysSurvived}/${RUN_DAYS} · Relics: ${relics}`, `Score: ${score}`],
+    url: window.location.href,
+  });
+  void copyWhatsAppResult(result, { status: shareStatus, fallback: shareFallback });
 });
 
 mountSeedControls(document.querySelector("#seed-controls"), (seed) => {
   clearTimeout(nightTimer);
+  island.querySelectorAll(".shot").forEach((shot) => shot.remove());
   mode = "Gather";
-  showHint = true;
-  update(startRun(seed));
-});
+  shareStatus.hidden = true;
+  shareFallback.hidden = true;
+  run = startRun(seed);
+  render();
+}, { replayLabel: "Replay Seed", daily: true });
