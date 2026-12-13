@@ -8,7 +8,7 @@ function runButton(label, onClick) {
   return button;
 }
 
-export function mountSeedControls(container, startRun) {
+export function mountSeedControls(container, startRun, { replayLabel = "Replay Same Seed", daily = false } = {}) {
   let seed = getSeed();
 
   function selectSeed(value) {
@@ -35,7 +35,8 @@ export function mountSeedControls(container, startRun) {
       if (Object.hasOwn(actions, action)) control.addEventListener("click", actions[action]);
     }
   } else {
-    container.append(runButton("Replay Same Seed", actions.replay), runButton("New Seed", actions.new));
+    container.append(runButton(replayLabel, actions.replay), runButton("New Seed", actions.new));
+    if (daily) container.append(runButton("Daily Seed", actions.daily));
   }
   startRun(seed);
 }
