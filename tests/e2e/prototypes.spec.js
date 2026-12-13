@@ -163,8 +163,14 @@ test("Sunset Claim shares an exact seeded result and switches between daily and 
   await expect(summary.getByRole("status")).toBeAttached();
   await summary.getByRole("button", { name: "Share on WhatsApp" }).tap();
   await expect(summary.getByRole("status")).toHaveText("Result copied for WhatsApp.");
-  expect(await page.evaluate(() => navigator.clipboard.readText()))
-    .toBe(`Sunset Claim — Defeat\nSeed: first snow+❄\nDays survived: 0/5 · Relics: 1\nScore: 100\n${seededUrl}`);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe([
+    "Sunset Claim — Defeat",
+    "Seed: first snow+❄",
+    "Days survived: 0/5 · Relics: 1",
+    "Days 1–5 (Night, total Relics): Lost/1 · — · — · — · —",
+    "Score: 100",
+    seededUrl,
+  ].join("\n"));
 
   await page.getByRole("button", { name: "Replay Seed", exact: true }).tap();
   await expect(page.getByRole("heading", { name: "Day 1 / 5" })).toBeVisible();
@@ -182,6 +188,48 @@ test("Sunset Claim shares an exact seeded result and switches between daily and 
   await expect(page.getByText(/^Seed: \d{4}-\d{2}-\d{2}$/)).toBeVisible();
   await newSeed.tap();
   expect(page.url()).not.toBe(randomUrl);
+});
+
+test("Sunset Claim shares when Relics were claimed", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (result) => { window.sharedResult = result; } },
+    });
+  });
+  await page.clock.install();
+  const seededUrl = origin + "/sunset-claim/?seed=ember";
+  async function play(claimDay) {
+    await page.goto(seededUrl);
+    for (const name of [
+      "Harvest Forest at row 3, column 4",
+      "Harvest Quarry at row 5, column 4",
+      /^Wall 1 Wood/,
+      "Build Wall at row 4, column 5",
+      /^Watchtower 2 Wood/,
+      "Build Watchtower at row 3, column 4",
+    ]) {
+      await page.getByRole("button", { name }).tap();
+    }
+    for (let day = 1; day <= 3; day += 1) {
+      if (day === claimDay) {
+        await page.getByRole("button", { name: "Harvest Relic Shrine at row 4, column 3" }).tap();
+      }
+      await page.getByRole("button", { name: "End Day" }).tap();
+      await page.clock.runFor(5100);
+    }
+    await expect(page.getByRole("heading", { name: "Defeat" })).toBeVisible();
+    await page.getByRole("button", { name: "Share on WhatsApp" }).tap();
+    await page.waitForFunction(() => typeof window.sharedResult === "string");
+    const result = await page.evaluate(() => window.sharedResult);
+    expect(result).toContain("Score: 210");
+    expect(result.split("\n").at(-1)).toBe(seededUrl);
+    return result;
+  }
+  const dayOne = await play(1);
+  const dayTwo = await play(2);
+  expect(dayOne).not.toBe(dayTwo);
+  expect(dayOne).toContain("Days 1–5 (Night, total Relics): Held/1 · Held/1 · Lost/1 · — · —");
+  expect(dayTwo).toContain("Days 1–5 (Night, total Relics): Held/0 · Held/1 · Lost/1 · — · —");
 });
 
 test("Sunset Claim animates both directions when two raids breach the Campfire together", async ({ page }) => {

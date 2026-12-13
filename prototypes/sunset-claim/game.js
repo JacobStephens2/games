@@ -291,10 +291,18 @@ shareButton.addEventListener("click", () => {
   shareAttempt?.abort();
   shareAttempt = new AbortController();
   const { relics, daysSurvived, score } = run.result;
+  const days = Array.from({ length: RUN_DAYS }, (_, index) => {
+    const day = run.dayTrace[index];
+    return day ? `${day.survived ? "Held" : "Lost"}/${day.relics}` : "—";
+  });
   const result = formatWhatsAppResult({
     title: `Sunset Claim — ${run.phase}`,
     seed: run.seed,
-    scores: [`Days survived: ${daysSurvived}/${RUN_DAYS} · Relics: ${relics}`, `Score: ${score}`],
+    scores: [
+      `Days survived: ${daysSurvived}/${RUN_DAYS} · Relics: ${relics}`,
+      `Days 1–${RUN_DAYS} (Night, total Relics): ${days.join(" · ")}`,
+      `Score: ${score}`,
+    ],
     url: window.location.href,
   });
   void copyWhatsAppResult(result, { status: shareStatus, fallback: shareFallback, signal: shareAttempt.signal });

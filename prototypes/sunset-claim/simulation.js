@@ -65,6 +65,7 @@ export function startRun(seed) {
     phase: "Day",
     day: 1,
     daysSurvived: 0,
+    dayTrace: [],
     daylight: DAYLIGHT,
     campfireHealth: CAMPFIRE_HEALTH,
     resources: { Wood: 0, Stone: 0, Relics: 0 },
@@ -165,12 +166,15 @@ function stillMarching(raid) {
 function finishNight(state) {
   const survived = state.campfireHealth > 0;
   const daysSurvived = state.daysSurvived + Number(survived);
+  const relics = state.resources.Relics;
+  const dayTrace = [...state.dayTrace, { survived, relics }];
   if (survived && state.day < RUN_DAYS) {
     const day = state.day + 1;
     return {
       ...state,
       day,
       daysSurvived,
+      dayTrace,
       phase: "Day",
       daylight: DAYLIGHT,
       raids: planRaids(state.raidEdges, day),
@@ -179,12 +183,12 @@ function finishNight(state) {
     };
   }
 
-  const relics = state.resources.Relics;
   const structures = state.tiles.filter((tile) => tile.building).length;
   const score = relics * 100 + daysSurvived * 50 + structures * 10 + (survived ? 100 : 0);
   return {
     ...state,
     daysSurvived,
+    dayTrace,
     phase: survived ? "Victory" : "Defeat",
     events: [],
     message: survived ? "The Campfire held through all five Nights." : "The Campfire went out.",
