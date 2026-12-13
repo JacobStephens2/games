@@ -62,6 +62,45 @@ test("game route without a trailing slash redirects and preserves the seed", asy
   expect(response.headers().location).toBe("/ice-cut/?seed=first+snow");
 });
 
+test("Ice Cut mobile drags cancel safely, score through the thumb offset, and replay", async ({ page, context }) => {
+  await page.goto(origin + "/ice-cut/?seed=first+snow");
+  const pond = page.getByLabel("Frozen pond");
+  await expect(pond).toBeVisible();
+  const bounds = await pond.boundingBox();
+  const left = bounds.x + 8;
+  const middle = bounds.x + bounds.width / 2;
+  const right = bounds.x + bounds.width - 8;
+  // Place the offset cursor at 20% of the ice height, well above the Pike lanes.
+  const y = bounds.y + 42 + (bounds.height - 84) * 0.2 + 28;
+  const touch = await context.newCDPSession(page);
+  const start = (x) => touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  const move = (x) => touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
+  const end = () => touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+
+  await start(left);
+  await move(middle);
+  await expect(page.getByRole("status")).toHaveText("Keep dragging to snow.");
+  await end();
+  await expect(page.getByRole("status")).toHaveText("Cut canceled. Drag from snow to snow.");
+  await expect(page.getByText("0%", { exact: true })).toBeVisible();
+  await expect(page.getByText("3", { exact: true })).toBeVisible();
+
+  await start(left);
+  await move(middle);
+  await move(right);
+  await expect(page.getByRole("status")).toHaveText("Ice captured. Start another cut on snow.");
+  await end();
+  await expect(page.getByText("20%", { exact: true })).toBeVisible();
+  await expect(page.getByText("4", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  await page.getByRole("button", { name: "Replay Same Seed" }).tap();
+  await expect(page.getByRole("status")).toHaveText("Drag from snow to snow.");
+  await expect(page.getByText("0%", { exact: true })).toBeVisible();
+  await expect(page.getByText("3", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/seed=first\+snow/);
+});
+
 test("dragging on a canvas completes without scrolling the mobile page", async ({ page, context }) => {
   await page.goto(origin);
   await expect(page.locator("body")).toHaveCSS("min-height", "844px");

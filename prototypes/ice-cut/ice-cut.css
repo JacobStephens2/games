@@ -1,0 +1,129 @@
+body {
+  background: #101e29;
+  color: #eef8f9;
+}
+
+.game {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto minmax(12rem, 1fr) auto;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 100dvh;
+  padding: 0.25rem clamp(0.75rem, 3vw, 2.5rem) 0.85rem;
+}
+
+.game .back {
+  margin: 0;
+  color: #afc8ce;
+  font-size: 0.82rem;
+  text-decoration-color: #687f89;
+}
+
+.run-header, .game-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.game h1 {
+  margin: 0;
+  font: 500 clamp(2rem, 7vw, 3.4rem) / 1 Georgia, serif;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+}
+
+.scoreboard {
+  display: flex;
+  gap: clamp(0.65rem, 3vw, 1.75rem);
+  margin: 0;
+  text-align: center;
+}
+
+.scoreboard > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0.1rem;
+  min-width: 2.4rem;
+}
+
+.scoreboard dt {
+  color: #b8cdd2;
+  font-size: clamp(0.65rem, 2.6vw, 0.8rem);
+  white-space: nowrap;
+}
+
+.scoreboard dd {
+  margin: 0;
+  font-size: clamp(1.15rem, 5vw, 1.6rem);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.scoreboard .gold dd {
+  color: #ffcf78;
+}
+
+.playfield {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.9rem;
+  background: #d7e8eb;
+}
+
+.playfield canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+}
+
+.instructions p {
+  margin: 0;
+}
+
+#notice {
+  font-weight: 650;
+}
+
+#ice-help {
+  margin-top: 0.2rem;
+  color: #b8cdd2;
+  font-size: 0.82rem;
+}
+
+.seed-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.seed-controls button {
+  padding: 0.35rem 0.7rem;
+  border: 1px solid #52707d;
+  border-radius: 0.5rem;
+  background: #203744;
+  color: inherit;
+  font: 600 0.82rem system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.seed-controls button:hover {
+  background: #2d4d5d;
+}
+
+.seed-controls button:focus-visible {
+  outline: 2px solid #a8e3ed;
+  outline-offset: 2px;
+}
+
+@media (max-width: 42rem) {
+  .game-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+}
