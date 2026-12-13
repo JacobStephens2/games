@@ -62,6 +62,77 @@ test("game route without a trailing slash redirects and preserves the seed", asy
   expect(response.headers().location).toBe("/ice-cut/?seed=first+snow");
 });
 
+test("Sunset Claim plays a seeded Day and Night with mobile taps", async ({ page }) => {
+  await page.goto(origin + "/sunset-claim/?seed=ember");
+  const island = page.getByRole("group", { name: "Island", exact: true });
+  const status = page.getByRole("status");
+  const daylight = page.getByText("6 / 6", { exact: true });
+  const campfire = page.getByText("3 / 3", { exact: true });
+  const replay = page.getByRole("button", { name: "Replay Same Seed" });
+  const hint = page.getByText("Tap outlined tiles to explore or gather.");
+
+  await expect(island.getByRole("button")).toHaveCount(49);
+  await expect(page.getByText("Raid from the East")).toBeVisible();
+  await expect(daylight).toBeVisible();
+  await expect(hint).toBeVisible();
+
+  await island.getByRole("button", { name: /^Explore fog at row 2, column 4$/ }).tap();
+  await expect(hint).toBeHidden();
+  await expect(page.getByText("5 / 6", { exact: true })).toBeVisible();
+  for (const [resource, row, column] of [["Forest", 3, 4], ["Quarry", 5, 4], ["Relic Shrine", 4, 3]]) {
+    await island.getByRole("button", { name: `Harvest ${resource} at row ${row}, column ${column}` }).tap();
+  }
+  await expect(page.getByText("2 / 6", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Wall 1 Wood/ }).tap();
+  await island.getByRole("button", { name: "Build Wall at row 4, column 5" }).tap();
+  await page.getByRole("button", { name: /^Watchtower 2 Wood/ }).tap();
+  await island.getByRole("button", { name: "Build Watchtower at row 3, column 4" }).tap();
+  await expect(page.getByRole("heading", { name: "Night", exact: true })).toBeVisible();
+  await expect(island.getByRole("button", { name: /3 raiders/ })).toBeVisible();
+  await expect(status).toContainText("Raiders strike the Wall.");
+  await expect(status).toContainText("The Campfire held.", { timeout: 7000 });
+  await expect(campfire).toBeVisible();
+
+  await replay.tap();
+  await expect(daylight).toBeVisible();
+  await expect(page.getByText("Raid from the East")).toBeVisible();
+  await page.getByRole("button", { name: "End Day" }).tap();
+  await expect(status).toContainText("The Campfire went out.", { timeout: 7000 });
+});
+
+test("Sunset Claim keeps 44px tile targets at 360px and 320px", async ({ page }) => {
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(origin + "/sunset-claim/?seed=ember");
+    const tiles = page.getByRole("group", { name: "Island", exact: true })
+      .getByRole("button", { disabled: false });
+    await expect(tiles.first()).toBeVisible();
+    const smallestSide = await tiles.evaluateAll((buttons) => Math.min(...buttons.map((button) => {
+      const { width, height } = button.getBoundingClientRect();
+      return Math.min(width, height);
+    })));
+    expect(smallestSide).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+});
+
+test("Sunset Claim keeps Gather available when defenses are unaffordable", async ({ page }) => {
+  await page.goto(origin + "/sunset-claim/?seed=ember");
+  const wall = page.getByRole("button", { name: /^Wall 1 Wood/ });
+  const watchtower = page.getByRole("button", { name: /^Watchtower 2 Wood/ });
+  const gather = page.getByRole("button", { name: "Explore / Gather" });
+  await expect(wall).toBeDisabled();
+  await expect(watchtower).toBeDisabled();
+  await expect(gather).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("status")).toHaveText("Tap outlined tiles to explore or gather.");
+  await page.getByRole("button", { name: "Harvest Forest at row 3, column 4" }).tap();
+  await expect(wall).toBeDisabled();
+  await page.getByRole("button", { name: "Harvest Quarry at row 5, column 4" }).tap();
+  await expect(wall).toBeEnabled();
+  await expect(watchtower).toBeEnabled();
+});
+
 test("dragging on a canvas completes without scrolling the mobile page", async ({ page, context }) => {
   await page.goto(origin);
   await expect(page.locator("body")).toHaveCSS("min-height", "844px");
