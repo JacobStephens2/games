@@ -6,12 +6,32 @@
     <title>Ice Cut</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="/shared/index.css">
+    <link rel="stylesheet" href="./ice-cut.css">
+    <script type="module" src="./ice-cut.js"></script>
   </head>
   <body>
-    <main>
-      <a class="back" href="/">All prototypes</a>
-      <h1>Ice Cut</h1>
-      <p>This prototype is coming soon.</p>
+    <main class="game">
+      <header class="game-header">
+        <a class="back" href="/">All prototypes</a>
+        <div class="run-header">
+          <h1>Ice Cut</h1>
+          <dl class="scoreboard">
+            <div><dt>Cleared</dt><dd id="cleared">0%</dd></div>
+            <div class="gold"><dt>Golden Fish</dt><dd id="score">0</dd></div>
+            <div><dt>Lives</dt><dd id="lives">3</dd></div>
+          </dl>
+        </div>
+      </header>
+      <div class="playfield">
+        <canvas aria-label="Frozen pond" aria-describedby="ice-help" role="img"></canvas>
+      </div>
+      <footer class="game-footer">
+        <div class="instructions">
+          <p id="notice" role="status">Drag from snow to snow.</p>
+          <p id="ice-help">Catch Golden Fish, dodge Pike, and clear 80% of the pond.</p>
+        </div>
+        <div id="seed-controls" class="seed-controls"></div>
+      </footer>
     </main>
   </body>
 </html>
