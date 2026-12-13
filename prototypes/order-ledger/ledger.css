@@ -230,7 +230,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.ledger .draft-card {
+.ledger .draft-offer {
   display: grid;
   align-content: start;
   gap: 0.15rem;
@@ -241,11 +241,11 @@
   line-height: 1.1;
 }
 
-.ledger .draft-card[aria-pressed="true"] {
+.ledger .draft-offer[aria-pressed="true"] {
   background: #e8ecf6;
 }
 
-.draft-card span {
+.draft-offer span {
   font-size: 0.72rem;
   font-weight: 500;
 }

@@ -2,7 +2,7 @@ import { deepEqual, equal, notDeepEqual } from "node:assert/strict";
 import { test } from "node:test";
 import { startRun, applyOrder, calculateHarvest, endSeason, advanceSeason } from "../prototypes/order-ledger/simulation.js";
 
-test("the shared seed reproduces a 5×5 Valley and three-card Draft Hand", () => {
+test("the shared seed reproduces a 5×5 Valley and a Draft Hand of three Holdings", () => {
   const run = startRun("first snow+❄");
   deepEqual(startRun("first snow+❄"), run);
   equal(run.valley.length, 25);
@@ -70,7 +70,7 @@ function harvestFrom(plots, season = "Spring") {
 }
 
 const holding = (type, tier = 1) => ({ holding: { type, tier } });
-const harvestAt = (harvest, plotIndex) => harvest.holdings.find((entry) => entry.plotIndex === plotIndex).total;
+const harvestAt = (harvest, plotIndex) => harvest.producerResults.find((entry) => entry.plotIndex === plotIndex).total;
 
 test("Producers score their terrain and Holding neighbors at their Tier", () => {
   const harvest = harvestFrom({
@@ -113,6 +113,13 @@ test("Winter makes Farms and Orchards dormant unless warmed and leaves Quarry ac
   equal(harvestAt(harvest, 14), 0);
   equal(harvestAt(harvest, 24), 13);
   equal(harvest.total, 35.75);
+});
+
+test("a Hearth beside a Mill boosts the Mill's bonus without a recursive chain", () => {
+  const plots = { 0: holding("Farm"), 1: holding("Mill") };
+  equal(harvestFrom(plots).total, 9);
+  equal(harvestFrom({ ...plots, 2: holding("Hearth") }).total, 9.75);
+  equal(harvestFrom({ ...plots, 2: holding("Hearth"), 3: holding("Hearth") }).total, 9.75);
 });
 
 test("the fourth Order closes the Season and its surplus cannot pay the next Quota", () => {

@@ -1,21 +1,21 @@
 import { mountSeedControls } from "../shared/seed-controls.js";
 import {
   advanceSeason, applyOrder, calculateHarvest, canApplyOrder, CLEAR_BONUS,
-  endSeason, ORDERS_PER_SEASON, startRun, VALLEY_WIDTH,
+  endSeason, holdingEffect, ORDERS_PER_SEASON, startRun, VALLEY_WIDTH,
 } from "./simulation.js";
 
 const HOLDING_DETAILS = {
-  Farm: "6 + 4 per River",
-  Orchard: "5 + 3 per Farm or Orchard",
-  Quarry: "8 + 5 near Hill",
-  Mill: "×1.5 Farm & Orchard",
-  Market: "+0.5× per neighbor type",
-  Hearth: "×1.25 & Winter warmth",
+  Farm: ({ base, bonus }) => `${base} + ${bonus} per River`,
+  Orchard: ({ base, bonus }) => `${base} + ${bonus} per Farm or Orchard`,
+  Quarry: ({ base, bonus }) => `${base} + ${bonus} near Hill`,
+  Mill: ({ bonus }) => `×${1 + bonus} Farm & Orchard`,
+  Market: ({ bonus }) => `+${bonus}× per neighbor type`,
+  Hearth: ({ bonus }) => `×${1 + bonus} & Winter warmth`,
 };
 const TERRAIN_DETAILS = {
   Meadow: "Choose a Holding to build on this Meadow.",
-  Hill: "Choose a Holding to build on this Hill. Quarries gain +5 here.",
-  River: "This River adds +4 to adjacent Farms.",
+  Hill: "Choose a Holding to build on this Hill. Quarries gain Harvest here.",
+  River: "This River boosts Harvest for adjacent Farms.",
   Brambles: `Clear these Brambles for +${CLEAR_BONUS} Harvest.`,
 };
 const number = new Intl.NumberFormat("en", { maximumFractionDigits: 8 });
@@ -45,6 +45,10 @@ function plotName(index) {
   return `Plot ${column}${Math.floor(index / VALLEY_WIDTH) + 1}`;
 }
 
+function describeHolding(type, tier) {
+  return HOLDING_DETAILS[type](holdingEffect(type, tier));
+}
+
 function inspectionOrder() {
   if (selectedPlot === null) return null;
   const type = run.valley[selectedPlot].holding ? "Tend" : "Clear";
@@ -63,7 +67,7 @@ function inspectPlot(index) {
   selectedPlot = index;
   selectedHolding = null;
   const summary = holding
-    ? `${holding.type}, Tier ${holding.tier}. ${HOLDING_DETAILS[holding.type]}.`
+    ? `${holding.type}, Tier ${holding.tier}. ${describeHolding(holding.type, holding.tier)}.`
     : TERRAIN_DETAILS[terrain];
   render(summary);
 }
@@ -86,7 +90,7 @@ function spend(order, message, focusPlot = false) {
 }
 
 function renderValley(harvest) {
-  const dormant = new Set(harvest.holdings.filter((holding) => holding.dormant).map((holding) => holding.plotIndex));
+  const dormant = new Set(harvest.producerResults.filter((result) => result.dormant).map((result) => result.plotIndex));
   for (const [index, { terrain, holding }] of run.valley.entries()) {
     const button = valley.children[index] ?? makeButton(valley, "plot", () => inspectPlot(index));
     const buildable = canApplyOrder(run, { type: "Build", plotIndex: index, holding: selectedHolding });
@@ -101,32 +105,37 @@ function renderValley(harvest) {
 
     const label = document.createElement("span");
     label.textContent = holding?.type ?? terrain;
-    const detail = document.createElement("small");
-    detail.textContent = holding && (dormant.has(index) ? "Dormant" : `Tier ${holding.tier}`);
     button.replaceChildren(label);
-    if (holding) button.append(detail);
+    if (holding) {
+      const detail = document.createElement("small");
+      detail.textContent = dormant.has(index) ? "Dormant" : `Tier ${holding.tier}`;
+      const terrainLabel = document.createElement("small");
+      terrainLabel.textContent = terrain;
+      button.append(detail, terrainLabel);
+    }
   }
 }
 
 function renderDraft() {
   for (const [index, type] of run.draftHand.entries()) {
-    const button = hand.children[index] ?? makeButton(hand, "draft-card", () => chooseHolding(run.draftHand[index]));
+    const button = hand.children[index] ?? makeButton(hand, "draft-offer", () => chooseHolding(run.draftHand[index]));
+    const description = describeHolding(type, 1);
     button.setAttribute("aria-pressed", String(selectedHolding === type));
     button.setAttribute("aria-label", type);
-    button.setAttribute("aria-description", HOLDING_DETAILS[type]);
+    button.setAttribute("aria-description", description);
     const title = document.createElement("strong");
     title.textContent = type;
     const detail = document.createElement("span");
-    detail.textContent = HOLDING_DETAILS[type];
+    detail.textContent = description;
     button.replaceChildren(title, detail);
   }
 }
 
 function renderResult(harvest) {
-  const { holdings, clearBonus, total, passed } = harvest;
+  const { producerResults, clearBonus, total, passed } = harvest;
   resultTitle.textContent = passed ? "Quota met" : "Quota missed";
   byId("result-total").textContent = `${number.format(total)} / ${number.format(run.season.quota)} Harvest`;
-  const lines = holdings.map(({ plotIndex, type, tier, dormant, total }) => (
+  const lines = producerResults.map(({ plotIndex, type, tier, dormant, total }) => (
     [`${type} · ${plotName(plotIndex)} · Tier ${tier}`, dormant ? "Dormant" : number.format(total)]
   ));
   if (clearBonus) lines.push(["Cleared Brambles", `+${number.format(clearBonus)}`]);

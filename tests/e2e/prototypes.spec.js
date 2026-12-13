@@ -102,6 +102,51 @@ test("Order Ledger plays four shared Orders and an early Harvest at 390×844", a
   await expect(valley.getByRole("button", { name: /Tier/ })).toHaveCount(0);
 });
 
+test("occupied Plots keep their terrain visible in the Valley", async ({ page }) => {
+  await page.goto(origin + "/order-ledger/?seed=ledger-demo");
+  const hand = page.getByRole("group", { name: "Draft Hand" });
+  const quarry = hand.getByRole("button", { name: "Quarry" });
+  const hill = page.getByRole("button", { name: /^Plot B2, Hill/ });
+  const meadow = page.getByRole("button", { name: /^Plot A1, Meadow/ });
+
+  await quarry.tap();
+  await hill.tap();
+  await page.getByRole("button", { name: "Redraw" }).tap();
+  await quarry.tap();
+  await meadow.tap();
+
+  await expect(hill.getByText("Quarry", { exact: true })).toBeVisible();
+  await expect(hill.getByText("Hill", { exact: true })).toBeVisible();
+  await expect(meadow.getByText("Quarry", { exact: true })).toBeVisible();
+  await expect(meadow.getByText("Meadow", { exact: true })).toBeVisible();
+});
+
+test("inspecting tended Multipliers shows their current Tier effects", async ({ page }) => {
+  await page.goto(origin + "/order-ledger/?seed=ledger-demo");
+  const valley = page.getByRole("group", { name: "Valley" });
+  const status = page.getByRole("status");
+  const tend = page.getByRole("button", { name: "Tend" });
+  await page.getByRole("button", { name: "Hearth", exact: true }).tap();
+  await valley.getByRole("button", { name: /^Plot A1, Meadow/ }).tap();
+  await valley.getByRole("button", { name: /Hearth, Tier 1/ }).tap();
+  await tend.tap();
+  await valley.getByRole("button", { name: /Hearth, Tier 2/ }).tap();
+  await expect(status).toContainText("Hearth, Tier 2. ×1.5 & Winter warmth.");
+
+  await page.goto(origin + "/order-ledger/?seed=mill-tier-0");
+  await page.getByRole("button", { name: "Farm", exact: true }).tap();
+  await valley.getByRole("button", { name: /^Plot C1, Meadow/ }).tap();
+  const harvest = page.locator("#projected-harvest");
+  const unboostedHarvest = Number(await harvest.innerText());
+  await page.getByRole("button", { name: "Mill", exact: true }).tap();
+  await valley.getByRole("button", { name: /^Plot D1, Hill/ }).tap();
+  await valley.getByRole("button", { name: /Mill, Tier 1/ }).tap();
+  await tend.tap();
+  await valley.getByRole("button", { name: /Mill, Tier 2/ }).tap();
+  await expect(status).toContainText("Mill, Tier 2. ×2 Farm & Orchard.");
+  await expect(harvest).toHaveText(String(unboostedHarvest * 2));
+});
+
 test("game route without a trailing slash redirects and preserves the seed", async ({ request }) => {
   const response = await request.get(origin + "/ice-cut?seed=first+snow", { maxRedirects: 0 });
   expect(response.status()).toBe(301);
