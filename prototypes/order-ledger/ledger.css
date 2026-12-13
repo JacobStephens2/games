@@ -42,6 +42,16 @@
   font-size: 0.8rem;
 }
 
+.ledger-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ledger .ledger-tools button {
+  font-size: 0.75rem;
+}
+
 .ledger :focus-visible {
   outline: 2px solid #283a8e;
   outline-offset: 2px;
@@ -78,9 +88,19 @@
   overflow-wrap: anywhere;
 }
 
-.season-note {
+.season-notes {
+  display: grid;
+  gap: 0.15rem;
   margin: 0.5rem 0;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
+}
+
+.season-notes p {
+  margin: 0;
+}
+
+.season-notes p + p {
+  color: #505c46;
 }
 
 .play-area {
@@ -226,6 +246,11 @@
   line-height: 1.25;
 }
 
+#gameplay-hint {
+  color: #4f5c45;
+  font-weight: 600;
+}
+
 .draft-hand {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -292,6 +317,147 @@
   gap: 0.3rem;
   padding: 0.4rem 0;
   border-top: 1px solid #cfc4a8;
+}
+
+.ledger .plot.harvesting {
+  z-index: 1;
+  outline: 2px solid #b48d44;
+  outline-offset: 1px;
+  background: #304849;
+  color: #fff7e7;
+}
+
+.harvest-pop {
+  position: absolute;
+  inset-block-start: 0;
+  left: 50%;
+  width: max-content;
+  max-width: 7rem;
+  overflow-wrap: anywhere;
+  transform: translate(-50%, -40%);
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.35rem;
+  background: #f8e2a4;
+  color: #302514;
+  box-shadow: 0 2px 4px #292e2333;
+  font-size: 0.78rem;
+  pointer-events: none;
+  animation: harvest-pop 120ms ease-out;
+}
+
+@keyframes harvest-pop {
+  from { transform: translate(-50%, 0) scale(0.75); }
+  to { transform: translate(-50%, -40%) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .harvest-pop {
+    animation: none;
+  }
+}
+
+.active-charters,
+#charter-selection {
+  border-top: 1px solid #cfc4a8;
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+}
+
+.orders-panel h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.9rem;
+}
+
+.charter-draft,
+.charter-slots {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.charter-slots {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.charter-slots li {
+  border: 1px dashed #bfb397;
+  border-radius: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.76rem;
+}
+
+.charter-offer {
+  width: 100%;
+  text-align: left;
+}
+
+.charter-slots li:has(button) {
+  border: 0;
+  padding: 0;
+}
+
+.charter-offer strong,
+.charter-offer small,
+.charter-slots small {
+  display: block;
+}
+
+.charter-offer small,
+.charter-slots small {
+  font-weight: 450;
+}
+
+#charter-replacement,
+#cascade-step,
+#share-status:not(:empty) {
+  margin: 0.45rem 0;
+  font-size: 0.85rem;
+}
+
+#share-status:empty {
+  margin: 0;
+}
+
+.run-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  border-block: 1px solid #cfc4a8;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0;
+}
+
+.run-stats dt {
+  font-size: 0.75rem;
+}
+
+.run-stats dd {
+  margin: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+#result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+#share-fallback {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+#harvest-breakdown {
+  margin-top: 0.65rem;
+  font-size: 0.85rem;
+}
+
+#harvest-breakdown summary {
+  cursor: pointer;
 }
 
 @media (min-width: 46rem) {
