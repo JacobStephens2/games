@@ -79,6 +79,10 @@ h1 {
   background: #a9dbea;
 }
 
+.order-ledger {
+  background: #eed18d;
+}
+
 .prototypes a:hover {
   text-decoration: underline;
   text-underline-offset: 0.2em;
