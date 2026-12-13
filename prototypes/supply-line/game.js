@@ -1,14 +1,17 @@
-import { getSeed } from "../shared/seed.js";
+import { mountAudio } from "../shared/audio.js";
+import { createRandomSeed, getSeed } from "../shared/seed.js";
+import { formatWhatsAppResult } from "../shared/share.js";
+import { mountBattleFeedback } from "./feedback.js";
 import {
-  advanceMatch, canOrder, CAPTURE_GOAL, createMatch, getIncome, getOrderCost, order, SUPPLY_CAP, TICK_MS,
+  advanceMatch, canOrder, CAPTURE_GOAL, createMatch, getIncome, getOrderCost, getRunSummary, order, SUPPLY_CAP, TICK_MS,
 } from "./simulation.js";
 
-const seed = getSeed();
 const MARKER_COLUMNS = 4;
 const MARKER_GAP = 0.035;
-let match = createMatch(seed);
+let match = createMatch(getSeed());
 let frameTime = null;
 let elapsed = 0;
+let frameRequest;
 
 const supply = document.querySelector("#supply");
 const supplyBar = document.querySelector("#supply-bar");
@@ -21,8 +24,22 @@ const buttons = [...document.querySelectorAll("[data-order]")];
 const gameOver = document.querySelector(".game-over");
 const result = document.querySelector("#result");
 const resultDetail = document.querySelector("#result-detail");
+const share = document.querySelector("#share");
+const hint = document.querySelector("#hint");
+const feedback = mountBattleFeedback(document.querySelector(".track"), mountAudio(document.querySelector("#audio-controls")));
 
-document.querySelector("#seed").textContent = seed;
+function renderSeed() {
+  const daily = !new URL(window.location.href).searchParams.has("seed");
+  document.querySelector("#seed-mode").textContent = daily ? "Daily" : "Seed";
+  document.querySelector("#seed").textContent = match.seed;
+}
+
+function dismissHint() {
+  hint.hidden = true;
+}
+
+document.addEventListener("pointerdown", dismissHint, { once: true, capture: true });
+document.addEventListener("click", dismissHint, { once: true, capture: true });
 document.querySelector("#supply-cap").textContent = ` / ${SUPPLY_CAP}`;
 supplyBar.max = SUPPLY_CAP;
 
@@ -50,10 +67,16 @@ function updateStronghold(element, side) {
 function updateFlag(element, flag) {
   element.dataset.owner = flag.owner ?? "neutral";
   let state = flag.owner === null ? "Neutral" : flag.owner === "player" ? "Player held" : "Enemy held";
+  const ring = element.querySelector(".capture-ring");
+  ring.classList.toggle("capturing", Boolean(flag.capture));
   if (flag.capture) {
     const { side, progress } = flag.capture;
     const capturing = side === "player" ? "Player" : "Enemy";
     state += ` · ${capturing} ${Math.floor(100 * progress / CAPTURE_GOAL)}%`;
+    ring.dataset.side = side;
+    ring.style.setProperty("--capture-angle", `${360 * progress / CAPTURE_GOAL}deg`);
+  } else {
+    ring.style.removeProperty("--capture-angle");
   }
   element.querySelector(".flag-state").textContent = state;
   element.querySelector(".fort-label").hidden = !flag.fort;
@@ -97,6 +120,7 @@ function updateUnits() {
     }
     const team = unit.side === "player" ? "Player" : "Enemy";
     marker.setAttribute("aria-label", count > 1 ? `${count} ${team} units` : `${team} ${unit.type}`);
+    marker.setAttribute("aria-description", `${unit.hp} of ${unit.maxHp} HP`);
     const badge = marker.firstElementChild;
     badge.hidden = count === 1;
     badge.textContent = `×${count}`;
@@ -111,6 +135,36 @@ function updateUnits() {
       unitMarkers.delete(id);
     }
   }
+}
+
+function showResult() {
+  const won = match.result === "win";
+  result.textContent = won ? "Victory" : "Defeat";
+  resultDetail.textContent = won ? "The Enemy Keep fell." : "The Player Base fell.";
+
+  const { seconds, peakIncome, flagsHeld, score } = getRunSummary(match);
+  const rows = [
+    ["run-time", `${seconds.toFixed(1)} s`],
+    ["run-income", peakIncome],
+    ["run-flags", flagsHeld],
+    ["run-score", score],
+  ];
+  const scores = rows.map(([id, value]) => {
+    const metric = document.getElementById(id);
+    metric.textContent = value;
+    return `${metric.previousElementSibling.textContent}: ${value}`;
+  });
+  const message = formatWhatsAppResult({
+    title: `Supply Line — ${result.textContent}`,
+    seed: match.seed,
+    scores,
+    url: new URL(window.location.pathname, window.location.origin),
+  });
+  const whatsApp = new URL("https://wa.me/");
+  whatsApp.searchParams.set("text", message);
+  share.href = whatsApp.href;
+  gameOver.hidden = false;
+  result.focus();
 }
 
 function render() {
@@ -131,32 +185,50 @@ function render() {
   }
 
   if (match.result && gameOver.hidden) {
-    const won = match.result === "win";
-    result.textContent = won ? "Victory" : "Defeat";
-    resultDetail.textContent = won ? "The Enemy Keep fell." : "The Player Base fell.";
-    gameOver.hidden = false;
-    result.focus();
+    showResult();
   }
 }
 
 for (const button of buttons) {
   button.addEventListener("click", () => {
-    match = order(match, "player", button.dataset.order);
+    const next = order(match, "player", button.dataset.order);
+    if (next === match) return;
+    match = next;
     render();
+    feedback.play(match.events, unitMarkers);
   });
 }
 
-document.querySelector("#replay").addEventListener("click", () => {
+function startRun(seed) {
+  const resultHadFocus = gameOver.contains(document.activeElement);
+  cancelAnimationFrame(frameRequest);
   match = createMatch(seed);
   for (const marker of unitMarkers.values()) marker.remove();
   unitMarkers.clear();
+  feedback.reset();
   elapsed = 0;
   frameTime = null;
   gameOver.hidden = true;
+  renderSeed();
   render();
-  buttons[0].focus();
-  requestAnimationFrame(frame);
-});
+  if (resultHadFocus) buttons[0].focus();
+  frameRequest = requestAnimationFrame(frame);
+}
+
+for (const control of document.querySelectorAll("[data-seed-action]")) {
+  control.addEventListener("click", () => {
+    const action = control.dataset.seedAction;
+    if (action === "replay") {
+      startRun(match.seed);
+      return;
+    }
+    const url = new URL(window.location.href);
+    if (action === "new") url.searchParams.set("seed", createRandomSeed());
+    else url.searchParams.delete("seed");
+    window.history.replaceState(window.history.state, "", url);
+    startRun(getSeed(url));
+  });
+}
 
 document.addEventListener("visibilitychange", () => { frameTime = null; });
 
@@ -164,14 +236,18 @@ function frame(time) {
   if (frameTime !== null) elapsed += Math.min(time - frameTime, TICK_MS * 5);
   frameTime = time;
   if (elapsed >= TICK_MS) {
+    const events = [];
     while (elapsed >= TICK_MS && !match.result) {
       match = advanceMatch(match);
+      events.push(...match.events);
       elapsed -= TICK_MS;
     }
     render();
+    feedback.play(events, unitMarkers, match.result);
   }
-  if (!match.result) requestAnimationFrame(frame);
+  if (!match.result) frameRequest = requestAnimationFrame(frame);
 }
 
+renderSeed();
 render();
-requestAnimationFrame(frame);
+frameRequest = requestAnimationFrame(frame);

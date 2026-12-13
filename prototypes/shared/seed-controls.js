@@ -1,4 +1,4 @@
-import { getSeed } from "./seed.js";
+import { createRandomSeed, getSeed } from "./seed.js";
 
 function runButton(label, onClick) {
   const button = document.createElement("button");
@@ -12,8 +12,7 @@ export function mountSeedControls(container, startRun) {
   let seed = getSeed();
   const replay = runButton("Replay Same Seed", () => startRun(seed));
   const random = runButton("New Seed", () => {
-    const parts = Array.from(crypto.getRandomValues(new Uint32Array(2)));
-    seed = parts.map((part) => part.toString(16).padStart(8, "0")).join("");
+    seed = createRandomSeed();
     const url = new URL(window.location.href);
     url.searchParams.set("seed", seed);
     window.history.replaceState(window.history.state, "", url);

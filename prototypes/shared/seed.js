@@ -8,6 +8,11 @@ export function getSeed(url = window.location.href, now = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
+export function createRandomSeed() {
+  const parts = Array.from(crypto.getRandomValues(new Uint32Array(2)));
+  return parts.map((part) => part.toString(16).padStart(8, "0")).join("");
+}
+
 export function createRandom(seed) {
   // FNV-1a folds the seed label into a 32-bit starting state.
   let state = 2166136261;
