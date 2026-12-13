@@ -1,0 +1,57 @@
+# Order Ledger
+
+A 5x5 seasonal valley-building prototype where limited actions, spatial adjacency, and rule-bending modifiers combine to clear escalating quotas across two years of seasons.
+
+## Language
+
+**Valley**:
+The 5x5 seeded grid of **Plots** that makes up the playable board for a run.
+_Avoid_: Board, map, grid, field
+
+**Plot**:
+A single terrain cell in the **Valley**—such as Meadow, River, Hill, or Brambles—that governs placement and adjacency bonuses.
+_Avoid_: Tile, cell, square, space
+
+**Holding**:
+A player-built structure—either a **Producer** or a **Multiplier**—placed onto an eligible **Plot** to contribute to the **Harvest**.
+_Avoid_: Building, structure, tile, card
+
+**Producer**:
+A **Holding** (Farm, Orchard, or Quarry) that generates base yield during a **Harvest**.
+_Avoid_: Generator, earner, chip card
+
+**Multiplier**:
+A **Holding** (Mill, Market, or Hearth) that amplifies neighboring **Holdings** during a **Harvest**.
+_Avoid_: Booster, amplifier, mult card
+
+**Tier**:
+The upgrade level of a **Holding** (from 1 to 3), raised by spending an **Order** to tend it.
+_Avoid_: Level, rank, star
+
+**Order**:
+One of the four scarce action points available each **Season**, shared across building from the **Draft Hand**, raising a **Holding**'s **Tier**, clearing Brambles, or redrawing.
+_Avoid_: Action, move, stamina, AP
+
+**Draft Hand**:
+The three offered **Holdings** available to build during the current **Season**, refreshable by spending an **Order** to redraw.
+_Avoid_: Shop, deck, tray, pool
+
+**Season**:
+One turn of play (Spring, Summer, Autumn, or Winter) across an eight-turn two-year run, carrying its own global rule modifier and ending in a **Harvest**.
+_Avoid_: Turn, round, wave
+
+**Harvest**:
+The total valley output scored at the close of a **Season** by running the **Harvest Cascade** across all active **Holdings**.
+_Avoid_: Score, payout, yield total
+
+**Harvest Cascade**:
+The animated tile-by-tile resolution across the **Valley** at the close of a **Season** that totals **Producers** and **Multipliers** into the **Harvest**.
+_Avoid_: Scoring animation, payout loop
+
+**Quota**:
+The minimum **Harvest** required at the close of a **Season** to survive and advance to the next **Season**.
+_Avoid_: Target, blind, tax, tithe
+
+**Charter**:
+A persistent rule-bending modifier drafted between **Seasons** after clearing a **Quota**, held in one of four active slots.
+_Avoid_: Edict, joker, perk, relic
