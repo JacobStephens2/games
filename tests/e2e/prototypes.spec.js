@@ -65,10 +65,10 @@ test("game route without a trailing slash redirects and preserves the seed", asy
 test("Sunset Claim plays a seeded Day and Night with mobile taps", async ({ page }) => {
   await page.goto(origin + "/sunset-claim/?seed=ember");
   const island = page.getByRole("group", { name: "Island", exact: true });
-  const status = page.getByRole("status");
+  const status = page.getByRole("status", { name: "Field report" });
   const daylight = page.getByText("6 / 6", { exact: true });
   const campfire = page.getByText("3 / 3", { exact: true });
-  const replay = page.getByRole("button", { name: "Replay Same Seed" });
+  const replay = page.getByRole("button", { name: "Replay Seed", exact: true });
   const hint = page.getByText("Tap outlined tiles to explore or gather.");
 
   await expect(island.getByRole("button")).toHaveCount(49);
@@ -88,10 +88,12 @@ test("Sunset Claim plays a seeded Day and Night with mobile taps", async ({ page
   await island.getByRole("button", { name: "Build Wall at row 4, column 5" }).tap();
   await page.getByRole("button", { name: /^Watchtower 2 Wood/ }).tap();
   await island.getByRole("button", { name: "Build Watchtower at row 3, column 4" }).tap();
-  await expect(page.getByRole("heading", { name: "Night", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Night 1 / 5", exact: true })).toBeVisible();
   await expect(island.getByRole("button", { name: /3 raiders/ })).toBeVisible();
   await expect(status).toContainText("Raiders strike the Wall.");
   await expect(status).toContainText("The Campfire held.", { timeout: 7000 });
+  await expect(page.getByRole("heading", { name: "Day 2 / 5" })).toBeVisible();
+  await expect(page.getByText("Raid from the East ·")).toBeVisible();
   await expect(campfire).toBeVisible();
 
   await replay.tap();
@@ -99,6 +101,7 @@ test("Sunset Claim plays a seeded Day and Night with mobile taps", async ({ page
   await expect(page.getByText("Raid from the East")).toBeVisible();
   await page.getByRole("button", { name: "End Day" }).tap();
   await expect(status).toContainText("The Campfire went out.", { timeout: 7000 });
+  await expect(page.getByRole("heading", { name: "Defeat", exact: true })).toBeVisible();
 });
 
 test("Sunset Claim keeps 44px tile targets at 360px and 320px", async ({ page }) => {
@@ -131,6 +134,157 @@ test("Sunset Claim keeps Gather available when defenses are unaffordable", async
   await page.getByRole("button", { name: "Harvest Quarry at row 5, column 4" }).tap();
   await expect(wall).toBeEnabled();
   await expect(watchtower).toBeEnabled();
+});
+
+test("Sunset Claim shares an exact seeded result and switches between daily and random runs", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+  const gameUrl = origin + "/sunset-claim/";
+  const seededUrl = gameUrl + "?seed=first+snow%2B%E2%9D%84";
+  await page.goto(seededUrl);
+  const hint = page.getByText("Tap outlined tiles to explore or gather.");
+  const mute = page.getByRole("button", { name: "Mute", exact: true });
+  await expect(hint).toBeVisible();
+  await expect(mute).toBeVisible();
+  const wall = page.getByRole("button", { name: /^Wall 1 Wood/ });
+  await expect(wall).toBeDisabled();
+  const bounds = await wall.boundingBox();
+  await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await expect(hint).toBeHidden();
+  await mute.tap();
+  await page.getByRole("button", { name: "Unmute", exact: true }).tap();
+  await expect(mute).toBeVisible();
+
+  await page.getByRole("button", { name: /^Harvest Relic Shrine/ }).tap();
+  await page.getByRole("button", { name: "End Day" }).tap();
+  await expect(page.getByRole("heading", { name: "Defeat", exact: true })).toBeVisible({ timeout: 7000 });
+  const summary = page.getByRole("region", { name: "Run summary" });
+  await expect(summary).toContainText("Days survived");
+  await expect(summary).toContainText("Total score");
+  await expect(summary.getByRole("status")).toBeAttached();
+  await summary.getByRole("button", { name: "Share on WhatsApp" }).tap();
+  await expect(summary.getByRole("status")).toHaveText("Result copied for WhatsApp.");
+  expect(await page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(`Sunset Claim — Defeat\nSeed: first snow+❄\nDays survived: 0/5 · Relics: 1\nScore: 100\n${seededUrl}`);
+
+  await page.getByRole("button", { name: "Replay Seed", exact: true }).tap();
+  await expect(page.getByRole("heading", { name: "Day 1 / 5" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Harvest Relic Shrine/ })).toBeVisible();
+  await expect(page).toHaveURL(seededUrl);
+  await expect(summary).toBeHidden();
+
+  const newSeed = page.getByRole("button", { name: "New Seed" });
+  await newSeed.tap();
+  const randomUrl = page.url();
+  expect(new URL(randomUrl).searchParams.get("seed")).toMatch(/^[0-9a-f]{16}$/);
+  await page.getByRole("button", { name: "Daily Seed" }).tap();
+  await expect(page).toHaveURL(gameUrl);
+  await expect(page.getByRole("button", { name: "Replay Seed", exact: true })).toBeVisible();
+  await expect(page.getByText(/^Seed: \d{4}-\d{2}-\d{2}$/)).toBeVisible();
+  await newSeed.tap();
+  expect(page.url()).not.toBe(randomUrl);
+});
+
+test("Sunset Claim animates both directions when two raids breach the Campfire together", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.breachApproaches = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      if (Array.isArray(frames) && document.querySelector("#campfire")?.textContent === "0 / 3") {
+        const start = new DOMMatrix(frames[0].transform ?? "");
+        const end = new DOMMatrix(frames.at(-1).transform ?? "");
+        const x = start.m41 - end.m41;
+        const y = start.m42 - end.m42;
+        if (x > 20 && Math.abs(y) < 4) window.breachApproaches.push("East");
+        if (y > 20 && Math.abs(x) < 4) window.breachApproaches.push("South");
+      }
+      return animate.call(this, frames, options);
+    };
+  });
+  await page.clock.install();
+  await page.goto(origin + "/sunset-claim/?seed=ember");
+  for (const name of [
+    "Harvest Forest at row 3, column 4",
+    "Harvest Quarry at row 5, column 4",
+    "Harvest Relic Shrine at row 4, column 3",
+    /^Wall 1 Wood/,
+    "Build Wall at row 4, column 5",
+    /^Watchtower 2 Wood/,
+    "Build Watchtower at row 3, column 4",
+  ]) {
+    await page.getByRole("button", { name }).tap();
+  }
+  for (let night = 1; night <= 3; night += 1) {
+    await page.getByRole("button", { name: "End Day" }).tap();
+    await page.clock.runFor(5100);
+  }
+  await expect(page.getByRole("heading", { name: "Defeat", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => [...new Set(window.breachApproaches)].sort())).toEqual(["East", "South"]);
+});
+
+test("Sunset Claim keeps both Campfire raid counts readable on mobile", async ({ page }) => {
+  await page.clock.install();
+  await page.goto(origin + "/sunset-claim/?seed=32");
+  for (const name of [
+    /^Harvest Forest/,
+    /^Harvest Quarry/,
+    /^Harvest Relic Shrine/,
+    /^Wall 1 Wood/,
+    "Build Wall at row 3, column 4",
+    /^Watchtower 2 Wood/,
+    "Build Watchtower at row 5, column 4",
+  ]) {
+    await page.getByRole("button", { name }).tap();
+  }
+  for (let night = 1; night <= 3; night += 1) {
+    await page.getByRole("button", { name: "End Day" }).tap();
+    await page.clock.runFor(night < 3 ? 5100 : 4300);
+  }
+  const paintedEdge = await page.locator(".tile.campfire").evaluate((tile) => {
+    const north = tile.querySelector('.raiders[data-edge="North"]');
+    const east = tile.querySelector('.raiders[data-edge="East"]');
+    for (const badge of [north, east]) {
+      for (const animation of badge.getAnimations()) animation.finish();
+    }
+    const digit = document.createRange();
+    digit.setStart(north.firstChild, 1);
+    digit.setEnd(north.firstChild, 2);
+    const bounds = digit.getBoundingClientRect();
+    return document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)?.dataset.edge;
+  });
+  expect(paintedEdge).toBe("North");
+});
+
+test("Sunset Claim discards a pending share when the player starts a new seed", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: () => new Promise((_, reject) => {
+        window.denyCopy = () => reject(new DOMException("Denied", "NotAllowedError"));
+      }) },
+    });
+  });
+  await page.clock.install();
+  await page.goto(origin + "/sunset-claim/?seed=ember");
+  const loseNight = async () => {
+    await page.getByRole("button", { name: "End Day" }).tap();
+    await page.clock.runFor(5100);
+    await expect(page.getByRole("heading", { name: "Defeat", exact: true })).toBeVisible();
+  };
+  const summary = page.getByRole("region", { name: "Run summary" });
+  const share = summary.getByRole("button", { name: "Share on WhatsApp" });
+  const fallback = summary.getByRole("textbox", { name: "WhatsApp result text" });
+
+  await loseNight();
+  await share.tap();
+  await page.getByRole("button", { name: "New Seed" }).tap();
+  await page.evaluate(() => window.denyCopy());
+  await loseNight();
+  await expect(fallback).toBeHidden();
+  await expect(summary.getByRole("status")).toBeEmpty();
+
+  await share.tap();
+  await page.evaluate(() => window.denyCopy());
+  await expect(fallback).toBeFocused();
+  expect((await fallback.inputValue()).split("\n").at(-1)).toBe(page.url());
 });
 
 test("dragging on a canvas completes without scrolling the mobile page", async ({ page, context }) => {

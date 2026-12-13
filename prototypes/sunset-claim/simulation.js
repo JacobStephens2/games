@@ -16,6 +16,15 @@ const APPROACHES = {
   South: { entry: CENTER + MIDDLE * BOARD_SIZE, step: -BOARD_SIZE },
   West: { entry: CENTER - MIDDLE, step: 1 },
 };
+const WAVES_BY_DAY = [
+  [3],
+  [3, 2],
+  [4, 3],
+  [4, 3, 2],
+  [4, 3, 3, 2],
+];
+export const RUN_DAYS = WAVES_BY_DAY.length;
+
 const TERRAIN = ["Meadow", "Meadow", "Forest", "Forest", "Quarry", "Relic Shrine"];
 const HARVESTS = {
   Forest: { resource: "Wood", amount: 3 },
@@ -33,6 +42,10 @@ function neighbors(index) {
   ];
 }
 
+function planRaids(edges, day) {
+  return WAVES_BY_DAY[day - 1].map((raiders, index) => ({ edge: edges[index], position: null, raiders }));
+}
+
 export function startRun(seed) {
   const random = createRandom(seed);
   const edges = Object.keys(APPROACHES);
@@ -45,14 +58,20 @@ export function startRun(seed) {
     if (neighbor >= 0) return { terrain: startingTerrain[neighbor], revealed: true, building: null };
     return { terrain: TERRAIN[random.int(0, TERRAIN.length - 1)], revealed: false, building: null };
   });
+  const raidEdges = [edge, ...random.shuffle(edges.filter((candidate) => candidate !== edge))];
 
   return {
+    seed,
     phase: "Day",
+    day: 1,
+    daysSurvived: 0,
     daylight: DAYLIGHT,
     campfireHealth: CAMPFIRE_HEALTH,
     resources: { Wood: 0, Stone: 0, Relics: 0 },
     tiles,
-    raid: { edge, position: null, raiders: 3, wallHit: false, firingTowers: [] },
+    raidEdges,
+    raids: planRaids(raidEdges, 1),
+    events: [],
     message: "",
   };
 }
@@ -103,7 +122,7 @@ export function act(state, index, mode = "Gather") {
 
 export function endDay(state) {
   if (state.phase !== "Day") return state;
-  return { ...state, phase: "Night", daylight: 0, message: `Night falls. Raiders approach from the ${state.raid.edge}.` };
+  return { ...state, phase: "Night", daylight: 0, message: "Night falls. Raiders approach the island." };
 }
 
 function distance(from, to) {
@@ -112,48 +131,88 @@ function distance(from, to) {
   return rows + columns;
 }
 
-export function tickNight(state) {
-  if (state.phase !== "Night") return state;
-
-  const { entry, step } = APPROACHES[state.raid.edge];
-  const previous = state.raid.position;
-  let position = previous;
-  if (previous === null) position = entry;
-  else if (state.tiles[previous].building?.kind !== "Wall") position += step;
-  const tile = state.tiles[position];
-  const wallHit = tile.building?.kind === "Wall";
-  const tiles = [...state.tiles];
-  const events = [];
-  if (wallHit) {
+function advanceRaid(raid, tiles, events) {
+  const { entry, step } = APPROACHES[raid.edge];
+  let position = raid.position;
+  if (position === null) position = entry;
+  else if (tiles[position].building?.kind !== "Wall") position += step;
+  const tile = tiles[position];
+  if (tile.building?.kind === "Wall") {
     const health = tile.building.health - 1;
-    tiles[position] = { ...tile, building: health > 0 ? { kind: "Wall", health } : null };
-    events.push(health > 0 ? "Raiders strike the Wall." : "The Wall breaks.");
-  } else if (state.raid.position === null) {
-    events.push(`Raiders land on the ${state.raid.edge} shore.`);
+    const held = health > 0;
+    tiles[position] = { ...tile, building: held ? { kind: "Wall", health } : null };
+    events.push({
+      kind: held ? "WallHit" : "WallBreak",
+      position,
+      message: held ? "Raiders strike the Wall." : "The Wall breaks.",
+    });
   }
 
-  let raiders = state.raid.raiders;
-  const firingTowers = [];
-  tiles.forEach((target, index) => {
-    if (raiders > 0 && target.building?.kind === "Watchtower" && distance(position, index) <= 2) {
-      firingTowers.push(index);
+  let raiders = raid.raiders;
+  tiles.forEach(({ building }, tower) => {
+    if (raiders > 0 && building?.kind === "Watchtower" && distance(position, tower) <= 2) {
+      events.push({ kind: "TowerFire", position, tower, message: "Watchtower fire drives back raiders." });
       raiders -= 1;
     }
   });
-  if (firingTowers.length) events.push("Watchtower fire drives back raiders.");
+  return { ...raid, position, raiders };
+}
 
-  const breach = position === CENTER && raiders > 0;
-  const campfireHealth = breach ? Math.max(0, state.campfireHealth - raiders) : state.campfireHealth;
-  const complete = position === CENTER || raiders === 0;
-  if (breach) events.push(`The Campfire takes ${raiders} damage.`);
-  if (complete) events.push(campfireHealth > 0 ? "The Campfire held." : "The Campfire went out.");
+function stillMarching(raid) {
+  return raid.raiders > 0 && raid.position !== CENTER;
+}
 
+function finishNight(state) {
+  const survived = state.campfireHealth > 0;
+  const daysSurvived = state.daysSurvived + Number(survived);
+  if (survived && state.day < RUN_DAYS) {
+    const day = state.day + 1;
+    return {
+      ...state,
+      day,
+      daysSurvived,
+      phase: "Day",
+      daylight: DAYLIGHT,
+      raids: planRaids(state.raidEdges, day),
+      events: [],
+      message: "The Campfire held.",
+    };
+  }
+
+  const relics = state.resources.Relics;
+  const structures = state.tiles.filter((tile) => tile.building).length;
+  const score = relics * 100 + daysSurvived * 50 + structures * 10 + (survived ? 100 : 0);
   return {
     ...state,
-    phase: complete ? "Complete" : "Night",
+    daysSurvived,
+    phase: survived ? "Victory" : "Defeat",
+    events: [],
+    message: survived ? "The Campfire held through all five Nights." : "The Campfire went out.",
+    result: { relics, daysSurvived, score },
+  };
+}
+
+export function tickNight(state) {
+  if (state.phase !== "Night") return state;
+  if (state.campfireHealth === 0 || !state.raids.some(stillMarching)) return finishNight(state);
+
+  const tiles = [...state.tiles];
+  const events = [];
+  let damage = 0;
+  const raids = state.raids.map((raid) => {
+    if (!stillMarching(raid)) return raid;
+    const advanced = advanceRaid(raid, tiles, events);
+    if (advanced.position === CENTER) damage += advanced.raiders;
+    return advanced;
+  });
+  if (damage) events.push({ kind: "CampfireHit", position: CENTER, message: `The Campfire takes ${damage} damage.` });
+  const messages = new Set(events.map(({ message }) => message));
+  return {
+    ...state,
     tiles,
-    campfireHealth,
-    raid: { ...state.raid, position, raiders, wallHit, firingTowers },
-    message: events.join(" ") || "Raiders march toward the Campfire.",
+    campfireHealth: Math.max(0, state.campfireHealth - damage),
+    raids,
+    events,
+    message: [...messages].join(" ") || "Raiders march toward the Campfire.",
   };
 }

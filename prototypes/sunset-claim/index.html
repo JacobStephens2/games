@@ -12,7 +12,10 @@
   <body>
     <main class="game">
       <a class="back" href="/">All prototypes</a>
-      <h1>Sunset Claim</h1>
+      <div class="game-header">
+        <h1>Sunset Claim</h1>
+        <div id="audio-controls"></div>
+      </div>
       <div class="hud">
         <h2 id="phase">Day</h2>
         <dl class="vitals">
@@ -32,7 +35,7 @@
         <div class="island" id="island" role="group" aria-label="Island"></div>
       </div>
 
-      <p class="field-report" id="report" role="status">Tap outlined tiles to explore or gather.</p>
+      <p class="field-report" id="report" role="status" aria-label="Field report">Tap outlined tiles to explore or gather.</p>
 
       <div class="tools" id="tools" role="group" aria-label="Day actions">
         <button type="button" data-mode="Gather" aria-pressed="true">Explore / Gather</button>
@@ -40,7 +43,18 @@
         <button type="button" data-mode="Watchtower" aria-pressed="false">Watchtower <small></small></button>
       </div>
       <button type="button" class="end-day" id="end-day">End Day</button>
+      <section class="result" id="result" aria-label="Run summary" hidden>
+        <dl>
+          <div><dt>Relics</dt><dd id="result-relics"></dd></div>
+          <div><dt>Days survived</dt><dd id="result-days"></dd></div>
+          <div><dt>Total score</dt><dd id="result-score"></dd></div>
+        </dl>
+        <button type="button" id="share">Share on WhatsApp</button>
+        <p id="share-status" role="status"></p>
+        <textarea id="share-fallback" aria-label="WhatsApp result text" rows="5" readonly hidden></textarea>
+      </section>
       <div class="seed-controls" id="seed-controls" role="group" aria-label="Seed controls"></div>
+      <p class="seed" id="seed"></p>
     </main>
   </body>
 </html>

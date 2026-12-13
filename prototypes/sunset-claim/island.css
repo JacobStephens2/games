@@ -18,10 +18,17 @@
   font-size: 0.82rem;
 }
 
+.game-header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
 .game h1 {
   margin: 0 0 0.8rem;
   color: var(--sand);
-  font: 700 clamp(2.45rem, 10vw, 3.7rem)/1 Georgia, serif;
+  font: 700 clamp(2.1rem, 9.5vw, 3.7rem)/1 Georgia, serif;
   letter-spacing: -0.055em;
 }
 
@@ -102,6 +109,7 @@
 }
 
 #raid-direction {
+  white-space: nowrap;
   font-size: 1.2rem;
   line-height: 1;
 }
@@ -117,10 +125,14 @@
   background: #273e38;
 }
 
-.shore[data-edge="North"] .island { border-top-color: var(--sunset); }
-.shore[data-edge="East"] .island { border-right-color: var(--sunset); }
-.shore[data-edge="South"] .island { border-bottom-color: var(--sunset); }
-.shore[data-edge="West"] .island { border-left-color: var(--sunset); }
+.shore[data-edges~="North"] .island { border-top-color: var(--sunset); }
+.shore[data-edges~="East"] .island { border-right-color: var(--sunset); }
+.shore[data-edges~="South"] .island { border-bottom-color: var(--sunset); }
+.shore[data-edges~="West"] .island { border-left-color: var(--sunset); }
+
+.game [hidden] {
+  display: none;
+}
 
 .game button {
   border: 1px solid #53675e;
@@ -182,24 +194,41 @@
 }
 
 .game[data-phase="Night"] .island,
-.game[data-phase="Complete"] .island {
+.game[data-phase="Defeat"] .island {
   background-color: #121f2a;
 }
 
 .raiders {
   position: absolute;
-  inset: auto 2px 2px auto;
+  z-index: 2;
   padding: 0.18rem 0.24rem;
   border-radius: 0.22rem;
   background: #ae432f;
   color: white;
   font-size: 0.73rem;
   font-weight: 700;
-  animation: arrive 250ms ease-out both;
+}
+
+.raiders[data-edge="North"] { inset: 2px auto auto 2px; }
+.raiders[data-edge="East"] { inset: 2px 2px auto auto; }
+.raiders[data-edge="South"] { inset: auto 2px 2px auto; }
+.raiders[data-edge="West"] { inset: auto auto 2px 2px; }
+
+.tile.campfire .raiders {
+  box-sizing: border-box;
+  inline-size: calc(50% - 3px);
+  padding-inline: 0;
+  font-size: 0.6rem;
+  text-align: center;
 }
 
 .tile.wall-hit, .tile.firing {
   box-shadow: inset 0 0 0 2px var(--sunset);
+}
+
+.tile.wall-break, .tile.campfire-hit {
+  box-shadow: inset 0 0 0 3px #ff8872;
+  background: #784037;
 }
 
 .shot {
@@ -215,13 +244,8 @@
   pointer-events: none;
 }
 
-.game[data-phase="Day"] .shot {
+.game:not([data-phase="Night"]) .shot {
   visibility: hidden;
-}
-
-@keyframes arrive {
-  from { transform: scale(0.65); }
-  to { transform: scale(1); }
 }
 
 .field-report {
@@ -241,10 +265,14 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.tools button, .seed-controls button {
+.tools button, .seed-controls button, #audio-controls button, .result button {
   padding: 0.35rem 0.2rem;
   font-size: 0.83rem;
   font-weight: 650;
+}
+
+#audio-controls button {
+  padding-inline: 0.65rem;
 }
 
 .tools small {
@@ -276,8 +304,56 @@
 }
 
 .seed-controls {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-top: 0.45rem;
+}
+
+.seed {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.result {
+  padding: 0.65rem;
+  border: 1px solid #596b5d;
+  border-radius: 0.5rem;
+  background: #162623;
+}
+
+.result dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0 0 0.65rem;
+}
+
+.result dt, #share-status {
+  font-size: 0.8rem;
+}
+
+.result dd {
+  color: var(--sand);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.game #share {
+  width: 100%;
+  border-color: #73a981;
+  background: #294f3a;
+}
+
+#share-status {
+  margin: 0.35rem 0 0;
+}
+
+#share-fallback {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 0.35rem;
+  font: inherit;
 }
 
 @media (max-width: 375px) {
@@ -287,5 +363,4 @@
 
 @media (prefers-reduced-motion: reduce) {
   .island { transition: none; }
-  .raiders { animation: none; }
 }
