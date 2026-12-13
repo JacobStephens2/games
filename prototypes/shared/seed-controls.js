@@ -10,28 +10,33 @@ function runButton(label, onClick) {
 
 export function mountSeedControls(container, startRun, { replayLabel = "Replay Same Seed", daily = false } = {}) {
   let seed = getSeed();
-  function switchSeed(url) {
-    seed = getSeed(url);
+
+  function selectSeed(value) {
+    const url = new URL(window.location.href);
+    if (value === null) url.searchParams.delete("seed");
+    else url.searchParams.set("seed", value);
     window.history.replaceState(window.history.state, "", url);
+    seed = getSeed(url);
     startRun(seed);
   }
 
-  const replay = runButton(replayLabel, () => startRun(seed));
-  const random = runButton("New Seed", () => {
-    const parts = Array.from(crypto.getRandomValues(new Uint32Array(2)));
-    const nextSeed = parts.map((part) => part.toString(16).padStart(8, "0")).join("");
-    const url = new URL(window.location.href);
-    url.searchParams.set("seed", nextSeed);
-    switchSeed(url);
-  });
-
-  container.append(replay, random);
-  if (daily) {
-    container.append(runButton("Daily Seed", () => {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("seed");
-      switchSeed(url);
-    }));
+  const actions = {
+    replay: () => startRun(seed),
+    new: () => {
+      const parts = Array.from(crypto.getRandomValues(new Uint32Array(2)));
+      selectSeed(parts.map((part) => part.toString(16).padStart(8, "0")).join(""));
+    },
+    daily: () => selectSeed(null),
+  };
+  const controls = container.querySelectorAll("button[data-seed-action]");
+  if (controls.length > 0) {
+    for (const control of controls) {
+      const action = control.dataset.seedAction;
+      if (Object.hasOwn(actions, action)) control.addEventListener("click", actions[action]);
+    }
+  } else {
+    container.append(runButton(replayLabel, actions.replay), runButton("New Seed", actions.new));
+    if (daily) container.append(runButton("Daily Seed", actions.daily));
   }
   startRun(seed);
 }
