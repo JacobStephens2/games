@@ -8,7 +8,8 @@ function storedMute() {
   }
 }
 
-export function mountAudio(container = document.body) {
+export function mountAudio(container) {
+  const target = container ?? document.body;
   const AudioContext = window.AudioContext ?? window.webkitAudioContext;
   let muted = storedMute();
   let context;
@@ -18,7 +19,7 @@ export function mountAudio(container = document.body) {
 
   const toggle = document.createElement("button");
   toggle.type = "button";
-  if (container === document.body) {
+  if (target === document.body) {
     Object.assign(toggle.style, {
       position: "fixed",
       right: "max(1rem, env(safe-area-inset-right))",
@@ -38,7 +39,7 @@ export function mountAudio(container = document.body) {
       // Keep the current page's preference when browser storage is unavailable.
     }
   });
-  container.append(toggle);
+  target.append(toggle);
 
   function finishPointerActivation(result) {
     pendingPointerActivation?.finish(result);
