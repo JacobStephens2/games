@@ -80,8 +80,8 @@ test("Producers score their terrain and Holding neighbors at their Tier", () => 
     15: { ...holding("Quarry"), terrain: "Hill" },
     23: { terrain: "Hill" }, 24: holding("Quarry", 3),
   });
-  equal(harvestAt(harvest, 0), 28);
-  equal(harvestAt(harvest, 7), 14);
+  equal(harvestAt(harvest, 0), 42);
+  equal(harvestAt(harvest, 7), 21);
   equal(harvestAt(harvest, 15), 13);
   equal(harvestAt(harvest, 24), 39);
   equal(harvestAt(harvest, 10), 13);
@@ -94,9 +94,19 @@ test("Mill, Market, and Hearth stack orthogonally with Tier and distinct Holding
     10: holding("Orchard"), 11: holding("Market", 2), 12: holding("Farm", 2), 13: holding("Hearth", 3),
     16: holding("Quarry"), 17: { terrain: "River" }, 19: holding("Quarry"),
   });
-  equal(harvestAt(harvest, 12), 280); // (6 + 4) × 2 × 2 × 4 × 1.75
+  equal(harvestAt(harvest, 12), 420); // (6 + 4) × 2 × 1.5 × 2 × 4 × 1.75
   equal(harvestAt(harvest, 16), 32); // Market boosts Quarry too.
   equal(harvestAt(harvest, 19), 8); // Diagonal Hearth gives no boost.
+});
+
+test("Spring grows crops, Summer boosts River and Market bonuses, and Autumn repeats Tier 2+ Holdings", () => {
+  const plots = {
+    0: holding("Farm", 2), 1: { terrain: "River" }, 5: holding("Market", 2),
+    6: holding("Quarry"), 15: holding("Orchard"),
+  };
+  equal(harvestFrom(plots, "Spring").total, 121.5);
+  equal(harvestFrom(plots, "Summer").total, 133);
+  equal(harvestFrom(plots, "Autumn").total, 437);
 });
 
 test("Winter makes Farms and Orchards dormant unless warmed and leaves Quarry active", () => {
@@ -117,9 +127,21 @@ test("Winter makes Farms and Orchards dormant unless warmed and leaves Quarry ac
 
 test("a Hearth beside a Mill boosts the Mill's bonus without a recursive chain", () => {
   const plots = { 0: holding("Farm"), 1: holding("Mill") };
-  equal(harvestFrom(plots).total, 9);
-  equal(harvestFrom({ ...plots, 2: holding("Hearth") }).total, 9.75);
-  equal(harvestFrom({ ...plots, 2: holding("Hearth"), 3: holding("Hearth") }).total, 9.75);
+  equal(harvestFrom(plots).total, 13.5);
+  equal(harvestFrom({ ...plots, 2: holding("Hearth") }).total, 14.625);
+  equal(harvestFrom({ ...plots, 2: holding("Hearth"), 3: holding("Hearth") }).total, 14.625);
+});
+
+test("Harvest Cascade lists Holdings in Valley order and shows the Multiplier that boosts a Producer", () => {
+  const harvest = harvestFrom({ 0: holding("Farm"), 1: holding("Mill"), 2: holding("Hearth"), 24: holding("Market") });
+  deepEqual(harvest.steps.map(({ plotIndex, type }) => [plotIndex, type]), [
+    [0, "Farm"], [1, "Mill"], [2, "Hearth"], [24, "Market"],
+  ]);
+  equal(harvest.steps[0].total, 14.625);
+  equal(harvest.steps[1].factor, 1.625);
+  equal(harvest.steps[1].applies, true);
+  equal(harvest.steps[2].strengthens, true);
+  equal(harvest.steps[3].applies, false);
 });
 
 test("the fourth Order closes the Season and its surplus cannot pay the next Quota", () => {
@@ -131,7 +153,7 @@ test("the fourth Order closes the Season and its surplus cannot pay the next Quo
   equal(run.harvest.total, 40);
   equal(run.harvest.passed, true);
 
-  run = advanceSeason(run);
+  run = advanceSeason(run, { charterId: run.charterDraft.find(({ id }) => id !== "hill-quarries" && id !== "tended-producers").id });
   equal(run.orders, 4);
   equal(run.season.quota, 40);
   const plotIndex = run.valley.findIndex((plot) => plot.terrain === "Hill");
@@ -143,6 +165,92 @@ test("the fourth Order closes the Season and its surplus cannot pay the next Quo
   equal(run.harvest.passed, false);
   equal(advanceSeason(run), run);
   equal(applyOrder(run, { type: "Redraw" }), run);
+});
+
+test("a cleared Quota offers three seeded Charters and a full set requires an explicit swap", () => {
+  const clearQuota = (seed) => {
+    let run = startRun(seed);
+    run = { ...run, valley: run.valley.map(() => ({ terrain: "Hill", ...holding("Quarry", 3) })) };
+    return endSeason(run);
+  };
+  let run = clearQuota("Charter draft");
+  deepEqual(run.charterDraft, clearQuota("Charter draft").charterDraft);
+  equal(run.charters.length, 0);
+  equal(run.charterDraft.length, 3);
+  equal(new Set(run.charterDraft.map(({ id }) => id)).size, 3);
+  equal(advanceSeason(run), run);
+  equal(advanceSeason(run, { charterId: "not offered" }), run);
+
+  const pool = new Set();
+  for (let seed = 0; seed < 32; seed += 1) {
+    for (const { id } of clearQuota(`Charter pool ${seed}`).charterDraft) pool.add(id);
+  }
+  equal(pool.size, 12);
+
+  for (let season = 1; season <= 4; season += 1) {
+    const [charter] = run.charterDraft;
+    run = endSeason(advanceSeason(run, { charterId: charter.id }));
+    equal(run.charters.length, season);
+    equal(run.charters.at(-1).id, charter.id);
+    equal(run.charterDraft.some(({ id }) => run.charters.some((active) => active.id === id)), false);
+  }
+  const [offered] = run.charterDraft;
+  const charterId = offered.id;
+  equal(advanceSeason(run, { charterId }), run);
+  equal(advanceSeason(run, { charterId, replaceSlot: 4 }), run);
+  const swapped = advanceSeason(run, { charterId, replaceSlot: 1 });
+  deepEqual(swapped.charters.map(({ id }) => id), [
+    run.charters[0].id, charterId, run.charters[2].id, run.charters[3].id,
+  ]);
+  equal(swapped.season.number, 6);
+});
+
+test("the drafted Land Grant changes Clear Harvest beginning the next Season", () => {
+  let run = startRun("ledger-demo");
+  const brambles = run.valley.flatMap(({ terrain }, index) => terrain === "Brambles" ? [index] : []);
+  for (const plotIndex of brambles.slice(0, 3)) run = applyOrder(run, { type: "Clear", plotIndex });
+  run = endSeason(run);
+  equal(run.harvest.total, 30);
+  run = advanceSeason(run, { charterId: "clear-bonus" });
+  run = applyOrder(run, { type: "Clear", plotIndex: brambles[3] });
+  equal(endSeason(run).harvest.total, 15);
+});
+
+test("eight escalating Quotas lead to Victory and optional Endless Seasons with Cumulative Harvest", () => {
+  let run = startRun("Two years");
+  run = {
+    ...run,
+    valley: run.valley.map((_, index) => index < 4
+      ? { terrain: "Hill", ...holding("Quarry", 3) }
+      : { terrain: "Meadow", holding: null }),
+  };
+  const quotas = [30, 40, 50, 60, 70, 80, 90, 100, 110];
+  const seasons = ["Spring", "Summer", "Autumn", "Winter", "Spring", "Summer", "Autumn", "Winter", "Spring"];
+  const cumulative = [156, 312, 624, 780, 936, 1092, 1404, 1560, 1716];
+  for (const [index, quota] of quotas.entries()) {
+    equal(run.season.number, index + 1);
+    equal(run.season.name, seasons[index]);
+    equal(run.season.quota, quota);
+    run = endSeason(run);
+    equal(run.harvest.passed, true);
+    equal(run.cumulativeHarvest, cumulative[index]);
+    equal(endSeason(run), run);
+    if (index === 7) {
+      deepEqual(run.charterDraft, []);
+      equal(run.season.year, 2);
+      run = advanceSeason(run);
+      equal(run.season.year, 3);
+    } else if (index < 7) {
+      const charter = run.charterDraft.find(({ id }) => id !== "hill-quarries" && id !== "tended-producers");
+      run = advanceSeason(run, { charterId: charter.id, replaceSlot: index >= 4 ? 0 : undefined });
+    }
+  }
+  run = advanceSeason(run, { charterId: run.charterDraft[0].id, replaceSlot: 0 });
+  run = endSeason({ ...run, valley: run.valley.map(() => ({ terrain: "Meadow", holding: null })), clearBonus: 10 });
+  equal(run.harvest.passed, false);
+  equal(run.cumulativeHarvest, 1726);
+  deepEqual(run.charterDraft, []);
+  equal(advanceSeason(run), run);
 });
 
 test("ending a Season early seals the Harvest and an exact Quota passes", () => {

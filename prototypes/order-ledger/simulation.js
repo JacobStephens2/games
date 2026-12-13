@@ -1,7 +1,9 @@
 import { createRandom } from "../shared/seed.js";
+import { CHARTER_SLOTS, charterEffects, dealCharters } from "./charters.js";
 
 export const VALLEY_WIDTH = 5;
 export const ORDERS_PER_SEASON = 4;
+export const VICTORY_SEASON = 8;
 
 const TERRAIN = [
   ...Array(12).fill("Meadow"),
@@ -18,12 +20,25 @@ const HOLDING_RULES = {
   Hearth: { bonus: 0.25 },
 };
 const HOLDINGS = Object.keys(HOLDING_RULES);
-const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
+const SEASON_RULES = {
+  Spring: { modifier: "Farms & Orchards +50%.", cropFactor: 1.5 },
+  Summer: { modifier: "River & Market bonuses +50%.", tradeFactor: 1.5 },
+  Autumn: { modifier: "Tier 2+ Holdings score twice.", repeatTended: true },
+  Winter: { modifier: "Hearth warms both crops. Mill warms Farms.", dormantCrops: true },
+};
+const SEASONS = Object.keys(SEASON_RULES);
 const DRAFT_SIZE = 3;
 export const CLEAR_BONUS = 10;
 
-function seasonAt(number) {
-  return { number, name: SEASONS[(number - 1) % SEASONS.length], quota: 30 + (number - 1) * 10 };
+export function seasonAt(number) {
+  const name = SEASONS[(number - 1) % SEASONS.length];
+  return {
+    number,
+    name,
+    year: Math.ceil(number / SEASONS.length),
+    quota: 30 + (number - 1) * 10,
+    modifier: SEASON_RULES[name].modifier,
+  };
 }
 
 function shuffledHoldings(seed, deal) {
@@ -40,6 +55,9 @@ export function startRun(seed) {
     orders: ORDERS_PER_SEASON,
     clearBonus: 0,
     harvest: null,
+    cumulativeHarvest: 0,
+    charters: [],
+    charterDraft: [],
   };
 }
 
@@ -70,7 +88,7 @@ const ORDER_RULES = {
     allowed: (plot) => plot?.terrain === "Brambles",
     apply: (run, { plotIndex }) => ({
       valley: run.valley.with(plotIndex, { terrain: "Meadow", holding: null }),
-      clearBonus: run.clearBonus + CLEAR_BONUS,
+      clearBonus: run.clearBonus + clearHarvestBonus(run),
     }),
   },
   Redraw: {
@@ -84,6 +102,10 @@ const ORDER_RULES = {
     },
   },
 };
+
+export function clearHarvestBonus({ charters = [] }) {
+  return CLEAR_BONUS + (charterEffects(charters).clear ?? 0);
+}
 
 export function canApplyOrder(run, order) {
   if (run.harvest || run.orders === 0 || !Object.hasOwn(ORDER_RULES, order.type)) return false;
@@ -113,16 +135,18 @@ export function holdingEffect(type, tier = 1) {
   return { base: base * tier, bonus: bonus * tier };
 }
 
-function producerYield(plot, neighbors) {
+function producerYield(plot, neighbors, { tradeFactor, effects }) {
   const { type, tier } = plot.holding;
   const { base, bonus } = holdingEffect(type, tier);
   switch (type) {
     case "Farm":
-      return base + bonus * neighbors.filter(({ terrain }) => terrain === "River").length;
+      return base + (bonus + (effects.river ?? 0)) * tradeFactor * neighbors.filter(({ terrain }) => terrain === "River").length;
     case "Orchard":
-      return base + bonus * neighbors.filter(({ holding }) => isCrop(holding?.type)).length;
+      return base + (bonus + (effects.orchard ?? 0)) * neighbors.filter(({ holding }) => isCrop(holding?.type)).length;
     case "Quarry":
-      return plot.terrain === "Hill" || neighbors.some(({ terrain }) => terrain === "Hill") ? base + bonus : base;
+      return plot.terrain === "Hill" || neighbors.some(({ terrain }) => terrain === "Hill")
+        ? base + bonus + (effects.quarry ?? 0)
+        : base;
     default:
       return null;
   }
@@ -132,56 +156,105 @@ function isCrop(type) {
   return type === "Farm" || type === "Orchard";
 }
 
-function multiplierFor(valley, { plotIndex, holding }, producer) {
-  if (!holding || Object.hasOwn(HOLDING_RULES[holding.type], "base")) return 1;
-  const { type, tier } = holding;
-  if (type === "Mill" && !isCrop(producer)) return 1;
+function scoringTimes({ repeatTended }, tier) {
+  return repeatTended && tier >= 2 ? 2 : 1;
+}
 
+function multiplierAt(valley, plotIndex, holding, { seasonRule, tradeFactor, effects }) {
+  const { type, tier } = holding;
   const neighbors = adjacentPlots(valley, plotIndex);
   let { bonus } = holdingEffect(type, tier);
+  bonus += effects[type.toLowerCase()] ?? 0;
   if (type === "Market") {
     const types = neighbors.flatMap(({ holding }) => holding ? [holding.type] : []);
-    bonus *= new Set(types).size;
+    bonus *= new Set(types).size * tradeFactor;
   }
 
   // A Hearth scales the adjacent Multiplier's bonus using its own Tier effect.
-  // Adjacent Hearths use their own Tier effects without compounding this step.
-  for (const neighbor of neighbors) {
-    if (neighbor.holding?.type === "Hearth") {
-      bonus *= 1 + holdingEffect("Hearth", neighbor.holding.tier).bonus;
-    }
+  const hearths = neighbors.filter(({ holding }) => holding?.type === "Hearth");
+  for (const { holding: hearth } of hearths) {
+    const hearthBonus = holdingEffect("Hearth", hearth.tier).bonus + (effects.hearth ?? 0);
+    bonus *= (1 + hearthBonus) ** scoringTimes(seasonRule, hearth.tier);
   }
-  return 1 + bonus;
+  return {
+    plotIndex, type, tier,
+    factor: (1 + bonus) ** scoringTimes(seasonRule, tier),
+    applies: false,
+    strengthens: false,
+    hearths: hearths.map(({ plotIndex }) => plotIndex),
+  };
 }
 
-export function calculateHarvest({ valley, season, clearBonus }) {
+export function calculateHarvest({ valley, season, clearBonus, charters = [] }) {
+  const seasonRule = SEASON_RULES[season.name];
+  const effects = charterEffects(charters);
+  const tradeFactor = seasonRule.tradeFactor ? seasonRule.tradeFactor + (effects.summer ?? 0) : 1;
+  const cropFactor = seasonRule.cropFactor ? seasonRule.cropFactor + (effects.spring ?? 0) : 1;
+  const scoring = { seasonRule, tradeFactor, effects };
+  const multipliers = new Map();
   const producerResults = [];
+  for (const [plotIndex, { holding }] of valley.entries()) {
+    if (holding && !Object.hasOwn(HOLDING_RULES[holding.type], "base")) {
+      multipliers.set(plotIndex, multiplierAt(valley, plotIndex, holding, scoring));
+    }
+  }
   for (const [plotIndex, plot] of valley.entries()) {
-    if (!plot.holding) continue;
+    if (!plot.holding || multipliers.has(plotIndex)) continue;
 
     const neighbors = adjacentPlots(valley, plotIndex);
-    const harvest = producerYield(plot, neighbors);
-    if (harvest === null) continue;
+    const harvest = producerYield(plot, neighbors, scoring);
 
     const { type, tier } = plot.holding;
-    const dormant = season.name === "Winter" && isCrop(type) && !neighbors.some(({ holding }) => (
+    const dormant = seasonRule.dormantCrops === true && !effects.winterCrops && isCrop(type) && !neighbors.some(({ holding }) => (
       holding?.type === "Hearth" || (holding?.type === "Mill" && type === "Farm")
     ));
-    const base = dormant ? 0 : harvest;
-    const multiplier = neighbors.reduce((factor, neighbor) => factor * multiplierFor(valley, neighbor, type), 1);
+    const tendedBonus = tier >= 2 ? effects.tended ?? 0 : 0;
+    const meadowBonus = plot.terrain === "Meadow" ? effects.meadow ?? 0 : 0;
+    const growth = isCrop(type) ? cropFactor : 1;
+    const base = dormant ? 0 : (harvest + tendedBonus + meadowBonus) * growth * scoringTimes(seasonRule, tier);
+    let multiplier = 1;
+    if (!dormant) {
+      for (const { plotIndex } of neighbors) {
+        const boost = multipliers.get(plotIndex);
+        if (!boost || (boost.type === "Mill" && !isCrop(type))) continue;
+        multiplier *= boost.factor;
+        boost.applies = true;
+        for (const hearth of boost.hearths) multipliers.get(hearth).strengthens = true;
+      }
+    }
     producerResults.push({ plotIndex, type, tier, base, multiplier, dormant, total: base * multiplier });
   }
 
+  const steps = [...producerResults, ...multipliers.values()].sort((a, b) => a.plotIndex - b.plotIndex);
   const total = producerResults.reduce((sum, result) => sum + result.total, clearBonus);
-  return { producerResults, clearBonus, total, passed: total >= season.quota };
+  return { steps, producerResults, clearBonus, total, passed: total >= season.quota };
 }
 
 export function endSeason(run) {
-  return run.harvest ? run : { ...run, harvest: calculateHarvest(run) };
+  if (run.harvest) return run;
+  const harvest = calculateHarvest(run);
+  return {
+    ...run,
+    harvest,
+    cumulativeHarvest: run.cumulativeHarvest + harvest.total,
+    charterDraft: harvest.passed && run.season.number !== VICTORY_SEASON ? dealCharters(run) : [],
+  };
 }
 
-export function advanceSeason(run) {
+export function advanceSeason(run, { charterId, replaceSlot } = {}) {
   if (!run.harvest?.passed) return run;
+
+  let charters = run.charters;
+  if (run.season.number !== VICTORY_SEASON) {
+    const charter = run.charterDraft.find(({ id }) => id === charterId);
+    if (!charter) return run;
+    if (charters.length < CHARTER_SLOTS) {
+      charters = [...charters, charter];
+    } else {
+      if (!Number.isInteger(replaceSlot) || replaceSlot < 0 || replaceSlot >= CHARTER_SLOTS) return run;
+      charters = charters.with(replaceSlot, charter);
+    }
+  }
 
   const deal = run.deal + 1;
   return {
@@ -192,5 +265,7 @@ export function advanceSeason(run) {
     orders: ORDERS_PER_SEASON,
     clearBonus: 0,
     harvest: null,
+    charters,
+    charterDraft: [],
   };
 }

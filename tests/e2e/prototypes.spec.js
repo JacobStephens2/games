@@ -90,7 +90,9 @@ test("Order Ledger plays four shared Orders and an early Harvest at 390×844", a
   await expect(page.getByRole("heading", { name: "Quota met" })).toBeVisible();
   await expect(page.getByText("36 / 30 Harvest")).toBeVisible();
 
-  await page.getByRole("button", { name: "Next Season" }).tap();
+  const charterDraft = page.getByRole("group", { name: "Choose a Charter" });
+  await expect(charterDraft.getByRole("button")).toHaveCount(3);
+  await charterDraft.getByRole("button").filter({ hasNotText: /Stonemasons|Deep Roots/ }).first().tap();
   await expect(orders).toHaveText("4 / 4");
   await page.getByRole("button", { name: "Harvest now" }).tap();
   await expect(page.getByRole("heading", { name: "Quota missed" })).toBeFocused();
@@ -100,6 +102,73 @@ test("Order Ledger plays four shared Orders and an early Harvest at 390×844", a
   await expect(orders).toHaveText("4 / 4");
   await expect(hand.getByRole("button", { name: "Quarry" })).toBeVisible();
   await expect(valley.getByRole("button", { name: /Tier/ })).toHaveCount(0);
+});
+
+test("Order Ledger dismisses its hint, mutes, and shares the exact active seed on mobile", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const seededUrl = origin + "/order-ledger/?seed=first%20snow%2B%E2%9D%84";
+  await page.goto(seededUrl);
+  const hint = page.getByText("Tap a Holding, then a Meadow or Hill to build.");
+  await expect(hint).toBeVisible();
+  await expect(page.getByText("Next Summer")).toBeVisible();
+  await page.getByRole("button", { name: "Mute", exact: true }).tap();
+  await expect(hint).toBeHidden();
+  await expect(page.getByRole("button", { name: "Unmute" })).toBeVisible();
+
+  const harvest = page.getByRole("button", { name: "Harvest now" });
+  const share = page.getByRole("button", { name: "Share on WhatsApp" });
+  await harvest.tap();
+  await expect(page.getByRole("heading", { name: "Quota missed" })).toBeFocused();
+  await expect(page.getByText("Cumulative Harvest", { exact: true })).toBeVisible();
+  await share.tap();
+  await expect(page.getByText("Result copied for WhatsApp.")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    `Order Ledger\nSeed: first snow+❄\nCumulative Harvest: 0\nSeason reached: 1 (Year 1 Spring)\n${seededUrl}`,
+  );
+
+  await page.getByRole("button", { name: "Replay Same Seed" }).tap();
+  await expect(page).toHaveURL(seededUrl);
+  await expect(page.getByRole("button", { name: "Unmute" })).toBeVisible();
+  await page.getByRole("button", { name: "New Seed" }).tap();
+  const newSeed = new URL(page.url()).searchParams.get("seed");
+  expect(newSeed).toMatch(/^[a-f0-9]{16}$/);
+  await page.getByRole("button", { name: "Unmute" }).tap();
+  await expect(page.getByRole("button", { name: "Mute", exact: true })).toBeVisible();
+  await harvest.tap();
+  await share.tap();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`\n${page.url()}`);
+});
+
+test("Order Ledger's Harvest Cascade plays rising plucks and respects Mute", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.harvestNotes = [];
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) {
+      window.harvestNotes.push({ pitch: this.frequency.value, voice: this.type });
+      return start.apply(this, args);
+    };
+  });
+  await page.goto(origin + "/order-ledger/?seed=mill-tier-0");
+  const harvestPair = async () => {
+    await page.getByRole("button", { name: "Farm", exact: true }).tap();
+    await page.getByRole("button", { name: /^Plot C1, Meadow/ }).tap();
+    await page.getByRole("button", { name: "Mill", exact: true }).tap();
+    await page.getByRole("button", { name: /^Plot D1, Hill/ }).tap();
+    await page.getByRole("button", { name: "Harvest now" }).tap();
+    await expect(page.getByRole("heading", { name: "Harvest Cascade" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Quota missed" })).toBeFocused();
+  };
+  await harvestPair();
+  await page.getByText("Harvest breakdown", { exact: true }).tap();
+  await expect(page.getByText("Mill · Plot D1 · Tier 1")).toHaveText(/×1\.5/);
+  const notes = await page.evaluate(() => window.harvestNotes);
+  expect(notes.map(({ voice }) => voice)).toEqual(["triangle", "triangle"]);
+  expect(notes[1].pitch).toBeGreaterThan(notes[0].pitch);
+
+  await page.getByRole("button", { name: "Replay Same Seed" }).tap();
+  await page.getByRole("button", { name: "Mute", exact: true }).tap();
+  await harvestPair();
+  expect(await page.evaluate(() => window.harvestNotes)).toEqual(notes);
 });
 
 test("occupied Plots keep their terrain visible in the Valley", async ({ page }) => {

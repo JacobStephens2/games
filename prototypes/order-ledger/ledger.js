@@ -1,7 +1,10 @@
+import { mountAudio } from "../shared/audio.js";
 import { mountSeedControls } from "../shared/seed-controls.js";
+import { copyWhatsAppResult, formatWhatsAppResult } from "../shared/share.js";
+import { CHARTER_SLOTS } from "./charters.js";
 import {
-  advanceSeason, applyOrder, calculateHarvest, canApplyOrder, CLEAR_BONUS,
-  endSeason, holdingEffect, ORDERS_PER_SEASON, startRun, VALLEY_WIDTH,
+  advanceSeason, applyOrder, calculateHarvest, canApplyOrder, clearHarvestBonus,
+  endSeason, holdingEffect, ORDERS_PER_SEASON, seasonAt, startRun, VALLEY_WIDTH, VICTORY_SEASON,
 } from "./simulation.js";
 
 const HOLDING_DETAILS = {
@@ -16,7 +19,6 @@ const TERRAIN_DETAILS = {
   Meadow: "Choose a Holding to build on this Meadow.",
   Hill: "Choose a Holding to build on this Hill. Quarries gain Harvest here.",
   River: "This River boosts Harvest for adjacent Farms.",
-  Brambles: `Clear these Brambles for +${CLEAR_BONUS} Harvest.`,
 };
 const number = new Intl.NumberFormat("en", { maximumFractionDigits: 8 });
 const byId = (id) => document.getElementById(id);
@@ -25,11 +27,17 @@ const hand = byId("draft-hand");
 const status = byId("order-status");
 const plotOrder = byId("plot-order");
 const resultTitle = byId("result-title");
-const nextSeason = byId("next-season");
+const charterDraft = byId("charter-draft");
+const charterSlots = byId("charter-slots");
+const seedControls = byId("seed-controls");
+const shareStatus = byId("share-status");
+const shareFallback = byId("share-fallback");
+const audio = mountAudio(byId("ledger-tools"));
 
 let run;
 let selectedHolding = null;
 let selectedPlot = null;
+let selectedCharter = null;
 
 function makeButton(parent, className, onClick) {
   const button = document.createElement("button");
@@ -66,9 +74,9 @@ function inspectPlot(index) {
   const { terrain, holding } = run.valley[index];
   selectedPlot = index;
   selectedHolding = null;
-  const summary = holding
-    ? `${holding.type}, Tier ${holding.tier}. ${describeHolding(holding.type, holding.tier)}.`
-    : TERRAIN_DETAILS[terrain];
+  let summary = TERRAIN_DETAILS[terrain];
+  if (holding) summary = `${holding.type}, Tier ${holding.tier}. ${describeHolding(holding.type, holding.tier)}.`;
+  else if (terrain === "Brambles") summary = `Clear these Brambles for +${clearHarvestBonus(run)} Harvest.`;
   render(summary);
 }
 
@@ -84,9 +92,12 @@ function spend(order, message, focusPlot = false) {
   run = next;
   selectedPlot = null;
   selectedHolding = null;
+  if (run.harvest) {
+    void showHarvest(message);
+    return;
+  }
   render(message);
-  if (run.harvest) resultTitle.focus();
-  else if (focusPlot) valley.children[order.plotIndex].focus({ preventScroll: true });
+  if (focusPlot) valley.children[order.plotIndex].focus({ preventScroll: true });
 }
 
 function renderValley(harvest) {
@@ -97,6 +108,7 @@ function renderValley(harvest) {
     button.dataset.terrain = terrain.toLowerCase();
     button.classList.toggle("buildable", buildable);
     button.classList.toggle("occupied", Boolean(holding));
+    button.classList.remove("harvesting");
     button.disabled = Boolean(run.harvest);
     button.setAttribute("aria-pressed", String(selectedPlot === index));
     button.setAttribute("aria-label", holding
@@ -131,12 +143,29 @@ function renderDraft() {
   }
 }
 
-function renderResult(harvest) {
-  const { producerResults, clearBonus, total, passed } = harvest;
-  resultTitle.textContent = passed ? "Quota met" : "Quota missed";
+function stepValue(step) {
+  if (step.dormant) return "Dormant";
+  if ("total" in step) {
+    const yieldText = `+${number.format(step.total)}`;
+    return step.multiplier > 1 ? `${yieldText} (×${number.format(step.multiplier)})` : yieldText;
+  }
+  if (step.applies) return `×${number.format(step.factor)}${step.strengthens ? " & Hearth boost" : ""}`;
+  return step.strengthens ? "Hearth boost" : "No boost";
+}
+
+function seasonReached() {
+  const { number, year, name } = run.season;
+  return `${number} (Year ${year} ${name})`;
+}
+
+function renderResult() {
+  const { steps, clearBonus, total, passed } = run.harvest;
+  const victory = passed && run.season.number === VICTORY_SEASON;
+  const finished = victory || !passed;
+  resultTitle.textContent = victory ? "Victory" : passed ? "Quota met" : "Quota missed";
   byId("result-total").textContent = `${number.format(total)} / ${number.format(run.season.quota)} Harvest`;
-  const lines = producerResults.map(({ plotIndex, type, tier, dormant, total }) => (
-    [`${type} · ${plotName(plotIndex)} · Tier ${tier}`, dormant ? "Dormant" : number.format(total)]
+  const lines = steps.map((step) => (
+    [`${step.type} · ${plotName(step.plotIndex)} · Tier ${step.tier}`, stepValue(step)]
   ));
   if (clearBonus) lines.push(["Cleared Brambles", `+${number.format(clearBonus)}`]);
   if (!lines.length) lines.push(["No Producers or cleared Brambles", "0"]);
@@ -147,29 +176,143 @@ function renderResult(harvest) {
     item.append(label, amount);
     return item;
   }));
-  nextSeason.hidden = !passed;
+  byId("harvest-breakdown").open = false;
+  byId("harvest-cascade").hidden = true;
+  byId("run-summary").hidden = !finished;
+  byId("continue-endless").hidden = !victory;
+  byId("charter-selection").hidden = finished;
+  if (finished) {
+    byId("cumulative-harvest").textContent = number.format(run.cumulativeHarvest);
+    byId("season-reached").textContent = seasonReached();
+    shareStatus.hidden = true;
+    shareFallback.hidden = true;
+    byId("run-summary").append(seedControls);
+  } else {
+    renderCharterDraft();
+  }
+  byId("harvest-result").hidden = false;
+  resultTitle.focus();
+}
+
+function charterLabel(element, charter) {
+  const name = document.createElement("strong");
+  const description = document.createElement("small");
+  name.textContent = charter.name;
+  description.textContent = charter.description;
+  element.append(name, description);
+}
+
+function renderCharterDraft() {
+  charterDraft.replaceChildren();
+  byId("charter-replacement").hidden = true;
+  for (const charter of run.charterDraft) {
+    const button = makeButton(charterDraft, "charter-offer", () => {
+      if (run.charters.length < CHARTER_SLOTS) {
+        beginNextSeason({ charterId: charter.id });
+        return;
+      }
+      selectedCharter = charter.id;
+      for (const offer of charterDraft.children) offer.setAttribute("aria-pressed", String(offer === button));
+      const instruction = byId("charter-replacement");
+      instruction.textContent = `Choose which Charter to replace with ${charter.name}.`;
+      instruction.hidden = false;
+      renderActiveCharters();
+      charterSlots.querySelector("button").focus();
+    });
+    if (run.charters.length === CHARTER_SLOTS) button.setAttribute("aria-pressed", "false");
+    charterLabel(button, charter);
+  }
+}
+
+function renderActiveCharters() {
+  charterSlots.replaceChildren();
+  for (let slot = 0; slot < CHARTER_SLOTS; slot += 1) {
+    const item = document.createElement("li");
+    charterSlots.append(item);
+    const charter = run.charters[slot];
+    if (!charter) {
+      item.textContent = "Empty";
+    } else if (selectedCharter) {
+      const button = makeButton(item, "charter-offer", () => {
+        beginNextSeason({ charterId: selectedCharter, replaceSlot: slot });
+      });
+      button.setAttribute("aria-label", `Replace ${charter.name}`);
+      charterLabel(button, charter);
+    } else {
+      charterLabel(item, charter);
+    }
+  }
+}
+
+async function showHarvest(message) {
+  const closedRun = run;
+  const { steps, clearBonus, total } = closedRun.harvest;
+  render(message);
+  const harvestHud = byId("projected-harvest");
+  const cascadeStep = byId("cascade-step");
+  harvestHud.textContent = "0";
+  cascadeStep.textContent = "";
+  byId("harvest-cascade").hidden = false;
+  valley.scrollIntoView({ block: "nearest" });
+  byId("cascade-title").focus({ preventScroll: true });
+  let runningHarvest = 0;
+  const stepTime = Math.min(380, 3200 / steps.length);
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  for (const [index, step] of steps.entries()) {
+    const plot = valley.children[step.plotIndex];
+    const value = stepValue(step);
+    const pop = document.createElement("span");
+    pop.className = "harvest-pop";
+    pop.setAttribute("aria-hidden", "true");
+    pop.textContent = value;
+    plot.append(pop);
+    plot.classList.add("harvesting");
+    cascadeStep.textContent = `${step.type} · ${plotName(step.plotIndex)} · ${value}`;
+    runningHarvest += step.total ?? 0;
+    harvestHud.textContent = number.format(runningHarvest);
+    void audio.playPluck(220 * 2 ** (index / 12));
+    await pause(stepTime);
+    if (run !== closedRun) return;
+    plot.classList.remove("harvesting");
+    pop.remove();
+  }
+  if (clearBonus) {
+    harvestHud.textContent = number.format(total);
+    cascadeStep.textContent = `Cleared Brambles · +${number.format(clearBonus)}`;
+    await pause(380);
+    if (run !== closedRun) return;
+  }
+  renderResult();
 }
 
 function render(message) {
   const harvest = run.harvest ?? calculateHarvest(run);
   const { season, orders } = run;
+  const upcoming = seasonAt(season.number + 1);
   byId("season").textContent = season.name;
   byId("quota").textContent = number.format(season.quota);
   byId("orders").textContent = `${orders} / ${ORDERS_PER_SEASON}`;
   byId("projected-harvest").textContent = number.format(harvest.total);
-  const winter = season.name === "Winter";
-  byId("season-note").hidden = !winter;
-  byId("season-note").textContent = "Hearth warms Farms and Orchards. Mill warms Farms.";
+  byId("season-year").textContent = season.number > VICTORY_SEASON ? `Endless · Year ${season.year}` : `Year ${season.year}`;
+  byId("season-rule").textContent = season.modifier;
+  byId("next-season").textContent = `Next ${upcoming.name}`;
+  byId("next-rule").textContent = upcoming.modifier;
 
   renderValley(harvest);
+  renderActiveCharters();
   status.textContent = message;
   const order = inspectionOrder();
   plotOrder.hidden = !order;
   plotOrder.textContent = order?.type ?? "";
-  byId("harvest-result").hidden = !run.harvest;
+  byId("harvest-result").hidden = true;
+  byId("harvest-cascade").hidden = true;
   byId("play-orders").hidden = Boolean(run.harvest);
-  if (run.harvest) renderResult(harvest);
-  else renderDraft();
+  if (!run.harvest) {
+    const seedSwitcher = byId("seed-switcher");
+    if (seedControls.parentElement !== seedSwitcher) seedSwitcher.append(seedControls);
+    renderDraft();
+  }
 }
 
 plotOrder.addEventListener("click", () => {
@@ -178,27 +321,47 @@ plotOrder.addEventListener("click", () => {
   const { holding } = run.valley[order.plotIndex];
   const message = order.type === "Tend"
     ? `Tended ${holding.type} to Tier ${holding.tier + 1}.`
-    : `${plotName(order.plotIndex)} cleared. +${CLEAR_BONUS} Harvest.`;
+    : `${plotName(order.plotIndex)} cleared. +${clearHarvestBonus(run)} Harvest.`;
   spend(order, message, true);
 });
 
 byId("redraw").addEventListener("click", () => spend({ type: "Redraw" }, "Draft Hand redrawn."));
 byId("end-season").addEventListener("click", () => {
+  if (run.harvest) return;
   run = endSeason(run);
   selectedPlot = null;
   selectedHolding = null;
-  render("Season ended.");
-  resultTitle.focus();
-});
-nextSeason.addEventListener("click", () => {
-  run = advanceSeason(run);
-  render(`${run.season.name} begins. Choose a Holding or inspect a Plot.`);
-  hand.firstElementChild.focus({ preventScroll: true });
+  void showHarvest("Season ended.");
 });
 
-mountSeedControls(byId("seed-controls"), (seed) => {
+function beginNextSeason(choice) {
+  const next = advanceSeason(run, choice);
+  if (next === run) return;
+  run = next;
+  selectedCharter = null;
+  render(`${run.season.name} begins. Choose a Holding or inspect a Plot.`);
+  hand.firstElementChild.focus();
+}
+
+byId("continue-endless").addEventListener("click", () => beginNextSeason());
+byId("share-result").addEventListener("click", () => {
+  const result = formatWhatsAppResult({
+    title: "Order Ledger",
+    seed: run.seed,
+    scores: [`Cumulative Harvest: ${number.format(run.cumulativeHarvest)}`, `Season reached: ${seasonReached()}`],
+    url: window.location.href,
+  });
+  void copyWhatsAppResult(result, { status: shareStatus, fallback: shareFallback });
+});
+
+document.addEventListener("click", () => { byId("gameplay-hint").hidden = true; }, { capture: true, once: true });
+
+mountSeedControls(seedControls, (seed) => {
+  const restarting = Boolean(run);
   run = startRun(seed);
   selectedPlot = null;
   selectedHolding = null;
-  render("Choose a Holding to build, or inspect a Plot.");
+  selectedCharter = null;
+  render("");
+  if (restarting) hand.firstElementChild.focus();
 });
