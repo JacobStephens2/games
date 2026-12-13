@@ -92,26 +92,32 @@ export function mountAudio(container) {
     window.addEventListener(event, unlock, { capture: true, passive: true });
   }
 
-  async function playNotes(notes, pluck = false) {
+  async function playNotes(notes, { waitForActivation = true, pluck = false } = {}) {
     if (!notes.length || muted) return false;
-    const unlocked = context?.state === "running" || await (pendingPointerActivation?.activationResult ?? resumeAttempt);
-    if (!unlocked || muted || context?.state !== "running") return false;
+    if (context?.state !== "running") {
+      if (!waitForActivation) return false;
+      const unlocked = await (pendingPointerActivation?.activationResult ?? resumeAttempt);
+      if (!unlocked || muted || context?.state !== "running") return false;
+    }
 
     let start = context.currentTime;
-    for (const { frequency, seconds = 0.12 } of notes) {
+    for (const { frequency, seconds = 0.12, type = "sine", endFrequency = frequency, volume = 0.18 } of notes) {
       const end = start + seconds;
       const oscillator = context.createOscillator();
       const envelope = context.createGain();
-      if (pluck) oscillator.type = "triangle";
-      oscillator.frequency.value = frequency;
       oscillator.connect(envelope).connect(output);
       if (pluck) {
+        oscillator.type = "triangle";
+        oscillator.frequency.value = frequency;
         envelope.gain.setValueAtTime(0.001, start);
         envelope.gain.linearRampToValueAtTime(0.21, start + Math.min(0.006, seconds / 2));
         envelope.gain.exponentialRampToValueAtTime(0.001, end);
       } else {
+        oscillator.type = type;
+        oscillator.frequency.setValueAtTime(frequency, start);
+        if (endFrequency !== frequency) oscillator.frequency.exponentialRampToValueAtTime(endFrequency, end);
         envelope.gain.setValueAtTime(0, start);
-        envelope.gain.linearRampToValueAtTime(0.18, start + Math.min(0.01, seconds / 2));
+        envelope.gain.linearRampToValueAtTime(volume, start + Math.min(0.01, seconds / 2));
         envelope.gain.linearRampToValueAtTime(0, end);
       }
       oscillator.start(start);
@@ -127,7 +133,7 @@ export function mountAudio(container) {
 
   return {
     playTone: (frequency, seconds) => playNotes([{ frequency, seconds }]),
-    playPluck: (frequency, seconds = 0.22) => playNotes([{ frequency, seconds }], true),
+    playPluck: (frequency, seconds = 0.22) => playNotes([{ frequency, seconds }], { pluck: true }),
     playNotes,
   };
 }
