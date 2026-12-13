@@ -130,7 +130,7 @@ body {
 }
 
 .playfield canvas.hit-stop {
-  animation: shake 180ms ease-out;
+  animation: shake var(--hit-stop-duration) ease-out;
 }
 
 @keyframes shake {
@@ -211,7 +211,7 @@ body {
   gap: 0.4rem;
 }
 
-.game-actions button, .share {
+.game button, .share {
   padding: 0.35rem 0.7rem;
   border: 1px solid #52707d;
   border-radius: 0.5rem;
@@ -221,13 +221,33 @@ body {
   cursor: pointer;
 }
 
-.game-actions button:hover {
+.game button:hover {
   background: #2d4d5d;
 }
 
-.game-actions button:focus-visible, .share:focus-visible {
+.game button:focus-visible, .share:focus-visible {
   outline: 2px solid #a8e3ed;
   outline-offset: 2px;
+}
+
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+#copy-status {
+  margin: 0.5rem 0 0;
+  font-size: 0.82rem;
+}
+
+#copy-text {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 0.4rem;
+  padding: 0.35rem;
+  resize: vertical;
 }
 
 .share {

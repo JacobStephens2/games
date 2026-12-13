@@ -17,18 +17,12 @@ const snap = [
 export function mountIceAudio(container) {
   const { playNotes } = mountAudio(container);
   let lastScrape = -Infinity;
-  let scrapePending = false;
 
   return {
-    async scrape(now) {
-      if (scrapePending || now - lastScrape < 90) return;
+    scrape(now) {
+      if (now - lastScrape < 90) return;
       lastScrape = now;
-      scrapePending = true;
-      try {
-        await playNotes(scrape);
-      } finally {
-        scrapePending = false;
-      }
+      playNotes(scrape, { waitForActivation: false });
     },
     capture({ fishCaught, pikeTrapped }) {
       playNotes([...shatter, ...(fishCaught ? chime : []), ...(pikeTrapped ? fanfare : [])]);

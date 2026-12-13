@@ -91,6 +91,10 @@ export function cancelCut(pond) {
   return { ...pond, cut: null, notice: pond.cut.points.length ? "canceled" : "ready" };
 }
 
+export function captureSince(previous, pond) {
+  return pond.capture === previous.capture ? null : pond.capture;
+}
+
 function patrolInIce(pike, ice) {
   const openSpans = (y) => iceSpans(ice, { x: 0, y }, { x: POND_SIZE, y });
   const fitsPike = ([start, end]) => (end - start) * POND_SIZE > 2 * PIKE_RADIUS;

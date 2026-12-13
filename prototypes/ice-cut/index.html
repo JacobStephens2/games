@@ -37,7 +37,12 @@
               <div><dt>Golden Fish caught</dt><dd id="result-fish"></dd></div>
               <div><dt>Pike trapped</dt><dd id="result-pike"></dd></div>
             </dl>
-            <a id="share" class="share" target="_blank" rel="noopener">Share on WhatsApp</a>
+            <div class="share-actions">
+              <a id="share" class="share" target="_blank" rel="noopener">Share on WhatsApp</a>
+              <button id="copy-result" type="button">Copy result</button>
+            </div>
+            <p id="copy-status" role="status" hidden></p>
+            <textarea id="copy-text" aria-label="Result text" rows="4" hidden></textarea>
           </div>
         </section>
       </div>

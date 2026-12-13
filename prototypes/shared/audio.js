@@ -91,10 +91,13 @@ export function mountAudio(container = document.body) {
     window.addEventListener(event, unlock, { capture: true, passive: true });
   }
 
-  async function playNotes(notes) {
+  async function playNotes(notes, { waitForActivation = true } = {}) {
     if (!notes.length || muted) return false;
-    const unlocked = context?.state === "running" || await (pendingPointerActivation?.activationResult ?? resumeAttempt);
-    if (!unlocked || muted || context?.state !== "running") return false;
+    if (context?.state !== "running") {
+      if (!waitForActivation) return false;
+      const unlocked = await (pendingPointerActivation?.activationResult ?? resumeAttempt);
+      if (!unlocked || muted || context?.state !== "running") return false;
+    }
 
     let start = context.currentTime;
     for (const { frequency, seconds = 0.12, type = "sine", endFrequency = frequency, volume = 0.18 } of notes) {

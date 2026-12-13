@@ -1,4 +1,4 @@
-import { CLEAR_GOAL, createPond, POND_COUNT } from "./pond.js";
+import { captureSince, CLEAR_GOAL, createPond, POND_COUNT } from "./pond.js";
 
 export function createRun(seed) {
   return {
@@ -11,9 +11,10 @@ export function updateRun(run, pond) {
   if (run.status !== "playing" || pond === run.pond) return run;
 
   const next = { ...run, pond };
-  const { capture, lives, cleared } = pond;
-  if (capture !== run.pond.capture && capture) {
-    next.score += capture.fishScore + capture.pikeScore;
+  const { lives, cleared } = pond;
+  const capture = captureSince(run.pond, pond);
+  if (capture) {
+    next.score += pond.score - run.pond.score;
     next.biggestSlice = Math.max(run.biggestSlice, capture.chunkPercent);
     next.fishCaught += capture.fishCaught;
     next.pikeTrapped += capture.pikeTrapped;

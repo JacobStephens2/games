@@ -1,7 +1,7 @@
 import { mountSeedControls } from "../shared/seed-controls.js";
-import { formatWhatsAppResult } from "../shared/share.js";
+import { copyWhatsAppResult, formatWhatsAppResult } from "../shared/share.js";
 import { mountIceAudio } from "./ice-audio.js";
-import { advancePike, beginCut, cancelCut, CLEAR_GOAL, extendCut, POND_COUNT } from "./pond.js";
+import { advancePike, beginCut, cancelCut, captureSince, CLEAR_GOAL, extendCut, POND_COUNT } from "./pond.js";
 import { createPondView } from "./pond-view.js";
 import { createRun, updateRun } from "./run.js";
 
@@ -19,6 +19,7 @@ const messages = {
 };
 
 const canvas = document.querySelector("canvas");
+canvas.style.setProperty("--hit-stop-duration", `${HIT_STOP_MS}ms`);
 const view = createPondView(canvas);
 const audio = mountIceAudio(document.querySelector("#audio-control"));
 const hint = document.querySelector("#ice-help");
@@ -31,6 +32,9 @@ const rewards = document.querySelector("#rewards");
 const result = document.querySelector("#result");
 const resultTitle = document.querySelector("#result-title");
 const share = document.querySelector("#share");
+const copy = document.querySelector("#copy-result");
+const copyStatus = document.querySelector("#copy-status");
+const copyText = document.querySelector("#copy-text");
 const percentage = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
 let run;
 let guide = null;
@@ -69,6 +73,9 @@ function showResult() {
   const destination = new URL("https://wa.me/");
   destination.searchParams.set("text", card);
   share.href = destination.href;
+  copyStatus.hidden = true;
+  copyText.hidden = true;
+  copy.onclick = () => copyWhatsAppResult(card, { status: copyStatus, fallback: copyText });
   show(resultTitle, run.status === "victory" ? "Victory" : "Game Over");
   result.hidden = false;
   resultTitle.focus({ preventScroll: true });
@@ -84,7 +91,6 @@ function addReward(text, pike = false) {
 
 function showCapture(capture) {
   const { chunkPercent, fishCaught, fishScore, pikeTrapped, pikeScore } = capture;
-  rewards.replaceChildren();
   if (fishCaught) addReward(`${fishCaught} Golden Fish × ${percentage.format(chunkPercent)}%  +${fishScore}`);
   if (pikeTrapped) addReward(`${pikeTrapped} Pike trapped  +${pikeScore}`, true);
   audio.capture(capture);
@@ -94,15 +100,16 @@ function play(pond) {
   const previous = run.pond;
   run = updateRun(run, pond);
   if (pond === previous) return;
+  const capture = captureSince(previous, pond);
 
   if (pond.lives < previous.lives) {
     hitStopUntil = performance.now() + HIT_STOP_MS;
     canvas.classList.add("hit-stop");
     endDrag();
     audio.loseLife();
-  } else if (pond.capture && pond.capture !== previous.capture) {
+  } else if (capture) {
     endDrag();
-    showCapture(pond.capture);
+    showCapture(capture);
     if (run.status === "victory") showResult();
   }
   if (run.pond !== pond || pond.notice !== previous.notice) updateHud();
