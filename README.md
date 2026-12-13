@@ -1,0 +1,17 @@
+# Game prototypes
+
+Serve `prototypes/` as the site root. The pages and ES modules run directly in the browser. To preview locally, run `node tests/e2e/serve-prototypes.js` and open `http://127.0.0.1:8000/`. The browser tests use the same server on an ephemeral port.
+
+## Shared harness
+
+- Import `getSeed()` and `createRandom(seed)` from `/shared/seed.js` to start a reproducible run from the URL seed or local date.
+- Call `mountAudio()` from `/shared/audio.js` once per game page. It adds the mute toggle and returns `playTone(frequency, seconds)` and `playNotes([{ frequency, seconds }])`. Use frequencies in hertz and positive durations in seconds. Both helpers return a promise for whether playback was scheduled.
+- Build a result with `formatWhatsAppResult({ title, seed, scores, url })` from `/shared/share.js`, giving it an absolute game URL and an array of score lines. In a click handler, pass the result to `copyWhatsAppResult(result, { status, fallback })` with a visible `role="status"` region and an initially hidden, labeled `textarea` for manual copying.
+
+## Tests
+
+Run `npm ci` with Node.js 22 or later. Use `npm test` for unit tests, then `npx playwright install chromium` and `npm run test:e2e` for touch-enabled mobile Chrome smoke tests at 390×844.
+
+## Deploy
+
+Run `./scripts/deploy.sh` to sync the contents of `prototypes/` to `jacob@stephens.page:/var/www/fun.stephens.page/` over SSH. The script requires `rsync` and SSH access to the host.
