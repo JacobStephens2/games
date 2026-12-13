@@ -62,6 +62,61 @@ test("game route without a trailing slash redirects and preserves the seed", asy
   expect(response.headers().location).toBe("/ice-cut/?seed=first+snow");
 });
 
+test("Supply Line is playable with four thumb controls and no scrolling", async ({ page }) => {
+  await page.clock.install();
+  await page.goto(origin + "/supply-line/?seed=advance");
+  const keep = page.getByRole("group", { name: "Enemy Keep" });
+  const base = page.getByRole("group", { name: "Player Base" });
+  const flags = page.getByRole("group", { name: /Milepost Flag/ });
+  const mill = page.getByRole("button", { name: /^Mill / });
+  const skirmisher = page.getByRole("button", { name: /^Skirmisher / });
+  const vanguard = page.getByRole("button", { name: /^Vanguard / });
+  const fortify = page.getByRole("button", { name: /^Fortify / });
+
+  await expect(keep).toBeInViewport({ ratio: 1 });
+  await expect(base).toBeInViewport({ ratio: 1 });
+  await expect(flags).toHaveCount(3);
+  const flagRows = [];
+  for (const flag of await flags.all()) {
+    await expect(flag).toBeInViewport({ ratio: 1 });
+    await expect(flag).toContainText("Neutral");
+    flagRows.push((await flag.boundingBox()).y);
+  }
+  const keepBounds = await keep.boundingBox();
+  const baseBounds = await base.boundingBox();
+  expect(keepBounds.y).toBeLessThan(Math.min(...flagRows));
+  expect(baseBounds.y).toBeGreaterThan(Math.max(...flagRows));
+  for (const button of [mill, skirmisher, vanguard, fortify]) {
+    await expect(button).toBeInViewport({ ratio: 1 });
+    const bounds = await button.boundingBox();
+    expect(bounds.width).toBeGreaterThanOrEqual(64);
+    expect(bounds.height).toBeGreaterThanOrEqual(64);
+    expect(bounds.y).toBeGreaterThan(baseBounds.y + baseBounds.height);
+  }
+  expect(await page.evaluate(() => [
+    document.documentElement.scrollWidth,
+    document.documentElement.scrollHeight,
+  ])).toEqual([390, 844]);
+
+  await mill.tap();
+  await expect(page.getByText("+4.5/sec")).toBeVisible();
+  await expect(mill).toHaveAccessibleName("Mill 60 Supply");
+  await skirmisher.tap();
+  const unit = page.getByRole("img", { name: "Player Skirmisher" });
+  await expect(unit).toBeVisible();
+  const startY = (await unit.boundingBox()).y;
+  await expect(vanguard).toBeDisabled();
+  await page.clock.runFor(3_000);
+  await expect.poll(async () => (await unit.boundingBox()).y).toBeLessThan(startY - 20);
+  await expect(flags.filter({ hasText: "Milepost Flag 1" })).toContainText("Player held");
+  await fortify.tap();
+  await expect(flags.filter({ hasText: "Milepost Flag 1" }).getByText("Barricade")).toBeVisible();
+  await page.clock.runFor(8_000);
+  await vanguard.tap();
+  await expect(page.getByRole("img", { name: "Player Vanguard" })).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
 test("dragging on a canvas completes without scrolling the mobile page", async ({ page, context }) => {
   await page.goto(origin);
   await expect(page.locator("body")).toHaveCSS("min-height", "844px");
