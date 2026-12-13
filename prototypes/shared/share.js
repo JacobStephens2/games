@@ -1,9 +1,11 @@
 export function formatWhatsAppResult({ title, seed, scores, url }) {
-  const seededUrl = new URL(url);
+  let shareUrl = String(url);
+  const seededUrl = new URL(shareUrl);
   if (seededUrl.searchParams.get("seed") !== seed) {
     seededUrl.searchParams.set("seed", seed);
+    shareUrl = seededUrl.href;
   }
-  return [title, `Seed: ${seed}`, ...scores, seededUrl.href].join("\n");
+  return [title, `Seed: ${seed}`, ...scores, shareUrl].join("\n");
 }
 
 export async function copyWhatsAppResult(result, { status, fallback }) {

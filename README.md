@@ -1,6 +1,6 @@
 # Game prototypes
 
-Serve `prototypes/` as the site root. The pages and ES modules run directly in the browser. To preview locally, run `python3 -m http.server 8000 --bind 127.0.0.1 --directory prototypes` and open `http://127.0.0.1:8000/`.
+Serve `prototypes/` as the site root. The pages and ES modules run directly in the browser. To preview locally, run `node tests/e2e/serve-prototypes.js` and open `http://127.0.0.1:8000/`. The browser tests use the same server on an ephemeral port.
 
 ## Shared harness
 

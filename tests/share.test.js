@@ -16,7 +16,7 @@ test("formats the title, seed, scores and a URL that opens the same seed", () =>
     "https://fun.stephens.page/ice-cut/?mode=practice&seed=first+snow%2B%E2%9D%84#result",
   ].join("\n"));
 
-  const seededUrl = "https://fun.stephens.page/ice-cut/?seed=first%20snow%2B%E2%9D%84#result";
+  const seededUrl = "https://fun.stephens.page:443/ice-cut/?seed=first%20snow%2B%E2%9D%84#result";
   const result = formatWhatsAppResult({
     title: "Ice Cut",
     seed: "first snow+❄",

@@ -14,6 +14,7 @@ export function mountAudio() {
   let context;
   let output;
   let ready;
+  let pendingTouch;
 
   const toggle = document.createElement("button");
   toggle.type = "button";
@@ -37,11 +38,36 @@ export function mountAudio() {
   });
   document.body.append(toggle);
 
+  function finishTouch(result) {
+    pendingTouch?.finish(result);
+    pendingTouch = undefined;
+  }
+
   function unlock(event) {
-    if (!AudioContext || !event.isTrusted || context?.state === "running") return;
-    // Touch and pen grant user activation at the end of the interaction.
-    if (event.type === "pointerdown" && event.pointerType !== "mouse") return;
-    if (navigator.userActivation?.isActive === false) return;
+    if (!AudioContext || !event.isTrusted) return;
+
+    if (event.type === "pointercancel") {
+      if (pendingTouch?.pointerId === event.pointerId) finishTouch(false);
+      return;
+    }
+    if (context?.state === "running") {
+      finishTouch(true);
+      return;
+    }
+    if (event.type === "pointerdown" && event.pointerType !== "mouse") {
+      // Wait for release if a game requests a tone before touch or pen activation.
+      if (event.isPrimary) {
+        finishTouch(false);
+        const gesture = { pointerId: event.pointerId };
+        gesture.released = new Promise((resolve) => { gesture.finish = resolve; });
+        pendingTouch = gesture;
+      }
+      return;
+    }
+    if (navigator.userActivation?.isActive === false) {
+      if (event.type === "pointerup" && pendingTouch?.pointerId === event.pointerId) finishTouch(false);
+      return;
+    }
 
     try {
       if (!context) {
@@ -52,16 +78,19 @@ export function mountAudio() {
       }
       ready = context.resume().then(() => true, () => false);
     } catch {
-      // Audio is optional on browsers that block Web Audio.
+      ready = Promise.resolve(false);
     }
+    finishTouch(ready);
   }
 
-  for (const event of ["pointerdown", "pointerup", "touchend", "keydown"]) {
+  for (const event of ["pointerdown", "pointerup", "pointercancel", "touchend", "keydown"]) {
     window.addEventListener(event, unlock, { capture: true, passive: true });
   }
 
   async function playNotes(notes) {
-    if (!ready || !(await ready) || muted || context.state !== "running") return false;
+    if (!notes.length || muted) return false;
+    const unlocked = context?.state === "running" || await (pendingTouch?.released ?? ready);
+    if (!unlocked || muted || context?.state !== "running") return false;
 
     let start = context.currentTime;
     for (const { frequency, seconds = 0.12 } of notes) {

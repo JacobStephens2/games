@@ -54,6 +54,12 @@ test("mobile landing fits the viewport and every game link opens cleanly", async
   }
 });
 
+test("game route without a trailing slash redirects and preserves the seed", async ({ request }) => {
+  const response = await request.get(origin + "/ice-cut?seed=first+snow", { maxRedirects: 0 });
+  expect(response.status()).toBe(301);
+  expect(response.headers().location).toBe("/ice-cut/?seed=first+snow");
+});
+
 test("audio plays on the first tap and remembers a muted choice", async ({ page }) => {
   const showAudioFixture = () => page.evaluate(async () => {
     const { mountAudio } = await import("/shared/audio.js");
@@ -62,9 +68,14 @@ test("audio plays on the first tap and remembers a muted choice", async ({ page 
     play.textContent = "Play tone";
     const status = document.createElement("p");
     status.setAttribute("role", "status");
-    document.querySelector("main").append(play, status);
-    play.addEventListener("click", async () => {
+    const empty = document.createElement("button");
+    empty.textContent = "Play empty sequence";
+    document.querySelector("main").append(play, empty, status);
+    play.addEventListener("pointerdown", async () => {
       status.textContent = await audio.playTone(440) ? "Tone played" : "Silent";
+    });
+    empty.addEventListener("click", async () => {
+      status.textContent = await audio.playNotes([]) ? "Tone played" : "Silent";
     });
     status.textContent = await audio.playTone(440) ? "Tone played" : "Silent";
   });
@@ -75,6 +86,8 @@ test("audio plays on the first tap and remembers a muted choice", async ({ page 
   const play = page.getByRole("button", { name: "Play tone" });
   await play.tap();
   await expect(page.getByRole("status")).toHaveText("Tone played");
+  await page.getByRole("button", { name: "Play empty sequence" }).tap();
+  await expect(page.getByRole("status")).toHaveText("Silent");
   await page.getByRole("button", { name: "Mute", exact: true }).tap();
 
   await page.reload();
