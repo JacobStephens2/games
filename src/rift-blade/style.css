@@ -103,6 +103,7 @@ dialog {
 }
 dialog::backdrop { background: #0b031d99; }
 dialog .run-actions { justify-content: center; margin-top: 1rem; }
+dialog > a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 0.85rem; }
 
 @media (max-width: 58rem) {
   header { flex-direction: column; gap: 0.65rem; margin-bottom: 0.7rem; }

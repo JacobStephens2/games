@@ -109,6 +109,8 @@ test("a lethal hit ends play until Replay starts the same Seed", async ({ page, 
   await page.clock.runFor(4000);
   const result = page.getByRole("dialog", { name: "Defeat" });
   await expect(result).toBeVisible();
+  const back = await result.getByRole("link", { name: "Back to Catalog" }).boundingBox();
+  expect(back.height).toBeGreaterThanOrEqual(44);
   await activate(result.getByRole("button", { name: "Replay" }));
   await expect(result).toBeHidden();
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("starfall");
