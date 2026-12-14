@@ -6,7 +6,7 @@ Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite
 
 Vite builds each `src/**/index.html` as an independent page. A Genre Slice lives in its own directory under `src/` and is listed in `playable` in `src/games.ts`; an entry in `upcoming` shows under Coming soon on the Catalog, which hides that section while the list is empty. Keep simulation, rendering and Vitest tests in that directory. Playwright discovers browser tests under `tests/e2e/`, where the desktop and mobile projects exercise the built routes.
 
-Add a playable entry's slug to `newSlugs` in `src/games.ts` to highlight it in New, at the front for the newest release. The row follows that list's order, so a graduated Round 1 game can lead New while keeping its Play now place. Each stays in Play now at its original URL. More Games lists `externalGames` with a genre, Input Profile and destination, and opens each External Game in a new tab.
+Add a playable entry's slug to `newSlugs` in `src/games.ts` to highlight it in New, at the front for the newest release. The row follows that list's order, so a graduated Round 1 game can lead New while keeping its Play now place. Each stays in Play now at its original URL. Play now lists the `externalGames` after the Genre Slices, each with its own cover in `src/art.svg`, a genre, an Input Profile and its destination host. An External Game opens in a new tab, marked ↗. `src/games.test.ts` fails if any Catalog entry has no cover.
 
 Deep Vein uses Three.js WebGL at `/deep-vein/?seed=quartz`. On a laptop with a mouse, choose Enter cavern to capture the pointer. Hold E by each turquoise Core Vein on the map. Switch between the Pulse Carbine and Scattergun with 1, 2 or the mouse wheel. Close kills leave shards that restore health, shield and reserve ammo. After the fourth Core Vein, hold Shift to sprint back to the amber Drop Pod within 60 seconds. Press Esc to pause, adjust mouse sensitivity or return to the Catalog. Copy the Share Card at the end of the Run to share your result and Seed.
 
@@ -37,7 +37,7 @@ const music = hud.playMusic({
 music.select("night");
 ```
 
-A selection made while loading sets the initial mix. `music.ready` resolves to `true` when playback is scheduled and `false` if there is no audio implementation, loading fails or playback is cancelled. A refused unlock leaves it pending, and the next user gesture retries that same player. Use `music.stop()` to end playback. Calling `playMusic` again replaces the previous player.
+`music.select` crossfades the stems over about a second. A selection made while loading sets the initial mix. `music.ready` resolves to `true` when playback is scheduled and `false` if there is no audio implementation, loading fails or playback is cancelled. A refused unlock leaves it pending, and the next user gesture retries that same player. Use `music.stop()` to end playback. Calling `playMusic` again replaces the previous player.
 
 ### Run controls
 

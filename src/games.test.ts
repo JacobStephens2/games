@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { externalGames, newReleases, playable, upcoming } from "./games";
 
@@ -26,4 +27,10 @@ test("External Games have distinct HTTPS destinations, Catalog slugs and play cu
     expect(new URL(game.url).protocol).toBe("https:");
     for (const cue of [game.title, game.hook, game.genre, game.profile]) expect(cue.trim()).toBeTruthy();
   }
+});
+
+test("every Catalog entry, local or External, has its own cover in art.svg", () => {
+  const art = readFileSync(new URL("./art.svg", import.meta.url), "utf8");
+  const covers = new Set([...art.matchAll(/<g id="([^"]+)">/g)].map(match => match[1]));
+  for (const { slug } of [...playable, ...upcoming, ...externalGames]) expect(covers, slug).toContain(slug);
 });

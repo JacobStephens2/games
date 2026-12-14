@@ -42,7 +42,7 @@ test("dev and preview redirect Round 1 links without a trailing slash and preser
   }
 });
 
-test("the built Catalog lists all nine games with Input Profiles and hooks", async ({ page, viewport, hasTouch }) => {
+test("the built Catalog lists all fifteen games with covers, and the nine Genre Slices with Input Profiles and hooks", async ({ page, viewport, hasTouch }) => {
   const response = await page.goto(origin);
   expect(response.status()).toBe(200);
   await expect(page.getByRole("heading", { name: "Game Catalog" })).toBeVisible();
@@ -50,7 +50,9 @@ test("the built Catalog lists all nine games with Input Profiles and hooks", asy
   expect(await page.evaluate(() => navigator.maxTouchPoints > 0)).toBe(hasTouch);
 
   const grid = page.getByRole("region", { name: "Play now" });
-  await expect(grid.getByRole("link")).toHaveCount(9);
+  // Nine Genre Slices and six External Games share one grid.
+  await expect(grid.getByRole("link")).toHaveCount(15);
+  for (const card of await grid.getByRole("link").all()) await expect(card.locator("svg.art")).toBeVisible();
   for (const { title, profile } of allGames) {
     const game = grid.getByRole("link", { name: title, exact: true });
     await expect(game.getByText(profile, { exact: true })).toBeVisible();
@@ -90,31 +92,36 @@ test("tabbing through New brings each highlighted game fully into view", async (
   }
 });
 
-test("More Games identifies all six External Games and opens them in a new tab", async ({ page, context }) => {
+test("Play now lists the six External Games after the Genre Slices and opens them in a new tab", async ({ page, context }) => {
   await page.goto(origin);
-  const more = page.getByRole("region", { name: "More Games" });
+  // External Games are not set apart in a section of their own.
+  await expect(page.getByRole("region", { name: "More Games" })).toHaveCount(0);
+  const grid = page.getByRole("region", { name: "Play now" });
   const destinations = [
     ["Wire Report", "https://wire.stephens.page"],
     ["Clowder & Crest", "https://clowderandcrest.com"],
     ["Thereish", "https://thereish.app/game"],
-    ["The Channel 0 News", "https://channelzeronews.app"],
+    ["The Channel Zero News", "https://channelzeronews.app"],
     ["Clave", "https://clave.dance/"],
     ["Princess Rosie", "https://rosie.stephens.page"],
   ];
-  await expect(more.getByRole("link")).toHaveCount(6);
+  const titles = await grid.getByRole("heading", { level: 3 }).allTextContents();
+  expect(titles.slice(allGames.length)).toEqual(destinations.map(([title]) => title));
   for (const [title, href] of destinations) {
-    const link = more.getByRole("link", { name: title, exact: true });
+    const link = grid.getByRole("link", { name: title, exact: true });
     await expect(link).toHaveAttribute("href", href);
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", "noopener");
     await expect(link).toHaveAccessibleDescription(/.+\. (Laptop \+ Mouse|Phone|Either) .+new tab/i);
     await expect(link.getByText(new URL(href).host)).toBeVisible();
+    await expect(link.locator("svg.art")).toBeVisible();
+    await expect(link.locator(".genre")).toBeVisible();
   }
 
   // Check real navigation without depending on the availability of the destination.
   await context.route("https://thereish.app/game", route => route.fulfill({ contentType: "text/html", body: "Thereish" }));
   const opened = context.waitForEvent("page");
-  await more.getByRole("link", { name: "Thereish" }).click();
+  await grid.getByRole("link", { name: "Thereish" }).click();
   const tab = await opened;
   await expect(tab).toHaveURL("https://thereish.app/game");
   expect(await tab.evaluate(() => window.opener)).toBeNull();
@@ -156,6 +163,8 @@ test("Deep Vein launches from Play now and offers a one-tap return on touch devi
 
 test("Deep Vein mounts a seeded WebGL cavern and pauses cleanly on Esc and unlock", async ({ page, hasTouch }) => {
   test.skip(hasTouch, "Laptop + Mouse");
+  // Time flows normally for play, then the test freezes it to step through the re-lock cooldown.
+  await page.clock.install();
   await page.goto(`${origin}deep-vein/?seed=quartz`);
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("quartz");
   const canvas = page.locator("canvas");
@@ -180,14 +189,21 @@ test("Deep Vein mounts a seeded WebGL cavern and pauses cleanly on Esc and unloc
   await page.keyboard.press("r");
   await expect(page.getByText("Reloading")).toBeVisible();
 
+  // Freeze time so a slow host cannot run out the 1.5 s re-lock cooldown before the checks below.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
   await page.keyboard.press("Escape");
   await expect.poll(locked).toBe(false);
   const resume = page.getByRole("button", { name: "Resume" });
   await expect(resume).toBeDisabled();
+  await expect(page.getByText("Mouse released. Please wait a moment…")).toBeVisible();
   const slider = page.getByRole("slider", { name: "Mouse sensitivity" });
   await slider.press("ArrowRight");
   await expect(slider).toHaveValue("105");
+  await page.clock.runFor(1400);
+  await expect(resume).toBeDisabled();
+  await page.clock.runFor(200);
   await expect(resume).toBeEnabled();
+  await page.clock.resume();
   await resume.click();
   await expect.poll(locked).toBe(true);
   await expect(page.getByRole("status", { name: "Ammo" })).toHaveText("24");

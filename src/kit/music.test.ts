@@ -99,7 +99,9 @@ test("switching mid-fade retargets complementary gains on the same clock without
   music.select("night");
   expect(day.setTargetAtTime).toHaveBeenCalledWith(0, 10, expect.any(Number));
   const fade = day.setTargetAtTime.mock.calls[0][2];
-  expect(fade).toBeGreaterThan(0);
+  // Spec #87: a phase change crossfades the stems over roughly 0.8-1.5 s.
+  expect(4 * fade).toBeGreaterThanOrEqual(0.8);
+  expect(4 * fade).toBeLessThanOrEqual(1.5);
   expect(night.setTargetAtTime).toHaveBeenCalledWith(0.5, 10, fade);
   bus.context.currentTime = 10.01;
   music.select("day");

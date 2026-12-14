@@ -45,7 +45,7 @@ export const externalGames: ExternalGame[] = [
     genre: "Word game", hook: "Bridge two words on 2–6 phones and a laptop.", profile: "Phone",
   },
   {
-    slug: "channel-zero-news", title: "The Channel 0 News", url: "https://channelzeronews.app",
+    slug: "channel-zero-news", title: "The Channel Zero News", url: "https://channelzeronews.app",
     genre: "Party game", hook: "Answer prompts and present the news live.", profile: "Either",
   },
   {
