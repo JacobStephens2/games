@@ -22,7 +22,7 @@ const itemNames: Record<Item, string> = {
   "iron-plate": "Iron Plate",
 };
 /** Palette order. A building's hotkey is its position here, counted from 1. */
-const palette = Object.keys(buildingNames) as BuildingKind[];
+const paletteKinds = Object.keys(buildingNames) as BuildingKind[];
 const panKeys: Record<string, Vector> = {
   w: { x: 0, y: -1 }, arrowup: { x: 0, y: -1 },
   a: { x: -1, y: 0 }, arrowleft: { x: -1, y: 0 },
@@ -31,6 +31,8 @@ const panKeys: Record<string, Vector> = {
 };
 /** Canvas pixels a second. */
 const panSpeed = 700;
+/** Longest frame the pan clock counts, matching the Slice Kit stepper's 250 ms clamp. */
+const maxFrameSeconds = 0.25;
 /** Canvas pixels kept clear above and below the grid for the HUD and the palette. */
 const panelMargin = 80;
 /** What a drag does, by the mouse button that started it: left, middle, right. */
@@ -39,7 +41,7 @@ const dragActions = ["build", "pan", "demolish"] as const;
 const contractItems = `${itemNames[contract.item]}s`;
 
 const canvas = document.querySelector<HTMLCanvasElement>(".grid")!;
-const toolbar = document.querySelector<HTMLElement>(".palette")!;
+const palette = document.querySelector<HTMLElement>(".palette")!;
 const progress = document.querySelector<HTMLOutputElement>(".contract output")!;
 const inspector = document.querySelector<HTMLOutputElement>(".inspector")!;
 const result = document.querySelector("dialog")!;
@@ -64,10 +66,10 @@ const tileAtPointer = ({ clientX, clientY }: { clientX: number; clientY: number 
 
 function select(kind: BuildingKind) {
   brush.kind = kind;
-  [...toolbar.children].forEach((button, i) => button.setAttribute("aria-pressed", String(palette[i] === kind)));
+  [...palette.children].forEach((button, i) => button.setAttribute("aria-pressed", String(paletteKinds[i] === kind)));
 }
 
-palette.forEach((kind, i) => {
+paletteKinds.forEach((kind, i) => {
   const button = document.createElement("button");
   button.type = "button";
   button.setAttribute("aria-keyshortcuts", String(i + 1));
@@ -76,7 +78,7 @@ palette.forEach((kind, i) => {
   button.innerHTML = `<canvas></canvas><span>${buildingNames[kind]}</span><kbd>${i + 1}</kbd>`;
   drawIcon(sizeCanvas(button.querySelector("canvas")!, 28, 28), kind, 28);
   button.addEventListener("click", () => select(kind));
-  toolbar.append(button);
+  palette.append(button);
 });
 releasePointerFocus(toolbar);
 select(brush.kind);
@@ -109,7 +111,8 @@ function endDrag() {
 canvas.addEventListener("pointerup", endDrag);
 canvas.addEventListener("pointercancel", endDrag);
 canvas.addEventListener("pointerleave", () => { pointer = null; });
-canvas.addEventListener("contextmenu", event => event.preventDefault());
+// Page-wide, not just the canvas: on Windows the menu fires on release, over the HUD or palette.
+window.addEventListener("contextmenu", event => event.preventDefault());
 
 canvas.addEventListener("wheel", event => {
   event.preventDefault();
@@ -119,7 +122,7 @@ canvas.addEventListener("wheel", event => {
 window.addEventListener("keydown", event => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const key = event.key.toLowerCase();
-  const picked = palette[Number(key) - 1];
+  const picked = paletteKinds[Number(key) - 1];
   if (key in panKeys) {
     heldKeys.add(key);
   } else if (picked) {
@@ -162,7 +165,7 @@ const advance = createStepper(() => step(run));
 let lastFrame = performance.now();
 
 function frame(now: number) {
-  const seconds = (now - lastFrame) / 1000;
+  const seconds = Math.min((now - lastFrame) / 1000, maxFrameSeconds);
   lastFrame = now;
   advance(seconds);
   for (const key of heldKeys) panBy(camera, panKeys[key].x * panSpeed * seconds, panKeys[key].y * panSpeed * seconds);

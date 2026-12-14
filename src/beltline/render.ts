@@ -4,10 +4,10 @@ import {
 } from "./sim";
 
 /** World pixels per tile at zoom 1. */
-export const tileSize = 40;
+const tileSize = 40;
 
 /** A position in pixels: on the canvas, or in the world the camera looks at. */
-export interface Point { x: number; y: number }
+interface Point { x: number; y: number }
 
 export interface Camera {
   /** World point at the canvas's top-left corner. */
@@ -41,11 +41,11 @@ export function zoomAbout(camera: Camera, canvasX: number, canvasY: number, fact
   camera.zoom = zoom;
 }
 
-/** Centres the whole grid in the canvas, scaled to leave `margin` pixels clear above and below it. */
+/** Centres the grid in the canvas, scaled to fit it inside the zoom bounds with `margin` clear above and below. */
 export function fitGrid(camera: Camera, run: Run, width: number, height: number, margin: number) {
   const gridWidth = run.width * tileSize;
   const gridHeight = run.height * tileSize;
-  camera.zoom = Math.min(width / gridWidth, (height - margin * 2) / gridHeight);
+  camera.zoom = Math.min(maxZoom, Math.max(minZoom, Math.min(width / gridWidth, (height - margin * 2) / gridHeight)));
   camera.x = (gridWidth - width / camera.zoom) / 2;
   camera.y = (gridHeight - height / camera.zoom) / 2;
 }

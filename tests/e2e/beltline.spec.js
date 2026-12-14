@@ -210,3 +210,39 @@ test("the wheel zooms about the pointer, and keys or a middle-drag pan the grid"
   await page.mouse.move(...beside);
   await expect(tile).toHaveText("Open ground");
 });
+
+test("a long frame does not fling the pan camera off the grid", async ({ page }) => {
+  const { tile } = readouts(page);
+  await page.mouse.move(640, 400);
+  await expect(tile).toHaveText("Hub");
+  await page.keyboard.down("d");
+  await page.evaluate(() => {
+    const end = performance.now() + 2000;
+    while (performance.now() < end) { /* block one frame */ }
+  });
+  // Let the next frame run while the key is still down, so it sees the long gap.
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await page.keyboard.up("d");
+  await page.mouse.move(640, 400);
+  await expect(tile).toHaveText(/.+/);
+});
+
+test("a right-drag demolish released over the HUD opens no browser menu", async ({ page }) => {
+  const { at } = readouts(page);
+  await page.evaluate(() => {
+    window.menusPrevented = [];
+    window.addEventListener("contextmenu", event => window.menusPrevented.push(event.defaultPrevented));
+  });
+  await paint(page, [6, 8], [15, 8]);
+  const replay = await page.getByRole("button", { name: "Replay" }).boundingBox();
+  await page.mouse.move(...center(15, 8));
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(replay.x + replay.width / 2, replay.y + replay.height / 2, { steps: 6 });
+  await page.mouse.up({ button: "right" });
+  expect(await page.evaluate(() => window.menusPrevented)).toEqual([true]);
+  await expect(await at(15, 8)).toHaveText("Open ground");
+
+  // A menu aimed straight at a HUD button is suppressed too, not only one aimed at the canvas.
+  await page.mouse.click(replay.x + replay.width / 2, replay.y + replay.height / 2, { button: "right" });
+  expect(await page.evaluate(() => window.menusPrevented)).toEqual([true, true]);
+});
