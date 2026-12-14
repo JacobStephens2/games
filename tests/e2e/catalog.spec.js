@@ -17,13 +17,13 @@ const roundOne = [
   { title: "Ice Cut", slug: "ice-cut", profile: "Phone" },
   { title: "Order Ledger", slug: "order-ledger", profile: "Either" },
 ];
+const deepVein = { title: "Deep Vein", slug: "deep-vein", profile: "Laptop + Mouse" };
 const riftBlade = { title: "Rift Blade", slug: "rift-blade", profile: "Either" };
 const liveSlices = [
   { title: "Crown & Frontier", slug: "crown-and-frontier", profile: "Laptop + Mouse" },
 ];
 const upcoming = [
   { title: "Beltline", slug: "beltline", profile: "Laptop + Mouse" },
-  { title: "Deep Vein", slug: "deep-vein", profile: "Laptop + Mouse" },
   { title: "Breach Line", slug: "breach-line", profile: "Either" },
 ];
 
@@ -51,7 +51,7 @@ test("the built Catalog lists all nine games with Input Profiles and hooks", asy
   expect(await page.evaluate(() => navigator.maxTouchPoints > 0)).toBe(hasTouch);
 
   await expect(page.getByRole("link")).toHaveCount(9);
-  for (const { title, profile } of [...roundOne, riftBlade, ...liveSlices, ...upcoming]) {
+  for (const { title, profile } of [...roundOne, riftBlade, ...liveSlices, deepVein, ...upcoming]) {
     const game = page.getByRole("link", { name: title, exact: true });
     await expect(game.getByText(profile, { exact: true })).toBeVisible();
     await expect(game).toHaveAccessibleDescription(/^.+\. (Laptop \+ Mouse|Phone|Either)$/);
@@ -75,6 +75,170 @@ test("all four Round 1 links boot the game and return to the Catalog", async ({ 
     await page.getByRole("link", { name: "All prototypes" }).click();
     await expect(page).toHaveURL(origin);
   }
+});
+
+test("Deep Vein launches from Play now and offers a one-tap return on touch devices", async ({ page, hasTouch, activate }) => {
+  await page.goto(origin);
+  await openGame(page, "Play now", deepVein, hasTouch);
+  if (hasTouch) {
+    await expect(page.getByText(/requires a laptop and mouse/i)).toBeVisible();
+    await expect(page.locator("canvas")).toHaveCount(0);
+  } else {
+    await expect(page.getByRole("button", { name: "Enter cavern" })).toBeVisible();
+  }
+  await activate(page.getByRole("link", { name: "Back to Catalog" }));
+  await expect(page).toHaveURL(origin);
+});
+
+test("Deep Vein mounts a seeded WebGL cavern and pauses cleanly on Esc and unlock", async ({ page, hasTouch }) => {
+  test.skip(hasTouch, "Laptop + Mouse");
+  await page.goto(`${origin}deep-vein/?seed=quartz`);
+  await expect(page.getByRole("status", { name: "Seed" })).toHaveText("quartz");
+  const canvas = page.locator("canvas");
+  await expect(canvas).toBeVisible();
+  expect(await canvas.evaluate(el => Boolean(el.getContext("webgl2")))).toBe(true);
+
+  const locked = () => page.evaluate(() => document.pointerLockElement === document.querySelector("canvas"));
+  // Hold Shift+W through the click: keys pressed before Pointer Lock settles must still count.
+  await page.keyboard.down("Shift");
+  await page.keyboard.down("w");
+  await page.getByRole("button", { name: "Enter cavern" }).click();
+  await expect.poll(locked).toBe(true);
+  const stamina = page.getByRole("progressbar", { name: "Stamina" });
+  // Software WebGL on a loaded runner can take several seconds to draw the first frames.
+  await expect.poll(() => stamina.evaluate(el => el.value), { timeout: 15_000 }).toBeLessThan(180);
+  await page.keyboard.up("w");
+  await page.keyboard.up("Shift");
+  await page.keyboard.press("f");
+  await expect(page.getByText(/Flare · \d/)).toBeVisible();
+  await page.mouse.click(640, 400);
+  await expect(page.getByRole("status", { name: "Ammo" })).toHaveText("23");
+  await page.keyboard.press("r");
+  await expect(page.getByText("Reloading")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect.poll(locked).toBe(false);
+  const resume = page.getByRole("button", { name: "Resume" });
+  await expect(resume).toBeDisabled();
+  const slider = page.getByRole("slider", { name: "Mouse sensitivity" });
+  await slider.press("ArrowRight");
+  await expect(slider).toHaveValue("105");
+  await expect(resume).toBeEnabled();
+  await resume.click();
+  await expect.poll(locked).toBe(true);
+  await expect(page.getByRole("status", { name: "Ammo" })).toHaveText("24");
+  await page.evaluate(() => document.exitPointerLock());
+  await expect(resume).toBeVisible();
+  await expect(slider).toHaveValue("105");
+});
+
+test("Deep Vein mines with E and turns with mouse look", async ({ page, hasTouch }) => {
+  test.skip(hasTouch, "Laptop + Mouse");
+  test.setTimeout(60000);
+  const marker = () => page.locator("#position").getAttribute("transform");
+  const rotation = transform => Number(/rotate\((-?[\d.]+)\)/.exec(transform)[1]);
+  await page.goto(`${origin}deep-vein/?seed=quartz`);
+  await page.getByRole("button", { name: "Enter cavern" }).click();
+  await expect.poll(() => page.evaluate(() => document.pointerLockElement === document.querySelector("canvas"))).toBe(true);
+  await expect(page.getByRole("status", { name: "Ammo" })).toHaveText("24");
+
+  // W+D walks diagonally from (0,5) toward the entry Core Vein at (2.5,0).
+  await page.keyboard.down("w");
+  await page.keyboard.down("d");
+  await expect(page.locator("#mining")).toBeVisible({ timeout: 15000 });
+  await page.keyboard.up("d");
+  await page.keyboard.up("w");
+  await page.keyboard.down("e");
+  await expect(page.locator("#count")).toHaveText("1 / 4", { timeout: 15000 });
+  await page.keyboard.up("e");
+
+  await page.mouse.move(640, 400);
+  const before = rotation(await marker());
+  await page.mouse.move(900, 400, { steps: 10 });
+  await expect.poll(async () => Math.abs(rotation(await marker()) - before)).toBeGreaterThan(5);
+});
+
+test("Deep Vein retries standard Pointer Lock and recovers a lost WebGL context", async ({ page, hasTouch }) => {
+  test.skip(hasTouch, "Laptop + Mouse");
+  await page.addInitScript(() => {
+    const original = Element.prototype.requestPointerLock;
+    Element.prototype.requestPointerLock = function (options) {
+      if (options?.unadjustedMovement) {
+        setTimeout(() => document.dispatchEvent(new Event("pointerlockerror")), 0);
+        return Promise.reject(new DOMException("Raw movement unavailable", "NotSupportedError"));
+      }
+      return original.call(this);
+    };
+  });
+  await page.goto(`${origin}deep-vein/?seed=geode`);
+  await page.getByRole("button", { name: "Enter cavern" }).click();
+  await expect(page.getByRole("status", { name: "Ammo" })).toHaveText("24");
+  const extension = await page.locator("canvas").evaluateHandle(canvas =>
+    canvas.getContext("webgl2").getExtension("WEBGL_lose_context"));
+  await extension.evaluate(ext => ext.loseContext());
+  await expect(page.getByText(/Graphics interrupted/)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.pointerLockElement)).toBeNull();
+  const resume = page.getByRole("button", { name: "Resume" });
+  await expect(resume).toBeDisabled();
+  await extension.evaluate(ext => ext.restoreContext());
+  await resume.click();
+  await expect(page.getByRole("status", { name: "Ammo" })).toHaveText("24");
+  await page.mouse.click(640, 400);
+  await expect(page.getByRole("status", { name: "Ammo" })).toHaveText("23");
+});
+
+test("WebGL loss while loading the renderer can recover", async ({ page, hasTouch }) => {
+  test.skip(hasTouch, "Laptop + Mouse");
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+      const gl = get.call(this, kind, ...args);
+      if (kind === "webgl2" && gl) {
+        HTMLCanvasElement.prototype.getContext = get;
+        const ext = gl.getExtension("WEBGL_lose_context");
+        window.lost = new Promise(resolve => {
+          this.addEventListener("webglcontextlost", event => {
+            setTimeout(() => {
+              window.recoverable = event.defaultPrevented;
+              if (event.defaultPrevented) ext.restoreContext();
+              resolve();
+            }, 0);
+          }, { once: true });
+        });
+        setTimeout(() => ext.loseContext(), 0);
+      }
+      return gl;
+    };
+  });
+  await page.route("**/assets/view-*.js", async route => {
+    await page.evaluate(() => window.lost);
+    await route.continue();
+  });
+  await page.goto(origin + "deep-vein/?seed=geode");
+  await expect.poll(() => page.evaluate(() => window.recoverable)).toBe(true);
+  await expect(page.getByRole("button", { name: "Enter cavern" })).toBeEnabled();
+});
+
+test("Deep Vein cancels context loss during boot", async ({ page, hasTouch }) => {
+  test.skip(hasTouch, "Laptop + Mouse");
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      const gl = get.call(this, type, ...args);
+      if (type === "webgl2" && gl && !window.initialLoss) {
+        window.initialLoss = new Promise(resolve => {
+          queueMicrotask(() => {
+            const lost = new Event("webglcontextlost", { cancelable: true });
+            this.dispatchEvent(lost);
+            resolve(lost.defaultPrevented);
+          });
+        });
+      }
+      return gl;
+    };
+  });
+  await page.goto(`${origin}deep-vein/?seed=quartz`);
+  expect(await page.evaluate(() => window.initialLoss)).toBe(true);
 });
 
 test("Rift Blade launches from Play now", async ({ page, hasTouch }) => {
