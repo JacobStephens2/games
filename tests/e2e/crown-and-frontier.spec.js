@@ -54,6 +54,19 @@ test("Crown & Frontier desktop smoke: marquee box-select, suppressed right-click
   await page.keyboard.press("Digit1");
   await expect(selection).toHaveText("4 selected");
 
+  // Ctrl+2 is the browser's switch-tab shortcut on Windows and Linux, so the game leaves it alone.
+  const groupTwo = page.locator('[data-group-count="1"]');
+  const groupTwoBefore = await groupTwo.textContent();
+  await page.evaluate(() => {
+    window.__ctrlDigitPrevented = null;
+    window.addEventListener("keydown", event => {
+      if (event.ctrlKey && event.code === "Digit2") window.__ctrlDigitPrevented = event.defaultPrevented;
+    });
+  });
+  await page.keyboard.press("Control+Digit2");
+  expect(await page.evaluate(() => window.__ctrlDigitPrevented)).toBe(false);
+  await expect(groupTwo).toHaveText(groupTwoBefore);
+
   // Right-click move order suppresses browser contextmenu (without requiring Shift+Right-Click).
   await page.evaluate(() => {
     window.__contextMenuPrevented = null;

@@ -460,11 +460,12 @@ export function mountInput(
     // Never intercept macOS Command shortcuts (Cmd+1..9, Cmd+W, Cmd+R, Cmd+Q).
     if (event.metaKey) return;
 
-    // Control groups 1-3: Shift+1..3, Alt+1..3, or Ctrl+1..3 assign; plain 1..3 recall.
+    // Control groups 1-3: Shift+1..3 or Alt+1..3 assign; plain 1..3 recall. Ctrl+1..9 is left
+    // to the browser, where it switches tabs on Windows and Linux.
     const groupIdx = event.code === "Digit1" ? 0 : event.code === "Digit2" ? 1 : event.code === "Digit3" ? 2 : -1;
-    if (groupIdx !== -1) {
+    if (groupIdx !== -1 && !event.ctrlKey) {
       event.preventDefault();
-      if (event.shiftKey || event.altKey || event.ctrlKey) {
+      if (event.shiftKey || event.altKey) {
         assignGroup(groupIdx);
       } else {
         recallGroup(groupIdx);
