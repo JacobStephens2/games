@@ -16,7 +16,6 @@ test("Crown & Frontier desktop smoke: marquee box-select, suppressed right-click
   await expect(page.getByRole("status", { name: "South Shrine" })).toHaveText("Neutral");
   await expect(page.getByRole("status", { name: "Player Shrine clock" })).toHaveText("00:00 / 01:30");
   await expect(page.getByRole("status", { name: "Rival Shrine clock" })).toHaveText("00:00 / 01:30");
-  await expect(page.getByRole("status", { name: "Rival intel" })).toBeVisible();
 
   // Single-screen desktop layout fits 1280×800 cleanly with no scrolling.
   expect(await page.evaluate(() => [
@@ -155,16 +154,20 @@ test("completed Run shows scorecard with victory type, duration, AI tendency, an
   // Advance real simulation ticks until the seeded AI opponent ends the uncontested Run.
   const dialog = page.locator("#run-result");
   let sawLiveShrineHud = false;
+  // The AI Tendency is named only on the scorecard, never mid-Run (#69).
+  const tendencyName = page.getByText(/\b(Rush|Boom|Tech)\b/).filter({ visible: true });
+  let sawTendencyMidRun = false;
   for (let step = 0; step < 960; step++) {
     await page.clock.fastForward(250);
     const states = await page.locator("[data-shrine-state]").allTextContents();
     if (states.some(t => t !== "Neutral")) sawLiveShrineHud = true;
     if (await dialog.isVisible()) break;
+    if (step % 20 === 0 && await tendencyName.count()) sawTendencyMidRun = true;
   }
   expect(sawLiveShrineHud).toBe(true);
+  expect(sawTendencyMidRun).toBe(false);
 
   await expect(dialog).toBeVisible();
-  await expect(page.getByRole("status", { name: "Rival intel" })).not.toHaveText("Scouting…");
   await expect(dialog.locator("#result-victory-type")).toHaveText(/^(Sacred Shrines|Keep Raze|Mutual Keep Raze)$/);
   await expect(dialog.locator("#result-time")).toHaveText(/^\d{2}:\d{2}$/);
   await expect(dialog.locator("#result-time")).not.toHaveText("00:00");

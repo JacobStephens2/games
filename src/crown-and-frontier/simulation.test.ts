@@ -683,9 +683,6 @@ test("Rush, Boom, and Tech AI tendencies build distinct signature structures and
   expect(rush.buildings.some(b => b.side === "rival" && b.kind === AI_PROFILES.rush.signatureBuilding && b.status !== "footprint")).toBe(true);
   expect(boom.buildings.some(b => b.side === "rival" && b.kind === AI_PROFILES.boom.signatureBuilding && b.status !== "footprint")).toBe(true);
   expect(tech.buildings.some(b => b.side === "rival" && b.kind === AI_PROFILES.tech.signatureBuilding && b.status !== "footprint")).toBe(true);
-  expect(rush.ai.scouted).toBe(true);
-  expect(boom.ai.scouted).toBe(true);
-  expect(tech.ai.scouted).toBe(true);
 
   const countRival = (s: ReturnType<typeof createSkirmish>, kind: keyof typeof UNIT_STATS) =>
     s.units.filter(u => u.side === "rival" && u.kind === kind).length;
