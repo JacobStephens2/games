@@ -1,4 +1,5 @@
 import { createRandom } from "../kit/seed";
+import { bonusOf, type Bonus, type PerkId } from "./perks";
 
 export const boardSize = 8;
 export const fullGridIntegrity = 6;
@@ -11,8 +12,10 @@ const shotDamage = 2;
 const strikeDamage = 2;
 const highGroundBonus = 1;
 const swapRange = 3;
+const pullRange = 3;
 const deployRange = 2;
 const startingCoverCharges = 2;
+const standardSwarmSize = 4;
 
 export interface Tile { x: number; y: number }
 export type Direction = "north" | "east" | "south" | "west";
@@ -25,16 +28,17 @@ export interface Terrain {
   relay: boolean;
 }
 
-export type AbilityId = "bash" | "shot" | "swap" | "cover";
+export type AbilityId = "bash" | "shot" | "swap" | "pull" | "cover";
 
 interface Stats { name: string; hp: number; move: number }
 
 export const squadRoles = {
   vanguard: { name: "Vanguard", hp: 5, move: 4, abilities: ["bash"] },
   marksman: { name: "Marksman", hp: 3, move: 3, abilities: ["shot"] },
-  tactician: { name: "Tactician", hp: 3, move: 4, abilities: ["swap", "cover"] },
+  tactician: { name: "Tactician", hp: 3, move: 4, abilities: ["swap", "pull", "cover"] },
 } as const satisfies Record<string, Stats & { abilities: readonly AbilityId[] }>;
 export type SquadRole = keyof typeof squadRoles;
+export const squadRoleIds = Object.keys(squadRoles) as SquadRole[];
 
 export type AttackId = "strike" | "slam" | "spit";
 
@@ -60,19 +64,30 @@ export type Unit = SquadUnit | SwarmUnit;
 export type UnitName = (typeof squadRoles)[SquadRole]["name"] | (typeof swarmRoles)[SwarmRole]["name"];
 
 export type Outcome = "routed" | "held" | "grid-lost" | "squad-lost";
+/** An Encounter is won by routing the swarm or by holding the line through the last turn. */
+export const isWon = (outcome: Outcome) => outcome === "routed" || outcome === "held";
 
-/** What one command did, in order. Units, Cover and Relay Nodes go by their glossary names. */
 type HitCause = "attack" | "bump" | "fire";
+/** A unit shoved or dragged. Blocked, it stays on `from` and bumps whatever holds `to`. */
+interface Shove { unit: UnitName; from: Tile; to: Tile; blocked: boolean }
+/** What one command did, in order. Units, Cover and Relay Nodes go by their glossary names. */
 export type EncounterEvent =
   | { type: "hit"; at: Tile; target: UnitName | "Cover" | "Relay Node"; amount: number; cause: HitCause }
   | { type: "move"; unit: UnitName; from: Tile; to: Tile }
-  | { type: "push"; unit: UnitName; from: Tile; to: Tile; blocked: boolean }
-  | { type: "down"; unit: UnitName; at: Tile; cause: "damage" | "pit" }
+  | ({ type: "push" } & Shove)
+  | ({ type: "pull" } & Shove)
+  | { type: "down"; id: Unit["id"]; unit: UnitName; at: Tile; cause: "damage" | "pit" }
   | { type: "deploy"; at: Tile };
+
+/** Whether an event is a unit being pushed or pulled, blocked or not. */
+export const isShove = (event: EncounterEvent): event is Extract<EncounterEvent, Shove> =>
+  event.type === "push" || event.type === "pull";
 
 export interface Encounter {
   turn: number;
   gridIntegrity: number;
+  /** The Perks the squad fights with. */
+  perks: PerkId[];
   /** Row-major, `boardSize` tiles per row. Read it through `terrainAt`. */
   board: Terrain[];
   units: Unit[];
@@ -94,7 +109,7 @@ const tiles = Array.from({ length: boardSize ** 2 }, (_, i): Tile => (
 ));
 const index = ({ x, y }: Tile) => y * boardSize + x;
 const tileOf = ({ x, y }: Tile): Tile => ({ x, y });
-const distance = (a: Tile, b: Tile) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+export const distance = (a: Tile, b: Tile) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const onBoard = ({ x, y }: Tile) => x >= 0 && x < boardSize && y >= 0 && y < boardSize;
 const step = (from: Tile, direction: Direction): Tile => (
   { x: from.x + steps[direction].x, y: from.y + steps[direction].y }
@@ -103,9 +118,21 @@ const step = (from: Tile, direction: Direction): Tile => (
 export const sameTile = (a: Tile, b: Tile) => a.x === b.x && a.y === b.y;
 export const terrainAt = (encounter: Encounter, tile: Tile) => encounter.board[index(tile)];
 export const unitAt = (encounter: Encounter, tile: Tile) => encounter.units.find(unit => sameTile(unit, tile));
-/** A unit's row in the squad or swarm table: its name, full HP and move. */
-export const statsOf = (unit: Unit) => unit.side === "squad" ? squadRoles[unit.role] : swarmRoles[unit.role];
+/** A unit's row in the squad or swarm table: its name, full HP, move and what it attacks with. */
+export function statsOf(unit: SquadUnit): (typeof squadRoles)[SquadRole];
+export function statsOf(unit: SwarmUnit): (typeof swarmRoles)[SwarmRole];
+export function statsOf(unit: Unit): (typeof squadRoles)[SquadRole] | (typeof swarmRoles)[SwarmRole];
+export function statsOf(unit: Unit) {
+  return unit.side === "squad" ? squadRoles[unit.role] : swarmRoles[unit.role];
+}
 export const nameOf = (unit: Unit): UnitName => statsOf(unit).name;
+
+/** What the squad's Perks add to one stat. */
+const perkBonus = (encounter: Encounter, stat: keyof Bonus) => bonusOf(encounter.perks, stat);
+/** Perks are the squad's alone: a swarm unit keeps the stats in its table. */
+const squadBonus = (encounter: Encounter, unit: Unit, stat: keyof Bonus) =>
+  unit.side === "squad" ? perkBonus(encounter, stat) : 0;
+export const fullHp = (encounter: Encounter, unit: Unit) => statsOf(unit).hp + squadBonus(encounter, unit, "hp");
 
 /** Units, Cover and Relay Nodes stop movement, pushes and shots. */
 function isSolid(encounter: Encounter, tile: Tile) {
@@ -114,6 +141,7 @@ function isSolid(encounter: Encounter, tile: Tile) {
 }
 
 function reach(encounter: Encounter, unit: Unit): Tile[] {
+  const move = statsOf(unit).move + squadBonus(encounter, unit, "move");
   const costs = new Map([[index(unit), 0]]);
   const frontier = [tileOf(unit)];
   // Climbing costs double, so a tile can be reached again more cheaply: relax it and revisit.
@@ -125,7 +153,7 @@ function reach(encounter: Encounter, unit: Unit): Tile[] {
       // Nobody walks into a pit, and the swarm will not walk into fire.
       if (terrain.hazard === "pit" || (terrain.hazard === "fire" && unit.side === "swarm")) continue;
       const cost = costs.get(index(from))! + (terrain.high && !terrainAt(encounter, from).high ? 2 : 1);
-      if (cost > statsOf(unit).move || cost >= (costs.get(index(to)) ?? Infinity)) continue;
+      if (cost > move || cost >= (costs.get(index(to)) ?? Infinity)) continue;
       costs.set(index(to), cost);
       frontier.push(to);
     }
@@ -134,7 +162,7 @@ function reach(encounter: Encounter, unit: Unit): Tile[] {
   return [...costs.keys()].map(i => tiles[i]);
 }
 
-const squadOf = (encounter: Encounter) => encounter.units.filter(unit => unit.side === "squad");
+export const squadOf = (encounter: Encounter) => encounter.units.filter(unit => unit.side === "squad");
 export const swarmOf = (encounter: Encounter) => encounter.units.filter(unit => unit.side === "swarm");
 /** The squad unit in a role, or nothing once it is neutralized. */
 export const squadUnit = (encounter: Encounter, role: SquadRole) => squadOf(encounter).find(unit => unit.id === role);
@@ -172,7 +200,7 @@ function remove(draft: Encounter, unit: Unit, cause: "damage" | "pit") {
   // A pit takes a unit at any HP. Zero it so nothing still holding the unit treats it as standing.
   unit.hp = 0;
   draft.units.splice(draft.units.indexOf(unit), 1);
-  draft.events.push({ type: "down", unit: nameOf(unit), at: tileOf(unit), cause });
+  draft.events.push({ type: "down", id: unit.id, unit: nameOf(unit), at: tileOf(unit), cause });
 }
 
 /** A unit that lands on a hazard falls into the pit or burns in the fire. */
@@ -191,25 +219,42 @@ function isClear(encounter: Encounter, tile: Tile) {
   return !isSolid(encounter, tile) && !terrainAt(encounter, tile).hazard;
 }
 
-function push(draft: Encounter, unit: Unit, direction: Direction) {
+/**
+ * Shoves a unit up to `maxTiles` tiles, or drags it when the Tactician pulls. It slides until something
+ * stops it, and whatever stops it short bumps. A pit takes it as it crosses. Fire burns it only where it stops.
+ */
+function shove(draft: Encounter, unit: Unit, direction: Direction, type: "push" | "pull" = "push", maxTiles = 1) {
   const from = tileOf(unit);
-  const to = step(from, direction);
-  const ledge = onBoard(to) && terrainAt(draft, to).high && !terrainAt(draft, from).high;
-  const blocked = !onBoard(to) || ledge || isSolid(draft, to);
-  draft.events.push({ type: "push", unit: nameOf(unit), from, to, blocked });
-  if (!blocked) return place(draft, unit, to);
-  // A Bump hurts both sides. A ledge or the board edge only bumps the unit pushed.
-  if (onBoard(to) && !ledge) hit(draft, to, bumpDamage, "bump");
-  hit(draft, from, bumpDamage, "bump");
+  const slide = (to: Tile) => {
+    if (sameTile(from, to)) return;
+    draft.events.push({ type, unit: nameOf(unit), from, to, blocked: false });
+    place(draft, unit, to);
+  };
+  let at = from;
+  for (let left = maxTiles; left > 0 && terrainAt(draft, at).hazard !== "pit"; left--) {
+    const to = step(at, direction);
+    const ledge = onBoard(to) && terrainAt(draft, to).high && !terrainAt(draft, at).high;
+    if (onBoard(to) && !ledge && !isSolid(draft, to)) {
+      at = to;
+      continue;
+    }
+    slide(at);
+    if (!unit.hp) return;
+    draft.events.push({ type, unit: nameOf(unit), from: at, to, blocked: true });
+    // A Bump hurts both sides. A ledge or the board edge only bumps the unit pushed.
+    if (onBoard(to) && !ledge) hit(draft, to, bumpDamage, "bump");
+    return hit(draft, at, bumpDamage, "bump");
+  }
+  slide(at);
 }
 
 /** The Vanguard's Shield Bash and the Ram's slam: 1 damage, then a push if the target still stands. */
-function bash(draft: Encounter, from: Tile, direction: Direction) {
+function bash(draft: Encounter, from: Tile, direction: Direction, maxTiles = 1) {
   const at = step(from, direction);
   if (!onBoard(at)) return;
   const target = unitAt(draft, at);
   hit(draft, at, bashDamage, "attack");
-  if (target?.hp) push(draft, target, direction);
+  if (target?.hp) shove(draft, target, direction, "push", maxTiles);
 }
 
 /** The tiles a shot crosses: up to and including the first solid thing, or out to the board edge. */
@@ -232,7 +277,9 @@ function shoot(draft: Encounter, from: Tile, direction: Direction, damage: numbe
   }
 }
 
-const directionTo = (from: Tile, to: Tile) => directions.find(direction => sameTile(step(from, direction), to))!;
+/** The way from one tile toward another in its row or column. */
+const directionTo = (from: Tile, to: Tile) =>
+  directions.find(direction => distance(step(from, direction), to) < distance(from, to))!;
 
 interface Ability {
   name: string;
@@ -245,7 +292,7 @@ export const abilities: Record<AbilityId, Ability> = {
     name: "Shield Bash",
     targets: (encounter, unit) => directions.map(direction => step(unit, direction))
       .filter(tile => onBoard(tile) && unitAt(encounter, tile)),
-    use: (draft, unit, target) => bash(draft, unit, directionTo(unit, target)),
+    use: (draft, unit, target) => bash(draft, unit, directionTo(unit, target), 1 + perkBonus(draft, "push")),
   },
   shot: {
     name: "Line Shot",
@@ -253,16 +300,15 @@ export const abilities: Record<AbilityId, Ability> = {
     targets: (encounter, unit) => directions.flatMap(direction => lineOfFire(encounter, unit, direction).slice(-1))
       .filter(tile => isSolid(encounter, tile) && !terrainAt(encounter, tile).relay),
     use(draft, unit, target) {
-      const direction = directions
-        .find(direction => lineOfFire(draft, unit, direction).some(tile => sameTile(tile, target)))!;
       const { high } = terrainAt(draft, unit);
-      shoot(draft, unit, direction, shotDamage + (high ? highGroundBonus : 0), high);
+      const damage = shotDamage + perkBonus(draft, "shot") + (high ? highGroundBonus : 0);
+      shoot(draft, unit, directionTo(unit, target), damage, high);
     },
   },
   swap: {
     name: "Swap",
     targets: (encounter, unit) => encounter.units
-      .filter(other => other !== unit && distance(unit, other) <= swapRange).map(tileOf),
+      .filter(other => other !== unit && distance(unit, other) <= swapRange + perkBonus(encounter, "range")).map(tileOf),
     use(draft, unit, target) {
       const other = unitAt(draft, target)!;
       const from = tileOf(unit);
@@ -276,10 +322,19 @@ export const abilities: Record<AbilityId, Ability> = {
       springHazard(draft, other);
     },
   },
+  pull: {
+    name: "Pull",
+    // A unit beside the Tactician has nowhere to be pulled to.
+    targets: (encounter, unit) => encounter.units
+      .filter(other => (other.x === unit.x || other.y === unit.y)
+        && distance(unit, other) >= 2 && distance(unit, other) <= pullRange + perkBonus(encounter, "range"))
+      .map(tileOf),
+    use: (draft, unit, target) => shove(draft, unitAt(draft, target)!, directionTo(target, unit), "pull"),
+  },
   cover: {
     name: "Deploy Cover",
     targets: (encounter, unit) => encounter.coverCharges
-      ? tiles.filter(tile => distance(unit, tile) <= deployRange && isClear(encounter, tile))
+      ? tiles.filter(tile => distance(unit, tile) <= deployRange + perkBonus(encounter, "range") && isClear(encounter, tile))
       : [],
     use(draft, _unit, target) {
       terrainAt(draft, target).cover = coverHp;
@@ -325,7 +380,7 @@ export const attacks: Record<AttackId, Attack> = {
     resolve: (draft, from, direction) => adjacent(draft, from, direction)
       .forEach(at => hit(draft, at, strikeDamage, "attack")),
   },
-  slam: { name: "Slam", path: adjacent, resolve: bash },
+  slam: { name: "Slam", path: adjacent, resolve: (draft, from, direction) => bash(draft, from, direction) },
   spit: {
     name: "Spit",
     path: lineOfFire,
@@ -334,7 +389,7 @@ export const attacks: Record<AttackId, Attack> = {
 };
 
 /** The attack a swarm unit's Intent will resolve. */
-export const attackOf = (unit: SwarmUnit) => attacks[swarmRoles[unit.role].attack];
+export const attackOf = (unit: SwarmUnit) => attacks[statsOf(unit).attack];
 
 export interface IntentForecast {
   id: string;
@@ -388,7 +443,7 @@ function harm(encounter: Encounter, declared: SwarmUnit[], attacker: SwarmUnit, 
   const gridLoss = encounter.gridIntegrity - trial.gridIntegrity;
   const squadLoss = totalHp(squadOf(encounter)) - totalHp(squadOf(trial));
   const swarmLoss = totalHp(swarmOf(encounter)) - totalHp(swarmOf(trial));
-  const huntsRelays = swarmRoles[attacker.role].hunts === "relays";
+  const huntsRelays = statsOf(attacker).hunts === "relays";
   return gridLoss * (huntsRelays ? preyWeight : otherWeight)
     + squadLoss * (huntsRelays ? otherWeight : preyWeight)
     - swarmLoss * friendlyFireWeight;
@@ -459,13 +514,25 @@ export function undoMove(encounter: Encounter): Encounter {
   return encounter.undo;
 }
 
-export function createEncounter(seed: string): Encounter {
+/** What an Encounter starts from. An Operation carries Grid Integrity, the squad's HP and its Perks into the next. */
+export interface Carryover {
+  gridIntegrity: number;
+  swarmSize: number;
+  /** The HP of each squad unit still standing. A role left out stays down. */
+  squad: Partial<Record<SquadRole, number>>;
+  perks: PerkId[];
+}
+
+export function createEncounter(seed: string, carried: Partial<Carryover> = {}): Encounter {
+  const { gridIntegrity = fullGridIntegrity, swarmSize = standardSwarmSize, perks = [] } = carried;
+  // A squad nobody carried in is fresh: every unit at the HP in its table.
+  const squad = carried.squad ?? Object.fromEntries(squadRoleIds.map(role => [role, squadRoles[role].hp]));
   const random = createRandom(seed);
   const board = Array.from({ length: boardSize ** 2 }, (): Terrain => (
     { high: false, hazard: null, cover: 0, relay: false }
   ));
   const encounter: Encounter = {
-    turn: 1, gridIntegrity: fullGridIntegrity, coverCharges: startingCoverCharges,
+    turn: 1, gridIntegrity, coverCharges: startingCoverCharges + bonusOf(perks, "coverCharges"), perks: [...perks],
     board, units: [], outcome: null, events: [], undo: null,
   };
   const clearRows = (from: number, to: number) =>
@@ -493,20 +560,21 @@ export function createEncounter(seed: string): Encounter {
   for (const tile of middle.splice(0, random.nextInt(4, 5))) terrainAt(encounter, tile).cover = coverHp;
 
   // The squad deploys among the southern Relay Nodes, close enough to engage on the first turn.
-  const deployment = clearRows(5, 6);
+  const ground = clearRows(5, 6);
   // Room to move: apart from the rest of the squad, with open ground on two sides or more.
   const roomy = (tile: Tile) => encounter.units.every(unit => distance(unit, tile) > 1)
     && directions.map(direction => step(tile, direction))
       .filter(beside => onBoard(beside) && isClear(encounter, beside)).length >= 2;
-  for (const role of Object.keys(squadRoles) as SquadRole[]) {
-    const [tile] = deployment.splice(Math.max(0, deployment.findIndex(roomy)), 1);
-    encounter.units.push({
-      id: role, side: "squad", role, ...tile, hp: squadRoles[role].hp, moved: false, acted: false,
-    });
+  for (const role of squadRoleIds) {
+    const hp = squad[role];
+    if (!hp) continue;
+    const [tile] = ground.splice(Math.max(0, ground.findIndex(roomy)), 1);
+    encounter.units.push({ id: role, side: "squad", role, ...tile, hp, moved: false, acted: false });
   }
   const breach = clearRows(0, 1);
-  // One of each archetype, and a fourth the Seed picks.
-  const pack: SwarmRole[] = ["skitter", "ram", "spitter", random.pick(Object.keys(swarmRoles) as SwarmRole[])];
+  // One of each archetype, and the Seed picks the rest.
+  const archetypes = Object.keys(swarmRoles) as SwarmRole[];
+  const pack = Array.from({ length: swarmSize }, (_, i) => archetypes[i] ?? random.pick(archetypes));
   for (const [i, role] of pack.entries()) {
     encounter.units.push({
       id: `${role}-${i + 1}`, side: "swarm", role, ...breach.pop()!, hp: swarmRoles[role].hp, intent: "south",

@@ -1,14 +1,22 @@
 import {
-  boardSize, coverHp, forecastIntents, statsOf, terrainAt,
+  boardSize, coverHp, fullHp, isShove, nameOf, terrainAt,
   type Encounter, type EncounterEvent, type IntentForecast, type SquadRole, type Tile, type Unit,
 } from "./encounter";
 
 export interface BoardView {
   /** The board to draw: the Encounter, or the outcome of the command being previewed. */
   encounter: Encounter;
+  /** The board this one came from. Units slide from where they stood on it. Null draws them at rest. */
+  before: Encounter | null;
+  /** When this view was first shown, in the clock `drawBoard` is given. */
+  since: number;
   previewing: boolean;
   /** What the previewed or latest command did, drawn over the board. */
   events: EncounterEvent[];
+  /** What End Turn will do on this board, Intent by Intent. */
+  intents: IntentForecast[];
+  /** The preview's name and projected effects, drawn beside the focused tile. */
+  callout: { title: string; lines: string[] } | null;
   selected: SquadRole | null;
   options: Tile[];
   optionKind: "move" | "target";
@@ -19,11 +27,31 @@ const font = '"Space Grotesk Variable", system-ui, sans-serif';
 const intentColour = "#ff5d73";
 const pushColour = "#ffb347";
 const lime = "#c7fa69";
+const slideMs = 220;
+const popMs = 240;
+const calloutMs = 160;
 
-export function drawBoard(context: CanvasRenderingContext2D, size: number, view: BoardView) {
+const clamp = (value: number) => Math.min(1, Math.max(0, value));
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+/** Eases past 1 and settles back, so a damage number lands with a bounce. */
+const overshoot = (t: number) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
+
+/**
+ * Draws the board as it looks at `now`, on the clock `view.since` was read from. Units slide from
+ * `view.before`, damage numbers pop in after them and Intents march. A null `now` draws it all at rest.
+ */
+export function drawBoard(context: CanvasRenderingContext2D, size: number, view: BoardView, now: number | null) {
   const tile = size / boardSize;
   const centre = ({ x, y }: Tile) => ({ x: (x + 0.5) * tile, y: (y + 0.5) * tile });
   const { encounter } = view;
+  // Only a view that came from another board has anything to play.
+  const elapsed = now === null || !view.before ? Infinity : now - view.since;
+  const slide = easeOut(clamp(elapsed / slideMs));
+  const pop = clamp((elapsed - slideMs / 2) / popMs);
+  const clock = now ?? 0;
+  /** A slow swell between 0 and 1 for whatever is waiting on the player. */
+  const pulse = 0.5 + 0.5 * Math.sin(clock / 260);
+  const march = -(clock / 45) % (tile * 0.22);
 
   function arrow(from: Tile, to: Tile, colour: string, { dashed = false, inset = 0.34, stub = false } = {}) {
     const a = centre(from);
@@ -40,7 +68,10 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     context.strokeStyle = context.fillStyle = colour;
     context.lineWidth = Math.max(2, tile * 0.06);
     context.lineCap = "round";
-    if (dashed) context.setLineDash([tile * 0.12, tile * 0.1]);
+    if (dashed) {
+      context.setLineDash([tile * 0.12, tile * 0.1]);
+      context.lineDashOffset = march;
+    }
     context.beginPath();
     context.moveTo(a.x + ux * tile * inset, a.y + uy * tile * inset);
     context.lineTo(end.x - ux * head * 0.6, end.y - uy * head * 0.6);
@@ -61,9 +92,10 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
   }
 
   function badge(at: Tile, text: string, fill: string, ink: string, slot: number) {
-    const radius = tile * 0.19;
-    const x = (at.x + 1) * tile - radius - 2 - slot * radius * 1.7;
-    const y = at.y * tile + radius + 2;
+    if (!pop) return;
+    const radius = tile * 0.19 * overshoot(pop);
+    const x = (at.x + 1) * tile - tile * 0.19 - 2 - slot * tile * 0.32;
+    const y = at.y * tile + tile * 0.19 + 2;
     context.fillStyle = fill;
     context.strokeStyle = "#0b1024";
     context.lineWidth = 2;
@@ -82,6 +114,7 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     const { x, y } = centre(at);
     const reach = tile * 0.24;
     context.save();
+    context.globalAlpha = pop;
     context.strokeStyle = colour;
     context.lineWidth = Math.max(3, tile * 0.09);
     context.lineCap = "round";
@@ -97,15 +130,27 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
   /** Damage numbers, push arrows and neutralized marks for a list of events. */
   function drawEvents(events: EncounterEvent[], fill: string, ink: string, slots: Map<string, number>) {
     for (const event of events) {
-      if (event.type === "push") arrow(event.from, event.to, pushColour, { stub: event.blocked, inset: 0.2 });
+      if (isShove(event)) arrow(event.from, event.to, pushColour, { stub: event.blocked, inset: 0.2 });
       if (event.type === "move") arrow(event.from, event.to, "#ffffffb0", { dashed: true });
       if (event.type === "down") cross(event.at, fill);
       if (event.type === "hit") {
         const key = `${event.at.x},${event.at.y}`;
         const slot = slots.get(key) ?? 0;
         slots.set(key, slot + 1);
-        badge(event.at, `${event.amount}`, fill, ink, slot);
+        // Bump and fire damage comes on top of the attack, so it reads as a bonus in the push colour.
+        if (event.cause === "attack") badge(event.at, `${event.amount}`, fill, ink, slot);
+        else badge(event.at, `+${event.amount}`, pushColour, "#2a1700", slot);
       }
+    }
+  }
+
+  /** A flash that fades over every tile the command hit. */
+  function flash(events: EncounterEvent[]) {
+    const fade = 1 - clamp((elapsed - slideMs / 2) / (popMs * 1.5));
+    if (!fade || elapsed < slideMs / 2) return;
+    context.fillStyle = `rgba(255, 246, 214, ${0.45 * fade})`;
+    for (const event of events) {
+      if (event.type === "hit") context.fillRect(event.at.x * tile, event.at.y * tile, tile, tile);
     }
   }
 
@@ -189,12 +234,13 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     }
   }
 
-  function drawUnit(unit: Unit) {
-    const { x, y } = centre(unit);
+  /** Draws a unit at a tile position, which is fractional while the unit slides. */
+  function drawUnit(unit: Unit, at: Tile, alpha = 1) {
+    const { x, y } = centre(at);
     const r = tile * 0.3;
     const squad = unit.side === "squad";
     context.save();
-    if (squad && unit.acted) context.globalAlpha = 0.55;
+    context.globalAlpha = alpha * (squad && unit.acted ? 0.55 : 1);
     context.fillStyle = squad ? "#428aff" : "#b23d66";
     context.strokeStyle = squad ? "#98ebff" : "#f95f78";
     context.lineWidth = Math.max(2, tile * 0.05);
@@ -233,14 +279,31 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     context.font = `700 ${r * 1.15}px ${font}`;
     context.textAlign = "center";
     context.textBaseline = "middle";
-    const stats = statsOf(unit);
-    context.fillText(squad ? stats.name[0] : stats.name.slice(0, 2), x, y + r * 0.08);
-    pips(unit, unit.hp, stats.hp, squad ? "#98ebff" : "#ff9fb0");
+    const name = nameOf(unit);
+    context.fillText(squad ? name[0] : name.slice(0, 2), x, y + r * 0.08);
+    pips(at, unit.hp, fullHp(encounter, unit), squad ? "#98ebff" : "#ff9fb0");
     context.restore();
     if (unit.id === view.selected) {
       context.strokeStyle = lime;
+      context.globalAlpha = 0.65 + 0.35 * pulse;
       context.lineWidth = Math.max(2, tile * 0.05);
-      context.strokeRect(unit.x * tile + 2, unit.y * tile + 2, tile - 4, tile - 4);
+      context.strokeRect(at.x * tile + 2, at.y * tile + 2, tile - 4, tile - 4);
+      context.globalAlpha = 1;
+    }
+  }
+
+  /** Each unit slides from where it stood on the board before, and one that went down fades where it fell. */
+  function drawUnits() {
+    const stoodAt = (unit: Unit) => view.before?.units.find(earlier => earlier.id === unit.id) ?? unit;
+    const between = (from: Tile, to: Tile): Tile => (
+      { x: from.x + (to.x - from.x) * slide, y: from.y + (to.y - from.y) * slide }
+    );
+    for (const unit of encounter.units) drawUnit(unit, between(stoodAt(unit), unit));
+    if (slide === 1) return;
+    for (const unit of view.before?.units ?? []) {
+      if (encounter.units.some(standing => standing.id === unit.id)) continue;
+      const fell = view.events.flatMap(event => event.type === "down" && event.id === unit.id ? [event.at] : [])[0] ?? unit;
+      drawUnit(unit, between(unit, fell), 1 - slide);
     }
   }
 
@@ -249,8 +312,62 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     if (!end) return;
     arrow(from, end, intentColour, { dashed: path.length > 1 });
     context.strokeStyle = intentColour;
+    context.globalAlpha = 0.55 + 0.45 * pulse;
     context.lineWidth = Math.max(2, tile * 0.04);
     context.strokeRect(end.x * tile + 3, end.y * tile + 3, tile - 6, tile - 6);
+    context.globalAlpha = 1;
+  }
+
+  /**
+   * The preview's name and projected effects in a box beside the focused tile, on whichever side covers
+   * the fewest tiles the preview is about.
+   */
+  function drawCallout(at: Tile, { title, lines }: NonNullable<BoardView["callout"]>) {
+    const arrived = easeOut(clamp(elapsed / calloutMs));
+    const textSize = Math.max(11, tile * 0.19);
+    const pad = textSize * 0.55;
+    context.font = `700 ${textSize}px ${font}`;
+    const width = Math.max(...[title, ...lines].map(line => context.measureText(line).width)) + pad * 2;
+    const height = (lines.length + 1) * textSize * 1.3 + pad * 1.4;
+    const inside = (start: number, length: number) => Math.min(size - length - 3, Math.max(3, start));
+    const across = (at.x + 0.5) * tile - width / 2;
+    const down = (at.y + 0.5) * tile - height / 2;
+    const spots = [
+      { left: across, top: at.y * tile - height - 4 },
+      { left: across, top: (at.y + 1) * tile + 4 },
+      { left: (at.x + 1) * tile + 4, top: down },
+      { left: at.x * tile - width - 4, top: down },
+    ].map(spot => ({ left: inside(spot.left, width), top: inside(spot.top, height) }));
+    const actor = encounter.units.find(unit => unit.id === view.selected);
+    // What the preview does, and what the Intents it leaves standing will then do.
+    const shown = [...view.events, ...view.intents.flatMap(intent => intent.events)];
+    const busy = [at, ...(actor ? [actor] : []), ...shown.flatMap(event => (
+      isShove(event) || event.type === "move" ? [event.from, event.to] : [event.at]
+    ))];
+    const covered = (spot: { left: number; top: number }) => busy.filter(({ x, y }) => (
+      x * tile < spot.left + width && (x + 1) * tile > spot.left
+      && y * tile < spot.top + height && (y + 1) * tile > spot.top
+    )).length;
+    const spot = spots.reduce((best, each) => covered(each) < covered(best) ? each : best);
+    const { left } = spot;
+    const top = spot.top + (1 - arrived) * textSize * 0.5;
+    context.save();
+    context.globalAlpha = arrived;
+    context.fillStyle = "#0b1024f0";
+    context.strokeStyle = "#fff6d6";
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.roundRect(left, top, width, height, textSize * 0.4);
+    context.fill();
+    context.stroke();
+    context.textAlign = "left";
+    context.textBaseline = "top";
+    context.fillStyle = "#fff6d6";
+    context.fillText(title, left + pad, top + pad * 0.8);
+    context.font = `500 ${textSize}px ${font}`;
+    context.fillStyle = "#e9ecff";
+    lines.forEach((line, i) => context.fillText(line, left + pad, top + pad * 0.8 + (i + 1) * textSize * 1.3));
+    context.restore();
   }
 
   context.clearRect(0, 0, size, size);
@@ -261,6 +378,7 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
   for (const option of view.options) {
     const left = option.x * tile;
     const top = option.y * tile;
+    context.globalAlpha = 0.7 + 0.3 * pulse;
     if (view.optionKind === "move") {
       context.fillStyle = "#c7fa6930";
       context.fillRect(left + 2, top + 2, tile - 4, tile - 4);
@@ -278,19 +396,24 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
       context.strokeRect(left + 3, top + 3, tile - 6, tile - 6);
       context.setLineDash([]);
     }
+    context.globalAlpha = 1;
   }
 
-  const forecast = encounter.outcome ? [] : forecastIntents(encounter);
-  forecast.forEach(drawIntent);
-  encounter.units.forEach(drawUnit);
+  view.intents.forEach(drawIntent);
+  flash(view.events);
+  drawUnits();
   const slots = new Map<string, number>();
-  for (const intent of forecast) drawEvents(intent.events, intentColour, "#2b0716", slots);
+  for (const intent of view.intents) drawEvents(intent.events, intentColour, "#2b0716", slots);
   drawEvents(view.events, "#fff6d6", "#2a2203", slots);
 
   if (view.focus) {
     context.strokeStyle = "#ffffff";
     context.lineWidth = Math.max(2, tile * 0.05);
+    // Marching ants mark the tile a second press will confirm.
+    context.setLineDash([tile * 0.14, tile * 0.08]);
+    context.lineDashOffset = march;
     context.strokeRect(view.focus.x * tile + 1, view.focus.y * tile + 1, tile - 2, tile - 2);
+    context.setLineDash([]);
   }
   if (view.previewing) {
     context.font = `700 ${Math.max(11, tile * 0.2)}px ${font}`;
@@ -303,6 +426,7 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     context.fillStyle = "#2a2203";
     context.fillText(label, 10, 9);
   }
+  if (view.focus && view.callout) drawCallout(view.focus, view.callout);
 }
 
 /** The tile under a pointer, for a square board drawn edge to edge on its canvas. */

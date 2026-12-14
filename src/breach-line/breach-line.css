@@ -41,12 +41,12 @@ header {
 }
 
 h1 {
-  font: 400 2rem/1 "Jersey 10", monospace;
+  font: 400 1.7rem/1 "Jersey 10", monospace;
   text-shadow: 0 0.06em #315398;
   white-space: nowrap;
 }
 
-.stats { display: flex; gap: 0.9rem; }
+.stats { display: flex; gap: 0.7rem; }
 .stats label {
   color: var(--violet);
   font-size: 0.62rem;
@@ -88,7 +88,7 @@ canvas {
 
 .roster, .modes, .turn { display: grid; gap: 0.4rem; grid-auto-flow: column; grid-auto-columns: 1fr; }
 
-button {
+button, #share a {
   min-width: 44px;
   min-height: 48px;
   padding: 0.3rem 0.5rem;
@@ -102,14 +102,16 @@ button {
   touch-action: manipulation;
 }
 
-button:hover:enabled { border-color: var(--violet); }
-button:focus-visible { outline: 3px solid var(--lime); outline-offset: 1px; }
+button:hover:enabled, #share a:hover { border-color: var(--violet); }
+:is(button, #share a):focus-visible { outline: 3px solid var(--lime); outline-offset: 1px; }
 button:disabled { color: #77778f; cursor: default; }
 button[aria-pressed="true"] { border-color: var(--lime); box-shadow: inset 0 0 0 1px var(--lime); }
 .roster small { display: block; color: #98ebff; font: 500 0.75rem/1.3 ui-monospace, monospace; }
 .roster button:disabled small { color: inherit; }
 #end-turn { color: #171424; background: var(--lime); border-color: var(--lime); }
 #end-turn:disabled { color: #77778f; background: var(--panel); border-color: var(--line); }
+
+#perks { padding-inline: 0.25rem; color: var(--violet); font-size: 0.8rem; font-weight: 600; }
 
 details { color: #c8c8db; font-size: 0.85rem; line-height: 1.45; }
 summary { min-height: 44px; padding: 0.75rem 0.25rem; color: var(--violet); font-weight: 700; cursor: pointer; }
@@ -133,8 +135,49 @@ dialog {
 dialog::backdrop { background: #07070dcc; }
 dialog h2 { font: 400 3rem/1 "Jersey 10", monospace; color: var(--lime); }
 dialog[data-result="defeat"] h2 { color: #ff5d73; }
-dialog p { margin-block: 0.6rem 1.2rem; color: #d6d5e9; line-height: 1.45; white-space: pre-line; }
+dialog p { margin-block: 0.6rem 1rem; color: #d6d5e9; line-height: 1.45; }
 dialog .run-actions { justify-content: center; }
+
+#draft h2 { font-size: 2.4rem; }
+#draft-perks { display: grid; gap: 0.5rem; }
+#draft-perks button { min-height: 60px; padding: 0.55rem 0.8rem; text-align: left; }
+#draft-perks b { display: block; color: var(--lime); font-size: 1rem; }
+#draft-perks small { display: block; margin-top: 0.15rem; color: #d6d5e9; font-size: 0.82rem; font-weight: 500; }
+
+#scorecard {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.3rem 1rem;
+  margin: 0 0 1rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  text-align: left;
+  font-size: 0.9rem;
+}
+#scorecard dt { color: var(--violet); font-weight: 700; }
+#scorecard dd { margin: 0; text-align: right; font-family: ui-monospace, monospace; }
+
+#share {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  margin-bottom: 0.9rem;
+}
+/* The WhatsApp link wears the button rule above. */
+#share a { display: grid; place-items: center; text-decoration: none; }
+#share p, #share textarea { grid-column: 1 / -1; margin: 0; }
+#share p:empty { display: none; }
+#share textarea {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  color: inherit;
+  background: #10101b;
+  font: 0.8rem/1.4 ui-monospace, monospace;
+  resize: none;
+}
 
 @media (min-width: 56rem) {
   main {
@@ -146,7 +189,7 @@ dialog .run-actions { justify-content: center; }
   }
   header { flex-direction: column; align-items: start; padding: 0; }
   h1 { font-size: 3.4rem; }
-  .stats { gap: 1.5rem; }
+  .stats { gap: 1.2rem; }
   .stats output { font-size: 1.25rem; }
   .board {
     grid-row: 1 / 3;
