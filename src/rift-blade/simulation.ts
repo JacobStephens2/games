@@ -16,8 +16,9 @@ type Rival = Point & {
   fireIn: number;
   target: Point | null;
 };
+export type BladePhase = "out" | "return" | "stuck";
 type Blade = Point & {
-  phase: "out" | "return" | "stuck";
+  phase: BladePhase;
   direction: Point;
   bounced: boolean;
 };
@@ -116,8 +117,10 @@ function fly({ player, aim, blade, pillars }: Run, action = false): Flight {
       return { blade: null, strike: { from: blade, to: player } };
     }
     const direction = unit(delta);
-    const to = move(blade, direction, distance);
-    return { blade: { ...blade, ...to, phase: "return", direction }, strike: { from: blade, to } };
+    // Cover lodges a returning blade until it is recalled from a clear line.
+    const { to, normal } = traceBlade(blade, direction, 1080, pillars);
+    const phase = normal ? "stuck" : "return";
+    return { blade: { ...blade, ...to, phase, direction }, strike: { from: blade, to } };
   }
   if (blade.phase === "stuck") return { blade };
   const direction = blade.bounced ? blade.direction : unit({
@@ -169,6 +172,10 @@ export function dashing(run: Run) {
 
 export function parrying(run: Run) {
   return run.cooldown > recharge - 5;
+}
+
+export function slainRivals(previous: Run, next: Run) {
+  return previous.rivals.filter(rival => !next.rivals.some(candidate => candidate.id === rival.id));
 }
 
 function movePlayer(run: Run, input: Input) {

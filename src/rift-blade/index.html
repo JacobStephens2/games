@@ -8,6 +8,11 @@
     <script type="module" src="./main.ts"></script>
   </head>
   <body>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <defs>
+        <path id="speed" fill="currentColor" d="M0 2h5l6 6-6 6H0l6-6zm9 0h5l6 6-6 6H9l6-6z"/>
+      </defs>
+    </svg>
     <header>
       <h1><img src="./blade.svg" alt="">Rift <span>Blade</span></h1>
     </header>
@@ -48,9 +53,7 @@
           <span>Move &amp; aim</span>
         </div>
         <button id="dash">
-          <svg viewBox="0 0 20 16" aria-hidden="true">
-            <path id="speed" fill="currentColor" d="M0 2h5l6 6-6 6H0l6-6zm9 0h5l6 6-6 6H9l6-6z"/>
-          </svg>
+          <svg viewBox="0 0 20 16" aria-hidden="true"><use href="#speed"/></svg>
           Dash
         </button>
         <button id="throw"><img src="./blade.svg" alt=""><span>Throw</span></button>

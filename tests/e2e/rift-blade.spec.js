@@ -14,6 +14,26 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("starfall");
 });
 
+async function playerCentre(arena) {
+  return arena.evaluate(canvas => {
+    const ctx = canvas.getContext("2d");
+    const { data, width } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let x = 0;
+    let y = 0;
+    let found = 0;
+    for (let pixel = 0; pixel < data.length; pixel += 4) {
+      // The player's opaque cyan (#4ef9ff) has no rival or pillar counterpart.
+      if (data[pixel] === 78 && data[pixel + 1] === 249 && data[pixel + 2] === 255 && data[pixel + 3] === 255) {
+        const index = pixel / 4;
+        x += index % width;
+        y += Math.floor(index / width);
+        found++;
+      }
+    }
+    return { x: x / found, y: y / found, found };
+  });
+}
+
 async function throwWithStick(page) {
   const pad = page.getByRole("group", { name: "Floating thumbstick" });
   const action = page.getByRole("button", { name: "Throw" });
@@ -98,13 +118,44 @@ test("a lethal hit ends play until Replay starts the same Seed", async ({ page, 
 
 test("WASD resumes control after keyboard Replay", async ({ page, hasTouch }) => {
   test.skip(hasTouch, "Laptop controls");
+  const arena = page.getByRole("img", { name: "Rift Blade arena" });
   const replay = page.getByRole("button", { name: "Replay" });
-  for (const key of ["w", "a", "s", "d"]) {
+  const directions = [["w", 0, -1], ["a", -1, 0], ["s", 0, 1], ["d", 1, 0]];
+  for (const [key, dx, dy] of directions) {
     await replay.press("Enter");
     await expect(page.getByText("Move or throw to start.")).toBeVisible();
+    await page.clock.runFor(50);
+    const before = await playerCentre(arena);
+    expect(before.found).toBeGreaterThan(50);
     await page.keyboard.down(key);
-    await page.clock.runFor(100);
+    await page.clock.runFor(250);
     await page.keyboard.up(key);
     await expect(page.getByText("One hit is lethal.")).toBeVisible();
+    const after = await playerCentre(arena);
+    if (dx) {
+      expect(Math.sign(after.x - before.x)).toBe(dx);
+      expect(Math.abs(after.x - before.x)).toBeGreaterThan(20);
+      expect(Math.abs(after.y - before.y)).toBeLessThan(10);
+    } else {
+      expect(Math.sign(after.y - before.y)).toBe(dy);
+      expect(Math.abs(after.y - before.y)).toBeGreaterThan(20);
+      expect(Math.abs(after.x - before.x)).toBeLessThan(10);
+    }
   }
+});
+
+test("mouse aim alone sets the Dash direction", async ({ page, hasTouch }) => {
+  test.skip(hasTouch, "Laptop controls");
+  const arena = page.getByRole("img", { name: "Rift Blade arena" });
+  await page.clock.runFor(50);
+  const before = await playerCentre(arena);
+  expect(before.found).toBeGreaterThan(50);
+  const { x, y, width, height } = await arena.boundingBox();
+  // Aim left on the player's row by pointer move only, never clicking to re-aim.
+  await page.mouse.move(x + width * 0.2, y + height * (437 / 544));
+  await page.keyboard.press("Space");
+  await page.clock.runFor(300);
+  const after = await playerCentre(arena);
+  expect(after.x).toBeLessThan(before.x - 40);
+  expect(Math.abs(after.y - before.y)).toBeLessThan(20);
 });

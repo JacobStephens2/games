@@ -1,5 +1,5 @@
 import { sizeCanvas } from "../kit/canvas";
-import { type Point, type Run, height, width, parrying, dashing, pillarRadius } from "./simulation";
+import { type Point, type Run, height, width, parrying, dashing, pillarRadius, slainRivals } from "./simulation";
 
 const rim = 32;
 const viewWidth = width + rim * 2;
@@ -204,10 +204,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   let bursts: { at: Point; start: number }[] = [];
   return (run: Run, time: number, playing: boolean, aim = run.aim) => {
     if (!playing) bursts = [];
-    if (previous && previous.rivals.length > run.rivals.length) {
-      for (const rival of previous.rivals) {
-        if (!run.rivals.some(next => next.id === rival.id)) bursts.push({ at: rival, start: time });
-      }
+    if (previous) {
+      for (const rival of slainRivals(previous, run)) bursts.push({ at: rival, start: time });
     }
     previous = run;
     ctx.clearRect(-rim, -rim, viewWidth, viewHeight);

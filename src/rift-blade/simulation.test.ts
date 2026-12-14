@@ -70,19 +70,39 @@ test("one throw can slice two rivals, missing a third just outside the hitbox", 
   expect(hit.outcome).toBeNull();
 });
 
-test("recall slices through cover and freezes a victory on the last hit", () => {
+test("recall slices on return and freezes a victory on the last hit", () => {
   const run = startRun("recall");
   const start: Run = {
     ...run,
     player: { x: 100, y: 240 },
     rivals: [{ ...run.rivals[0], x: 200, y: 240 }],
-    pillars: [{ x: 300, y: 240 }],
+    pillars: [{ x: 300, y: 190 }],
     blade: { x: 500, y: 240, phase: "stuck", bounced: true, direction: right },
   };
   const won = advance(step(start, { blade: true }), 19);
   expect(won.outcome).toBe("victory");
   expect(won.rivals).toHaveLength(0);
   expect(step(won, { dash: true })).toEqual(won);
+});
+
+test("a recalled blade lodges in a pillar instead of slicing the rival sheltered behind it", () => {
+  const run = startRun("probe");
+  let lodged: Run = {
+    ...run,
+    player: { x: 60, y: 240 },
+    rivals: [{ ...run.rivals[0], x: 200, y: 240, fireIn: 999 }],
+    pillars: [{ x: 300, y: 240 }],
+    blade: { x: 420, y: 240, phase: "stuck", bounced: true, direction: right },
+  };
+  lodged = step(lodged, { blade: true });
+  for (let i = 0; i < 30; i++) {
+    if (lodged.blade) {
+      expect(Math.hypot(lodged.blade.x - 300, lodged.blade.y - 240)).toBeGreaterThanOrEqual(42);
+    }
+    lodged = step(lodged, {});
+  }
+  expect(lodged.blade).toMatchObject({ phase: "stuck", x: 342, y: 240 });
+  expect(lodged.rivals).toHaveLength(1);
 });
 
 test("a stuck blade is safe until it starts moving again", () => {

@@ -2,7 +2,7 @@ import { mountHud } from "../kit/hud";
 import { createStepper } from "../kit/timestep";
 import { bindControls } from "./controls";
 import { createRenderer } from "./render";
-import { dashing, parrying, startRun, step, type Run } from "./simulation";
+import { dashing, parrying, slainRivals, startRun, step, type BladePhase, type Run } from "./simulation";
 import "./style.css";
 
 const canvas = document.querySelector("canvas")!;
@@ -14,7 +14,7 @@ const throwLabel = document.querySelector<HTMLElement>("#throw span")!;
 const tip = document.querySelector<HTMLElement>("#tip span")!;
 const controls = bindControls(canvas);
 const draw = createRenderer(canvas);
-const flight = { out: "Flying", stuck: "Stuck", return: "Returning" };
+const flight: Record<BladePhase, string> = { out: "Flying", stuck: "Stuck", return: "Returning" };
 
 let run: Run;
 let advance: (seconds: number) => void;
@@ -56,7 +56,7 @@ function tick() {
   }
   const previous = run;
   run = step(previous, input);
-  if (run.rivals.length < previous.rivals.length) hud.playTone(880, 0.12, "triangle");
+  if (slainRivals(previous, run).length) hud.playTone(880, 0.12, "triangle");
   else if (input.blade) hud.playTone(previous.blade ? 580 : 430, 0.08, "triangle");
   else if (run.cooldown > previous.cooldown) hud.playTone(160, 0.1, "triangle");
   showStatus();
