@@ -78,7 +78,11 @@ export function mountAudio(container = document.body) {
       ready = Promise.resolve(false);
     }
     ready.then(ok => {
-      unlockMusic?.(ok ? output : undefined);
+      // A refused unlock is not final for music: playMusic is called once at
+      // setup, so keep its resolver for the next gesture instead of settling
+      // that player silent. Tones already retry this way via a fresh `ready`.
+      if (!ok) return;
+      unlockMusic?.(output);
       unlockMusic = undefined;
     });
     finishTouch?.(ready);
