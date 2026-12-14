@@ -3,15 +3,50 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Breach Line · Coming soon</title>
-    <link rel="icon" href="data:,">
-    <script type="module" src="/coming-soon.ts"></script>
+    <title>Breach Line</title>
+    <link rel="icon" href="/pad.svg">
+    <script type="module" src="./breach-line.ts"></script>
   </head>
   <body>
-    <main class="preview">
-      <p>Coming soon</p>
-      <article></article>
-      <a href="/">Back to Catalog</a>
+    <main>
+      <header>
+        <h1>Breach Line</h1>
+        <p class="stats">
+          <label>Turn <output id="turn"></output></label>
+          <label>Grid Integrity <output id="grid"></output></label>
+          <label>Swarm <output id="swarm"></output></label>
+        </p>
+      </header>
+      <div class="board">
+        <canvas role="img" aria-label="Breach Line board, 8 by 8 tiles. The status line below describes each preview."></canvas>
+      </div>
+      <section class="command" aria-label="Squad commands">
+        <p id="hint" role="status"></p>
+        <div class="roster" role="group" aria-label="Squad"></div>
+        <div class="modes" role="group" aria-label="Actions"></div>
+        <div class="turn">
+          <button type="button" id="undo">Undo Move</button>
+          <button type="button" id="end-turn">End Turn</button>
+        </div>
+        <details>
+          <summary>How to play</summary>
+          <ul>
+            <li>Hold the line for 6 turns or neutralize the whole swarm.</li>
+            <li>Relay Nodes share Grid Integrity. Every hit on one costs 1, and at 0 the Run ends.</li>
+            <li>Each turn a squad unit may move once, then use one ability.</li>
+            <li>Red arrows are the swarm's Intents. They resolve on End Turn from wherever each unit then stands, so displace a unit to turn its attack.</li>
+            <li>A push into anything deals 1 bump damage to both sides. Ledges block pushes uphill, pits neutralize and fire burns 1.</li>
+            <li><b>Vanguard</b> Shield Bash: 1 damage and a push.</li>
+            <li><b>Marksman</b> Line Shot: 2 damage to the first thing hit. From high ground it deals 3 and pierces.</li>
+            <li><b>Tactician</b> Swap with any unit within 3 tiles, or Deploy Cover within 2.</li>
+            <li>Keys: <kbd>1</kbd> to <kbd>3</kbd> select, <kbd>Z</kbd> undoes a move, <kbd>Space</kbd> ends the turn.</li>
+          </ul>
+        </details>
+      </section>
     </main>
+    <dialog aria-labelledby="result-title">
+      <h2 id="result-title"></h2>
+      <p id="result-summary"></p>
+    </dialog>
   </body>
 </html>

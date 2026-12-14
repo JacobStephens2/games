@@ -17,10 +17,12 @@ const roundOne = [
   { title: "Ice Cut", slug: "ice-cut", profile: "Phone" },
   { title: "Order Ledger", slug: "order-ledger", profile: "Either" },
 ];
+const liveSlices = [
+  { title: "Breach Line", slug: "breach-line", profile: "Either" },
+];
 const upcoming = [
   { title: "Beltline", slug: "beltline", profile: "Laptop + Mouse" },
   { title: "Deep Vein", slug: "deep-vein", profile: "Laptop + Mouse" },
-  { title: "Breach Line", slug: "breach-line", profile: "Either" },
   { title: "Crown & Frontier", slug: "crown-and-frontier", profile: "Laptop + Mouse" },
   { title: "Rift Blade", slug: "rift-blade", profile: "Either" },
 ];
@@ -49,7 +51,7 @@ test("the built Catalog lists all nine games with Input Profiles and hooks", asy
   expect(await page.evaluate(() => navigator.maxTouchPoints > 0)).toBe(hasTouch);
 
   await expect(page.getByRole("link")).toHaveCount(9);
-  for (const { title, profile } of [...roundOne, ...upcoming]) {
+  for (const { title, profile } of [...roundOne, ...liveSlices, ...upcoming]) {
     const game = page.getByRole("link", { name: title, exact: true });
     await expect(game.getByText(profile, { exact: true })).toBeVisible();
     await expect(game).toHaveAccessibleDescription(/^.+\. (Laptop \+ Mouse|Phone|Either)$/);
@@ -71,6 +73,15 @@ test("all four Round 1 links boot the game and return to the Catalog", async ({ 
     await openGame(page, "Play now", game, hasTouch);
     await expect(page.getByRole("button", { name: "Mute", exact: true })).toBeVisible();
     await page.getByRole("link", { name: "All prototypes" }).click();
+    await expect(page).toHaveURL(origin);
+  }
+});
+
+test("each live Genre Slice opens from Play now and its HUD returns to the Catalog", async ({ page, hasTouch, activate }) => {
+  await page.goto(origin);
+  for (const game of liveSlices) {
+    await openGame(page, "Play now", game, hasTouch);
+    await activate(page.getByRole("group", { name: "Run controls" }).getByRole("link", { name: "Back to Catalog" }));
     await expect(page).toHaveURL(origin);
   }
 });
