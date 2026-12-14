@@ -1,0 +1,28 @@
+import { expect, test } from "vitest";
+import { externalGames, newReleases, playable, upcoming } from "./games";
+
+test("New highlights releases from the full Catalog exactly once", () => {
+  const slugs = playable.map(game => game.slug);
+  expect(new Set(slugs).size).toBe(slugs.length);
+  expect(slugs).toEqual(expect.arrayContaining(["sunset-claim", "ice-cut", "supply-line", "order-ledger"]));
+  // Pin membership and order, not just that some highlight exists: New is
+  // the five Wave 2 releases, newest first, independent of Play now order.
+  expect(newReleases.map(game => game.slug)).toEqual([
+    "breach-line", "beltline", "deep-vein", "crown-and-frontier", "rift-blade",
+  ]);
+  expect(new Set(newReleases).size).toBe(newReleases.length);
+  for (const release of newReleases) {
+    expect(playable).toContain(release);
+    expect(upcoming.map(game => game.slug)).not.toContain(release.slug);
+  }
+});
+
+test("External Games have distinct HTTPS destinations, Catalog slugs and play cues", () => {
+  const games = [...playable, ...upcoming, ...externalGames];
+  expect(new Set(games.map(game => game.slug)).size).toBe(games.length);
+  expect(new Set(externalGames.map(game => new URL(game.url).host)).size).toBe(6);
+  for (const game of externalGames) {
+    expect(new URL(game.url).protocol).toBe("https:");
+    for (const cue of [game.title, game.hook, game.genre, game.profile]) expect(cue.trim()).toBeTruthy();
+  }
+});

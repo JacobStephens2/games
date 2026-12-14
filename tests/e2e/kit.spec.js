@@ -110,6 +110,154 @@ test("audio unlocks on the first gesture and remembers mute across page loads", 
   await expect(status).toHaveText("Playing");
 });
 
+test("the built site serves the Sunset Claim Adaptive Stems", async ({ request, origin }) => {
+  for (const name of ["day-calm", "night-raid"]) {
+    const response = await request.get(`${origin}audio/sunset-claim/${name}.mp3`);
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toContain("audio/mpeg");
+  }
+});
+
+test("Adaptive Stems unlock on the first gesture and follow the HUD mute toggle", async ({ page, hasTouch, activate }) => {
+  await page.evaluate(async () => {
+    // Listen to actual output samples at the destination, including the master mute.
+    window.AudioContext = class extends AudioContext {
+      constructor() {
+        super();
+        this.monitor = this.createAnalyser();
+        this.monitor.connect(super.destination);
+        window.monitor = this.monitor;
+      }
+      get destination() { return this.monitor; }
+    };
+    const { mountHud } = await import("/kit/hud.ts");
+    const play = document.createElement("button");
+    play.textContent = "Start Run";
+    play.style.cssText = "position:fixed;top:50%;left:50%";
+    document.body.replaceChildren(play);
+    const hud = mountHud(document.body, () => {});
+    window.music = hud.playMusic({
+      day: "/audio/sunset-claim/day-calm.mp3",
+      night: "/audio/sunset-claim/night-raid.mp3",
+    }, "day");
+  });
+  const audible = () => page.evaluate(() => {
+    const samples = new Float32Array(window.monitor.fftSize);
+    window.monitor.getFloatTimeDomainData(samples);
+    return samples.some(sample => Math.abs(sample) > 0.0001);
+  });
+  expect(await page.evaluate(() => Boolean(window.monitor))).toBe(false);
+  const start = page.getByRole("button", { name: "Start Run" });
+  if (hasTouch) await start.tap();
+  else await start.press("Space");
+  expect(await page.evaluate(() => window.music.ready)).toBe(true);
+  await expect.poll(audible).toBe(true);
+  await activate(page.getByRole("button", { name: "Mute", exact: true }));
+  await expect.poll(audible).toBe(false);
+  await page.evaluate(() => window.music.select("night"));
+  await activate(page.getByRole("button", { name: "Unmute" }));
+  await expect.poll(audible).toBe(true);
+  await page.evaluate(() => window.music.stop());
+  await expect.poll(audible).toBe(false);
+});
+
+// Taps a page-wide button with the HUD mounted, and plays two Adaptive Stems through a monitored
+// AudioContext. `refusals` makes that many resume() calls fail, as a browser may.
+async function mountMonitoredMusic(page, { refusals: refused = 0 } = {}) {
+  await page.evaluate(async refuse => {
+    let refusals = refuse;
+    window.AudioContext = class extends AudioContext {
+      constructor() {
+        super();
+        this.monitor = this.createAnalyser();
+        this.monitor.connect(super.destination);
+        window.monitor = this.monitor;
+        window.audioContext = this;
+      }
+      get destination() { return this.monitor; }
+      // Headless Chrome starts contexts running; report suspended until a resume succeeds.
+      get state() { return this.refused ? "suspended" : super.state; }
+      resume() {
+        this.refused = refusals-- > 0;
+        return this.refused ? Promise.reject(new Error("refused")) : super.resume();
+      }
+    };
+    const { mountHud } = await import("/kit/hud.ts");
+    const play = document.createElement("button");
+    play.textContent = "Start Run";
+    play.style.cssText = "position:fixed;top:50%;left:50%";
+    document.body.replaceChildren(play);
+    const hud = mountHud(document.body, () => {});
+    window.music = hud.playMusic({
+      day: "/audio/sunset-claim/day-calm.mp3",
+      night: "/audio/sunset-claim/night-raid.mp3",
+    }, "day");
+  }, refused);
+  return () => page.evaluate(() => {
+    const samples = new Float32Array(window.monitor.fftSize);
+    window.monitor.getFloatTimeDomainData(samples);
+    return samples.some(sample => Math.abs(sample) > 0.0001);
+  });
+}
+
+async function pressStart(page, hasTouch) {
+  const start = page.getByRole("button", { name: "Start Run" });
+  if (hasTouch) await start.tap();
+  else await start.press("Space");
+}
+
+function setHidden(page, hidden) {
+  return page.evaluate(value => {
+    Object.defineProperty(document, "hidden", { value, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+}
+
+test("Adaptive Stems go quiet while the tab is hidden and resume when it returns", async ({ page, hasTouch }) => {
+  const audible = await mountMonitoredMusic(page);
+  await pressStart(page, hasTouch);
+  await expect.poll(audible).toBe(true);
+  await setHidden(page, true);
+  await expect.poll(() => page.evaluate(() => window.audioContext.state)).toBe("suspended");
+  await setHidden(page, false);
+  await expect.poll(() => page.evaluate(() => window.audioContext.state)).toBe("running");
+  await expect.poll(audible).toBe(true);
+});
+
+test("Adaptive Stems start on the next gesture when the first unlock is refused", async ({ page, hasTouch }) => {
+  // A tap tries to unlock on both pointerup and touchend, so refuse both to fail the whole first tap.
+  const audible = await mountMonitoredMusic(page, { refusals: hasTouch ? 2 : 1 });
+  await pressStart(page, hasTouch);
+  await expect.poll(() => page.evaluate(() => window.audioContext.state)).toBe("suspended");
+  await page.waitForTimeout(300);
+  expect(await audible()).toBe(false);
+  await pressStart(page, hasTouch);
+  expect(await page.evaluate(() => window.music.ready)).toBe(true);
+  await expect.poll(audible).toBe(true);
+});
+
+test("the HUD schedules a note sequence and a pluck only after activation and while unmuted", async ({ page, activate }) => {
+  await page.evaluate(async () => {
+    const { mountHud } = await import("/kit/hud.ts");
+    const hud = mountHud(document.body, () => {});
+    const play = document.createElement("button");
+    play.textContent = "Play notes";
+    play.style.cssText = "position:fixed;top:50%;left:50%";
+    document.body.append(play);
+    window.play = () => Promise.all([
+      hud.playNotes([{ frequency: 330, endFrequency: 220, seconds: 0.08, type: "square", volume: 0.1 }, { frequency: 440 }]),
+      hud.playPluck(660),
+      hud.playNotes([]),
+    ]);
+    play.onpointerdown = () => { window.scheduled = window.play(); };
+  });
+  expect(await page.evaluate(() => window.play())).toEqual([false, false, false]);
+  await activate(page.getByRole("button", { name: "Play notes" }));
+  expect(await page.evaluate(() => window.scheduled)).toEqual([true, true, false]);
+  await activate(page.getByRole("button", { name: "Mute", exact: true }));
+  expect(await page.evaluate(() => window.play())).toEqual([false, false, false]);
+});
+
 test("a tone requested on the first pointer press plays on activation", async ({ page, context, hasTouch }) => {
   await page.evaluate(async () => {
     const { mountAudio } = await import("/kit/audio.ts");

@@ -4,7 +4,10 @@ import sirv from "sirv";
 import { type Connect, defineConfig } from "vite";
 
 const games = ["sunset-claim", "supply-line", "ice-cut", "order-ledger"];
-const roundOne = [...games, "shared"];
+const input = globSync("src/**/index.html").map(path => resolve(path));
+// A Vite entry owns its route even while the original files are still present.
+const legacy = games.filter(game => !input.includes(resolve("src", game, "index.html")));
+const legacyDirs = legacy.length ? [...legacy, "shared"] : [];
 
 // Round 1 HTML references scripts and styles relative to the game directory.
 const redirectGame: Connect.NextHandleFunction = (request, response, next) => {
@@ -16,9 +19,10 @@ const redirectGame: Connect.NextHandleFunction = (request, response, next) => {
 
 export default defineConfig({
   root: "src",
+  publicDir: "../public",
   appType: "mpa",
   build: {
-    rolldownOptions: { input: globSync("src/**/index.html").map(path => resolve(path)) },
+    rolldownOptions: { input },
     outDir: "../dist",
     emptyOutDir: true,
   },
@@ -26,7 +30,7 @@ export default defineConfig({
     name: "round-one",
     configureServer(server) {
       server.middlewares.use(redirectGame);
-      for (const dir of roundOne) {
+      for (const dir of legacyDirs) {
         server.middlewares.use(`/${dir}`, sirv(`prototypes/${dir}`, { dev: true }));
       }
     },
@@ -34,7 +38,7 @@ export default defineConfig({
       server.middlewares.use(redirectGame);
     },
     writeBundle({ dir }) {
-      for (const name of roundOne) {
+      for (const name of legacyDirs) {
         cpSync(`prototypes/${name}`, resolve(dir!, name), { recursive: true });
       }
     },
