@@ -3,15 +3,25 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Beltline · Coming soon</title>
-    <link rel="icon" href="data:,">
-    <script type="module" src="/coming-soon.ts"></script>
+    <title>Beltline</title>
+    <link rel="icon" href="/pad.svg">
+    <script type="module" src="./main.ts"></script>
   </head>
   <body>
-    <main class="preview">
-      <p>Coming soon</p>
-      <article></article>
-      <a href="/">Back to Catalog</a>
-    </main>
+    <canvas class="grid" aria-label="Factory grid"></canvas>
+    <section class="contract" aria-labelledby="title">
+      <h1 id="title">Beltline</h1>
+      <p><span class="contract-title"></span> <output aria-label="Contract progress"></output></p>
+    </section>
+    <p class="help">
+      <kbd>1</kbd>–<kbd>5</kbd> pick · drag lays Belts · <kbd>R</kbd> rotates · right-click demolishes ·
+      <kbd>WASD</kbd> or middle-drag pans · wheel zooms
+    </p>
+    <div class="palette" role="toolbar" aria-label="Buildings"></div>
+    <output class="inspector" aria-label="Tile"></output>
+    <dialog aria-labelledby="result-title">
+      <h2 id="result-title"></h2>
+      <p></p>
+    </dialog>
   </body>
 </html>
