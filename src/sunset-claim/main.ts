@@ -264,6 +264,8 @@ const cursorKeys: Record<string, [rows: number, columns: number]> = {
 window.addEventListener("keydown", event => {
   if (event.ctrlKey || event.metaKey || event.altKey || result.open || !island) return;
   const key = event.key.toLowerCase();
+  // A held key repeats: only cursor moves should. A held Enter would explore a tile and then harvest it.
+  if (event.repeat && !cursorKeys[key]) return;
   const picked = tools[Number(key) - 1];
   if (picked) {
     selectTool(picked);

@@ -238,6 +238,22 @@ test("the keyboard plays a full day: 1 to 4 pick a tool, arrows and WASD move th
   await expectStock(page, run);
 });
 
+test("holding Enter acts once: auto-repeat does not spend a second action", async ({ page, island: _, hasTouch }) => {
+  test.skip(hasTouch, "a phone has no keyboard");
+  let run = createIsland(seed);
+  // Tile 16 is a Fog Forest: without the guard, one held Enter explores it and then harvests it.
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowLeft");
+  await expect(status(page, "Cursor tile")).toHaveText(describeTile(run, 16, "Gather"));
+  // Playwright marks every keydown after the first, before the keyup, as a repeat.
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  run = act(run, 16, "Gather");
+  await expectStock(page, run);
+});
+
 test("a lost Run opens a result that Escape cannot put away, with its scorecard, Replay, New Seed, a Copy and WhatsApp Share Card and a link back to the Catalog", async ({ page, island, context, origin, activate }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   const endDayButton = page.getByRole("button", { name: "End Day" });
