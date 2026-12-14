@@ -1,7 +1,7 @@
 import { mountShareCard } from "../kit/share";
 import { rounds, type Relic, type Run } from "./simulation";
 
-const cards: Record<Relic, { description: string; color: string; path: string }> = {
+const relicDetails: Record<Relic, { description: string; color: string; path: string }> = {
   "Multi-Blade": {
     description: "Throw one extra blade in a fan.",
     color: "#f9a2ff",
@@ -42,7 +42,7 @@ export function showDraft(dialog: HTMLDialogElement, run: Run, select: (relic: R
   dialog.querySelector(".eyebrow")!.textContent = `Round ${run.round} cleared`;
   const choices = run.draft.map(relic => {
     const button = document.createElement("button");
-    const { description, color, path } = cards[relic];
+    const { description, color, path } = relicDetails[relic];
     button.style.setProperty("--accent", color);
     button.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${path}"/></svg>`;
     const level = (run.relics[relic] ?? 0) + 1;

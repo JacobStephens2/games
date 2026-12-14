@@ -6,6 +6,7 @@ export const pillarRadius = 32;
 export const iceRadius = 42;
 export const pitRadius = 27;
 export const frostRadius = 24;
+export const bladeRadius = 10;
 export const rounds = 7;
 
 const ticksPerSecond = 60;
@@ -15,7 +16,6 @@ const overtimeTick = 30 * ticksPerSecond;
 const endTick = 45 * ticksPerSecond;
 export const center = { x: width / 2, y: height / 2 };
 const outerRadius = Math.hypot(center.x, center.y);
-const bladeRadius = 10;
 const fighterRadius = 16;
 const throwSpeed = 720;
 const fanAngle = 0.28;
@@ -29,13 +29,16 @@ const dashTicks = 10;
 const parryTicks = 5;
 const aimTicks = 30;
 const shotStagger = 48;
+const firstShotTicks = 120;
+const reloadTicks = 142;
+const rivalShotSpeed = 310;
 
 function difficulty(round: number) {
   const level = round - 1;
   return {
-    firstShot: 120 - 8 * level,
-    reload: 142 - 7 * level,
-    shotSpeed: 310 + 12 * level,
+    firstShot: firstShotTicks - 8 * level,
+    reload: reloadTicks - 7 * level,
+    shotSpeed: rivalShotSpeed + 12 * level,
     rivalSpeed: 66 + 6 * level,
     waveTicks: 5 * ticksPerSecond - 25 * level,
     waveSize: round >= 5 ? 2 : 1,

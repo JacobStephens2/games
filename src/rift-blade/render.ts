@@ -1,7 +1,7 @@
 import { sizeCanvas } from "../kit/canvas";
 import { createEffects } from "./effects";
 import {
-  type Point, type Run, blinkTarget, center, cuttingRadius, dashing, frostRadius, height, iceRadius, parrying,
+  type Point, type Run, bladeRadius, blinkTarget, center, cuttingRadius, dashing, frostRadius, height, iceRadius, parrying,
   pillarRadius, pitRadius, ringRadius, width,
 } from "./simulation";
 import { rim, viewHeight, viewWidth } from "./view";
@@ -218,7 +218,7 @@ function drawFighters(ctx: Context, run: Run, time: number, playing: boolean, ai
     ctx.fillRect(player.x - 7, player.y - 42, 14, 4);
     ctx.fillRect(player.x - 4, player.y - 38, 8, 4);
   }
-  const scale = 1 + (cuttingRadius(run) - 10) / 18;
+  const scale = 1 + (cuttingRadius(run) - bladeRadius) / 18;
   if (!blades.length) {
     const angle = Math.atan2(aim.y, aim.x);
     drawBlade(ctx, { x: player.x + 26, y: player.y + 3 }, Math.PI / 3, "#efacff", scale);
