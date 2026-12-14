@@ -555,6 +555,30 @@ test("Sacred Shrines capture uncontested, freeze while contested, neutralize/fli
   expect(north.captureProgress).toBe(0);
 });
 
+test("contesting a held Sacred Shrine pauses its owner's victory clock", () => {
+  const run = createSkirmish("shrine-contest", { aiEnabled: false });
+  const [center, north] = run.shrines;
+  for (const shrine of [center, north]) {
+    shrine.owner = "player";
+    shrine.captureProgress = 1;
+  }
+  const defender = run.units.find(u => u.side === "player" && u.kind === "spearman")!;
+  const raider = run.units.find(u => u.side === "rival" && u.kind === "spearman")!;
+  for (const unit of [defender, raider]) {
+    unit.x = north.x;
+    unit.y = north.y;
+    unit.hp = 9999;
+    unit.order = { type: "idle" };
+  }
+  run.units = [defender, raider];
+
+  advanceSeconds(run, SHRINE_VICTORY_SECONDS + 5);
+  expect(north.contested).toBe(true);
+  expect(north.owner).toBe("player");
+  expect(run.sides.player.shrineHoldSeconds).toBe(0);
+  expect(run.result).toBeNull();
+});
+
 test("holding at least 2 of 3 Sacred Shrines runs a 90-second cumulative victory clock for both sides", () => {
   const winRun = createSkirmish("shrine-win", { aiEnabled: false });
   const [center, north] = winRun.shrines;

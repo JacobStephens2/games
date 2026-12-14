@@ -467,6 +467,14 @@ export function distanceBetween(a: Vec2, b: Vec2): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
+/**
+ * Shrines that advance a side's victory clock: owned and not contested. A rival unit
+ * standing on a held Shrine pauses the clock, as with Age of Empires IV's Sacred Sites.
+ */
+export function countClockShrines(shrines: readonly SacredShrine[], side: Side): number {
+  return shrines.filter(shrine => shrine.owner === side && !shrine.contested).length;
+}
+
 export function countControlledShrines(shrines: readonly SacredShrine[], side: Side): number {
   let count = 0;
   for (const shrine of shrines) {

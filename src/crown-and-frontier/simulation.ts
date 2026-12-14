@@ -15,7 +15,7 @@ import {
   canAfford,
   canBuildingTrain,
   type Command,
-  countControlledShrines,
+  countClockShrines,
   damageForMatchup,
   distanceBetween,
   findBuilding,
@@ -701,7 +701,7 @@ function stepShrines(state: SkirmishState, dt: number): void {
   }
 
   for (const side of ["player", "rival"] as const) {
-    if (countControlledShrines(state.shrines, side) < SHRINE_VICTORY_REQUIRED) continue;
+    if (countClockShrines(state.shrines, side) < SHRINE_VICTORY_REQUIRED) continue;
     const prev = state.sides[side].shrineHoldSeconds;
     const next = Math.min(SHRINE_VICTORY_SECONDS, prev + dt);
     state.sides[side].shrineHoldSeconds = next;

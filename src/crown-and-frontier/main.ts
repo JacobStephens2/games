@@ -13,7 +13,7 @@ import {
   BUILDING_STATS,
   type BuildableKind,
   canAfford,
-  countControlledShrines,
+  countClockShrines,
   findBuilding,
   formatCost,
   MAX_QUEUE_LENGTH,
@@ -164,10 +164,10 @@ if (touchOnly) {
     playerShrineClockOut.value = `${formatClock(state.sides.player.shrineHoldSeconds)} / ${goalClock}`;
     rivalShrineClockOut.value = `${formatClock(state.sides.rival.shrineHoldSeconds)} / ${goalClock}`;
     playerShrinePill.dataset.active = String(
-      countControlledShrines(state.shrines, "player") >= SHRINE_VICTORY_REQUIRED,
+      countClockShrines(state.shrines, "player") >= SHRINE_VICTORY_REQUIRED,
     );
     rivalShrinePill.dataset.active = String(
-      countControlledShrines(state.shrines, "rival") >= SHRINE_VICTORY_REQUIRED,
+      countClockShrines(state.shrines, "rival") >= SHRINE_VICTORY_REQUIRED,
     );
 
     for (const shrine of state.shrines) {
