@@ -1,6 +1,9 @@
-const muteKey = "fun-game:muted";
+// Shared with the Round 1 harness so one mute choice covers the whole Catalog origin.
+const muteKey = "fun-prototypes:muted";
 
 export function mountAudio(container = document.body) {
+  const AudioCtor = window.AudioContext
+    ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   let muted = false;
   try {
     muted = localStorage.getItem(muteKey) === "true";
@@ -35,7 +38,7 @@ export function mountAudio(container = document.body) {
   });
 
   function unlock(event: Event) {
-    if (!event.isTrusted || !window.AudioContext || context?.state === "running") return;
+    if (!event.isTrusted || !AudioCtor || context?.state === "running") return;
     if (event instanceof PointerEvent) {
       if (!event.isPrimary) return;
       if (event.type === "pointercancel") {
@@ -51,7 +54,7 @@ export function mountAudio(container = document.body) {
       }
     }
     if (!context) {
-      context = new AudioContext();
+      context = new AudioCtor();
       output = context.createGain();
       output.connect(context.destination);
       applyMute();
@@ -60,7 +63,7 @@ export function mountAudio(container = document.body) {
     finishTouch?.(ready);
     finishTouch = undefined;
   }
-  for (const event of ["pointerdown", "pointerup", "pointercancel", "keydown"]) {
+  for (const event of ["pointerdown", "pointerup", "pointercancel", "touchend", "keydown"]) {
     window.addEventListener(event, unlock, { capture: true, passive: true });
   }
 

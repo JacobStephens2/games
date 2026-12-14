@@ -1,6 +1,6 @@
-import { type Game, gameInfo, playable, upcoming } from "./games";
+import { type CatalogEntry, gameInfo, playable, upcoming } from "./games";
 
-function listGames(id: string, games: Game[]) {
+function listGames(id: string, games: CatalogEntry[]) {
   document.getElementById(id)!.innerHTML = games.map(game => `
     <li>
       <a href="/${game.slug}/" aria-labelledby="${game.slug}"

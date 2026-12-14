@@ -112,3 +112,30 @@ test("HiDPI resizing keeps 2D drawing in CSS pixels", async ({ page, deviceScale
   expect(size.pixels).toEqual([160 * deviceScaleFactor, 80 * deviceScaleFactor]);
   expect(size.alpha).toEqual([255, 0]);
 });
+
+test("new kit honours Round 1 mute choice", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("fun-prototypes:muted", "true"));
+  await page.evaluate(async () => {
+    const { mountAudio } = await import("/kit/audio.ts");
+    mountAudio();
+  });
+  await expect(page.getByRole("button", { name: "Unmute" })).toBeVisible();
+});
+
+test("audio unlocks where only webkitAudioContext exists", async ({ page }) => {
+  await page.evaluate(async () => {
+    window.webkitAudioContext = window.AudioContext;
+    Object.defineProperty(window, "AudioContext", { value: undefined, configurable: true });
+    const { mountAudio } = await import("/kit/audio.ts");
+    const audio = mountAudio();
+    const play = document.createElement("button");
+    play.textContent = "Play tone";
+    const status = document.createElement("output");
+    play.addEventListener("click", async () => {
+      status.textContent = await audio.playTone(440) ? "Playing" : "Silent";
+    });
+    document.body.append(play, status);
+  });
+  await page.getByRole("button", { name: "Play tone" }).click();
+  await expect(page.getByRole("status")).toHaveText("Playing");
+});
