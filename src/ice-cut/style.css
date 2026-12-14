@@ -1,0 +1,295 @@
+@import "@fontsource/jersey-10/latin-400.css";
+@import "@fontsource-variable/space-grotesk";
+
+:root {
+  color-scheme: dark;
+  font: 500 16px/1.4 "Space Grotesk Variable", sans-serif;
+  color: #effdff;
+  --aqua: #79ffe4;
+  --gold: #ffd663;
+  --panel: #102547f5;
+  --shadow: #081830;
+  --pixel: "Jersey 10", monospace;
+  --size: min(100dvh - 168px, 100vw - 530px, 800px);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+h1, h2, p, dl, dd { margin: 0; }
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: #111937 url("./winter.svg") center / 100% 100% no-repeat;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding: max(12px, env(safe-area-inset-top)) 0 max(10px, env(safe-area-inset-bottom));
+}
+
+header .run-hud {
+  position: static;
+  max-width: calc(100% - 16px);
+  background: var(--panel);
+  border: 2px solid #426091;
+  box-shadow: 0 4px var(--shadow);
+  border-radius: 10px;
+}
+
+header .run-hud label { color: #abbae3; }
+header .run-hud a { color: var(--aqua); }
+header .run-hud button, dialog .run-actions button {
+  background: #254576;
+  border-radius: 5px;
+}
+header .run-hud .new-seed, dialog .run-actions .new-seed {
+  background: var(--aqua);
+  color: var(--shadow);
+}
+header .run-hud :is(a, button):hover, dialog button:hover {
+  background: var(--gold);
+  color: var(--shadow);
+}
+
+main {
+  display: grid;
+  grid-template-columns: 215px var(--size) 215px;
+  gap: clamp(22px, 3vw, 64px);
+  place-self: center;
+  margin-bottom: 36px;
+  align-items: center;
+}
+
+.board {
+  background: var(--panel);
+  border: 2px solid #5376a4;
+  border-radius: 10px;
+  box-shadow: 0 4px var(--shadow), inset 0 2px #213964;
+  padding: 20px;
+}
+
+h1, h2 {
+  font: 400 2.25rem/0.9 var(--pixel);
+  text-transform: uppercase;
+  text-shadow: 0 3px #274775, 0 5px var(--shadow);
+}
+
+h1 {
+  font-size: 5.25rem;
+  text-align: center;
+  white-space: nowrap;
+  margin-bottom: 18px;
+  text-shadow: 0 4px #92d5ff, 0 8px #3056a1, 0 11px var(--shadow);
+}
+h1 span { color: var(--aqua); text-shadow: 0 4px #27c4c5, 0 8px #2275a0, 0 11px var(--shadow); }
+
+dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+dl > div + div { border-top: 1px solid #37547e; padding-top: 14px; margin-top: 14px; }
+dt { color: #c5dcff; font-size: 0.84rem; font-weight: 650; }
+dd { font: 400 2rem/0.9 var(--pixel); }
+#lives { color: #ff8d97; }
+#lives::before { content: "♥ "; font: 1.2rem system-ui; }
+#score, .guide #gold + p strong { color: var(--gold); }
+
+.progress { flex-wrap: wrap; }
+.progress dd { font: 650 0.84rem "Space Grotesk Variable", sans-serif; }
+.progress dd:last-child { width: 100%; }
+#cleared { color: var(--aqua); }
+progress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  background: var(--shadow);
+  border: 0;
+  accent-color: var(--aqua);
+}
+progress::-webkit-progress-bar { background: var(--shadow); }
+progress::-webkit-progress-value { background: var(--aqua); }
+
+.stage { position: relative; width: var(--size); aspect-ratio: 1; }
+canvas {
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  border-radius: 12px;
+  box-shadow: 0 5px #669ada, 0 9px var(--shadow), 0 0 0 3px var(--shadow);
+}
+canvas.hit-stop { outline: 5px solid #ff7867; }
+@media (prefers-reduced-motion: no-preference) {
+  canvas.hit-stop { animation: shake 175ms ease-out; }
+  @keyframes shake {
+    15% { transform: translate(-6px, 2px); }
+    38% { transform: translate(5px, -2px); }
+    61% { transform: translate(-3px, 1px); }
+    82% { transform: translate(2px, 0); }
+  }
+}
+
+#notice, #active {
+  font-weight: 650;
+  font-size: 0.95rem;
+  color: white;
+  text-align: center;
+  text-shadow: 0 2px var(--shadow);
+  background: var(--panel);
+  padding: 8px 14px;
+  border-radius: 8px;
+}
+
+#notice {
+  position: absolute;
+  top: calc(100% + 17px);
+  width: max-content;
+  max-width: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+#active { color: var(--aqua); margin-top: 12px; font-size: 0.8rem; }
+
+.guide {
+  color: #c5dcff;
+  font-size: 0.88rem;
+}
+.guide h2 { text-transform: none; color: white; margin-bottom: 14px; }
+.guide div {
+  display: grid;
+  grid-template-columns: 42px 1fr;
+  gap: 12px;
+  align-items: center;
+  margin-top: 16px;
+}
+.guide img { width: 100%; image-rendering: pixelated; }
+.guide strong { display: block; font-size: 1rem; }
+#pike + p strong { color: #ff948a; }
+#muskie + p strong { color: #e4a5ff; }
+
+@media (max-width: 960px), (orientation: portrait) {
+  :root { --size: min(100vw - 20px, max(290px, 100dvh - 366px)); }
+  body { background-size: max(136dvh, 100%) 100%; background-position: 10% center; }
+  main {
+    grid-template-columns: var(--size);
+    gap: 15px;
+    margin-bottom: 0;
+    padding: 10px 0 4px;
+  }
+  .stats { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; }
+  h1 { font-size: clamp(2.6rem, 10vw, 4rem); margin-bottom: 8px; }
+  dl.board {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+  }
+  dl > div { display: block; }
+  dl > div + div { padding: 0; margin: 0; border-top: none; }
+  dt { font-size: 0.73rem; }
+  dd { font-size: 1.55rem; }
+  #lives::before { font-size: 0.85rem; }
+  .progress { display: flex; width: 100%; gap: 3px; }
+  .progress dd { font-size: 0.74rem; }
+  progress { height: 6px; }
+  #active { margin: 0; grid-column: 1 / -1; padding: 4px; }
+  #notice { font-size: 0.86rem; padding: 6px 10px; }
+  .guide {
+    margin-top: 47px;
+    display: flex;
+    flex-wrap: wrap;
+    padding: 12px;
+    gap: 8px 12px;
+    font-size: 0.78rem;
+  }
+  .guide h2 { display: none; }
+  .guide #rules { width: 100%; }
+  .guide div { flex: 1; margin: 0; display: block; }
+  .guide img { float: left; width: 23px; margin-right: 4px; }
+  .guide strong { font-size: 0.81rem; }
+}
+
+@media (max-width: 520px) {
+  header .run-hud { display: grid; grid-template-columns: auto 1fr auto; width: 100%; }
+  header .run-hud a { font-size: 0.88rem; padding-inline: 8px; }
+  header .run-hud a span { display: inline; }
+  header .run-actions { grid-column: 1 / -1; }
+  header .run-actions button { flex: 1; }
+}
+
+@media (max-height: 630px) and (orientation: landscape) {
+  :root { --size: min(100dvh - 100px, 100vw - 240px); }
+  body { padding: 6px 0 10px; }
+  main {
+    grid-template-columns: 200px var(--size);
+    margin: 0;
+    padding: 0;
+    gap: 10px 18px;
+  }
+  .stats { display: block; padding-bottom: 42px; }
+  h1 { font-size: 2.4rem; }
+  dl.board { display: flex; flex-wrap: wrap; justify-content: space-between; padding: 6px 10px; }
+  dl > div { display: block; }
+  dl > div + div { margin: 0; padding: 0; border: 0; }
+  .progress { display: flex; width: 100%; gap: 2px; }
+  #active { margin-top: 6px; padding: 2px; font-size: 0.72rem; }
+  #notice {
+    top: auto;
+    bottom: 0;
+    left: -218px;
+    width: 200px;
+    transform: none;
+    font-size: 0.8rem;
+    padding: 4px;
+  }
+  .guide { display: none; }
+}
+
+dialog.board {
+  width: min(410px, 94vw);
+  color: inherit;
+  text-align: center;
+  background: #102547;
+}
+dialog::backdrop { background: #040f2e9c; }
+dialog h2 { margin: 12px 0; font-size: 2.6rem; text-transform: none; }
+dialog p { font-size: 0.9rem; color: #c5dcff; }
+#cleared-pond { color: var(--aqua); font-weight: 700; }
+#offers { display: grid; gap: 10px; margin-top: 20px; }
+#offers button, #share :is(a, button) {
+  background: #203f70;
+  color: white;
+  padding: 12px;
+  border: 1px solid #5072a7;
+  border-radius: 6px;
+  font: 550 0.88rem "Space Grotesk Variable", sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#offers button { text-align: left; }
+#offers strong { display: block; color: var(--aqua); font: 400 1.8rem var(--pixel); }
+#offers button:first-child strong { color: var(--gold); }
+#offers button:is(:focus-visible, :hover), #share :is(a, button):hover {
+  border-color: var(--aqua);
+  background: #275887;
+}
+#totals { margin: 20px 0; }
+#totals > div { display: flex; margin: 0; padding: 5px; }
+#totals > div:first-child dd { color: var(--gold); }
+#share, dialog .run-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+#share :is(a, button), dialog .run-actions button {
+  flex: 1;
+  padding: 8px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}
+#share a { color: var(--aqua); }
+#share textarea, #share p { width: 100%; }
+dialog .run-actions { margin-top: 8px; }

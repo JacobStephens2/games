@@ -6,10 +6,11 @@ test("New highlights releases from the full Catalog exactly once", () => {
   const slugs = playable.map(game => game.slug);
   expect(new Set(slugs).size).toBe(slugs.length);
   expect(slugs).toEqual(expect.arrayContaining(["sunset-claim", "ice-cut", "supply-line", "order-ledger"]));
-  // Pin membership and order, not just that some highlight exists: New is
-  // the five Wave 2 releases, newest first, independent of Play now order.
+  // Graduations lead New while keeping the original Round 1 order in Play now.
+  expect(newReleases[0].slug).toBe("ice-cut");
+  expect(playable.indexOf(newReleases[0])).toBe(2);
   expect(newReleases.map(game => game.slug)).toEqual([
-    "breach-line", "beltline", "deep-vein", "crown-and-frontier", "rift-blade",
+    "ice-cut", "breach-line", "beltline", "deep-vein", "crown-and-frontier", "rift-blade",
   ]);
   expect(new Set(newReleases).size).toBe(newReleases.length);
   for (const release of newReleases) {
