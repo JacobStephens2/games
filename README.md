@@ -10,11 +10,28 @@ Vite builds each `src/**/index.html` as an independent page. Replace the coming-
 
 Import the TypeScript helpers you need from `src/kit/`.
 
-- `seed.ts` provides `getSeed()` for the URL Seed or today's local date. `createRandom(seed)` returns one Mulberry32 stream with `nextFloat()`, inclusive `nextInt(min, max)`, half-open `range(min, max)`, `pick(items)` and `shuffle(items)`. The shuffle returns a copy.
+- `seed.ts` provides `getSeed()` for the URL Seed. A missing or empty `?seed=` uses today's local date. `freshSeed()` generates a random Seed. `createRandom(seed)` returns one Mulberry32 stream with `nextFloat()`, inclusive `nextInt(min, max)`, half-open `range(min, max)`, `pick(items)` and `shuffle(items)`. The shuffle returns a copy.
 - `timestep.ts` provides `createStepper(step)`. Pass the returned function the elapsed **seconds** each frame. It clamps each frame to 250 ms, calls `step(1 / 60)` for each whole tick and carries the remainder.
 - `canvas.ts` provides `sizeCanvas(canvas, width, height)`. Call it on resize with CSS pixel dimensions. Draw with the returned 2D context in CSS pixels.
-- Call `mountAudio()` from `audio.ts` once per page for a persistent mute toggle and gesture-activated `playTone(frequency, seconds, type)`. Pass a container to place the toggle in a toolbar.
+- The HUD mounts `audio.ts` once and exposes `hud.playTone(frequency, seconds, type)` after a user gesture. Pages without the HUD can call `mountAudio(container)` directly.
 - `share.ts` provides `formatShareCard({ title, seed, metrics, url })` for metric lines and an absolute game URL. `mountShareCard(container, card)` takes the same data and adds clipboard, manual copy and WhatsApp controls.
+
+### Run controls
+
+Mount the HUD once alongside the canvas. It shows the current Seed, persistent mute toggle, Catalog link and both replay controls. The Genre Slice's `startRun(seed)` callback runs once just after `mountHud` returns, so it can use the returned controls, and again on each restart. `hud.currentSeed()` reads the Seed in play. A control clicked with a mouse or finger drops focus afterwards, so the Genre Slice's own Space and Enter bindings never re-trigger it. Replay keeps the Seed and New Seed generates one. Both write `?seed=` before the callback runs.
+
+```ts
+import { mountHud } from "../kit/hud";
+
+const result = document.querySelector("dialog")!;
+const hud = mountHud(document.body, seed => {
+  result.close();
+  startRun(seed);
+});
+hud.mountReplayControls(result);
+```
+
+Call `result.showModal()` at the end of a Run. The dialog and the HUD share the same Seed. For a page without a result dialog, use `mountHud(document.body, startRun)` alone.
 
 ## Round 1
 

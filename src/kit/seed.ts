@@ -1,11 +1,16 @@
 export function getSeed(url = window.location.href, now = new Date()) {
   const seed = new URL(url).searchParams.get("seed");
-  if (seed !== null) return seed;
+  if (seed) return seed;
 
   const year = String(now.getFullYear()).padStart(4, "0");
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const day = String(now.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+export function freshSeed() {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export function createRandom(seed: string) {

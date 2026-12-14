@@ -1,15 +1,21 @@
 import { expect, test } from "vitest";
-import { createRandom, getSeed } from "./seed";
+import { createRandom, freshSeed, getSeed } from "./seed";
 
-test("uses the exact URL Seed, including an explicitly empty Seed", () => {
+test("uses the exact non-empty URL Seed", () => {
   expect(getSeed("https://example.test/?seed=first+snow%2B%E2%9D%84")).toBe("first snow+❄");
-  expect(getSeed("https://example.test/?seed=")).toBe("");
 });
 
-test("uses the local calendar day at both ends of the day without a URL Seed", () => {
+test.each(["?mode=daily", "?seed="])("uses the local calendar day for %s", query => {
   for (const hour of [0, 23]) {
-    expect(getSeed("https://example.test/?mode=daily", new Date(2027, 0, 2, hour, 30))).toBe("2027-01-02");
+    expect(getSeed(`https://example.test/${query}`, new Date(2027, 0, 2, hour, 30))).toBe("2027-01-02");
   }
+});
+
+test("fresh Seeds differ and round-trip through a Run link", () => {
+  const seed = freshSeed();
+  expect(seed).toMatch(/^[0-9a-f]{16}$/);
+  expect(getSeed(`https://example.test/?seed=${seed}`)).toBe(seed);
+  expect(freshSeed()).not.toBe(seed);
 });
 
 test("every helper consumes the same reproducible Mulberry32 stream", () => {

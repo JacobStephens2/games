@@ -185,6 +185,8 @@ li a:is(:hover, :focus-visible) { border-color: var(--violet); }
 
 .preview a::before { content: "← " / ""; }
 .preview a:hover { text-decoration: underline; }
+.preview:has(output) { padding-top: 5.5rem; }
+.preview output { margin-left: auto; color: var(--lime); }
 
 @media (max-width: 70rem) {
   ul, #upcoming { grid-template-columns: repeat(3, minmax(0, 1fr)); }

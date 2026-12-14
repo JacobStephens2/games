@@ -1,5 +1,5 @@
 import { createServer, preview } from "vite";
-import { expect, test } from "./browser.js";
+import { expect, expectFreshSeed, test } from "./browser.js";
 
 let server;
 let origin;
@@ -82,5 +82,68 @@ test("each upcoming Genre Slice has a working coming-soon page", async ({ page, 
     await expect(page.getByText("Coming soon", { exact: true })).toBeVisible();
     await page.getByRole("link", { name: "Back to Catalog" }).click();
     await expect(page).toHaveURL(origin);
+  }
+});
+
+test("the Rift Blade HUD shows the Seed, remembers mute and returns to the Catalog", async ({ page, activate }) => {
+  await page.goto(`${origin}rift-blade/?seed=first+snow%2B%E2%9D%84`);
+  const hud = page.getByRole("group", { name: "Run controls" });
+  const seed = hud.getByRole("status", { name: "Seed" });
+  await expect(seed).toBeVisible();
+  await expect(seed).toHaveText("first snow+❄");
+
+  const mute = hud.getByRole("button", { name: "Mute", exact: true });
+  const unmute = hud.getByRole("button", { name: "Unmute" });
+  await activate(mute);
+  await expect(unmute).toBeVisible();
+  await page.reload();
+  await expect(unmute).toBeVisible();
+  await activate(unmute);
+  await expect(mute).toBeVisible();
+
+  const back = hud.getByRole("link", { name: "Back to Catalog" });
+  await expect(back).toHaveAttribute("href", "/");
+  await activate(back);
+  await expect(page).toHaveURL(origin);
+  await expect(page.getByRole("heading", { name: "Game Catalog" })).toBeVisible();
+});
+
+test("the Rift Blade HUD replays the daily Seed and starts a fresh shareable Run", async ({ page, activate }) => {
+  await page.goto(`${origin}rift-blade/?mode=solo&seed=#play`);
+  const seed = page.getByRole("status", { name: "Seed" });
+  await expect(seed).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
+  const daily = await seed.textContent();
+  const replay = page.getByRole("button", { name: "Replay" });
+  const fresh = page.getByRole("button", { name: "New Seed" });
+
+  await expect(page.getByText("Demo Run 1")).toBeVisible();
+  await activate(replay);
+  await expect(page.getByText("Demo Run 2")).toBeVisible();
+  await expect(seed).toHaveText(daily);
+  await expect(page).toHaveURL(`${origin}rift-blade/?mode=solo&seed=${daily}#play`);
+
+  await activate(fresh);
+  await expect(page.getByText("Demo Run 3")).toBeVisible();
+  const next = await expectFreshSeed(page, daily);
+  await activate(replay);
+  await expect(page.getByText("Demo Run 4")).toBeVisible();
+  await expect(page).toHaveURL(`${origin}rift-blade/?mode=solo&seed=${next}#play`);
+  await page.reload();
+  await expect(seed).toHaveText(next);
+});
+
+test("the Rift Blade HUD keeps all tap targets in view with a long Seed", async ({ page }) => {
+  const longSeed = "starfall".repeat(40) + "\nstarfall".repeat(60);
+  await page.goto(`${origin}rift-blade/?seed=${encodeURIComponent(longSeed)}`);
+  const hud = page.getByRole("group", { name: "Run controls" });
+  await expect(hud.getByRole("status", { name: "Seed" })).toHaveText(longSeed);
+  await expect(hud).toBeInViewport({ ratio: 1 });
+  const targets = hud.locator("a, button");
+  await expect(targets).toHaveCount(4);
+  for (const target of await targets.all()) {
+    await expect(target).toBeInViewport({ ratio: 1 });
+    const { width, height } = await target.boundingBox();
+    expect(width).toBeGreaterThanOrEqual(44);
+    expect(height).toBeGreaterThanOrEqual(44);
   }
 });
