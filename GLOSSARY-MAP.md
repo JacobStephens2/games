@@ -10,10 +10,11 @@
 - [Deep Vein](./src/deep-vein/GLOSSARY.md): First-person cavern extraction **Genre Slice** built around **Core Veins**, the **Drop Pod**, the swarm **Director** and its archetypes
 - [Ice Cut](./src/ice-cut/GLOSSARY.md): Cut **Chunks** from three frozen **Ponds**, catch **Golden Fish** and draft **Pond Perks** while dodging **Pike** and **Muskie**
 - [Rift Blade](./src/rift-blade/GLOSSARY.md): Seven **Arena Rounds**, the **Dash-Slice** and the **Relics** that stack across a **Run**.
+- [Sunset Claim](./src/sunset-claim/GLOSSARY.md): Deterministic 7x7 island survival **Genre Slice** built around a **Campfire** held through five Nights: **Daylight** actions against the **Fog**, three structures (**Palisade**, **Watchtower**, **Brazier**) and two raider archetypes (**Skirmisher**, **Ram**) at **Nightfall**
 - [Supply Line](./src/supply-line/GLOSSARY.md): Vertical 60Hz micro-RTS **Genre Slice** built around **Supply**, **Mills**, **Skirmishers**, armored **Vanguards**, **Fortify** barricades, **Milepost Flags**, **Base**, and **Keep**
 - [Watchfires](./src/watchfires/GLOSSARY.md): 1v1 real-time hex signal-fire **Genre Slice** built around connected **Links**, three **Avenues** (**Hearth**, **Torch**, **Forge**), on-map **Crafts**, a posted **Guard**, **Beacon Hills**, and shared **Feats**
 
-*(As Sunset Claim graduates and Order Ledger moves under `src/`, each adds or relocates its own context `GLOSSARY.md` under its slice directory.)*
+*(As Order Ledger moves under `src/`, it relocates its own context `GLOSSARY.md` under its slice directory.)*
 
 ## Relationships
 

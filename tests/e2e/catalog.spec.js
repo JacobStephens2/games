@@ -68,7 +68,7 @@ test("New is one row of playable Genre Slices above Play now", async ({ page, ha
   const band = await row.boundingBox();
   expect(band.y + band.height).toBeLessThanOrEqual((await grid.boundingBox()).y);
   const links = await row.getByRole("link").all();
-  expect(links.length).toBe(6);
+  expect(links.length).toBe(7);
   const titles = [];
   const first = await links[0].boundingBox();
   for (const link of links) {
@@ -77,7 +77,7 @@ test("New is one row of playable Genre Slices above Play now", async ({ page, ha
     titles.push(title);
     await expect(grid.getByRole("link", { name: title, exact: true })).toHaveAttribute("href", await link.getAttribute("href"));
   }
-  expect(titles).toEqual(["Ice Cut", "Breach Line", "Beltline", "Deep Vein", "Crown & Frontier", "Rift Blade"]);
+  expect(titles).toEqual(["Sunset Claim", "Ice Cut", "Breach Line", "Beltline", "Deep Vein", "Crown & Frontier", "Rift Blade"]);
   const firstTitle = await links[0].getByRole("heading").textContent();
   await openGame(page, "New", allGames.find(game => game.title === firstTitle), hasTouch);
 });

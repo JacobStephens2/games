@@ -22,7 +22,7 @@ export const playable: CatalogEntry[] = [
 // New reads newest first, in explicit display order. Playable order cannot
 // carry that order: a graduated Round 1 game keeps its early Play now place
 // yet must still be able to lead New, so prepend its slug here on graduation.
-const newSlugs = ["ice-cut", "breach-line", "beltline", "deep-vein", "crown-and-frontier", "rift-blade"];
+const newSlugs = ["sunset-claim", "ice-cut", "breach-line", "beltline", "deep-vein", "crown-and-frontier", "rift-blade"];
 export const newReleases = newSlugs.map(slug => playable.find(game => game.slug === slug)!);
 export const upcoming: CatalogEntry[] = [];
 

@@ -1,0 +1,279 @@
+@import "@fontsource/jersey-10/latin-400.css";
+@import "@fontsource-variable/space-grotesk";
+
+:root {
+  color-scheme: dark;
+  color: #fbeedb;
+  background: #1c1226;
+  font-family: "Space Grotesk Variable", system-ui, sans-serif;
+  --sand: #f6dfb4;
+  --sunset: #ffad76;
+  --ember: #ffd98a;
+  --muted: #cdb7c4;
+  --panel: #2b1c33;
+  --line: #57405c;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  /* Its own stacking context, so the night sky below paints over this sunset and under the page. */
+  isolation: isolate;
+  /* The sunset behind the island. It cools to midnight at Nightfall. */
+  background:
+    radial-gradient(ellipse at 50% -10rem, #b4474f, transparent 46rem),
+    linear-gradient(#3a1d3a, #1c1226 60%);
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse at 50% -10rem, #23346b, transparent 46rem), #0b0f24;
+  opacity: 0;
+  transition: opacity 1.1s ease;
+}
+body:has(main:is([data-phase="Nightfall"], [data-phase="Defeat"]))::before { opacity: 1; }
+
+main {
+  display: grid;
+  /* Content may never widen the column past the viewport. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  /* The fixed Run HUD covers the top of the page. */
+  padding: 4.5rem 4px 1rem;
+}
+
+h1, h2, p, ul { margin: 0; }
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding-inline: 0.25rem;
+}
+
+h1 {
+  color: var(--sand);
+  font: 400 1.7rem/1 "Jersey 10", monospace;
+  text-shadow: 0 0.06em #93382f;
+  white-space: nowrap;
+}
+
+.stats, .stock { display: flex; gap: 0.9rem; }
+:is(.stats, .stock) label {
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+:is(.stats, .stock) output {
+  display: block;
+  color: #fbeedb;
+  font: 600 1rem/1.2 ui-monospace, monospace;
+  letter-spacing: normal;
+}
+
+.board {
+  position: relative;
+  /* As wide as the column, unless a short window would push the tools below the fold. Never under 7 tiles of 44px. */
+  width: min(100%, max(19.25rem, 100dvh - 7.5rem));
+  aspect-ratio: 1;
+  justify-self: center;
+  overflow: hidden;
+  border: 1px solid #8a4a52;
+  border-radius: 0.6rem;
+  transition: border-color 1.1s ease;
+}
+main:is([data-phase="Nightfall"], [data-phase="Defeat"]) .board { border-color: #33427a; }
+
+canvas {
+  /* Out of flow, so the frame sets the canvas size and never the reverse. */
+  position: absolute;
+  inset: 0;
+  /* A tap acts at once: never a double-tap zoom. */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+
+.panel { display: grid; gap: 0.5rem; align-content: start; }
+
+#phase {
+  padding-inline: 0.25rem;
+  color: var(--sunset);
+  font: 400 1.35rem/1 "Jersey 10", monospace;
+  letter-spacing: 0.02em;
+}
+main:is([data-phase="Nightfall"], [data-phase="Defeat"]) #phase { color: #a9b8ff; }
+
+#report, #inspect { padding-inline: 0.25rem; font-size: 0.9rem; line-height: 1.35; }
+#report { min-height: 2.7em; color: var(--sand); }
+#inspect { min-height: 2.7em; color: var(--muted); }
+
+.stock {
+  justify-content: space-between;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: #22162b;
+}
+.stock label { display: flex; align-items: baseline; gap: 0.4rem; }
+.stock output { color: var(--ember); }
+
+.tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; }
+
+button, #share a {
+  min-width: 44px;
+  min-height: 48px;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  color: inherit;
+  background: var(--panel);
+  font: 650 0.82rem/1.2 "Space Grotesk Variable", system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:hover:enabled, #share a:hover { border-color: var(--sunset); }
+:is(button, #share a, summary):focus-visible { outline: 3px solid var(--ember); outline-offset: 1px; }
+button:disabled { color: #8d7a8c; cursor: default; }
+button[aria-pressed="true"]:enabled { border-color: var(--ember); box-shadow: inset 0 0 0 1px var(--ember); color: var(--ember); }
+.tools small { display: block; color: var(--muted); font-size: 0.68rem; font-weight: 500; line-height: 1.3; }
+/* A phone's four narrow buttons stack the cost: one line would spill past the viewport. */
+.tools small span { display: block; }
+.tools .short:enabled small { color: #ff8f8f; }
+.tools button:disabled small { color: inherit; }
+/* Under 368px "Watchtower" no longer fits a quarter of the row, so the tools take two rows. */
+@media (max-width: 23rem) {
+  .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+kbd {
+  padding: 0 0.3em;
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  color: var(--muted);
+  font: 0.75rem ui-monospace, monospace;
+}
+/* A phone has no keys to hint at. */
+@media (hover: none) { button kbd { display: none; } }
+
+#end-day { color: #2a1620; background: var(--sunset); border-color: var(--sunset); font-size: 0.95rem; }
+#end-day kbd { color: inherit; border-color: #2a162066; }
+#end-day:disabled { color: #8d7a8c; background: var(--panel); border-color: var(--line); }
+
+.raids { padding-inline: 0.25rem; }
+.raids h2 {
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#forecast { padding: 0; list-style: none; color: var(--sand); font-size: 0.88rem; line-height: 1.5; }
+
+details { color: #dccbd4; font-size: 0.85rem; line-height: 1.45; }
+summary { min-height: 44px; padding: 0.75rem 0.25rem; color: var(--sunset); font-weight: 700; cursor: pointer; }
+details ul { display: grid; gap: 0.35rem; padding-left: 1.2rem; }
+
+dialog {
+  width: min(24rem, calc(100% - 1.5rem));
+  padding: 1.5rem;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--sunset);
+  border-radius: 0.9rem;
+  text-align: center;
+}
+dialog::backdrop { background: #0b0713cc; }
+dialog h2 { font: 400 3rem/1 "Jersey 10", monospace; color: var(--ember); }
+dialog[data-result="defeat"] h2 { color: #ff5d73; }
+dialog p { margin-block: 0.6rem 1rem; color: #dccbd4; line-height: 1.45; }
+dialog .run-actions { justify-content: center; }
+
+#scorecard {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.3rem 1rem;
+  margin: 0 0 1rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  text-align: left;
+  font-size: 0.9rem;
+}
+#scorecard dt { color: var(--muted); font-weight: 700; }
+#scorecard dd { margin: 0; text-align: right; font-family: ui-monospace, monospace; }
+
+.result-catalog {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 0.85rem;
+  color: var(--sunset);
+  font-weight: 650;
+  text-decoration: none;
+}
+.result-catalog:hover { text-decoration: underline; }
+.result-catalog:focus-visible { outline: 3px solid var(--ember); outline-offset: 1px; }
+
+#share {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  margin-bottom: 0.9rem;
+}
+/* The WhatsApp link wears the button rule above. */
+#share a { display: grid; place-items: center; text-decoration: none; }
+#share p, #share textarea { grid-column: 1 / -1; margin: 0; }
+#share p:empty { display: none; }
+#share textarea {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  color: inherit;
+  background: #1c1226;
+  font: 0.8rem/1.4 ui-monospace, monospace;
+  resize: none;
+}
+
+@media (min-width: 56rem) {
+  main {
+    grid-template-columns: auto minmax(18rem, 23rem);
+    grid-template-rows: auto 1fr;
+    justify-content: center;
+    column-gap: 2rem;
+    padding: 5.5rem 1.5rem 1.5rem;
+  }
+  header { flex-direction: column; align-items: start; padding: 0; }
+  h1 { font-size: 3.4rem; }
+  .stats { gap: 1.4rem; }
+  .stats output { font-size: 1.25rem; }
+  .board {
+    grid-row: 1 / 3;
+    width: min(100dvh - 7.5rem, 100vw - 29rem);
+  }
+  #phase { padding: 0; font-size: 1.8rem; }
+  #report, #inspect { padding: 0; font-size: 0.95rem; }
+  .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tools small { min-height: 1.3em; }
+  .tools small span { display: inline; }
+  .tools small span + span::before { content: " · "; }
+  button { font-size: 0.9rem; }
+  .raids { padding: 0; }
+  details[open] summary { margin-bottom: 0.25rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before, .board { transition: none; }
+}
