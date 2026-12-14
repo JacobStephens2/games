@@ -1,15 +1,15 @@
-name: Prototype tests
+name: Game tests
 
 on:
   pull_request:
-    branches: [prototypes/round-1]
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
-  prototype-tests:
-    name: Prototype tests
+  game-tests:
+    name: Game tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -19,5 +19,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npm run test:unit
+        env:
+          TZ: America/New_York
+      - run: npm run build
+      - name: Compare Round 1 routes with the original files
+        run: |
+          for route in sunset-claim supply-line ice-cut order-ledger shared; do
+            diff -qr "prototypes/$route" "dist/$route"
+          done
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
