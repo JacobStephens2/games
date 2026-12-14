@@ -33,6 +33,7 @@ import {
   SHRINE_VICTORY_REQUIRED,
   SHRINE_VICTORY_SECONDS,
   type Side,
+  type SideState,
   type SkirmishState,
   STARTING_RESOURCES,
   STARTING_VANGUARD_OFFSETS,
@@ -107,6 +108,17 @@ function createUnit(
   };
 }
 
+function createSideState(): SideState {
+  return {
+    resources: { ...STARTING_RESOURCES },
+    unitsTrained: 0,
+    shrineHoldSeconds: 0,
+    upgradeTier: 0,
+    upgrading: false,
+    upgradeProgress: 0,
+  };
+}
+
 export function createSkirmish(seed: string, options: SkirmishOptions = {}): SkirmishState {
   const generated = generateMap(seed);
   let nextId = generated.nextEntityId;
@@ -152,22 +164,8 @@ export function createSkirmish(seed: string, options: SkirmishOptions = {}): Ski
     nextEntityId: nextId,
     map: generated.map,
     sides: {
-      player: {
-        resources: { ...STARTING_RESOURCES },
-        unitsTrained: 0,
-        shrineHoldSeconds: 0,
-        upgradeTier: 0,
-        upgrading: false,
-        upgradeProgress: 0,
-      },
-      rival: {
-        resources: { ...STARTING_RESOURCES },
-        unitsTrained: 0,
-        shrineHoldSeconds: 0,
-        upgradeTier: 0,
-        upgrading: false,
-        upgradeProgress: 0,
-      },
+      player: createSideState(),
+      rival: createSideState(),
     },
     buildings: generated.buildings,
     nodes: generated.nodes,
@@ -281,7 +279,7 @@ function stepBuildings(state: SkirmishState, dt: number): void {
         unit.hp += delta;
       }
       state.events.push({ type: "techResearched", side, tier: sideState.upgradeTier });
-      state.effects.push({ kind: "shrineCapture", x: forge.x, y: forge.y, age: 0, duration: 0.65 });
+      state.effects.push({ kind: "burst", x: forge.x, y: forge.y, age: 0, duration: 0.65 });
     }
   }
 }
@@ -640,7 +638,7 @@ function advanceShrineCapture(
     if (shrine.owner !== side) {
       shrine.owner = side;
       state.events.push({ type: "shrineCaptured", shrineId: shrine.id, label: shrine.label, side });
-      state.effects.push({ kind: "shrineCapture", x: shrine.x, y: shrine.y, age: 0, duration: 0.65 });
+      state.effects.push({ kind: "burst", x: shrine.x, y: shrine.y, age: 0, duration: 0.65 });
     }
   } else {
     shrine.capturingSide = side;

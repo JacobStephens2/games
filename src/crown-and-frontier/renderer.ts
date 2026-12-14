@@ -8,6 +8,7 @@ import {
   isSignatureBuilding,
   type Obstacle,
   type SacredShrine,
+  shrineDisplayState,
   type Side,
   type SkirmishState,
   type Unit,
@@ -176,15 +177,16 @@ const SHRINE_CONTESTED_COLOR = "#f7c948";
 const SHRINE_CONTESTED_TAG = "#ffdf78";
 
 function shrineColorsFor(shrine: SacredShrine, pulse = 0): ShrineColors {
+  const display = shrineDisplayState(shrine);
   const owner = shrine.owner ? FACTION_PALETTE[shrine.owner].main : SHRINE_NEUTRAL_COLOR;
-  const progress = shrine.contested
+  const progress = display.kind === "contested"
     ? SHRINE_CONTESTED_COLOR
-    : shrine.captureProgress >= 0
-      ? FACTION_PALETTE.player.main
-      : FACTION_PALETTE.rival.main;
-  const tag = shrine.contested ? SHRINE_CONTESTED_TAG : owner;
+    : display.kind === "owned" || display.kind === "capturing"
+      ? FACTION_PALETTE[display.side].main
+      : FACTION_PALETTE.player.main;
+  const tag = display.kind === "contested" ? SHRINE_CONTESTED_TAG : owner;
 
-  if (shrine.contested) {
+  if (display.kind === "contested") {
     return {
       owner,
       progress,
@@ -194,7 +196,7 @@ function shrineColorsFor(shrine: SacredShrine, pulse = 0): ShrineColors {
       tag,
     };
   }
-  if (shrine.owner === "player") {
+  if (display.kind === "owned" && display.side === "player") {
     return {
       owner,
       progress,
@@ -204,7 +206,7 @@ function shrineColorsFor(shrine: SacredShrine, pulse = 0): ShrineColors {
       tag,
     };
   }
-  if (shrine.owner === "rival") {
+  if (display.kind === "owned" && display.side === "rival") {
     return {
       owner,
       progress,
@@ -1102,7 +1104,7 @@ function drawEffects(ctx: CanvasRenderingContext2D, state: SkirmishState): void 
       ctx.beginPath();
       ctx.arc(0, 0, 6 + t * 10, -0.8, 0.8);
       ctx.stroke();
-    } else if (fx.kind === "shrineCapture") {
+    } else if (fx.kind === "burst") {
       ctx.strokeStyle = `rgba(247, 201, 72, ${alpha})`;
       ctx.lineWidth = 3;
       ctx.beginPath();

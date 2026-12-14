@@ -154,10 +154,14 @@ test("completed Run shows scorecard with victory type, duration, AI tendency, an
 
   // Advance real simulation ticks until the seeded AI opponent ends the uncontested Run.
   const dialog = page.locator("#run-result");
+  let sawLiveShrineHud = false;
   for (let step = 0; step < 960; step++) {
     await page.clock.fastForward(250);
+    const states = await page.locator("[data-shrine-state]").allTextContents();
+    if (states.some(t => t !== "Neutral")) sawLiveShrineHud = true;
     if (await dialog.isVisible()) break;
   }
+  expect(sawLiveShrineHud).toBe(true);
 
   await expect(dialog).toBeVisible();
   await expect(page.getByRole("status", { name: "Rival intel" })).not.toHaveText("Scouting…");

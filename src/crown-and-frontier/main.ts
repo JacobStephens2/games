@@ -18,6 +18,7 @@ import {
   formatCost,
   MAX_QUEUE_LENGTH,
   type SacredShrine,
+  shrineDisplayState,
   SHRINE_VICTORY_REQUIRED,
   SHRINE_VICTORY_SECONDS,
   type ShrineLabel,
@@ -39,16 +40,21 @@ function formatClock(seconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
-function shrineOwnerStatus(shrine: SacredShrine): { text: string; ownerAttr: string } {
-  if (shrine.contested) return { text: "Contested", ownerAttr: "contested" };
-  if (shrine.owner === "player") return { text: "Yours", ownerAttr: "player" };
-  if (shrine.owner === "rival") return { text: "Rival", ownerAttr: "rival" };
-  const pct = Math.round(Math.abs(shrine.captureProgress) * 100);
-  if (pct >= 5) {
-    return {
-      text: `${pct}%`,
-      ownerAttr: shrine.captureProgress >= 0 ? "capturing-player" : "capturing-rival",
-    };
+type ShrineOwnerAttr = "contested" | "player" | "rival" | "capturing-player" | "capturing-rival" | "neutral";
+
+function shrineOwnerStatus(shrine: SacredShrine): { text: string; ownerAttr: ShrineOwnerAttr } {
+  const display = shrineDisplayState(shrine);
+  if (display.kind === "contested") return { text: "Contested", ownerAttr: "contested" };
+  if (display.kind === "owned") {
+    return display.side === "player"
+      ? { text: "Yours", ownerAttr: "player" }
+      : { text: "Rival", ownerAttr: "rival" };
+  }
+  if (display.kind === "capturing") {
+    const pct = Math.round(Math.abs(shrine.captureProgress) * 100);
+    if (pct >= 5) {
+      return { text: `${pct}%`, ownerAttr: `capturing-${display.side}` };
+    }
   }
   return { text: "Neutral", ownerAttr: "neutral" };
 }

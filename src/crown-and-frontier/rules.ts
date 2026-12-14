@@ -344,7 +344,7 @@ export interface SacredShrine {
 }
 
 export interface VisualEffect {
-  kind: "move" | "attackMove" | "attackTarget" | "gather" | "slash" | "shrineCapture" | "alert";
+  kind: "move" | "attackMove" | "attackTarget" | "gather" | "slash" | "burst" | "alert";
   x: number;
   y: number;
   age: number;
@@ -481,6 +481,20 @@ export function countControlledShrines(shrines: readonly SacredShrine[], side: S
     if (shrine.owner === side) count++;
   }
   return count;
+}
+
+export type ShrineDisplayState =
+  | { kind: "contested" }
+  | { kind: "owned"; side: Side }
+  | { kind: "capturing"; side: Side }
+  | { kind: "neutral" };
+
+export function shrineDisplayState(shrine: SacredShrine): ShrineDisplayState {
+  if (shrine.contested) return { kind: "contested" };
+  if (shrine.owner) return { kind: "owned", side: shrine.owner };
+  if (shrine.captureProgress > 0) return { kind: "capturing", side: "player" };
+  if (shrine.captureProgress < 0) return { kind: "capturing", side: "rival" };
+  return { kind: "neutral" };
 }
 
 export function damageForMatchup(attacker: UnitKind, defender: UnitKind | null, upgradeTier = 0): number {

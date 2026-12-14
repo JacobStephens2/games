@@ -9,6 +9,7 @@ import {
   FIXED_DT,
   MAX_QUEUE_LENGTH,
   SHRINE_CAPTURE_TIME,
+  shrineDisplayState,
   SHRINE_VICTORY_SECONDS,
   STARTING_RESOURCES,
   UNIT_STATS,
@@ -820,4 +821,22 @@ test("every obstacle has an exactly mirrored partner across Seeds", () => {
         `probe-${s} ${o.kind}@${o.x},${o.y}`).toBe(true);
     }
   }
+});
+
+test("shrineDisplayState classifies contested, owned, capturing, and neutral shrines for HUD and renderer", () => {
+  const state = createSkirmish("shrine-display", { aiEnabled: false });
+  const shrine = state.shrines[0];
+  expect(shrineDisplayState(shrine)).toEqual({ kind: "neutral" });
+
+  shrine.captureProgress = 0.4;
+  expect(shrineDisplayState(shrine)).toEqual({ kind: "capturing", side: "player" });
+  shrine.captureProgress = -0.4;
+  expect(shrineDisplayState(shrine)).toEqual({ kind: "capturing", side: "rival" });
+
+  shrine.owner = "rival";
+  shrine.captureProgress = -1;
+  expect(shrineDisplayState(shrine)).toEqual({ kind: "owned", side: "rival" });
+
+  shrine.contested = true;
+  expect(shrineDisplayState(shrine)).toEqual({ kind: "contested" });
 });
