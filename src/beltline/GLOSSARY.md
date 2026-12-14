@@ -41,8 +41,12 @@ A building that consumes its **Recipe**'s inputs and pushes the crafted **Item**
 _Avoid_: Smelter, furnace, assembler, factory
 
 **Overclock Beacon**:
-A building that burns Coal to double the pace of the **Extractors** and **Processors** on the eight tiles around it. It burns one Coal every four seconds while lit, whether or not they have work.
+A building that burns Coal to boost the **Extractors** and **Processors** on the eight tiles around it. It burns one Coal every four seconds while lit, whether or not they have work.
 _Avoid_: Booster, accelerator, tower
+
+**Boosted**:
+How an **Extractor** or **Processor** reads while a lit **Overclock Beacon** is within reach: it works at double pace. Belts, Splitters and other Beacons gain nothing from one.
+_Avoid_: Overclocked, buffed, sped up
 
 **Stalled**:
 How a building reads once the **Item** at its exit has waited four seconds for the next building to take it. After half a second it reads as congested.

@@ -91,7 +91,7 @@ test("a Splitter with three connected sides shares ore three ways", () => {
   expect(run.delivered).toEqual({ "iron-plate": 4, "iron-ore": 8 });
 });
 
-test("a Processor refuses ore its recipe cannot use, and the blocked Extractor stops mining", () => {
+test("a Processor refuses ore its Recipe cannot use, and the Extractor behind it stops mining", () => {
   const run = createRun(mapWith([{ x: 0, y: 1, ore: "coal", amount: 9 }]), freeBuild);
   place(run, "extractor", { x: 0, y: 1 }, "east");
   place(run, "processor", { x: 1, y: 1 }, "east");
@@ -151,10 +151,13 @@ test("painting a Belt along a drag turns each corner toward the next tile and le
   const run = createRun(mapWith([]), freeBuild);
   place(run, "processor", { x: 5, y: 2 }, "north");
   place(run, "belt", { x: 1, y: 0 }, "north");
-  paintBelt(run, { x: 1, y: 0 }, { x: 3, y: 0 });
-  paintBelt(run, { x: 3, y: 0 }, { x: 3, y: 2 });
+  // Each call reports the new Belts it laid: the Belt already at (1, 0) and the Processor's tile do not count.
+  expect(paintBelt(run, { x: 1, y: 0 }, { x: 3, y: 0 })).toBe(2);
+  expect(paintBelt(run, { x: 3, y: 0 }, { x: 3, y: 2 })).toBe(2);
   // A fast diagonal drag still lays a contiguous line, across first and then down.
-  paintBelt(run, { x: 3, y: 2 }, { x: 6, y: 3 });
+  expect(paintBelt(run, { x: 3, y: 2 }, { x: 6, y: 3 })).toBe(3);
+  // Going back over Belts already laid adds none.
+  expect(paintBelt(run, { x: 1, y: 0 }, { x: 2, y: 0 })).toBe(0);
 
   const laid = (x: number, y: number) => {
     const building = buildingAt(run, { x, y });
@@ -220,8 +223,11 @@ test.each([[false, 20], [true, 30]])("with a lit Overclock Beacon beside it: %j,
   expect(run.delivered["iron-plate"]! - before).toBe(crafted);
 });
 
-test("an Overclock Beacon boosts the eight tiles around it while its Coal burns, four seconds a Coal", () => {
+test("an Overclock Beacon boosts the Extractors and Processors on the eight tiles around it while its Coal burns, four seconds a Coal", () => {
   const run = extractorLine(true, 2);
+  // Idle Processors: one diagonal step from the Beacon at (0, 0) is in reach, two steps in any direction is not.
+  demolish(run, { x: 1, y: 1 });
+  for (const tile of [{ x: 1, y: 1 }, { x: 2, y: 0 }, { x: 0, y: 2 }, { x: 2, y: 2 }]) place(run, "processor", tile, "east");
   advance(run, 0.5);
   expect(boosted(run, { x: 0, y: 1 })).toBe(false);
 
@@ -230,6 +236,11 @@ test("an Overclock Beacon boosts the eight tiles around it while its Coal burns,
   expect(veinAt(run, { x: 1, y: 0 })?.amount).toBe(0);
   expect([{ x: 0, y: 1 }, { x: 1, y: 1 }, { x: 1, y: 0 }].map(tile => boosted(run, tile))).toEqual([true, true, true]);
   expect([{ x: 2, y: 0 }, { x: 0, y: 2 }, { x: 2, y: 2 }].map(tile => boosted(run, tile))).toEqual([false, false, false]);
+  // A Belt and open ground gain nothing from the Beacon, in reach or not.
+  expect(place(run, "belt", { x: 0, y: 3 }, "east")).toBe(true);
+  demolish(run, { x: 1, y: 1 });
+  expect(place(run, "belt", { x: 1, y: 1 }, "east")).toBe(true);
+  expect([{ x: 1, y: 1 }, { x: 0, y: 3 }, { x: 3, y: 3 }].map(tile => boosted(run, tile))).toEqual([false, false, false]);
   advance(run, 3.5);
   expect(boosted(run, { x: 0, y: 1 })).toBe(true);
   advance(run, 1);
@@ -310,7 +321,7 @@ test.each(["first snow", "2026-12-14", "ember", "quartz"])("the Seed %j scatters
     // One tile in from every edge, and outside the ring of tiles that touch the Hub.
     expect(x >= 1 && x <= 22 && y >= 1 && y <= 14).toBe(true);
     expect(x >= 10 && x <= 13 && y >= 6 && y <= 9).toBe(false);
-    // No other Obstacle touches it, even diagonally, so Obstacles never wall anything in.
+    // No other Obstacle touches it, even diagonally, so Obstacles never close anything off.
     const touching = map.obstacles.filter(other => Math.abs(other.x - x) <= 1 && Math.abs(other.y - y) <= 1);
     expect(touching).toEqual([{ x, y }]);
   }
@@ -386,25 +397,25 @@ test("three Contracts escalate to Victory, each counting only what the Hub takes
     { title: "Contract 3", quotas: { "iron-ore": 2 }, seconds: 20 },
   ]);
   advance(run, 4.5);
-  expect([run.contract, run.counted]).toEqual([0, { "iron-ore": 2 }]);
+  expect([run.contractIndex, run.counted]).toEqual([0, { "iron-ore": 2 }]);
   // Contract 1 has no use for the Copper Ore and Coal that have landed so far.
   expect(run.delivered).toEqual({ "iron-ore": 2, "copper-ore": 3, coal: 4 });
 
   // The third Iron Ore clears Contract 1 at tick 285. Contract 2 then counts the Coal that lands at tick 300.
   advance(run, 0.5);
-  expect([run.contract, run.contractStart, run.counted]).toEqual([1, 285, { coal: 1 }]);
+  expect([run.contractIndex, run.contractStart, run.counted]).toEqual([1, 285, { coal: 1 }]);
 
   // Contract 2 needs both of its quotas: Coal fills at tick 360 and Copper Ore at tick 390.
   advance(run, 1);
-  expect([run.contract, run.counted]).toEqual([1, { coal: 2, "copper-ore": 1 }]);
+  expect([run.contractIndex, run.counted]).toEqual([1, { coal: 2, "copper-ore": 1 }]);
   advance(run, 0.5);
-  expect([run.contract, run.contractStart, run.counted]).toEqual([2, 390, {}]);
+  expect([run.contractIndex, run.contractStart, run.counted]).toEqual([2, 390, {}]);
   expect(run.status).toBe("running");
 
   // Contract 3 counts the Iron Ore that lands at ticks 405 and 465, and the second one wins the Run.
   advance(run, 30);
   expect(run.status).toBe("victory");
-  expect([run.contract, run.counted, run.tick]).toEqual([2, { "iron-ore": 2 }, 465]);
+  expect([run.contractIndex, run.counted, run.tick]).toEqual([2, { "iron-ore": 2 }, 465]);
   // Each Extractor mined at ticks 60, 120 … 420: 21 of the 30 ore laid.
   expect(scorecard(run)).toEqual({ cleared: 3, seconds: 7.75, oreLeft: 9 / 30 });
 });
@@ -444,9 +455,9 @@ test("each Contract's deadline counts from when that Contract began", () => {
   ], 40);
   // Contract 1 clears at tick 285, so Contract 2 runs out 300 ticks later.
   advance(run, 5);
-  expect([run.contract, ticksLeft(run)]).toEqual([1, 285]);
+  expect([run.contractIndex, ticksLeft(run)]).toEqual([1, 285]);
   advance(run, 30);
-  expect([run.status, run.contract, run.tick]).toEqual(["timeout", 1, 585]);
+  expect([run.status, run.contractIndex, run.tick]).toEqual(["timeout", 1, 585]);
 });
 
 test("an untouched Run on the shipped Contracts times out when Contract 1 falls due at 2:30", () => {
@@ -501,7 +512,7 @@ test("a Run whose veins cannot cover a later Contract is exhausted before the ea
     { title: "Contract 2", quotas: { "copper-wire": 1 }, seconds: 60 },
   ]);
   step(run);
-  expect([run.status, run.contract]).toEqual(["exhausted", 0]);
+  expect([run.status, run.contractIndex]).toEqual(["exhausted", 0]);
 });
 
 test.each(["first snow", "2026-12-14", "ember", "quartz"])("the Seed %j lays at least twice the ore the shipped Contracts need", seed => {
@@ -640,22 +651,22 @@ test("changing a placed Processor's Recipe discards what it held and crafts the 
   expect(setRecipe(run, { x: 5, y: 3 }, "circuit")).toBe(false);
 });
 
-test("the Hub notes its latest delivery and whether the Contract counted it", () => {
+test("the Hub notes its latest delivery and whether it was wasted on a Contract that did not count it", () => {
   const run = oreLines([{ title: "Contract 1", quotas: { "iron-ore": 5 }, seconds: 20 }]);
-  expect(run.hubTook).toBeNull();
+  expect(run.lastDelivery).toBeNull();
   // Coal lands first, at tick 60, and this Contract has no use for it.
   advance(run, 1);
-  expect(run.hubTook).toEqual({ tick: 60, counted: false });
+  expect(run.lastDelivery).toEqual({ tick: 60, wasted: true });
   // The first Iron Ore lands alone at tick 165.
   advance(run, 1.75);
-  expect(run.hubTook).toEqual({ tick: 165, counted: true });
+  expect(run.lastDelivery).toEqual({ tick: 165, wasted: false });
 });
 
 test("a factory rebuilt for each shipped Contract on the Seed \"first snow\" clears all three for a Victory", () => {
   const run = createRun(generateMap("first snow"));
   const untilContract = (index: number) => {
-    while (run.status === "running" && run.contract < index) step(run);
-    expect([run.status, run.contract]).toEqual(["running", index]);
+    while (run.status === "running" && run.contractIndex < index) step(run);
+    expect([run.status, run.contractIndex]).toEqual(["running", index]);
   };
 
   // Contract 1: two Iron Ore lines, each through its own Iron Plate Processor on the Hub's east face.

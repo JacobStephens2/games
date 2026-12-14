@@ -5,9 +5,9 @@ import { createStepper, stepsPerSecond } from "../kit/timestep";
 import "./beltline.css";
 import { type Brush, type Camera, draw, drawIcon, drawItemIcon, fitGrid, panBy, tileUnder, zoomAbout } from "./render";
 import {
-  boosted, type Building, type BuildingKind, buildingAt, congestion, createRun, currentContract, demolish, generateMap,
-  inBounds, isObstacle, type Item, onHub, overclock, paintBelt, place, type RecipeId, recipeIds, recipes, rotate,
-  type Run, setRecipe, step, ticksLeft, type Tile, turned, type Vector, veinAt,
+  boosted, type Building, type BuildingKind, buildingAt, congestion, createRun, currentContract, demolish, entries,
+  generateMap, inBounds, isObstacle, type Item, onHub, overclock, paintBelt, place, type RecipeId, recipeIds, recipes,
+  rotate, type Run, setRecipe, step, ticksLeft, type Tile, turned, type Vector, veinAt,
 } from "./sim";
 import { formatClock, summarize } from "./summary";
 
@@ -46,8 +46,10 @@ const panelMargin = 80;
 const dragActions = ["build", "pan", "demolish"] as const;
 /** The time left turns urgent when the Contract has this many seconds to go. */
 const urgentSeconds = 30;
-/** The stall alert sounds at most this often, in milliseconds. */
-const stallAlertGap = 6000;
+/** The stall alert sounds at most this often. */
+const stallAlertGapMs = 6000;
+/** How many times faster the simulation runs while the speed toggle is on. */
+const fastSpeed = 2;
 
 const canvas = document.querySelector<HTMLCanvasElement>(".grid")!;
 const palette = document.querySelector<HTMLElement>(".palette")!;
@@ -65,15 +67,16 @@ let context: CanvasRenderingContext2D;
 /** Where the pointer is over the grid canvas, in viewport pixels. */
 let pointer: { clientX: number; clientY: number } | null = null;
 let resultShown = false;
-/** Simulation seconds for each second on the wall clock: 1, or 2 while the speed toggle is on. */
-let speed = 1;
+/** Whether the speed toggle is on. */
+let fast = false;
 const camera: Camera = { x: 0, y: 0, zoom: 1 };
 const brush: Brush = { kind: "extractor", dir: "east", recipe: "iron-plate" };
 const heldKeys = new Set<string>();
 /** The drag in progress and where the pointer last was. */
 let drag: { action: typeof dragActions[number]; tile: Tile; x: number; y: number } | null = null;
-/** What the audio cues last heard of the Run, so each change sounds once. */
-let heard = { delivery: 0, contract: 0, stalled: 0, alertAt: -stallAlertGap };
+/** What the audio cues have heard of a Run that has only just begun, so each later change sounds once. */
+const nothingHeard = () => ({ deliveryTick: 0, contractIndex: 0, stalled: 0, alertAt: -stallAlertGapMs });
+let heard = nothingHeard();
 
 function resize() {
   context = sizeCanvas(canvas, window.innerWidth, window.innerHeight);
@@ -113,8 +116,7 @@ select(brush.kind);
 
 /** A Recipe's inputs as a player reads them, such as "1 Iron Plate + 2 Copper Wire". */
 function inputsOf(recipe: RecipeId) {
-  const inputs = Object.entries(recipes[recipe].inputs) as [Item, number][];
-  return inputs.map(([item, count]) => `${count} ${itemNames[item].one}`).join(" + ");
+  return entries(recipes[recipe].inputs).map(([item, count]) => `${count} ${itemNames[item].one}`).join(" + ");
 }
 
 for (const recipe of recipeIds) {
@@ -159,7 +161,7 @@ function build(tile: Tile) {
   cues.turn();
 }
 
-function clear(tile: Tile) {
+function demolishAt(tile: Tile) {
   if (demolish(run, tile)) cues.demolish();
 }
 
@@ -172,7 +174,7 @@ canvas.addEventListener("pointerdown", event => {
   canvas.setPointerCapture(event.pointerId);
   drag = { action, tile, x: event.clientX, y: event.clientY };
   if (action === "build") build(tile);
-  else if (action === "demolish") clear(tile);
+  else if (action === "demolish") demolishAt(tile);
 });
 
 canvas.addEventListener("pointermove", event => {
@@ -180,8 +182,9 @@ canvas.addEventListener("pointermove", event => {
   if (!drag) return;
   const tile = tileAtPointer(event);
   if (drag.action === "pan") panBy(camera, drag.x - event.clientX, drag.y - event.clientY);
-  else if (drag.action === "demolish") clear(tile);
-  else if (brush.kind === "belt") paintBelt(run, drag.tile, tile);
+  else if (drag.action === "demolish") demolishAt(tile);
+  // One cue for each stretch of the drag that laid a Belt, however many tiles it crossed.
+  else if (brush.kind === "belt" && paintBelt(run, drag.tile, tile)) cues.place();
   drag = { action: drag.action, tile, x: event.clientX, y: event.clientY };
 });
 
@@ -199,11 +202,12 @@ canvas.addEventListener("wheel", event => {
   zoomAbout(camera, event.clientX, event.clientY, Math.exp(-event.deltaY * 0.0015));
 }, { passive: false });
 
-function setSpeed(next: number) {
-  speed = next;
-  speedToggle.setAttribute("aria-pressed", String(speed > 1));
+function setFast(next: boolean) {
+  fast = next;
+  speedToggle.setAttribute("aria-pressed", String(fast));
 }
-speedToggle.addEventListener("click", () => setSpeed(speed > 1 ? 1 : 2));
+const toggleSpeed = () => setFast(!fast);
+speedToggle.addEventListener("click", toggleSpeed);
 // A click must not leave focus on the toggle, or the next Space would press it and toggle twice.
 releasePointerFocus(speedToggle);
 
@@ -227,7 +231,7 @@ window.addEventListener("keydown", event => {
     // On a focused control, Space belongs to that control.
     if (event.target instanceof Element && event.target.closest("button, a, textarea")) return;
     event.preventDefault();
-    if (!event.repeat) setSpeed(speed > 1 ? 1 : 2);
+    if (!event.repeat) toggleSpeed();
   } else if (picked) {
     select(picked);
   } else if (key === "r" && !event.repeat) {
@@ -251,7 +255,7 @@ function describeBuilding(building: Building, tile: Tile) {
     ? `${itemNames[building.recipe].one} ${buildingNames.processor}`
     : buildingNames[building.kind];
   const notes = [`${name} facing ${building.dir}`];
-  if (building.kind !== "belt" && building.kind !== "splitter" && boosted(run, tile)) notes.push("boosted");
+  if (boosted(run, tile)) notes.push("boosted");
   if (congestion(building) !== "clear") notes.push(congestion(building));
   return notes.join(", ");
 }
@@ -275,9 +279,9 @@ function show(output: HTMLOutputElement, text: string) {
 
 function showContract() {
   const contract = currentContract(run);
-  const quotas = Object.entries(contract.quotas) as [Item, number][];
+  const quotas = entries(contract.quotas).map(([item, quota]) => `${run.counted[item] ?? 0} / ${quota} ${itemNames[item].many}`);
   if (contractTitle.textContent !== contract.title) contractTitle.textContent = contract.title;
-  show(progress, quotas.map(([item, quota]) => `${run.counted[item] ?? 0} / ${quota} ${itemNames[item].many}`).join(" · "));
+  show(progress, quotas.join(" · "));
   const seconds = Math.ceil(ticksLeft(run) / stepsPerSecond);
   show(timeLeft, formatClock(seconds));
   contractPanel.classList.toggle("urgent", seconds <= urgentSeconds);
@@ -297,16 +301,16 @@ function showResult() {
 
 /** Sounds each change in the Run since the last frame. */
 function playCues(now: number) {
-  if (run.hubTook && run.hubTook.tick !== heard.delivery) {
-    heard.delivery = run.hubTook.tick;
-    if (run.hubTook.counted) cues.delivery();
+  if (run.lastDelivery && run.lastDelivery.tick !== heard.deliveryTick) {
+    heard.deliveryTick = run.lastDelivery.tick;
+    if (!run.lastDelivery.wasted) cues.delivery();
   }
-  if (run.contract !== heard.contract) {
-    heard.contract = run.contract;
+  if (run.contractIndex !== heard.contractIndex) {
+    heard.contractIndex = run.contractIndex;
     cues.contractCleared();
   }
   const stalled = run.buildings.filter(building => building && congestion(building) === "stalled").length;
-  if (stalled > heard.stalled && now - heard.alertAt >= stallAlertGap) {
+  if (stalled > heard.stalled && now - heard.alertAt >= stallAlertGapMs) {
     heard.alertAt = now;
     cues.stall();
   }
@@ -319,7 +323,7 @@ let lastFrame = performance.now();
 function frame(now: number) {
   const seconds = Math.min((now - lastFrame) / 1000, maxFrameSeconds);
   lastFrame = now;
-  advance(seconds * speed);
+  advance(seconds * (fast ? fastSpeed : 1));
   for (const key of heldKeys) panBy(camera, panKeys[key].x * panSpeed * seconds, panKeys[key].y * panSpeed * seconds);
   const hover = pointer && tileAtPointer(pointer);
   draw(context, { run, camera, width: window.innerWidth, height: window.innerHeight, hover, brush });
@@ -338,13 +342,19 @@ resize();
 const hud = mountHud(document.body, seed => {
   run = createRun(generateMap(seed));
   resultShown = false;
-  heard = { delivery: 0, contract: 0, stalled: 0, alertAt: -stallAlertGap };
-  setSpeed(1);
+  heard = nothingHeard();
+  setFast(false);
   // The result dialog can open mid-drag and swallow the pointerup that would have ended it.
   drag = null;
   result.close();
   fitGrid(camera, run, window.innerWidth, window.innerHeight, panelMargin);
 });
 hud.mountReplayControls(result);
+// The result holds the Run's only Scorecard and Share Card, so Escape must not put it away. A browser lets a
+// second Escape through without asking, so a result that closes while its Run is still over opens again.
+result.addEventListener("cancel", event => event.preventDefault());
+result.addEventListener("close", () => {
+  if (resultShown && run.status !== "running") result.showModal();
+});
 // The HUD starts the first Run in a microtask, which lands before the first frame.
 requestAnimationFrame(frame);

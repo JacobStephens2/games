@@ -1,7 +1,7 @@
 import {
-  beltTicks, type Building, type BuildingKind, buildingAt, canPlace, congestion, currentContract, type Dir, dirs,
-  extractTicks, hubSize, inBounds, type Item, opposite, outputs, overclock, type RecipeId, recipes, type Run, type Tile,
-  tileAt, vectors,
+  beltTicks, type Building, type BuildingKind, buildingAt, canPlace, type Congestion, congestion, currentContract,
+  type Dir, dirs, entries, extractTicks, hubSize, inBounds, type Item, opposite, outputs, overclock, type RecipeId,
+  recipes, type Run, type Tile, tileAt, vectors,
 } from "./sim";
 
 /** World pixels per tile at zoom 1. */
@@ -63,6 +63,12 @@ export interface Scene {
   brush: Brush;
 }
 
+const lime = "#c7fa69";
+const amber = "#ffcf55";
+const alarm = "#ff6b6b";
+/** An Overclock Beacon's ring with no Coal alight. */
+const unlit = "#5d5870";
+
 const itemColors: Record<Item, string> = {
   "iron-ore": "#8fa9c4",
   "copper-ore": "#e0703a",
@@ -70,12 +76,10 @@ const itemColors: Record<Item, string> = {
   "iron-plate": "#e6ecf5",
   "copper-wire": "#f7b267",
   circuit: "#3fbf8a",
-  "power-core": "#c7fa69",
+  "power-core": lime,
 };
 
 const outline = "#16121c";
-const lime = "#c7fa69";
-const alarm = "#ff6b6b";
 const half = tileSize / 2;
 const angle = (dir: Dir) => (dirs.indexOf(dir) - 1) * Math.PI / 2;
 const center = ({ x, y }: Tile): Point => ({ x: x * tileSize + half, y: y * tileSize + half });
@@ -142,13 +146,13 @@ function drawGround(context: CanvasRenderingContext2D, run: Run) {
   }
   context.globalAlpha = 1;
 
-  // Every Obstacle is one boulder, traced in a single path.
+  // Every Obstacle is one rounded slab, and all of them are traced in a single path.
   context.fillStyle = "#4b4458";
   context.strokeStyle = outline;
   context.lineWidth = 2;
   context.beginPath();
-  run.obstacles.forEach((blocked, index) => {
-    if (!blocked) return;
+  run.obstacles.forEach((obstacle, index) => {
+    if (!obstacle) return;
     const { x, y } = tileAt(run, index);
     context.roundRect(x * tileSize + 5, y * tileSize + 8, tileSize - 10, tileSize - 14, 9);
   });
@@ -198,25 +202,25 @@ function drawHub(context: CanvasRenderingContext2D, run: Run) {
   const left = run.hub.x * tileSize;
   const top = run.hub.y * tileSize;
   context.fillStyle = outline;
-  context.strokeStyle = "#c7fa69";
+  context.strokeStyle = lime;
   context.lineWidth = 3;
   context.beginPath();
   context.roundRect(left + 3, top + 3, size - 6, size - 6, 8);
   context.fill();
   context.stroke();
   // A ring spreads from the Hub as it takes an Item: lime when the Contract counted it, red when it was wasted.
-  const sinceDelivery = run.hubTook ? run.tick - run.hubTook.tick : hubPulseTicks;
-  if (run.hubTook && sinceDelivery < hubPulseTicks) {
+  const sinceDelivery = run.lastDelivery ? run.tick - run.lastDelivery.tick : hubPulseTicks;
+  if (run.lastDelivery && sinceDelivery < hubPulseTicks) {
     const spread = sinceDelivery / hubPulseTicks;
     context.globalAlpha = 1 - spread;
-    context.strokeStyle = run.hubTook.counted ? lime : alarm;
+    context.strokeStyle = run.lastDelivery.wasted ? alarm : lime;
     context.beginPath();
     context.roundRect(left + 3 - spread * 9, top + 3 - spread * 9, size - 6 + spread * 18, size - 6 + spread * 18, 8 + spread * 9);
     context.stroke();
     context.globalAlpha = 1;
   }
 
-  const quotas = Object.entries(currentContract(run).quotas) as [Item, number][];
+  const quotas = entries(currentContract(run).quotas);
   context.fillStyle = lime;
   context.textAlign = "center";
   context.textBaseline = "middle";
@@ -243,7 +247,6 @@ function feeds(run: Run, tile: Tile, beltDir: Dir) {
   return entering.length ? entering : [beltDir];
 }
 
-type Congestion = ReturnType<typeof congestion>;
 /** A Belt's lane and chevron darken to amber when its Item is held up, and to red when it has stalled. */
 const beltColors: Record<Congestion, { lane: string; chevron: string }> = {
   clear: { lane: "#3d3346", chevron: "#d9a273" },
@@ -319,12 +322,12 @@ interface Look { gauge: number; accent: string }
 /** Each machine, centred on the origin and facing east. */
 const machines: Record<MachineKind, (context: CanvasRenderingContext2D, look: Look) => void> = {
   extractor(context, { gauge }) {
-    drawBody(context, "#ffcf55", () => context.roundRect(-15, -15, 30, 30, 5));
+    drawBody(context, amber, () => context.roundRect(-15, -15, 30, 30, 5));
     context.fillStyle = outline;
     context.beginPath();
     context.arc(-2, 0, 8, 0, Math.PI * 2);
     context.fill();
-    context.fillStyle = "#ffcf55";
+    context.fillStyle = amber;
     context.beginPath();
     context.arc(-2, 0, 8, -Math.PI / 2, -Math.PI / 2 + gauge * Math.PI * 2);
     context.lineTo(-2, 0);
@@ -355,7 +358,7 @@ const machines: Record<MachineKind, (context: CanvasRenderingContext2D, look: Lo
   beacon(context, { gauge, accent }) {
     drawBody(context, "#2d2634", () => context.arc(0, 0, 13, 0, Math.PI * 2));
     context.lineWidth = 3;
-    context.strokeStyle = "#5d5870";
+    context.strokeStyle = unlit;
     context.beginPath();
     context.arc(0, 0, 7, 0, Math.PI * 2);
     context.stroke();
@@ -375,21 +378,30 @@ function drawMachine(context: CanvasRenderingContext2D, at: Point, kind: Machine
   context.restore();
 }
 
-function lookOf(building: Exclude<Building, { kind: "belt" }>): Look {
+/** The colour a machine works in: a Processor takes its Recipe's Item colour, and a Beacon glows only while lit. */
+function accentOf(kind: MachineKind, recipe: RecipeId, lit = true) {
+  if (kind === "processor") return itemColors[recipe];
+  if (kind === "beacon") return lit ? lime : unlit;
+  return amber;
+}
+
+function gaugeOf(building: Exclude<Building, { kind: "belt" }>) {
   switch (building.kind) {
     case "extractor":
-      return { gauge: building.output ? 1 : building.progress / extractTicks, accent: "#ffcf55" };
-    case "processor": {
-      const gauge = building.crafting ? Math.min(1, building.progress / recipes[building.recipe].ticks) : 0;
-      return { gauge, accent: itemColors[building.recipe] };
-    }
-    case "beacon": {
-      const coal = building.fuel + building.burning / overclock.burnTicks;
-      return { gauge: Math.min(1, coal / overclock.tank), accent: building.burning > 0 ? lime : "#5d5870" };
-    }
+      return building.output ? 1 : building.progress / extractTicks;
+    case "processor":
+      return building.crafting ? Math.min(1, building.progress / recipes[building.recipe].ticks) : 0;
+    case "beacon":
+      return Math.min(1, (building.fuel + building.burning / overclock.burnTicks) / overclock.tank);
     case "splitter":
-      return { gauge: 0, accent: outline };
+      return 0;
   }
+}
+
+function lookOf(building: Exclude<Building, { kind: "belt" }>): Look {
+  const recipe = building.kind === "processor" ? building.recipe : "iron-plate";
+  const lit = building.kind === "beacon" && building.burning > 0;
+  return { gauge: gaugeOf(building), accent: accentOf(building.kind, recipe, lit) };
 }
 
 /** A red badge on the corner of a machine whose Item has stalled at its exit. */
@@ -445,14 +457,8 @@ function drawBrush(context: CanvasRenderingContext2D, { run, hover, brush }: Sce
   if (brush.kind === "beacon") drawBoostArea(context, hover, false);
   context.globalAlpha = 0.55;
   if (brush.kind === "belt") drawBelt(context, center(hover), brush.dir, [brush.dir], run.tick);
-  else drawMachine(context, center(hover), brush.kind, brush.dir, idleLook(brush.kind, brush.recipe));
+  else drawMachine(context, center(hover), brush.kind, brush.dir, { gauge: 0, accent: accentOf(brush.kind, brush.recipe) });
   context.globalAlpha = 1;
-}
-
-/** A machine that is not working yet, as the brush and the palette show it. */
-function idleLook(kind: MachineKind, recipe: RecipeId, gauge = 0): Look {
-  if (kind === "processor") return { gauge, accent: itemColors[recipe] };
-  return { gauge, accent: kind === "beacon" ? lime : "#ffcf55" };
 }
 
 export function draw(context: CanvasRenderingContext2D, scene: Scene) {
@@ -476,7 +482,7 @@ export function drawIcon(context: CanvasRenderingContext2D, kind: BuildingKind, 
   context.scale(size / tileSize, size / tileSize);
   context.translate(half, half);
   if (kind === "belt") drawBelt(context, { x: 0, y: 0 }, "east", ["east"], beltTicks);
-  else drawMachine(context, { x: 0, y: 0 }, kind, "east", idleLook(kind, "iron-plate", 0.7));
+  else drawMachine(context, { x: 0, y: 0 }, kind, "east", { gauge: 0.7, accent: accentOf(kind, "iron-plate") });
   context.restore();
 }
 

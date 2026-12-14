@@ -177,6 +177,7 @@ kbd {
 .inspector:empty { display: none; }
 
 dialog {
+  max-width: min(30rem, calc(100% - 2rem));
   padding: 1.5rem 2rem;
   color: #faf8ff;
   background: #1d1d2e;
@@ -187,10 +188,6 @@ dialog {
 }
 
 dialog::backdrop { background: #10101bb3; }
-
-dialog {
-  max-width: min(30rem, calc(100% - 2rem));
-}
 
 dialog h2 {
   margin: 0;

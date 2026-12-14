@@ -468,3 +468,33 @@ test("a right-drag demolish released over the HUD opens no browser menu", async 
   await page.mouse.click(replay.x + replay.width / 2, replay.y + replay.height / 2, { button: "right" });
   expect(await page.evaluate(() => window.menusPrevented)).toEqual([true, true]);
 });
+
+test("Escape on the result screen leaves the Run summary and Share Card reachable", async ({ page, origin }) => {
+  await page.clock.install();
+  await page.goto(`${origin}beltline/?seed=first+snow`);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await page.keyboard.press("Space");
+  // Contract 1 allows 2:30 and nothing is built, so it falls due after 75 s at 2×.
+  await page.clock.runFor(80_000);
+  await expect(page.getByRole("dialog", { name: "Out of time" })).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await page.clock.runFor(1_000);
+  await expect(page.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
+
+  // A browser lets a second Escape close a dialog that refused the first. The result comes straight back.
+  await page.keyboard.press("Escape");
+  await page.clock.runFor(1_000);
+  await expect(page.getByRole("dialog", { name: "Out of time" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
+});
+
+test("a Belt line dragged out of an Extractor sounds the placement cue", async ({ page }) => {
+  await build(page, "1", 0, [ironVein]);
+  await expect.poll(() => tones(page)).toEqual([520]);
+
+  // The drag starts on the Extractor's own tile, so the press itself places nothing.
+  await paint(page, ironVein, [14, 9]);
+  for (const y of [6, 7, 8, 9]) await expect(await readouts(page).at(14, y)).toHaveText(/^Belt facing south/);
+  await expect.poll(async () => (await tones(page)).filter(tone => tone === 520).length).toBeGreaterThan(1);
+});
