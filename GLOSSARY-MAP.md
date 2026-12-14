@@ -10,6 +10,7 @@
 - [Deep Vein](./src/deep-vein/GLOSSARY.md): First-person cavern extraction **Genre Slice** built around **Core Veins**, the **Drop Pod**, the swarm **Director** and its archetypes
 - [Rift Blade](./src/rift-blade/GLOSSARY.md): Seven **Arena Rounds**, the **Dash-Slice** and the **Relics** that stack across a **Run**.
 - [Supply Line](./src/supply-line/GLOSSARY.md): Vertical 60Hz micro-RTS **Genre Slice** built around **Supply**, **Mills**, **Skirmishers**, armored **Vanguards**, **Fortify** barricades, **Milepost Flags**, **Base**, and **Keep**
+- [Watchfires](./src/watchfires/GLOSSARY.md): 1v1 real-time hex signal-fire **Genre Slice** built around connected **Links**, three **Avenues** (**Hearth**, **Torch**, **Forge**), on-map **Crafts**, a posted **Guard**, **Beacon Hills**, and shared **Feats**
 
 *(As Sunset Claim and Ice Cut graduate into full **Genre Slices** - and as Order Ledger moves under `src/` - each adds or relocates its own context `GLOSSARY.md` under its slice directory.)*
 
