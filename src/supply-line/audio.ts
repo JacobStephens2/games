@@ -1,10 +1,7 @@
 import type { Note } from "../kit/audio";
-import type { MatchResult, SimEvent } from "./simulation";
+import type { RunResult, SimEvent } from "./simulation";
 
-export type PlayNotesFn = (
-  notes: readonly Note[],
-  options?: { waitForActivation?: boolean; pluck?: boolean; pan?: number },
-) => Promise<boolean> | boolean;
+export type PlayNotesFn = (notes: readonly Note[]) => Promise<boolean> | boolean;
 
 const HIT_COOLDOWN_MS = 220;
 
@@ -58,7 +55,7 @@ export const SOUNDS = {
 } as const satisfies Record<string, readonly Note[]>;
 
 export interface SupplyAudio {
-  playEvents(events: readonly SimEvent[], result: MatchResult | null, nowMs: number): void;
+  playEvents(events: readonly SimEvent[], result: RunResult | null, nowMs: number): void;
   reset(): void;
 }
 

@@ -1,6 +1,15 @@
 import { sizeCanvas } from "../kit/canvas";
 import type { BattleEffects } from "./effects";
-import { CAPTURE_GOAL, type Fort, type Match, type MilepostFlag, type SideId, type SideState, type Unit } from "./simulation";
+import {
+  CAPTURE_GOAL,
+  formatFlagStatus,
+  type Fort,
+  type MilepostFlag,
+  type Run,
+  type SideId,
+  type SideState,
+  type Unit,
+} from "./simulation";
 
 const PALETTE = {
   bg: "#263423",
@@ -44,6 +53,13 @@ interface LaneLayout {
   laneTop: number;
   laneBottom: number;
   laneSpan: number;
+}
+
+interface DrawContext {
+  ctx: CanvasRenderingContext2D;
+  layout: LaneLayout;
+  nowMs: number;
+  reducedMotion: boolean;
 }
 
 function computeLayout(width: number, height: number): LaneLayout {
@@ -119,7 +135,7 @@ function roundedRect(
   ctx.closePath();
 }
 
-function drawTerrain(ctx: CanvasRenderingContext2D, layout: LaneLayout, match: Match): void {
+function drawTerrain({ ctx, layout }: DrawContext, run: Run): void {
   const { width, height, centerX, roadWidth, laneTop, laneBottom, laneSpan } = layout;
 
   ctx.fillStyle = PALETTE.bg;
@@ -151,7 +167,7 @@ function drawTerrain(ctx: CanvasRenderingContext2D, layout: LaneLayout, match: M
   ctx.restore();
 
   // Territory wash along owned Milepost Flag bands
-  for (const flag of match.flags) {
+  for (const flag of run.flags) {
     if (!flag.owner) continue;
     const fy = posToY(layout, flag.position);
     const bandHalf = laneSpan * 0.11;
@@ -203,14 +219,13 @@ function drawTerrain(ctx: CanvasRenderingContext2D, layout: LaneLayout, match: M
 }
 
 function drawBarricade(
-  ctx: CanvasRenderingContext2D,
-  x: number,
+  { ctx, layout }: DrawContext,
   y: number,
   side: SideId,
   fort: Fort,
-  roadWidth: number,
   compact: boolean,
 ): void {
+  const { centerX: x, roadWidth } = layout;
   const color = teamColor(side);
   const ratio = Math.max(0, Math.min(1, fort.hp / fort.maxHp));
   const dir = side === "player" ? -1 : 1;
@@ -273,18 +288,15 @@ function drawBarricade(
 }
 
 function drawMillWheels(
-  ctx: CanvasRenderingContext2D,
-  centerX: number,
+  { ctx, layout, nowMs, reducedMotion }: DrawContext,
   y: number,
   side: SideId,
   mills: number,
   cardHalfW: number,
-  nowMs: number,
-  reducedMotion: boolean,
 ): void {
   if (mills <= 0) return;
   const color = teamColor(side);
-  const startX = centerX - cardHalfW - 14;
+  const startX = layout.centerX - cardHalfW - 14;
   const spin = reducedMotion ? 0.35 : (nowMs * 0.0022) % (Math.PI * 2);
 
   for (let i = 0; i < mills; i += 1) {
@@ -313,15 +325,8 @@ function drawMillWheels(
   }
 }
 
-function drawStronghold(
-  ctx: CanvasRenderingContext2D,
-  layout: LaneLayout,
-  side: SideId,
-  state: SideState,
-  flash: number,
-  nowMs: number,
-  reducedMotion: boolean,
-): void {
+function drawStronghold(dc: DrawContext, side: SideId, state: SideState, flash: number): void {
+  const { ctx, layout } = dc;
   const isPlayer = side === "player";
   const y = posToY(layout, state.position);
   const color = teamColor(side);
@@ -374,20 +379,15 @@ function drawStronghold(
   }
   ctx.restore();
 
-  drawMillWheels(ctx, layout.centerX, cardY + cardH / 2, side, state.mills, cardW / 2, nowMs, reducedMotion);
+  drawMillWheels(dc, cardY + cardH / 2, side, state.mills, cardW / 2);
 
   if (state.fort) {
-    drawBarricade(ctx, layout.centerX, y, side, state.fort, layout.roadWidth, false);
+    drawBarricade(dc, y, side, state.fort, false);
   }
 }
 
-function drawMilepostFlag(
-  ctx: CanvasRenderingContext2D,
-  layout: LaneLayout,
-  flag: MilepostFlag,
-  nowMs: number,
-  reducedMotion: boolean,
-): void {
+function drawMilepostFlag(dc: DrawContext, flag: MilepostFlag): void {
+  const { ctx, layout, nowMs, reducedMotion } = dc;
   const y = posToY(layout, flag.position);
   const { centerX, roadWidth } = layout;
   const color = teamColor(flag.owner);
@@ -455,30 +455,18 @@ function drawMilepostFlag(
   ctx.font = '700 11px "Space Grotesk Variable", system-ui, sans-serif';
   ctx.fillText(`Flag ${flag.index + 1}`, labelX, y - 1);
 
-  let status = flag.owner === null ? "Neutral" : flag.owner === "player" ? "Player" : "Enemy";
-  if (flag.capture) {
-    const pct = Math.floor((100 * flag.capture.progress) / CAPTURE_GOAL);
-    status = `${flag.capture.side === "player" ? "You" : "Foe"} ${pct}%`;
-  }
   ctx.textBaseline = "top";
   ctx.fillStyle = PALETTE.muted;
   ctx.font = '500 10px "Space Grotesk Variable", system-ui, sans-serif';
-  ctx.fillText(status, labelX, y + 2);
+  ctx.fillText(formatFlagStatus(flag), labelX, y + 2);
   ctx.restore();
 
   if (flag.fort && flag.owner) {
-    drawBarricade(ctx, centerX, y, flag.owner, flag.fort, roadWidth, true);
+    drawBarricade(dc, y, flag.owner, flag.fort, true);
   }
 }
 
-function drawUnit(
-  ctx: CanvasRenderingContext2D,
-  layout: LaneLayout,
-  formation: UnitFormation,
-  flash: number,
-  nowMs: number,
-  reducedMotion: boolean,
-): void {
+function drawUnit({ ctx, layout, nowMs, reducedMotion }: DrawContext, formation: UnitFormation, flash: number): void {
   const { unit, column, count, hp, maxHp } = formation;
   const isPlayer = unit.side === "player";
   const dir = isPlayer ? -1 : 1; // Player marches upward (-y), enemy downward (+y)
@@ -579,7 +567,7 @@ function drawUnit(
   ctx.restore();
 }
 
-function drawEffects(ctx: CanvasRenderingContext2D, layout: LaneLayout, effects: BattleEffects, nowMs: number): void {
+function drawEffects({ ctx, layout, nowMs }: DrawContext, effects: BattleEffects): void {
   // Turret fire beams
   for (const beam of effects.beams) {
     const age = (nowMs - beam.startMs) / beam.durationMs;
@@ -659,7 +647,7 @@ function drawEffects(ctx: CanvasRenderingContext2D, layout: LaneLayout, effects:
 
 export interface LaneRenderer {
   resize(width: number, height: number): void;
-  draw(match: Match, effects: BattleEffects, nowMs: number, reducedMotion: boolean): void;
+  draw(run: Run, effects: BattleEffects, nowMs: number, reducedMotion: boolean): void;
 }
 
 export function createLaneRenderer(canvas: HTMLCanvasElement): LaneRenderer {
@@ -674,50 +662,28 @@ export function createLaneRenderer(canvas: HTMLCanvasElement): LaneRenderer {
       ctx = sizeCanvas(canvas, width, height);
     },
 
-    draw(match, effects, nowMs, reducedMotion) {
+    draw(run, effects, nowMs, reducedMotion) {
       effects.prune(nowMs);
       const layout = computeLayout(width, height);
+      const dc: DrawContext = { ctx, layout, nowMs, reducedMotion };
       const shake = effects.getShakeOffset(nowMs, reducedMotion);
 
       ctx.save();
       ctx.clearRect(0, 0, width, height);
       ctx.translate(shake.x, shake.y);
 
-      drawTerrain(ctx, layout, match);
-      for (const flag of match.flags) {
-        drawMilepostFlag(ctx, layout, flag, nowMs, reducedMotion);
+      drawTerrain(dc, run);
+      for (const flag of run.flags) {
+        drawMilepostFlag(dc, flag);
       }
-      drawStronghold(
-        ctx,
-        layout,
-        "enemy",
-        match.sides.enemy,
-        effects.getStrongholdFlash("enemy", nowMs),
-        nowMs,
-        reducedMotion,
-      );
-      drawStronghold(
-        ctx,
-        layout,
-        "player",
-        match.sides.player,
-        effects.getStrongholdFlash("player", nowMs),
-        nowMs,
-        reducedMotion,
-      );
+      drawStronghold(dc, "enemy", run.sides.enemy, effects.getStrongholdFlash("enemy", nowMs));
+      drawStronghold(dc, "player", run.sides.player, effects.getStrongholdFlash("player", nowMs));
 
-      for (const formation of placeUnitFormations(match.units)) {
-        drawUnit(
-          ctx,
-          layout,
-          formation,
-          effects.getUnitFlash(formation.unit.id, nowMs),
-          nowMs,
-          reducedMotion,
-        );
+      for (const formation of placeUnitFormations(run.units)) {
+        drawUnit(dc, formation, effects.getUnitFlash(formation.unit.id, nowMs));
       }
 
-      drawEffects(ctx, layout, effects, nowMs);
+      drawEffects(dc, effects);
       ctx.restore();
     },
   };

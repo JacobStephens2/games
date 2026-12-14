@@ -13,6 +13,7 @@ export const TURRET_RANGE = 0.14;
 export const CAPTURE_GOAL = 96;
 export const ATTACK_INTERVAL_TICKS = 6;
 
+const COMMANDER_CADENCE_TICKS = 6;
 const SUPPLY_SCALE = 120;
 const SIDES: readonly SideId[] = ["player", "enemy"];
 
@@ -20,7 +21,7 @@ export type SideId = "player" | "enemy";
 export type OrderKind = "Mill" | "Skirmisher" | "Vanguard" | "Fortify";
 export type UnitKind = "Skirmisher" | "Vanguard";
 export type CommanderTendency = "Rush" | "Boom" | "Turtle";
-export type MatchResult = "win" | "loss";
+export type RunResult = "win" | "loss";
 
 export const ORDER_KINDS: readonly OrderKind[] = ["Mill", "Skirmisher", "Vanguard", "Fortify"];
 
@@ -72,28 +73,19 @@ export interface CommanderState {
 }
 
 export type SimEvent =
-  | { type: "mill"; side: SideId; count: number }
-  | { type: "spawn"; side: SideId; unitId: number; unitType: UnitKind; position: number }
+  | { type: "mill"; side: SideId }
+  | { type: "spawn"; side: SideId; unitType: UnitKind }
   | { type: "fortify"; side: SideId; position: number }
-  | { type: "capture"; side: SideId; flagIndex: number; position: number }
-  | { type: "turret"; side: SideId; from: number; to: number; targetId: number }
-  | {
-    type: "hit";
-    side: SideId;
-    position: number;
-    unitId?: number;
-    stronghold: boolean;
-    splash?: boolean;
-    amount: number;
-    sourcePosition?: number;
-  }
+  | { type: "capture"; side: SideId; position: number }
+  | { type: "turret"; side: SideId; from: number; to: number }
+  | { type: "hit"; side: SideId; position: number; unitId?: number; stronghold: boolean; splash?: boolean }
   | { type: "unit-down"; side: SideId; unitType: UnitKind; position: number }
   | { type: "barricade-break"; side: SideId; position: number };
 
-export interface Match {
+export interface Run {
   seed: string;
   tick: number;
-  result: MatchResult | null;
+  result: RunResult | null;
   peakIncome: number;
   events: SimEvent[];
   sides: Record<SideId, SideState>;
@@ -127,6 +119,12 @@ export const UNIT_STATS: Readonly<Record<UnitKind, UnitStats>> = {
   Vanguard: { cost: 55, hp: 108, speed: 0.085, capture: 1, damage: 4, siege: 7, splash: 1, armor: 0.5 },
 };
 
+interface OrderRule {
+  cost(run: Run, side: SideId): number;
+  hasRoom(run: Run, side: SideId): boolean;
+  apply(run: Run, side: SideId): void;
+}
+
 interface CommanderStyle {
   tendency: CommanderTendency;
   opening: readonly OrderKind[];
@@ -138,6 +136,12 @@ const COMMANDER_STYLES: readonly CommanderStyle[] = [
   { tendency: "Boom", opening: ["Mill", "Mill"], preferences: ["Mill", "Skirmisher", "Vanguard", "Vanguard", "Fortify"] },
   { tendency: "Turtle", opening: ["Fortify", "Vanguard"], preferences: ["Fortify", "Vanguard", "Vanguard", "Skirmisher", "Mill"] },
 ];
+
+const COMMANDER_STYLE_MAP: Readonly<Record<CommanderTendency, CommanderStyle>> = {
+  Rush: COMMANDER_STYLES[0],
+  Boom: COMMANDER_STYLES[1],
+  Turtle: COMMANDER_STYLES[2],
+};
 
 function addSupply(current: number, incomePerSecond: number): number {
   const nextUnits = Math.round(current * SUPPLY_SCALE) + Math.round(incomePerSecond * 2);
@@ -153,7 +157,63 @@ function createSide(position: number): SideState {
   return { supply: 90, mills: 0, position, hp: STRONGHOLD_HP, maxHp: STRONGHOLD_HP, fort: null };
 }
 
-export function createMatch(seed: string): Match {
+function getFortifyTarget(run: Run, side: SideId): MilepostFlag | SideState {
+  if (side === "player") {
+    for (let i = run.flags.length - 1; i >= 0; i -= 1) {
+      if (run.flags[i].owner === side) return run.flags[i];
+    }
+    return run.sides[side];
+  }
+  return run.flags.find(flag => flag.owner === side) ?? run.sides[side];
+}
+
+function trainUnit(run: Run, side: SideId, kind: UnitKind): void {
+  const stats = UNIT_STATS[kind];
+  run.units.push({
+    id: run.nextUnitId,
+    side,
+    type: kind,
+    position: run.sides[side].position,
+    hp: stats.hp,
+    maxHp: stats.hp,
+    armor: stats.armor,
+    attackCooldown: 0,
+  });
+  run.events.push({ type: "spawn", side, unitType: kind });
+  run.nextUnitId += 1;
+}
+
+const ORDER_RULES: Readonly<Record<OrderKind, OrderRule>> = {
+  Mill: {
+    cost: (run, side) => 40 + run.sides[side].mills * 20,
+    hasRoom: (run, side) => run.sides[side].mills < MILL_CAP,
+    apply(run, side) {
+      run.sides[side].mills += 1;
+      run.events.push({ type: "mill", side });
+    },
+  },
+  Skirmisher: {
+    cost: () => UNIT_STATS.Skirmisher.cost,
+    hasRoom: () => true,
+    apply: (run, side) => trainUnit(run, side, "Skirmisher"),
+  },
+  Vanguard: {
+    cost: () => UNIT_STATS.Vanguard.cost,
+    hasRoom: () => true,
+    apply: (run, side) => trainUnit(run, side, "Vanguard"),
+  },
+  Fortify: {
+    cost: () => 35,
+    hasRoom: (run, side) => (getFortifyTarget(run, side).fort?.hp ?? 0) <= FORT_HP / 2,
+    apply(run, side) {
+      const target = getFortifyTarget(run, side);
+      target.fort = { position: target.position, hp: FORT_HP, maxHp: FORT_HP, turretCooldown: 0 };
+      run.events.push({ type: "fortify", side, position: target.position });
+    },
+  },
+};
+
+export function createRun(seed: string): Run {
   const random = createRandom(seed);
   const style = COMMANDER_STYLES[random.nextInt(0, COMMANDER_STYLES.length - 1)];
   return {
@@ -174,82 +234,32 @@ export function createMatch(seed: string): Match {
     nextUnitId: 1,
     commander: {
       tendency: style.tendency,
-      nextDecision: random.nextInt(12, 19) * ATTACK_INTERVAL_TICKS,
+      nextDecision: random.nextInt(12, 19) * COMMANDER_CADENCE_TICKS,
       purchases: 0,
       pending: null,
     },
   };
 }
 
-export function getIncome(match: Match, side: SideId): number {
-  const held = match.flags.filter(flag => flag.owner === side).length;
-  return BASE_INCOME + match.sides[side].mills * 2.5 + held * 2;
+export function getIncome(run: Run, side: SideId): number {
+  const held = run.flags.filter(flag => flag.owner === side).length;
+  return BASE_INCOME + run.sides[side].mills * 2.5 + held * 2;
 }
 
-export function getOrderCost(match: Match, side: SideId, action: OrderKind): number {
-  switch (action) {
-    case "Mill":
-      return 40 + match.sides[side].mills * 20;
-    case "Skirmisher":
-      return 25;
-    case "Vanguard":
-      return 55;
-    case "Fortify":
-      return 35;
-  }
+export function getOrderCost(run: Run, side: SideId, action: OrderKind): number {
+  return ORDER_RULES[action].cost(run, side);
 }
 
-function getFortifyTarget(match: Match, side: SideId): MilepostFlag | SideState {
-  if (side === "player") {
-    for (let i = match.flags.length - 1; i >= 0; i -= 1) {
-      if (match.flags[i].owner === side) return match.flags[i];
-    }
-    return match.sides[side];
-  }
-  return match.flags.find(flag => flag.owner === side) ?? match.sides[side];
+export function canOrder(run: Run, side: SideId, action: OrderKind): boolean {
+  return !run.result
+    && ORDER_RULES[action].hasRoom(run, side)
+    && run.sides[side].supply >= ORDER_RULES[action].cost(run, side);
 }
 
-function hasRoomForOrder(match: Match, side: SideId, action: OrderKind): boolean {
-  if (action === "Mill") return match.sides[side].mills < MILL_CAP;
-  if (action === "Fortify") return (getFortifyTarget(match, side).fort?.hp ?? 0) <= FORT_HP / 2;
-  return true;
-}
-
-export function canOrder(match: Match, side: SideId, action: OrderKind): boolean {
-  return !match.result
-    && hasRoomForOrder(match, side, action)
-    && match.sides[side].supply >= getOrderCost(match, side, action);
-}
-
-function trainUnit(match: Match, side: SideId, kind: UnitKind): void {
-  const stats = UNIT_STATS[kind];
-  const position = match.sides[side].position;
-  match.units.push({
-    id: match.nextUnitId,
-    side,
-    type: kind,
-    position,
-    hp: stats.hp,
-    maxHp: stats.hp,
-    armor: stats.armor,
-    attackCooldown: 0,
-  });
-  match.events.push({ type: "spawn", side, unitId: match.nextUnitId, unitType: kind, position });
-  match.nextUnitId += 1;
-}
-
-function applyOrder(match: Match, side: SideId, action: OrderKind): void {
-  match.sides[side].supply = spendSupply(match.sides[side].supply, getOrderCost(match, side, action));
-  if (action === "Mill") {
-    match.sides[side].mills += 1;
-    match.events.push({ type: "mill", side, count: match.sides[side].mills });
-  } else if (action === "Skirmisher" || action === "Vanguard") {
-    trainUnit(match, side, action);
-  } else {
-    const target = getFortifyTarget(match, side);
-    target.fort = { position: target.position, hp: FORT_HP, maxHp: FORT_HP, turretCooldown: 0 };
-    match.events.push({ type: "fortify", side, position: target.position });
-  }
+function applyOrder(run: Run, side: SideId, action: OrderKind): void {
+  const rule = ORDER_RULES[action];
+  run.sides[side].supply = spendSupply(run.sides[side].supply, rule.cost(run, side));
+  rule.apply(run, side);
 }
 
 function cloneFort(fort: Fort | null): Fort | null {
@@ -260,38 +270,48 @@ function cloneSide(side: SideState): SideState {
   return { ...side, fort: cloneFort(side.fort) };
 }
 
-function cloneMatch(match: Match): Match {
+function cloneRun(run: Run): Run {
   return {
-    ...match,
+    ...run,
     events: [],
     sides: {
-      player: cloneSide(match.sides.player),
-      enemy: cloneSide(match.sides.enemy),
+      player: cloneSide(run.sides.player),
+      enemy: cloneSide(run.sides.enemy),
     },
-    flags: match.flags.map(flag => ({
+    flags: run.flags.map(flag => ({
       ...flag,
       capture: flag.capture ? { ...flag.capture } : null,
       fort: cloneFort(flag.fort),
     })),
-    units: match.units.map(unit => ({ ...unit })),
-    commander: { ...match.commander },
+    units: run.units.map(unit => ({ ...unit })),
+    commander: { ...run.commander },
   };
 }
 
-export function order(match: Match, side: SideId, action: OrderKind): Match {
-  if (!canOrder(match, side, action)) return match;
-  const next = cloneMatch(match);
+export function order(run: Run, side: SideId, action: OrderKind): Run {
+  if (!canOrder(run, side, action)) return run;
+  const next = cloneRun(run);
   applyOrder(next, side, action);
   next.peakIncome = Math.max(next.peakIncome, getIncome(next, "player"));
   return next;
+}
+
+export function formatFlagStatus(flag: MilepostFlag, options: { includeFort?: boolean } = {}): string {
+  const ownerLabel = flag.owner === null ? "Neutral" : flag.owner === "player" ? "Player" : "Enemy";
+  if (options.includeFort && flag.fort) return `${ownerLabel} · Fort`;
+  if (flag.capture) {
+    const pct = Math.floor((100 * flag.capture.progress) / CAPTURE_GOAL);
+    return `${flag.capture.side === "player" ? "You" : "Foe"} ${pct}%`;
+  }
+  return ownerLabel;
 }
 
 function isInCaptureRange(flag: MilepostFlag, unit: Unit): boolean {
   return Math.abs(flag.position - unit.position) <= CAPTURE_RADIUS;
 }
 
-function nearbyFlag(match: Match, unit: Unit): MilepostFlag | undefined {
-  return match.flags.find(flag => isInCaptureRange(flag, unit));
+function nearbyFlag(run: Run, unit: Unit): MilepostFlag | undefined {
+  return run.flags.find(flag => isInCaptureRange(flag, unit));
 }
 
 type Targetable =
@@ -306,51 +326,42 @@ interface PendingDamage {
   stronghold: boolean;
   amount: number;
   splash: boolean;
-  sourcePosition?: number;
 }
 
-function closestTarget(sourcePosition: number, targets: readonly Targetable[], range: number): Targetable | null {
-  let closest: Targetable | null = null;
+function closestInRange<T>(
+  sourcePosition: number,
+  items: readonly T[],
+  range: number,
+  positionOf: (item: T) => number,
+): T | null {
+  let closest: T | null = null;
   let bestDistance = Infinity;
-  for (const target of targets) {
-    const distance = Math.abs(sourcePosition - target.entity.position);
+  for (const item of items) {
+    const distance = Math.abs(sourcePosition - positionOf(item));
     if (distance <= range && distance < bestDistance) {
-      closest = target;
+      closest = item;
       bestDistance = distance;
     }
   }
   return closest;
 }
 
-function closestUnit(sourcePosition: number, units: readonly Unit[], range: number): Unit | null {
-  let closest: Unit | null = null;
-  let bestDistance = Infinity;
-  for (const unit of units) {
-    const distance = Math.abs(sourcePosition - unit.position);
-    if (distance <= range && distance < bestDistance) {
-      closest = unit;
-      bestDistance = distance;
-    }
-  }
-  return closest;
-}
-
-function stepLane(match: Match): void {
+function stepLane(run: Run): void {
   const forces: Record<SideId, Unit[]> = { player: [], enemy: [] };
   const forts: Record<SideId, Fort[]> = { player: [], enemy: [] };
 
-  for (const unit of match.units) {
+  for (const unit of run.units) {
     if (unit.attackCooldown > 0) unit.attackCooldown -= 1;
     forces[unit.side].push(unit);
   }
-  for (const flag of match.flags) {
+  for (const flag of run.flags) {
     if (flag.fort && flag.owner) {
       if (flag.fort.turretCooldown > 0) flag.fort.turretCooldown -= 1;
       forts[flag.owner].push(flag.fort);
     }
   }
   for (const side of SIDES) {
-    const fort = match.sides[side].fort;
+    const fort = run.sides[side].fort;
     if (fort) {
       if (fort.turretCooldown > 0) fort.turretCooldown -= 1;
       forts[side].push(fort);
@@ -364,7 +375,7 @@ function stepLane(match: Match): void {
     entity: Fort | Unit | SideState,
     side: SideId,
     amount: number,
-    options: { unitId?: number; stronghold: boolean; splash?: boolean; sourcePosition?: number },
+    options: { unitId?: number; stronghold: boolean; splash?: boolean },
   ) => {
     const existing = damage.get(entity);
     if (existing) {
@@ -378,24 +389,18 @@ function stepLane(match: Match): void {
         stronghold: options.stronghold,
         amount,
         splash: Boolean(options.splash),
-        sourcePosition: options.sourcePosition,
       });
     }
   };
 
-  const meleeHit = (target: Unit, rawAmount: number, sourcePosition: number, splash = false) => {
+  const meleeHit = (target: Unit, rawAmount: number, splash = false) => {
     const mitigated = Math.max(1, rawAmount - target.armor);
-    recordDamage(target, target.side, mitigated, {
-      unitId: target.id,
-      stronghold: false,
-      splash,
-      sourcePosition,
-    });
+    recordDamage(target, target.side, mitigated, { unitId: target.id, stronghold: false, splash });
   };
 
   for (const side of SIDES) {
     const opponent: SideId = side === "player" ? "enemy" : "player";
-    const goal = match.sides[opponent];
+    const goal = run.sides[opponent];
     // Prefer a barricade over the Base/Keep behind it when both sit at the same position.
     const targets: Targetable[] = [
       ...forts[opponent].map(entity => ({ kind: "fort" as const, side: opponent, entity })),
@@ -405,28 +410,25 @@ function stepLane(match: Match): void {
 
     for (const unit of forces[side]) {
       const stats = UNIT_STATS[unit.type];
-      const target = closestTarget(unit.position, targets, MELEE_RANGE);
+      const target = closestInRange(unit.position, targets, MELEE_RANGE, item => item.entity.position);
       if (target) {
         if (unit.attackCooldown === 0) {
           if (target.kind === "unit") {
-            meleeHit(target.entity, stats.damage, unit.position);
+            meleeHit(target.entity, stats.damage);
             if (stats.splash > 0) {
               for (const other of forces[opponent]) {
                 if (other !== target.entity && Math.abs(other.position - unit.position) <= MELEE_RANGE) {
-                  meleeHit(other, stats.splash, unit.position, true);
+                  meleeHit(other, stats.splash, true);
                 }
               }
             }
           } else {
-            recordDamage(target.entity, target.side, stats.siege, {
-              stronghold: target.kind === "stronghold",
-              sourcePosition: unit.position,
-            });
+            recordDamage(target.entity, target.side, stats.siege, { stronghold: target.kind === "stronghold" });
           }
           unit.attackCooldown = ATTACK_INTERVAL_TICKS;
         }
       } else {
-        const flag = nearbyFlag(match, unit);
+        const flag = nearbyFlag(run, unit);
         const destination = flag && flag.owner !== side ? flag.position : goal.position;
         const step = stats.speed / TICKS_PER_SECOND;
         const distance = destination - unit.position;
@@ -436,21 +438,11 @@ function stepLane(match: Match): void {
 
     for (const fort of forts[side]) {
       if (fort.turretCooldown > 0) continue;
-      const target = closestUnit(fort.position, forces[opponent], TURRET_RANGE);
+      const target = closestInRange(fort.position, forces[opponent], TURRET_RANGE, unit => unit.position);
       if (target) {
         const amount = target.type === "Skirmisher" ? 6 : 3;
-        recordDamage(target, opponent, amount, {
-          unitId: target.id,
-          stronghold: false,
-          sourcePosition: fort.position,
-        });
-        match.events.push({
-          type: "turret",
-          side,
-          from: fort.position,
-          to: target.position,
-          targetId: target.id,
-        });
+        recordDamage(target, opponent, amount, { unitId: target.id, stronghold: false });
+        run.events.push({ type: "turret", side, from: fort.position, to: target.position });
         fort.turretCooldown = ATTACK_INTERVAL_TICKS;
       }
     }
@@ -460,51 +452,49 @@ function stepLane(match: Match): void {
 
   for (const entry of damage.values()) {
     entry.entity.hp = Math.max(0, entry.entity.hp - entry.amount);
-    match.events.push({
+    run.events.push({
       type: "hit",
       side: entry.side,
       position: entry.entity.position,
       unitId: entry.unitId,
       stronghold: entry.stronghold,
       splash: entry.splash || undefined,
-      amount: entry.amount,
-      sourcePosition: entry.sourcePosition,
     });
   }
 
   const survivors: Unit[] = [];
-  for (const unit of match.units) {
+  for (const unit of run.units) {
     if (unit.hp > 0) {
       survivors.push(unit);
     } else {
-      match.events.push({ type: "unit-down", side: unit.side, unitType: unit.type, position: unit.position });
+      run.events.push({ type: "unit-down", side: unit.side, unitType: unit.type, position: unit.position });
     }
   }
-  match.units = survivors;
+  run.units = survivors;
 
-  for (const flag of match.flags) {
+  for (const flag of run.flags) {
     if (flag.fort && flag.fort.hp === 0) {
       const owner = flag.owner ?? "player";
       flag.fort = null;
-      match.events.push({ type: "barricade-break", side: owner, position: flag.position });
+      run.events.push({ type: "barricade-break", side: owner, position: flag.position });
     }
   }
   for (const side of SIDES) {
-    const fort = match.sides[side].fort;
+    const fort = run.sides[side].fort;
     if (fort && fort.hp === 0) {
-      match.sides[side].fort = null;
-      match.events.push({ type: "barricade-break", side, position: match.sides[side].position });
+      run.sides[side].fort = null;
+      run.events.push({ type: "barricade-break", side, position: run.sides[side].position });
     }
   }
 
-  if (match.sides.player.hp === 0) match.result = "loss";
-  else if (match.sides.enemy.hp === 0) match.result = "win";
+  if (run.sides.player.hp === 0) run.result = "loss";
+  else if (run.sides.enemy.hp === 0) run.result = "win";
 }
 
-function captureFlags(match: Match): void {
-  for (const flag of match.flags) {
+function captureFlags(run: Run): void {
+  for (const flag of run.flags) {
     const strength: Record<SideId, number> = { player: 0, enemy: 0 };
-    for (const unit of match.units) {
+    for (const unit of run.units) {
       if (isInCaptureRange(flag, unit)) {
         strength[unit.side] = Math.max(strength[unit.side], UNIT_STATS[unit.type].capture);
       }
@@ -523,53 +513,47 @@ function captureFlags(match: Match): void {
     if (progress >= CAPTURE_GOAL) {
       flag.owner = claimant;
       flag.capture = null;
-      match.events.push({ type: "capture", side: claimant, flagIndex: flag.index, position: flag.position });
+      run.events.push({ type: "capture", side: claimant, position: flag.position });
     } else {
       flag.capture = { side: claimant, progress };
     }
   }
 }
 
-const COMMANDER_STYLE_MAP: Readonly<Record<CommanderTendency, CommanderStyle>> = {
-  Rush: COMMANDER_STYLES[0],
-  Boom: COMMANDER_STYLES[1],
-  Turtle: COMMANDER_STYLES[2],
-};
-
-function stepCommander(match: Match): void {
-  const commander = match.commander;
-  if (match.tick < commander.nextDecision) return;
-  const random = createRandom(`${match.seed}:${match.tick}`);
-  if (!commander.pending || !hasRoomForOrder(match, "enemy", commander.pending)) {
+function stepCommander(run: Run): void {
+  const commander = run.commander;
+  if (run.tick < commander.nextDecision) return;
+  const random = createRandom(`${run.seed}:${run.tick}`);
+  if (!commander.pending || !ORDER_RULES[commander.pending].hasRoom(run, "enemy")) {
     const { opening, preferences } = COMMANDER_STYLE_MAP[commander.tendency];
-    const options = preferences.filter(action => hasRoomForOrder(match, "enemy", action));
+    const options = preferences.filter(action => ORDER_RULES[action].hasRoom(run, "enemy"));
     commander.pending = opening[commander.purchases] ?? random.pick(options);
   }
-  if (canOrder(match, "enemy", commander.pending)) {
-    applyOrder(match, "enemy", commander.pending);
+  if (canOrder(run, "enemy", commander.pending)) {
+    applyOrder(run, "enemy", commander.pending);
     commander.purchases += 1;
     commander.pending = null;
-    commander.nextDecision = match.tick + random.nextInt(20, 32) * ATTACK_INTERVAL_TICKS;
+    commander.nextDecision = run.tick + random.nextInt(20, 32) * COMMANDER_CADENCE_TICKS;
   }
 }
 
-export function getRunSummary(match: Match): RunSummary {
-  const seconds = match.tick / TICKS_PER_SECOND;
-  const flagsHeld = match.flags.filter(flag => flag.owner === "player").length;
-  const victoryPoints = match.result === "win" ? 1000 + Math.max(0, 600 - Math.floor(seconds * 8)) : 0;
+export function getRunSummary(run: Run): RunSummary {
+  const seconds = run.tick / TICKS_PER_SECOND;
+  const flagsHeld = run.flags.filter(flag => flag.owner === "player").length;
+  const victoryPoints = run.result === "win" ? 1000 + Math.max(0, 600 - Math.floor(seconds * 8)) : 0;
   return {
     seconds,
-    peakIncome: match.peakIncome,
+    peakIncome: run.peakIncome,
     flagsHeld,
-    score: victoryPoints + match.peakIncome * 40 + flagsHeld * 100,
-    commanderTendency: match.commander.tendency,
+    score: victoryPoints + run.peakIncome * 40 + flagsHeld * 100,
+    commanderTendency: run.commander.tendency,
   };
 }
 
-export function formatShareMetrics(match: Match): string[] {
-  const summary = getRunSummary(match);
+export function formatShareMetrics(run: Run): string[] {
+  const summary = getRunSummary(run);
   return [
-    match.result === "win" ? "Victory" : "Defeat",
+    run.result === "win" ? "Victory" : "Defeat",
     `Elapsed time: ${summary.seconds.toFixed(1)} s`,
     `Peak Supply/sec: ${summary.peakIncome}`,
     `Flags held: ${summary.flagsHeld}`,
@@ -578,9 +562,9 @@ export function formatShareMetrics(match: Match): string[] {
   ];
 }
 
-export function advanceMatch(match: Match): Match {
-  if (match.result) return match;
-  const next = cloneMatch(match);
+export function advanceRun(run: Run): Run {
+  if (run.result) return run;
+  const next = cloneRun(run);
   next.tick += 1;
   for (const side of SIDES) {
     next.sides[side].supply = addSupply(next.sides[side].supply, getIncome(next, side));

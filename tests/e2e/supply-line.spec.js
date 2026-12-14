@@ -44,10 +44,22 @@ test("Supply Line renders a HiDPI 60Hz Canvas lane with >=44px controls and zero
   expect(canvasDims.pixelW).toBe(Math.round(canvasDims.clientW * deviceScaleFactor));
   expect(canvasDims.pixelH).toBe(Math.round(canvasDims.clientH * deviceScaleFactor));
 
-  // Verify all HUD controls and all 4 Order buttons are in viewport and >=44px
+  // Verify all HUD controls stay inside the Run HUD container border (no horizontal overflow) and >=44px
   const hud = page.getByRole("group", { name: "Run controls" });
   const hudTargets = hud.locator("a, button");
   await expect(hudTargets).toHaveCount(4);
+  const hudBounds = await hud.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    const rights = [...el.querySelectorAll("a, button")].map(item => item.getBoundingClientRect().right);
+    return {
+      right: rect.right,
+      clientWidth: el.clientWidth,
+      scrollWidth: el.scrollWidth,
+      maxControlRight: Math.max(...rights),
+    };
+  });
+  expect(hudBounds.maxControlRight).toBeLessThanOrEqual(hudBounds.right);
+  expect(hudBounds.scrollWidth).toBeLessThanOrEqual(hudBounds.clientWidth);
   for (const target of await hudTargets.all()) {
     await expect(target).toBeInViewport({ ratio: 1 });
     const box = await target.boundingBox();
@@ -208,16 +220,49 @@ test("unified Run HUD supports mid-run Replay, New Seed, Mute persistence, long 
   await activate(unmute);
   await expect(mute).toBeVisible();
 
-  // Long Seed keeps zero horizontal overflow and all HUD targets >=44px inside viewport
+  // Long Seed keeps zero horizontal overflow and all HUD targets >=44px inside viewport and Run HUD border
   const longSeed = "supplyline".repeat(25);
   await page.goto(`${origin}supply-line/?seed=${encodeURIComponent(longSeed)}`);
   await expect(seedOut).toHaveText(longSeed);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+  const longHudBounds = await hud.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    const rights = [...el.querySelectorAll("a, button")].map(item => item.getBoundingClientRect().right);
+    return {
+      right: rect.right,
+      clientWidth: el.clientWidth,
+      scrollWidth: el.scrollWidth,
+      maxControlRight: Math.max(...rights),
+    };
+  });
+  expect(longHudBounds.maxControlRight).toBeLessThanOrEqual(longHudBounds.right);
+  expect(longHudBounds.scrollWidth).toBeLessThanOrEqual(longHudBounds.clientWidth);
   for (const target of await hud.locator("a, button").all()) {
     await expect(target).toBeInViewport({ ratio: 1 });
     const box = await target.boundingBox();
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+
+  // Intermediate desktop width (640×800) stacks masthead without clipping Run HUD controls
+  if (viewport.width > 640) {
+    await page.setViewportSize({ width: 640, height: 800 });
+    const midBounds = await hud.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const rights = [...el.querySelectorAll("a, button")].map(item => item.getBoundingClientRect().right);
+      return {
+        right: rect.right,
+        clientWidth: el.clientWidth,
+        scrollWidth: el.scrollWidth,
+        maxControlRight: Math.max(...rights),
+      };
+    });
+    expect(midBounds.maxControlRight).toBeLessThanOrEqual(midBounds.right);
+    expect(midBounds.scrollWidth).toBeLessThanOrEqual(midBounds.clientWidth);
+    for (const target of await hud.locator("a, button").all()) {
+      await expect(target).toBeInViewport({ ratio: 1 });
+    }
+    await page.setViewportSize(viewport);
   }
 
   // Back to Catalog navigates cleanly to /

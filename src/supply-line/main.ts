@@ -7,10 +7,10 @@ import { createBattleEffects } from "./effects";
 import { bindOrderInputs } from "./input";
 import { createLaneRenderer } from "./renderer";
 import {
-  advanceMatch,
+  advanceRun,
   canOrder,
-  CAPTURE_GOAL,
-  createMatch,
+  createRun,
+  formatFlagStatus,
   formatShareMetrics,
   getIncome,
   getOrderCost,
@@ -19,9 +19,10 @@ import {
   order,
   ORDER_KINDS,
   SUPPLY_CAP,
-  type Match,
-  type MilepostFlag,
   type OrderKind,
+  type Run,
+  type RunResult,
+  type SimEvent,
 } from "./simulation";
 
 const masthead = document.querySelector<HTMLElement>(".masthead")!;
@@ -66,7 +67,7 @@ const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
 const renderer = createLaneRenderer(canvas);
 const effects = createBattleEffects();
 
-let match: Match | null = null;
+let run: Run | null = null;
 let lastFrame: number | null = null;
 let hitstopTicks = 0;
 let resultShown = false;
@@ -81,17 +82,7 @@ function dismissHint(): void {
 
 document.addEventListener("pointerdown", dismissHint, { once: true, capture: true });
 
-function describeFlag(flag: MilepostFlag): string {
-  const base = flag.owner === null ? "Neutral" : flag.owner === "player" ? "Player" : "Enemy";
-  if (flag.fort) return `${base} · Fort`;
-  if (flag.capture) {
-    const pct = Math.floor((100 * flag.capture.progress) / CAPTURE_GOAL);
-    return `${flag.capture.side === "player" ? "You" : "Foe"} ${pct}%`;
-  }
-  return base;
-}
-
-function showScorecard(finished: Match): void {
+function showScorecard(finished: Run): void {
   const won = finished.result === "win";
   const summary = getRunSummary(finished);
   resultDialog.dataset.result = finished.result ?? "";
@@ -115,39 +106,39 @@ function showScorecard(finished: Match): void {
 }
 
 function syncHud(): void {
-  if (!match) return;
-  const player = match.sides.player;
-  const enemy = match.sides.enemy;
+  if (!run) return;
+  const player = run.sides.player;
+  const enemy = run.sides.enemy;
 
   supplyOut.value = String(Math.floor(player.supply));
   supplyBar.value = player.supply;
   millsOut.value = `${player.mills}/${MILL_CAP} Mills`;
-  incomeOut.value = `+${getIncome(match, "player")}/sec`;
+  incomeOut.value = `+${getIncome(run, "player")}/sec`;
 
   keepHpOut.value = `${Math.ceil(enemy.hp)} HP`;
   baseHpOut.value = `${Math.ceil(player.hp)} HP`;
 
-  for (let i = 0; i < match.flags.length && i < flagPips.length; i += 1) {
-    const flag = match.flags[i];
+  for (let i = 0; i < run.flags.length && i < flagPips.length; i += 1) {
+    const flag = run.flags[i];
     const entry = flagPips[i];
     entry.pip.dataset.owner = flag.owner ?? "neutral";
-    entry.output.value = describeFlag(flag);
+    entry.output.value = formatFlagStatus(flag, { includeFort: true });
   }
 
   for (const [action, button] of orderButtons) {
-    const cost = getOrderCost(match, "player", action);
+    const cost = getOrderCost(run, "player", action);
     const costEl = button.querySelector<HTMLElement>(".cost")!;
     if (action === "Mill" && player.mills >= MILL_CAP) {
       costEl.textContent = "Max Mills";
     } else {
       costEl.textContent = `${cost} Supply`;
     }
-    button.disabled = !canOrder(match, "player", action);
+    button.disabled = !canOrder(run, "player", action);
   }
 
-  if (match.result && !resultShown) {
+  if (run.result && !resultShown) {
     resultShown = true;
-    showScorecard(match);
+    showScorecard(run);
   }
 }
 
@@ -169,40 +160,41 @@ const audio = createSupplyAudio(hud.playNotes);
 hud.mountReplayControls(resultActionsEl);
 resultDialog.addEventListener("cancel", event => event.preventDefault());
 
-function dispatchPlayerOrder(action: OrderKind, viaKeyboard: boolean): void {
-  if (!match || match.result) return;
-  dismissHint();
-  const next = order(match, "player", action);
-  if (next === match) return;
-  match = next;
-  if (viaKeyboard) flashHotkeyButton(action);
+function presentEvents(events: readonly SimEvent[], result: RunResult | null): void {
   const now = lastFrame ?? performance.now();
-  const { hitstopTicks: addedStop } = effects.ingest(match.events, now, reducedMotionQuery.matches);
+  const { hitstopTicks: addedStop } = effects.ingest(events, now, reducedMotionQuery.matches);
   hitstopTicks = Math.max(hitstopTicks, addedStop);
-  audio.playEvents(match.events, match.result, now);
+  audio.playEvents(events, result, now);
+}
+
+function dispatchPlayerOrder(action: OrderKind, viaKeyboard: boolean): void {
+  if (!run || run.result) return;
+  dismissHint();
+  const next = order(run, "player", action);
+  if (next === run) return;
+  run = next;
+  if (viaKeyboard) flashHotkeyButton(action);
+  presentEvents(run.events, run.result);
   syncHud();
 }
 
 bindOrderInputs(
   ordersEl,
   orderButtons,
-  () => resultDialog.open || !match || match.result !== null,
+  () => resultDialog.open || !run || run.result !== null,
   dispatchPlayerOrder,
 );
 
 let step = createStepper(stepSimulation);
 
 function stepSimulation(): void {
-  if (!match || match.result) return;
+  if (!run || run.result) return;
   if (hitstopTicks > 0) {
     hitstopTicks -= 1;
     return;
   }
-  match = advanceMatch(match);
-  const now = lastFrame ?? performance.now();
-  const { hitstopTicks: addedStop } = effects.ingest(match.events, now, reducedMotionQuery.matches);
-  hitstopTicks = Math.max(hitstopTicks, addedStop);
-  audio.playEvents(match.events, match.result, now);
+  run = advanceRun(run);
+  presentEvents(run.events, run.result);
 }
 
 function resizeCanvas(): void {
@@ -220,7 +212,7 @@ function startRun(seed: string): void {
   lastFrame = null;
   effects.reset();
   audio.reset();
-  match = createMatch(seed);
+  run = createRun(seed);
   step = createStepper(stepSimulation);
   resizeCanvas();
   syncHud();
@@ -235,10 +227,10 @@ document.addEventListener("visibilitychange", () => {
 function frame(now: number): void {
   const elapsed = lastFrame === null ? 0 : (now - lastFrame) / 1000;
   lastFrame = now;
-  if (match) {
+  if (run) {
     step(elapsed);
     syncHud();
-    renderer.draw(match, effects, now, reducedMotionQuery.matches);
+    renderer.draw(run, effects, now, reducedMotionQuery.matches);
   }
   requestAnimationFrame(frame);
 }

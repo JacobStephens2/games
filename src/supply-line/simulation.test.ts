@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { createStepper } from "../kit/timestep";
 import {
-  advanceMatch,
+  advanceRun,
   canOrder,
-  createMatch,
+  createRun,
   formatShareMetrics,
   getIncome,
   getOrderCost,
@@ -11,18 +11,18 @@ import {
   order,
   SUPPLY_CAP,
   TICKS_PER_SECOND,
-  type Match,
+  type Run,
 } from "./simulation";
 
-function advance(match: Match, ticks: number): Match {
-  let next = match;
-  for (let i = 0; i < ticks; i += 1) next = advanceMatch(next);
+function advance(run: Run, ticks: number): Run {
+  let next = run;
+  for (let i = 0; i < ticks; i += 1) next = advanceRun(next);
   return next;
 }
 
 describe("Supply Line 60Hz simulation", () => {
   test("regenerates Supply at 60Hz, caps at 160, and scales Mill cost and income", () => {
-    const opening = createMatch("economy");
+    const opening = createRun("economy");
     expect(TICKS_PER_SECOND).toBe(60);
     expect(opening.sides.player.supply).toBe(90);
     expect(getIncome(opening, "player")).toBe(3);
@@ -58,7 +58,7 @@ describe("Supply Line 60Hz simulation", () => {
   });
 
   test("Skirmishers march faster and capture a Milepost Flag before Vanguards", () => {
-    const opening = createMatch("advance");
+    const opening = createRun("advance");
     const skirmisher = order(opening, "player", "Skirmisher");
     const vanguard = order(opening, "player", "Vanguard");
     expect(skirmisher.sides.player.supply).toBe(65);
@@ -84,13 +84,13 @@ describe("Supply Line 60Hz simulation", () => {
 
   test("Vanguard armor reduces Skirmisher melee damage and Vanguard splash hits adjacent Skirmishers", () => {
     function firstMeleeDamage(playerUnit: "Skirmisher" | "Vanguard"): number {
-      let match = order(order(createMatch("duel"), "player", playerUnit), "enemy", "Skirmisher");
+      let run = order(order(createRun("duel"), "player", playerUnit), "enemy", "Skirmisher");
       for (let tick = 0; tick < 60 * 10; tick += 1) {
-        const unit = match.units.find(u => u.side === "player")!;
-        const next = advanceMatch(match);
+        const unit = run.units.find(u => u.side === "player")!;
+        const next = advanceRun(run);
         const after = next.units.find(u => u.id === unit.id);
         if (after && after.hp < unit.hp) return unit.hp - after.hp;
-        match = next;
+        run = next;
       }
       throw new Error("expected melee contact");
     }
@@ -98,13 +98,13 @@ describe("Supply Line 60Hz simulation", () => {
     expect(firstMeleeDamage("Vanguard")).toBe(1.5);
 
     // Spawn two enemy Skirmishers closely spaced and one player Vanguard; on first strike, both take damage
-    let clash = order(createMatch("splash"), "enemy", "Skirmisher");
+    let clash = order(createRun("splash"), "enemy", "Skirmisher");
     clash = advance(clash, 4);
     clash = order(clash, "enemy", "Skirmisher");
     clash = order(clash, "player", "Vanguard");
     let splashHitObserved = false;
     for (let tick = 0; tick < 60 * 10; tick += 1) {
-      const next = advanceMatch(clash);
+      const next = advanceRun(clash);
       const enemiesBefore = clash.units.filter(u => u.side === "enemy");
       if (enemiesBefore.length === 2) {
         const damaged = enemiesBefore.filter(before => {
@@ -123,7 +123,7 @@ describe("Supply Line 60Hz simulation", () => {
   });
 
   test("Fortify protects the Base or forward Milepost Flag, fires turret shots, allows repair at half HP, and blocks capture until broken", () => {
-    const opening = createMatch("fort-check");
+    const opening = createRun("fort-check");
     const baseDefense = order(opening, "player", "Fortify");
     expect(baseDefense.sides.player.fort).not.toBeNull();
     expect(baseDefense.sides.player.fort?.hp).toBe(110);
@@ -137,7 +137,7 @@ describe("Supply Line 60Hz simulation", () => {
     let siegeBase = order(baseDefense, "enemy", "Vanguard");
     let repaired = false;
     for (let tick = 0; tick < 60 * 18; tick += 1) {
-      siegeBase = advanceMatch(siegeBase);
+      siegeBase = advanceRun(siegeBase);
       const fort = siegeBase.sides.player.fort;
       if (fort && fort.hp > 0) {
         expect(siegeBase.sides.player.hp).toBe(siegeBase.sides.player.maxHp);
@@ -165,7 +165,7 @@ describe("Supply Line 60Hz simulation", () => {
     let sawTurret = false;
     let sawBreak = false;
     for (let tick = 0; tick < 60 * 15; tick += 1) {
-      state = advanceMatch(state);
+      state = advanceRun(state);
       if (state.events.some(e => e.type === "turret")) sawTurret = true;
       if (state.flags[0].fort) {
         expect(state.flags[0].owner).toBe("player");
@@ -185,36 +185,36 @@ describe("Supply Line 60Hz simulation", () => {
   });
 
   test("destroying the Enemy Keep wins and destroying the Player Base loses, halting further ticks and orders", () => {
-    const opening = createMatch("forts");
+    const opening = createRun("forts");
     let winRun = opening;
     for (let tick = 0; tick < 60 * 30 && !winRun.result; tick += 1) {
       if (canOrder(winRun, "player", "Vanguard")) winRun = order(winRun, "player", "Vanguard");
-      winRun = advanceMatch(winRun);
+      winRun = advanceRun(winRun);
     }
     expect(winRun.result).toBe("win");
     expect(winRun.sides.enemy.hp).toBe(0);
-    expect(advanceMatch(winRun)).toBe(winRun);
+    expect(advanceRun(winRun)).toBe(winRun);
     expect(order(winRun, "player", "Skirmisher")).toBe(winRun);
 
     const lossRun = advance(opening, 60 * 45);
     expect(lossRun.result).toBe("loss");
     expect(lossRun.sides.player.hp).toBe(0);
-    expect(advanceMatch(lossRun)).toBe(lossRun);
+    expect(advanceRun(lossRun)).toBe(lossRun);
     expect(order(lossRun, "player", "Skirmisher")).toBe(lossRun);
   });
 
   test("repeats enemy commander purchases deterministically per Seed at the same Supply prices", () => {
     function recordEnemyPurchases(seed: string) {
-      let match = createMatch(seed);
+      let run = createRun(seed);
       const purchases: Array<[number, number]> = [];
       for (let tick = 0; tick < 60 * 18; tick += 1) {
-        const next = advanceMatch(match);
-        if (next.sides.enemy.supply < match.sides.enemy.supply) {
+        const next = advanceRun(run);
+        if (next.sides.enemy.supply < run.sides.enemy.supply) {
           purchases.push([next.tick, next.sides.enemy.supply]);
         }
-        match = next;
+        run = next;
       }
-      return { match, purchases };
+      return { run, purchases };
     }
 
     const first = recordEnemyPurchases("advance");
@@ -223,27 +223,27 @@ describe("Supply Line 60Hz simulation", () => {
     expect(recordEnemyPurchases("economy").purchases).not.toEqual(first.purchases);
 
     const [purchaseTick] = first.purchases[0];
-    const atPurchase = advance(createMatch("advance"), purchaseTick);
+    const atPurchase = advance(createRun("advance"), purchaseTick);
     const enemy = atPurchase.sides.enemy;
     const expectedBudget = 90 + (purchaseTick * 3) / 60;
     const paid = expectedBudget - enemy.supply;
     const action = enemy.mills > 0 ? "Mill" : enemy.fort ? "Fortify" : atPurchase.units[0].type;
-    expect(paid).toBeCloseTo(getOrderCost(createMatch("advance"), "player", action), 4);
+    expect(paid).toBeCloseTo(getOrderCost(createRun("advance"), "player", action), 4);
   });
 
-  const rushBot = (match: Match) => order(match, "player", "Skirmisher");
-  const turtleBot = (match: Match) => order(order(match, "player", "Fortify"), "player", "Vanguard");
-  const boomBot = (match: Match) => order(match, "player", match.sides.player.mills < 2 ? "Mill" : "Vanguard");
+  const rushBot = (run: Run) => order(run, "player", "Skirmisher");
+  const turtleBot = (run: Run) => order(order(run, "player", "Fortify"), "player", "Vanguard");
+  const boomBot = (run: Run) => order(run, "player", run.sides.player.mills < 2 ? "Mill" : "Vanguard");
 
-  function playStrategy(seed: string, buy: (match: Match) => Match): Match {
-    let match = createMatch(seed);
-    while (!match.result && match.tick < 60 * 75) match = advanceMatch(buy(match));
-    return match;
+  function playStrategy(seed: string, buy: (run: Run) => Run): Run {
+    let run = createRun(seed);
+    while (!run.result && run.tick < 60 * 75) run = advanceRun(buy(run));
+    return run;
   }
 
   test("Rush beats Boom before Boom pays off across seeded Boom commanders", () => {
     for (const seed of ["forts", "ridge"]) {
-      const opening = advance(createMatch(seed), 60 * 6);
+      const opening = advance(createRun(seed), 60 * 6);
       expect(opening.commander.tendency).toBe("Boom");
       expect(opening.sides.enemy.mills).toBe(2);
       const raid = playStrategy(seed, rushBot);
@@ -254,7 +254,7 @@ describe("Supply Line 60Hz simulation", () => {
 
   test("Turtle holds off Rush at full Base HP while Rush checks Boom across seeded Rush commanders", () => {
     for (const seed of ["briar", "amber"]) {
-      const opening = advance(createMatch(seed), 60 * 6);
+      const opening = advance(createRun(seed), 60 * 6);
       expect(opening.commander.tendency).toBe("Rush");
       expect(opening.units.filter(u => u.side === "enemy" && u.type === "Skirmisher").length).toBeGreaterThanOrEqual(2);
       const defense = playStrategy(seed, turtleBot);
@@ -266,7 +266,7 @@ describe("Supply Line 60Hz simulation", () => {
 
   test("Turtle stops Rush and Boom outgrows Turtle across seeded Turtle commanders", () => {
     for (const seed of ["advance", "bastion"]) {
-      const opening = advance(createMatch(seed), 60 * 6);
+      const opening = advance(createRun(seed), 60 * 6);
       expect(opening.commander.tendency).toBe("Turtle");
       expect(opening.sides.enemy.fort).not.toBeNull();
       expect(opening.units.some(u => u.side === "enemy" && u.type === "Vanguard")).toBe(true);
@@ -275,23 +275,23 @@ describe("Supply Line 60Hz simulation", () => {
     }
   });
 
-  test("computes Run summary metrics and Share Card lines from a completed Match", () => {
-    let match = createMatch("advance");
-    while (!match.result && match.tick < 60 * 60) {
-      match = advanceMatch(order(match, "player", "Vanguard"));
+  test("computes Run summary metrics and Share Card lines from a completed Run", () => {
+    let run = createRun("advance");
+    while (!run.result && run.tick < 60 * 60) {
+      run = advanceRun(order(run, "player", "Vanguard"));
     }
-    expect(match.result).not.toBeNull();
-    const summary = getRunSummary(match);
-    expect(summary.seconds).toBeCloseTo(match.tick / 60, 5);
+    expect(run.result).not.toBeNull();
+    const summary = getRunSummary(run);
+    expect(summary.seconds).toBeCloseTo(run.tick / 60, 5);
     expect(summary.peakIncome).toBeGreaterThanOrEqual(3);
     expect(["Rush", "Boom", "Turtle"]).toContain(summary.commanderTendency);
-    if (match.result === "win") {
+    if (run.result === "win") {
       expect(summary.score).toBeGreaterThanOrEqual(1000);
     }
 
-    const metrics = formatShareMetrics(match);
+    const metrics = formatShareMetrics(run);
     expect(metrics).toEqual([
-      match.result === "win" ? "Victory" : "Defeat",
+      run.result === "win" ? "Victory" : "Defeat",
       `Elapsed time: ${summary.seconds.toFixed(1)} s`,
       `Peak Supply/sec: ${summary.peakIncome}`,
       `Flags held: ${summary.flagsHeld}`,
@@ -302,14 +302,14 @@ describe("Supply Line 60Hz simulation", () => {
 
   test("stays frame-rate deterministic across 60Hz, 120Hz, and 144Hz via createStepper", () => {
     const simulateAtHz = (hz: number) => {
-      let match = order(createMatch("advance"), "player", "Skirmisher");
+      let run = order(createRun("advance"), "player", "Skirmisher");
       const step = createStepper(() => {
-        match = advanceMatch(match);
+        run = advanceRun(run);
       });
       for (let frame = 0; frame < hz * 3; frame += 1) {
         step(1 / hz);
       }
-      return match;
+      return run;
     };
 
     const at60 = simulateAtHz(60);

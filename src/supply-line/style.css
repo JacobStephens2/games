@@ -45,12 +45,12 @@ body {
 }
 
 .masthead {
-  width: min(100%, 44rem);
+  width: min(100%, 48rem);
   min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
 
 .masthead h1 {
@@ -74,11 +74,17 @@ body {
   box-shadow: 0 2px #0b110c;
 }
 
+.masthead .run-hud .run-actions {
+  flex: none;
+}
+
 .masthead .run-hud a {
   color: var(--player);
 }
 
 .masthead .run-hud label {
+  flex: 0 1 auto;
+  min-width: 0;
   color: var(--muted);
 }
 
@@ -581,25 +587,20 @@ dialog[data-result="loss"] h2 {
   color: var(--supply);
 }
 
-@media (max-width: 36rem) {
-  .shell {
-    padding-inline: 6px;
+@media (max-width: 48rem) {
+  .masthead {
+    flex-direction: column;
+    align-items: center;
     gap: 6px;
   }
 
-  .masthead {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-  }
-
   .masthead h1 {
-    font-size: 1.7rem;
+    font-size: 1.85rem;
     text-align: center;
   }
 
   .masthead .run-hud {
-    width: 100%;
+    max-width: 100%;
   }
 
   .masthead .run-hud label {
@@ -610,6 +611,26 @@ dialog[data-result="loss"] h2 {
   .masthead .run-hud output {
     width: auto;
     min-width: 0;
+  }
+}
+
+@media (max-width: 36rem) {
+  .shell {
+    padding-inline: 6px;
+    gap: 6px;
+  }
+
+  .masthead {
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .masthead h1 {
+    font-size: 1.7rem;
+  }
+
+  .masthead .run-hud {
+    width: 100%;
   }
 
   .telemetry {
