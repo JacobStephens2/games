@@ -44,7 +44,7 @@ header .run-hud a, .run-hud label, dialog a { color: #d6bbff; }
 :is(header, dialog) button { background: #43315d; }
 body .run-actions .new-seed { background: #e6b5ff; }
 
-main { width: min(100%, 62rem, max(34rem, (100dvh - 228px) * 1.44)); }
+main { width: min(100%, 62rem, max(34rem, (100dvh - 252px) * 1.44)); }
 
 .stats, .stats div, .keys, .keys span, .touch {
   display: flex;
@@ -64,6 +64,16 @@ main { width: min(100%, 62rem, max(34rem, (100dvh - 228px) * 1.44)); }
 .stats svg, .stats img { width: 1.55em; color: #66efff; }
 .stats output { color: #fff; }
 .stats div:last-child output { min-width: 3em; }
+#clock {
+  margin-left: 0.5rem;
+  color: #ffe099;
+  font-variant-numeric: tabular-nums;
+}
+#progress { display: flex; gap: 3px; margin-inline: 0.3rem; transform: skewX(-15deg); }
+#progress i { width: 10px; height: 12px; background: #583e81; }
+#progress .lit { background: #fd94de; box-shadow: 0 0 8px #fe59c555; }
+#loadout { color: #ffa9e7; text-align: center; font-size: 0.9rem; }
+#loadout:not(:empty) { margin-top: 0.5rem; }
 
 .stage {
   position: relative;
@@ -86,6 +96,7 @@ kbd {
 
 #tip { text-align: center; font-size: 0.9rem; color: #c8b8da; margin: 1rem 0 0; }
 #tip span { color: #77f7fc; }
+#tip .hazards { color: #ffb599; }
 .touch { display: none; }
 canvas, .touch, #pad, .touch button {
   touch-action: none;
@@ -94,16 +105,88 @@ canvas, .touch, #pad, .touch button {
   -webkit-tap-highlight-color: transparent;
 }
 dialog {
+  width: min(27rem, 94vw);
+  max-width: 94vw;
   text-align: center;
   border: 2px solid #9362b9;
   color: inherit;
-  background: #241738;
+  background: linear-gradient(#362050, #211536 48%);
+  box-shadow: 0 6px #160d2b, inset 0 3px #ffffff16;
   border-radius: 1rem;
-  padding: 2rem;
+  padding: 1.5rem 1.3rem 0.7rem;
 }
-dialog::backdrop { background: #0b031d99; }
-dialog .run-actions { justify-content: center; margin-top: 1rem; }
+dialog::backdrop { background: #0b031dbf; }
+dialog .eyebrow { color: #93f7ff; text-transform: uppercase; letter-spacing: 0.16em; font-size: 0.76rem; }
+dialog p { margin: 0.5rem 0; }
+#draft { width: min(32rem, 94vw); padding-bottom: 1.4rem; }
+#draft p { font-size: 0.9rem; color: #dbc9f5; }
+#choices { display: grid; gap: 0.75rem; margin-top: 1.3rem; }
+#choices button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 0.9rem;
+  border: 2px solid #815d9f;
+  border-radius: 0.7rem;
+  background: #34254e;
+  color: #e9defd;
+  text-align: left;
+  padding: 0.8rem 1rem;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.88rem;
+  box-shadow: 0 3px #150e24;
+}
+#choices svg {
+  grid-row: span 2;
+  color: var(--accent);
+  width: 2.7rem;
+  padding: 0.45rem;
+  background: #1b102e;
+  border-radius: 0.5rem;
+  box-shadow: 0 2px #74518c;
+}
+#choices strong { color: var(--accent); margin-bottom: 0.2rem; font-size: 1.1rem; }
+#choices button:is(:hover, :focus-visible) { background: #48306a; border-color: #8af9ff; outline: none; }
+dialog .run-actions { justify-content: center; }
 dialog > a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 0.85rem; }
+dl {
+  margin: 1.25rem 0;
+  padding: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: max-content 1fr;
+  text-align: left;
+  background: #140c28;
+  border-radius: 0.6rem;
+  border: 1px solid #54376f;
+}
+dt { color: #d4bde8; }
+dd { margin: 0; text-align: right; }
+dd:last-child { color: #ffade6; }
+#share button, #share a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+#share button {
+  display: flex;
+  width: 100%;
+  background: #8af9ff;
+  color: #171632;
+  font-weight: 800;
+  border: none;
+  border-radius: 0.55rem;
+  box-shadow: 0 3px #3987b8;
+}
+#share button:hover { background: #d3fdff; }
+#share p { margin: 0; color: #8af9ff; }
+#share p:not(:empty) { margin-bottom: 0.7rem; }
+#share textarea { width: 100%; margin-bottom: 0.6rem; }
 
 @media (max-width: 58rem) {
   header { flex-direction: column; gap: 0.65rem; margin-bottom: 0.7rem; }
@@ -179,12 +262,22 @@ dialog > a { display: inline-flex; align-items: center; min-height: 44px; paddin
 }
 
 @media (max-width: 40rem) {
+  #draft h2 { font-size: clamp(2.5rem, 14vw, 3.8rem); }
+  #choices button { padding: 0.75rem; column-gap: 0.7rem; }
   body { background-size: 200% 88%; background-position: right top; }
   header { padding-top: clamp(0.5rem, 5dvh - 1rem, 2rem); }
   header .run-hud { max-width: 100%; }
-  .stats { font-size: clamp(0.7rem, 3.05vw, 0.9rem); gap: 0.8rem; }
+  .stats {
+    flex-wrap: wrap;
+    font-size: clamp(0.7rem, 3.25vw, 0.9rem);
+    gap: 0.6rem;
+    justify-content: space-between;
+  }
+  .stats .round { width: 100%; font-size: 0.95rem; }
+  #clock { margin-left: auto; }
   .stats div { gap: 0.25rem; }
-  .touch { margin-top: clamp(0rem, 15dvh - 5.5rem, 3rem); }
+  .touch { margin-top: clamp(0rem, 12dvh - 5.5rem, 2rem); }
   #tip { line-height: 1.7; font-size: 1rem; }
-  #tip span { display: block; }
+  #tip span:first-child { display: block; }
+  #tip .hazards { display: block; font-size: 0.9rem; }
 }
