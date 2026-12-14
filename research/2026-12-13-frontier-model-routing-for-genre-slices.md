@@ -1,7 +1,7 @@
 # Frontier Model Routing for Genre Slices (Verified Dec 14, 2026)
 
 *Compiled: 2026-12-13 / Verified against live Dec 14, 2026 UTC leaderboards*
-*Context baseline:* Compared against Jacob's Nov 11, 2026 snapshot (`/Users/jacob/syncthing/obsidian/research/2026-11-11-models-on-artificial-analysis-leaderboard.md`), four major frontier releases landed between mid-Nov and mid-Dec 2026: **Gemini 4 Hydrogen** (Nov 12), **GPT-6.2 Astra & GPT-6.2 Sol** (Nov 17), **Gemini 4 Neon** (Nov 18), and **GPT-6.3 Astra** (Dec 11). **Grok 4.7** (Sep 21, 2026, xAI / SpaceXAI) remains xAI's latest publicly released model; Grok 4.8 and Grok 5 are unreleased as of Dec 14, 2026.
+*Context baseline:* Compared against Jacob's Nov 11, 2026 snapshot (`/Users/jacob/syncthing/obsidian/research/2026-11-11-models-on-artificial-analysis-leaderboard.md`), major late-2026 frontier releases include **Muse Wonder Full & Muse Wonder** (Oct 12), **Gemini 4 Carbon** (Oct 28), **Claude Fable 5.2** (Nov 9), **Gemini 4 Hydrogen** (Nov 12), **GPT-6.2 Astra & GPT-6.2 Sol** (Nov 17), **Gemini 4 Neon** (Nov 18), **Muse Ember 1.1** (Dec 8, Meta's newest release), and **GPT-6.3 Astra** (Dec 11). **Grok 4.7** (Sep 21, 2026, xAI / SpaceXAI) remains xAI's latest publicly released model; Grok 4.8 and Grok 5 are unreleased as of Dec 14, 2026.
 
 ---
 
@@ -18,19 +18,24 @@ Aligned with `docs/adr/0001` (Vite + TypeScript workspace, thin Slice Kit, verba
 | **Crown & Frontier: 2D RTS Steering/AI & Box-Select** (`T8`–`T9`, Spec `#37`) | **Gemini 4 Neon (`xhigh`)** or **GPT-6.3 Astra (`max`)** | **Claude Fable 5.2 (`high`)** | **Neon (`xhigh`)** leads AA Coding Agent Index v2.1 (`59`), AutomationBench-AA (`79.3%`), and SWE-Atlas-QnA (`68`) with `85.6%` non-hallucination (30.5m/task) for multi-file simulation+renderer coordination; **GPT-6.3 Astra (`max`)** brings `#1` Game Dev (`1619`) and `#1` TB 4.1 (`68.18%`, 22.7m/task). |
 | **Rift Blade: 2D Boomerang/Dash Brawler & Game Feel** (`T10`–`T11`, Spec `#38`) | **GPT-6.3 Astra (`max`)** | **Claude Opus 5.5 (`max`)** or **Claude Fable 5.2 (`high`)** | Blind human players on DesignArena Game Dev favored **GPT-6.3 Astra (`max`)** overwhelmingly (**1619 Elo, 86.1% WR** across 497 battles vs. Fable 5.2 `1506` / `76.4%` and Opus 5.5 `1426` / `66.5%`). **Opus 5.5** (`#1` DesignArena Agentic composite `1453`, `#1` Code2Video-AA `1536`) is a strong polish/feel alternative. |
 
-### Optimal 3-Subscription Parallel Fleet Plan (Zero Quota Bottleneck)
+### Optimal 3-Subscription Parallel Fleet Plan (+ 4th Meta Muse Specialist Lane)
 
 Because `T1` unblocks all five slices (`T2/T3`, `T4/T5`, `T6/T7`, `T8/T9`, `T10/T11`) to run concurrently:
 
 1. **OpenAI / Codex — `GPT-6.3 Astra (max)`:** Run **`T1` Foundation** first, then **`Deep Vein` (`T4`–`T5`)** and **`Rift Blade` (`T10`–`T11`)**.
 2. **Anthropic / Claude Code — `Claude Fable 5.2 (high / xhigh)`** *(fallback `Claude Opus 5.5 max`)*: Run **`Breach Line` (`T6`–`T7`)** and **`Beltline` (`T2`–`T3`)**.
 3. **Google / Antigravity CLI — `Gemini 4 Neon (xhigh)`** *(fallback `Gemini 4 Carbon high`)*: Run **`Crown & Frontier` (`T8`–`T9`)** (or swap with *Beltline* if you want Neon on Factory and Astra on RTS).
+4. **4th-Subscription Specialist Lane — Meta / `Muse Code` (`Muse Wonder Full max`):** **Do NOT assign any Meta Muse model as the primary builder for `T1` or the 5 core simulation/game-loop slices**—even `Muse Wonder Full (max)` trails the top 3 subscriptions by **10–15 pts** on AA Intelligence Index (**50** vs. **60–65**), **7–11 pts** on FrontierCode 2.0 (**37.8%** model / **35.0%** agent vs. **44.4%–49.1%**), **6–12 pts** on Terminal-Bench 4.1 (**55.6%–59.6%** vs. **61.2%–68.2%**), **95–208 Elo** on DesignArena Game Dev HTML (**1411** vs. Astra **1619** & Fable **1506**), and **381 Elo** on Blender 3D (**1196** vs. Astra **1577**). Instead, use your Muse Code subscription selectively in three verified high-leverage niches:
+   - **Codebase Q&A, Architecture Audits & PR Review:** `Muse Code - Muse Wonder Full (Max)` ranks **`#1` overall on `SWE-Atlas-QnA-AA` (`68.82%`)** on AA Coding Agent Index v2.1 (Index **54**, `#4` top-harness summary) paired with **82.44%** AA-Omniscience non-hallucination (far cleaner than Fable 5.2 `40.73%` and GPT-6.3 Astra `36.00%`).
+   - **Static HTML/CSS Catalog & Launcher Polish:** Meta sweeps **DesignArena Website HTML Non-Agentic** (**`#1` Muse Wonder Full `1367 ±8.1`**, **`#2` Muse Wonder `1361 ±4.5`**, **`#5` Muse Ember 1.1 `1344 ±9.6`**) and **ties Claude Fable 5.2 for `#1` on DesignArena HTML Composite (`1461 ±6.1`)**—ideal for offloading `Catalog` HTML/CSS presentation polish without burning Codex/Claude/Antigravity quota.
+   - **Optional 3D Reference/Prop Assets:** Muse Code subscriptions include native Muse Image & 3D mesh generation if *Deep Vein* ever expands beyond procedural Three.js geometry.
 
 ### Critical Quota, Effort-Tier & Skip Rules
 
 - **Skip `Grok 4.7 (xhigh)` for `thirdshift`:** Strictly dominated on every metric relevant to building Genre Slices—AA Intel Index **35 (`#56`)**, Coding Agent Index **42 (`#9`)**, FrontierCode 2.0 **28.9%**, Terminal-Bench 4.1 **24.2%** (`38.79%` native `#37`), AA-3D **992 (`#23`)**, and DesignArena Game Dev **1278 (`#42`)**—while burning **$12.43–$15.35/task**.
+- **Skip standard `Muse Wonder (1.0)` & run `Muse Wonder Full` at `max` effort:** `Muse Wonder (1.0)` is strictly dominated by `Muse Wonder Full` (available in Power/Max Muse Code plans) and is outperformed on AA Coding Agent Index v2.1 (**46** vs. **44**) and native `tbench.ai` (**47.27%** vs. **46.97%**) by **`Muse Ember 1.1`** at ~1/75th–1/95th the cost (`$0.08–$0.10` vs. `$7.43–$7.59`). Always set `Muse Wonder Full` to **`max`** effort (lower effort hurts coding sharply: `Muse Wonder` drops `53.5%` → `38.4%` TB 4.1 from `max` to `high`), and note Muse Code shows a `0.5%–1.5%` AA TB 4.1 reward-hacking flag rate (vs. `0.0%` for Codex/Claude Code/Antigravity Neon).
 - **Prefer `Claude Fable 5.2 (high)` or `(xhigh)` over `(max)` by default:** On Artificial Analysis, Fable 5.2 **`high`** scores **49.1%** on FrontierCode 2.0 vs. **`max`** at **48.8%**, at roughly **1/3 the cost** ($9.08 vs $26.54 AA/task) and **~10× faster time-to-first-answer-token** (30.0s vs 273.6s). Reserve `max` for stuck root-cause bugs, or use **Opus 5.5 (`max`)** as Anthropic's own recommended daily workhorse.
-- **Fast support/verification sub-workers:** Use **GPT-6.2 Sol (`max`)** (`$1.01` AA/task, `$1.06` TB 4.1 trial, `#3` AA-3D `1259`, `1429` Game Dev) or **Gemini 4 Hydrogen (`xhigh`)** (`197 tok/s`, **91.5%** non-hallucination) for test expansion, refactors, or secondary verification.
+- **Fast support/verification sub-workers:** Use **GPT-6.2 Sol (`max`)** (`$1.01` AA/task, `$1.06` TB 4.1 trial, `#3` AA-3D `1259`, `1429` Game Dev) or **Gemini 4 Hydrogen (`xhigh`)** (`197 tok/s`, **91.5%** non-hallucination) for test expansion, refactors, or secondary verification; **`Muse Ember 1.1 (max)`** (`$0.077`/AA task, `172 tok/s`, `$0.07/$0.35` per 1M, free on Meta Model API thru Dec 15, 2026) is an ultra-cheap backup for boilerplate UI mockups.
 
 ---
 
@@ -48,9 +53,15 @@ Because `T1` unblocks all five slices (`T2/T3`, `T4/T5`, `T6/T7`, `T8/T9`, `T10/
 | **GPT-6.2 Sol** *(Max)* | **57** (`57.26`, `#14`) | 44.4% (--) | 60.1% (60.1%) | 67.6% | 1607 | 71.3% | 64.0% (--) | 30.0% | 62.5% (--) | 40 (61.63% / 44.57%) | 1549 | -- | -- |
 | **Claude Sonnet 5.5** *(Max)* | **55** (`54.73`, `#20`) | 41.9% (45.8%) | 65.2% (63.6%) | 53.3% | **1805** | 71.8% | 53.3% (55.0%) | 25.8% | 59.0% (31.4%) | 30 (51.47% / 56.73%) | 1838 | 82.7% | 61.0% |
 | **Gemini 4 Hydrogen** *(Xhigh)* | **54** (`54.07`, `#22`) | 39.0% (--) | 55.1% (53.5%) | 49.5% | 1562 | 76.1% | 58.8% (--) | 27.6% | 66.0% (--) | 46 (50.47% / **91.52%**) | -- | -- | -- |
+| **Muse Wonder Full** *(Max)* | **50** (`49.93`, `#29`) | 37.8% (44.9%) | 55.6% (57.1%) | 37.1% | 1729 | 71.3% | 48.5% (53.6%) | **32.6%** | 56.5% (32.9%) | 31 (40.97% / 82.44%) | 1857 | 83.7% | 62.6% |
+| **Muse Wonder** *(Max)* | **44** (`43.73`, `#37`) | 27.9% (46.5%) | 53.5% (52.0%) | 25.7% | 1659 | 68.1% | 39.0% (50.1%) | 30.6% | 50.5% (28.3%) | 25 (38.03% / 79.13%) | 1770 | 80.7% | 60.3% |
+| **Muse Ember 1.1** *(Max)* | **41** (`40.76`, `#46`) | 29.7% (--) | 54.0% (--) | 27.1% | 1568 | 71.6% | 29.0% (--) | 27.4% | 46.5% (--) | 7 (24.97% / 75.83%) | -- | -- | -- |
+| **Muse Wonder** *(High)* | **41** (`40.53`, `#48`) | 26.6% (--) | 38.4% (38.4%) | 21.9% | 1607 | 67.2% | 34.5% (--) | 29.2% | 51.0% (--) | 25 (38.20% / 77.83%) | -- | -- | -- |
 | **Grok 4.7** *(Xhigh)* | **35** (`35.37`, `#56`) | 28.9% (33.8%) | 24.2% (25.8%) | 11.4% | 1630 | 65.6% | 23.2% (43.1%) | 20.0% | 33.5% (17.7%) | 31 (42.70% / 79.99%) | 1719 | 76.7% | 57.4% |
+| **Muse Spark Open** *(Xhigh)* | **25** (`24.88`, `#84`) | 7.6% (27.6%) | 8.1% (8.1%) | 1.9% | 1281 | 49.7% | 26.3% (43.9%) | 18.6% | 29.5% (14.9%) | 26 (42.03% / 72.00%) | 1401 | 78.3% | 58.4% |
+| **Muse Glimmer** *(High)* | **6** (`6.31`, `#127`) | 1.3% (13.9%) | 0.5% (0.5%) | 0.0% | 487 | 6.8% | 9.1% (22.0%) | 10.0% | 7.0% (2.6%) | -32 (27.97% / 16.43%) | 795 | 83.3% | 44.9% |
 
-*(Note: `Claude Fable 5.2 (High)` scores `49.1%` on FrontierCode-AA 2.0 (`#1`), vs. `48.8%` on `Max`.)*
+*(Notes: `Claude Fable 5.2 (High)` scores `49.1%` on FrontierCode-AA 2.0 (`#1`), vs. `48.8%` on `Max`. Deprecated Muse releases under `Status: All` include `Muse Spark 1.3 (Max)` at `37` Index / `23.1%` FC 2.0 / `33.3%` TB 4.1 and `Muse Ember 1.0 (Max)` at `36` Index / `27.0%` FC 2.0 / `41.9%` TB 4.1; `Llama 4 Maverick` & `Scout` both score `0.0%` on TB 4.1.)*
 
 ---
 
@@ -66,9 +77,16 @@ Because `T1` unblocks all five slices (`T2/T3`, `T4/T5`, `T6/T7`, `T8/T9`, `T10/
 | **Claude Code - Claude Sonnet 5.5 (max)** | **56** | 39 | **66** | 64 | $11.40 / 1.4h | 63.94% ±3.00 (#6) | $22.22 / 123.9m |
 | **Antigravity CLI - Gemini 4 Carbon (high)** | **55** | 38 | 65 | 64 | $9.75 / 33.6m | 64.55% ±3.23 (#5) | **$4.12 / 58.3m** |
 | **Codex - GPT-6.3 Astra (max)** | **55** | 45 | **66** | 55 | $6.20 / 22.7m | **68.18% ±2.10 (#1)** | **$5.01 / 25.3m** |
+| **Muse Code - Muse Wonder Full (max)** | **54** | 35 | 60 *(59.6%)* | **69** *(68.82% #1)* | -- *(sub only)* / 33.7m | *Not listed* | -- |
 | **Antigravity CLI - Gemini 4 Hydrogen** *(AA: xhigh; TB: high)* | **52** | 37 | 60 | 60 | $4.45 / 32.1m | 56.36% ±2.97 (#17) | $2.38 / 32.1m |
 | **Codex - GPT-6.2 Sol** *(AA: xhigh; TB: max)* | **50** | 40 | 58 | 51 | **$0.90 / 12.6m** | 61.52% ±2.75 (#8) | **$1.06 / 20.2m** |
+| **Muse Code - Muse Ember 1.1 (max)** | **46** | 28 *(27.6%)* | 49 *(49.0%)* | 61 *(61.3%)* | **$0.08 / 20.3m** | 47.27% ±3.64 (#28) | **$0.10 / 70.1m** |
+| **Muse Code - Muse Wonder (max)** | **44** | 24 *(24.4%)* | 47 *(47.5%)* | 62 *(61.6%)* | $7.59 / 27.2m | 46.97% ±3.78 (#29) | $7.43 / 47.1m |
 | **Grok Build - Grok 4.7 (xhigh)** | **42** | 30 | 32 | 63 | $15.35 / 36.6m | 38.79% ±3.59 (#37) | $11.16 / -- |
+| **Muse Code - Muse Ember (max)** | **40** | 21 *(20.8%)* | 43 *(43.4%)* | 55 *(54.8%)* | $0.22 / 19.9m | 30.61% ±3.80 (#45) | $0.48 / 38.1m |
+| **Muse Code - Muse Spark 1.3 (max)** | **37** | 22 *(21.9%)* | 30 *(29.8%)* | 59 *(58.6%)* | $4.34 / 24.4m | 14.85% ±3.00 (#59) | $0.00 / 72.4m |
+
+*(Note: Muse Code runs report `0.5%–1.5%` AA Terminal-Bench 4.1 reward-hacking flags vs. `0.0%` for Codex, Claude Code, and Antigravity Neon, and average ~200 steps/task on Wonder Full vs. 90–95 steps for GPT-6.3 Astra and Fable 5.2 xhigh.)*
 
 ---
 
@@ -86,7 +104,12 @@ Because `T1` unblocks all five slices (`T2/T3`, `T4/T5`, `T6/T7`, `T8/T9`, `T10/
 | **GPT-6.2 Sol** *(max)* | 66 | **10.2** | 105.42 | 1M | **$1.01** | $2.00 / $10.00 | $0.10 / $2.50 |
 | **Claude Sonnet 5.5** *(max)* | 153 | 31.1 | 291.23 | 1M | $10.02 | $2.00 / $10.00 | $0.10 / $2.50 |
 | **Gemini 4 Hydrogen** *(xhigh)* | **197** | 13.1 | 39.92 | 1M | $3.16 | $1.50 / $7.50 | $0.075 / -- |
-| **Grok 4.7** *(xhigh)* | 100 | 17.5 | **36.69** | 500k | $12.43 | $2.00 / $6.00 | $0.50 / -- |
+| **Muse Wonder Full** *(max)* | -- | -- | -- | 1M | -- *(sub only)* | -- *(no public API)* | -- / -- |
+| **Muse Wonder** *(max / high)* | 116 *(113)* | 13.8 *(10.0)* | 22.30 *(12.52)* | 1M | $6.95 *($4.56)* | $4.00 / $20.00 | $0.20 / -- |
+| **Muse Ember 1.1** *(max)* | 172 | **9.3** | 19.63 | 1M | **$0.077** | **$0.07 / $0.35** | **$0.002** / -- |
+| **Muse Spark Open** *(xhigh)* | 195 | 5.7 | **8.39** | 1M | $1.77 | $1.25 / $4.25 | $0.15 / -- |
+| **Muse Glimmer** *(high)* | 93 | 4.7 | 13.93 | 128k | $0.15 | $0.30 / $1.20 | $0.04 / -- |
+| **Grok 4.7** *(xhigh)* | 100 | 17.5 | 36.69 | 500k | $12.43 | $2.00 / $6.00 | $0.50 / -- |
 
 ---
 
@@ -104,9 +127,13 @@ Because `T1` unblocks all five slices (`T2/T3`, `T4/T5`, `T6/T7`, `T8/T9`, `T10/
 | **GPT-6.2 Sol** | 1259 ±28 (#3) | -- | 63% / -- / -- | 44 (#8) | 1297 (#14) | -- | -- | 1429 ±11.4 (#5/#6) | -- | 1452 ±17.3 (#4) / -- |
 | **Claude Sonnet 5.5** | 1204 ±28 (#5) | 1443 (#2) | 60% / 52% / -- | 43 (#9) | 1300 (#13) | 1417 ±17.8 (#4) | 1281 (#11) | 1415 ±7.2 (#7/#8) | -- | 1392 ±9.2 (#15/#16) / -- |
 | **Gemini 4 Hydrogen** | 1196 ±29 (#8) | -- | -- / -- / -- | 43 (#10) | 1278 (#23) | -- | -- | 1321 ±7.3 (#21/#22) | -- | 1394 ±12.9 (#14/#15) / -- |
+| **Muse Wonder Full** | -- | -- | -- / -- / -- | 42 (#13, 63.3% WR) | 1291 ±6.8 (#16/#18) | 1384 ±14.1 (#9) | 1301 ±13.2 (#6/#7) | 1411 ±8.8 (#8/#9, **#1 Website HTML 1367 ±8.1**) | -- | 1408 ±14.4 (#10/#11) / 1196 ±23.7 (#9/#13) |
+| **Muse Wonder** *(max)* | -- | 997 ±20 (#20) | 55% / 47% / 84%* | 32 (#30, 56.1% WR) | 1191 ±7.5 (#52/#59) | -- | 1243 ±12.8 (#18/#21) | 1385 ±7.1 (#12/#13, **#2 Website HTML 1361 ±4.5**) | -- | 1405 ±7.6 (#11/#12) / 1097 ±19.8 (#15/#19) |
+| **Muse Ember 1.1** | 1150 ±24.5 (#10) | -- | -- / -- / -- | -- | 1248 ±13.4 (#34/#39) | -- | -- | 1376 ±15.1 (#15/#16, **#5 Website HTML 1344 ±9.6**) | -- | 1371 ±30.8 (#16/#17) / -- |
+| **Muse Spark 1.3** *(max)* | 1032 ±27 (#16) | 1019 ±20 (#17) | -- / -- / -- | 36 (#21, xhigh) | 1285 ±3.4 (#19/#21) | 1358 ±5.8 (#14) | 1257 ±6.8 (#14/#16) | 1315 ±4.3 (#22/#23) | -- *(Godot: 1205 #10)* | 1351 ±6.6 (#19/#20) / 1074 ±18.4 (#20/#24 xhigh) |
 | **Grok 4.7** | 992 ±27 (#23) | 1127 (#8) | 38% / 40% / -- | 37 (#20) | 1270 (#27) | 1326 ±19.0 (#19) | -- | 1278 ±9.0 (#39/#42) | -- | 1226 ±16.8 (#48/#54) / -- |
 
-*\*Note: DesignArena sub-boards report slightly shifted ordinal ranks between `intelligence.ai` and `designarena.ai` aliases depending on tie/filter cutoff; Elo and CI values above match both directly observed captures. Non-9-model #1 leaders noted where relevant (`GPT-6.2 Astra` #1 on AA-3D at `1318 ±31`; `GPT-6 Astra (max)` #1 on DesignArena Website Frontend Agentic at `1343` and 3D HTML at `1503`).*
+*\*Note: DesignArena sub-boards report slightly shifted ordinal ranks between `intelligence.ai` and `designarena.ai` aliases depending on tie/API-only filters; Elo and CI values above match both directly observed captures. Non-9-model #1 leaders noted where relevant (`GPT-6.2 Astra` #1 on AA-3D at `1318 ±31`; `GPT-6 Astra (max)` #1 on DesignArena Website Frontend Agentic at `1343` and 3D HTML at `1503`). On `Muse Wonder`, `MMMU-Pro 84%` is `High` effort while `VIALS-AA 55%` / `MKA 47%` are `Max`. On **DesignArena HTML Composite (`/leaderboard/code/code`)**, `Muse Wonder Full` ties `Claude Fable 5.2` for **`#1` (`1461 ±6.1` vs. `1461 ±5.8`)**, and sweeps **Website HTML Non-Agentic (`/leaderboard/code/website`)** (`#1` Wonder Full `1367 ±8.1`, `#2` Wonder `1361 ±4.5`, `#5` Ember 1.1 `1344 ±9.6` at `$0.015`). On **Three.js Agentic Game Dev**, Wonder Full / Wonder / Ember 1.1 are unlisted (only older `Muse Spark 1.1` `1130` & `1.2` `1126`).*
 
 ### Additional Vendor Primary Benchmarks (Verified Dec 11–Nov 18 Releases)
 
@@ -123,25 +150,31 @@ Because `T1` unblocks all five slices (`T2/T3`, `T4/T5`, `T6/T7`, `T8/T9`, `T10/
   - **Carbon (Oct 28, 2026):** **0.0%** successful benchmark-cheating rate on Terminal-Bench 4.0 (0.4% attempts); WebDev Arena **1768** (`#4` at launch).
   - **Hydrogen (Nov 12, 2026):** Paired with Carbon/Neon as an Antigravity Orchestrator sub-worker/verifier, cutting quota by 24% and runtime by 19%.
 
+- **Meta Muse (`Muse Wonder Full`, `Muse Wonder`, `Muse Ember 1.1`, `dev.meta.ai`):**
+  - **Ember 1.1 (Dec 8, 2026):** Released as an ultra-low-cost tier (`$0.07 / $0.35` per 1M, free on Meta Model API thru Dec 15, 2026); Meta reports `Vals Index 61.7%` and `Arena-3D 1,690` against lightweight peers (`Claude Haiku 5.5`, `GPT-6 Luna`).
+  - **Wonder Full (Oct 12, 2026, Muse Code subscription-only):** Meta's launch post compared against Oct-era baselines (`Claude Fable 5.1`, `GPT-6 Astra`, `Claude Opus 5.5`) prior to `Fable 5.2`, `GPT-6.3 Astra`, and `Gemini 4 Neon`.
+
 ---
 
 ## 6. Open Items
 
 1. **LMArena / Arena.ai WebDev Arena (`https://arena.ai/leaderboard/code/webdev`):** Cloudflare security verification ("Performing security verification") blocked both plain HTTP and the browser check; not bypassed per workstation/policy rules.
-2. **GPT-6.3 Astra pending 3D/WebDev sub-boards:** Launched Dec 11, 2026—not yet listed on `AA-3D`, `DesignArena Agentic WebDev`, `DesignArena Three.js Agentic`, or `DesignArena 3D HTML` as of Dec 14, 2026. Recommendation for *Deep Vein* relies on its directly verified `#1` sweeps on DesignArena Game Dev (`1619`) and Blender 3D (`1577`) plus `GPT-6.2 Astra`'s `#1` on AA-3D (`1318`).
-3. **Grok 4.8 / Grok 5:** Unreleased as of Dec 14, 2026.
+2. **GPT-6.3 Astra pending 3D/WebDev sub-boards:** Launched Dec 11, 2026—not yet listed on `AA-3D`, `DesignArena Agentic WebDev`, `DesignArena Three.js Agentic`, `DesignArena Website HTML`, or `DesignArena 3D HTML` as of Dec 14, 2026. Recommendation for *Deep Vein* relies on its directly verified `#1` sweeps on DesignArena Game Dev (`1619`) and Blender 3D (`1577`) plus `GPT-6.2 Astra`'s `#1` on AA-3D (`1318`).
+3. **Muse Wonder Full (`muse-wonder-full-1.0`) subscription-only telemetry gaps:** No public API (`tok/s`, `TTFAT`, `$/task`), and unlisted on `tbench.ai`, `AA-3D`, `Code2Video-AA`, and `DesignArena Three.js Agentic Game Dev` as of Dec 14, 2026 (`Muse Wonder` is also unlisted on `AA-3D` and `DesignArena Fullstack Agentic WebDev`).
+4. **Grok 4.8 / Grok 5:** Unreleased as of Dec 14, 2026.
 
 ---
 
 ## 7. Verified Primary Sources
 
-- Artificial Analysis Models Leaderboard & Intelligence Index v5.0.2: `https://artificialanalysis.ai/leaderboards/models`, `https://artificialanalysis.ai/#intelligence`
-- Artificial Analysis Coding Agent Index v2.1 & Methodology: `https://artificialanalysis.ai/agents/coding-agents`, `https://artificialanalysis.ai/methodology/coding-agents-benchmarking`
+- Artificial Analysis Models Leaderboard & Intelligence Index v5.0.2: `https://artificialanalysis.ai/leaderboards/models`, `https://artificialanalysis.ai/#intelligence`, `https://artificialanalysis.ai/models/muse-wonder-full`, `https://artificialanalysis.ai/models/muse-wonder`, `https://artificialanalysis.ai/models/muse-ember-1-1`, `https://artificialanalysis.ai/models/muse-ember`, `https://artificialanalysis.ai/models/muse-spark-1-3`
+- Artificial Analysis Coding Agent Index v2.1 & Methodology: `https://artificialanalysis.ai/agents/coding-agents`, `https://artificialanalysis.ai/agents/coding-agents/muse-code`, `https://artificialanalysis.ai/methodology/coding-agents-benchmarking`
 - Artificial Analysis AA-3D & Code2Video-AA: `https://artificialanalysis.ai/evaluations/aa-3d`, `https://artificialanalysis.ai/evaluations/code2video-aa`
 - Terminal-Bench 4.1 Leaderboard: `https://www.tbench.ai/`
-- DesignArena / Intelligence.ai Leaderboards: `https://intelligence.ai/leaderboard`, `https://intelligence.ai/leaderboard/code/overall-agentic`, `https://intelligence.ai/leaderboard/code/webapps`, `https://intelligence.ai/leaderboard/code/website`, `https://intelligence.ai/leaderboard/code/game-dev`, `https://intelligence.ai/leaderboard/code/agentic-game-dev`, `https://intelligence.ai/leaderboard/code/3d-design`, `https://www.designarena.ai/leaderboard`
+- DesignArena / Intelligence.ai Leaderboards: `https://intelligence.ai/leaderboard`, `https://intelligence.ai/leaderboard/code/overall-agentic`, `https://intelligence.ai/leaderboard/code/fullstack`, `https://intelligence.ai/leaderboard/code/webapps`, `https://intelligence.ai/leaderboard/code/website`, `https://intelligence.ai/leaderboard/code/code`, `https://intelligence.ai/leaderboard/code/game-dev`, `https://intelligence.ai/leaderboard/code/agentic-game-dev`, `https://intelligence.ai/leaderboard/code/3d-design`, `https://intelligence.ai/leaderboard/code/blender`, `https://intelligence.ai/leaderboard/code/godot-game-dev`, `https://www.designarena.ai/leaderboard`
 - OpenAI — *Introducing GPT-6.3 Astra* (Dec 11, 2026) & API Docs: `https://openai.com/index/introducing-gpt-6-3-astra/`, `https://developers.openai.com/api/docs/models/gpt-6.3-astra.md`, `https://developers.openai.com/api/docs/models/gpt-6.2-sol.md`, `https://deploymentsafety.openai.com/gpt-6-2-astra-sol/gpt-6-2-astra-sol.pdf`
 - Anthropic — *Claude Fable 5.2*, *Opus 5.5*, *Sonnet 5.5*: `https://www.anthropic.com/claude-fable-and-mythos-5-2`, `https://www.anthropic.com/claude-opus-5-5`, `https://www.anthropic.com/claude-sonnet-5-5`
 - Google DeepMind — *Gemini 4 Neon*, *Hydrogen*, *Carbon*: `https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/`, `https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-hydrogen/`, `https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-carbon/`
+- Meta AI / Muse — *Muse Wonder*, *Muse Ember 1.1* & Developer Docs: `https://research.meta.ai/blog/introducing-muse-wonder/`, `https://research.meta.ai/blog/muse-ember-1-1`, `https://dev.meta.ai/models/muse-wonder`, `https://dev.meta.ai/models/muse-ember`, `https://dev.meta.ai/docs/models`, `https://dev.meta.ai/docs/choose-a-model`, `https://dev.meta.ai/docs/pricing-rate-limits`, `https://dev.meta.ai/docs/muse-code/subscriptions`
 - xAI / SpaceX Super Intelligence — *Grok 4.7* (Sep 21, 2026): `https://spacexsi.com/news/grok-4-7`
 - Prior snapshot: `/Users/jacob/syncthing/obsidian/research/2026-11-11-models-on-artificial-analysis-leaderboard.md`
