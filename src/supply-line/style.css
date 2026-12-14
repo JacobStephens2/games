@@ -1,0 +1,649 @@
+@import "@fontsource/jersey-10/latin-400.css";
+@import "@fontsource-variable/space-grotesk";
+
+:root {
+  color-scheme: dark;
+  --page: #141c15;
+  --surface: #212c20;
+  --surface-hi: #2b3a29;
+  --edge: #465644;
+  --ink: #f4efdb;
+  --muted: #bdc7b0;
+  --supply: #efc77f;
+  --player: #bce690;
+  --enemy: #ff9b80;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--page);
+  color: var(--ink);
+  font: 500 1rem "Space Grotesk Variable", system-ui, sans-serif;
+}
+
+.shell {
+  width: 100%;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  justify-items: center;
+  padding: max(8px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+  gap: 8px;
+}
+
+.masthead {
+  width: min(100%, 44rem);
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.masthead h1 {
+  margin: 0;
+  font: 400 clamp(1.85rem, 4.5vw, 2.5rem) / 0.95 "Jersey 10", monospace;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--supply);
+  text-shadow: 0 2px #0b110c;
+  white-space: nowrap;
+}
+
+/* Theme the shared Slice Kit Run HUD to Supply Line's frontier palette */
+.masthead .run-hud {
+  position: static;
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  background: #1b251be8;
+  border-color: var(--edge);
+  box-shadow: 0 2px #0b110c;
+}
+
+.masthead .run-hud a {
+  color: var(--player);
+}
+
+.masthead .run-hud label {
+  color: var(--muted);
+}
+
+.masthead .run-hud output {
+  color: var(--ink);
+}
+
+.masthead .run-hud button,
+dialog .run-actions button {
+  background: #2f3f2d;
+  color: var(--ink);
+}
+
+.masthead .run-hud .run-actions .new-seed,
+dialog .run-actions .new-seed {
+  background: var(--player);
+  color: #131c14;
+}
+
+.masthead .run-hud :is(a, button):hover,
+dialog .run-actions button:hover {
+  background: var(--supply);
+  color: #131c14;
+}
+
+.masthead .run-hud :is(a, button):focus-visible,
+dialog .run-actions button:focus-visible {
+  outline: 2px solid var(--supply);
+  outline-offset: 2px;
+}
+
+.game {
+  width: min(100%, 36rem);
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.economy {
+  padding: 8px 11px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.supply-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.84rem;
+  margin-bottom: 5px;
+}
+
+.supply-readout label {
+  font-weight: 700;
+}
+
+.supply-total {
+  font-variant-numeric: tabular-nums;
+}
+
+#supply {
+  color: var(--supply);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+#supply-cap {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+#mills {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#income {
+  margin-left: auto;
+  color: var(--player);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  appearance: none;
+  background: #101711;
+  color: var(--supply);
+}
+
+progress::-webkit-progress-bar {
+  background: #101711;
+}
+
+progress::-webkit-progress-value {
+  background: currentColor;
+}
+
+progress::-moz-progress-bar {
+  background: currentColor;
+}
+
+.telemetry {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--surface);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pill-enemy {
+  border-color: rgba(255, 155, 128, 0.45);
+  color: var(--enemy);
+}
+
+.pill-player {
+  border-color: rgba(188, 230, 144, 0.45);
+  color: var(--player);
+}
+
+.pill output {
+  color: var(--ink);
+  font-family: ui-monospace, monospace;
+}
+
+.flag-pips {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.flag-pip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: #1a241b;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.flag-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e6dbb8;
+  flex: none;
+}
+
+.flag-pip[data-owner="player"] {
+  border-color: rgba(188, 230, 144, 0.55);
+  color: var(--player);
+}
+
+.flag-pip[data-owner="player"] .flag-dot {
+  background: var(--player);
+}
+
+.flag-pip[data-owner="enemy"] {
+  border-color: rgba(255, 155, 128, 0.55);
+  color: var(--enemy);
+}
+
+.flag-pip[data-owner="enemy"] .flag-dot {
+  background: var(--enemy);
+}
+
+.board {
+  position: relative;
+  min-height: 0;
+  border: 1px solid #52614a;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #263423;
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+#lane {
+  display: block;
+  position: absolute;
+  inset: 0;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+#hint {
+  position: absolute;
+  z-index: 2;
+  top: 90px;
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  margin: 0;
+  padding: 4px 11px;
+  border: 1px solid #77896b;
+  border-radius: 20px;
+  background: #19241be8;
+  color: var(--ink);
+  font-size: clamp(0.68rem, 2.8vw, 0.8rem);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.orders {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.orders button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-height: 76px;
+  min-width: 0;
+  padding: 6px 2px;
+  color: var(--ink);
+  border: 1px solid #738569;
+  border-radius: 9px;
+  background: linear-gradient(#384735, #273627);
+  font: 700 clamp(0.68rem, 2.9vw, 0.86rem) / 1.15 "Space Grotesk Variable", system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  transition: transform 70ms ease, border-color 100ms ease, background 100ms ease;
+}
+
+.orders button:hover:not(:disabled) {
+  border-color: var(--supply);
+  background: linear-gradient(#42553f, #2f422f);
+}
+
+.orders button:active:not(:disabled),
+.orders button.hotkey-flash {
+  background: #476141;
+  border-color: var(--player);
+  transform: translateY(1px);
+}
+
+.orders button:disabled {
+  background: #1d261e;
+  border-color: #3f4d3b;
+  color: var(--muted);
+  cursor: default;
+}
+
+.orders button:focus-visible {
+  outline: 2px solid var(--supply);
+  outline-offset: 2px;
+}
+
+.hotkey {
+  position: absolute;
+  top: 5px;
+  left: 6px;
+  padding: 1px 5px;
+  border: 1px solid #65785d;
+  border-radius: 4px;
+  background: #162017;
+  color: var(--supply);
+  font: 700 0.65rem / 1.2 ui-monospace, monospace;
+}
+
+.orders button:disabled .hotkey {
+  color: #798773;
+  border-color: #3a4737;
+}
+
+.cost {
+  color: var(--supply);
+  font-size: 0.66rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders button:disabled .cost {
+  color: var(--muted);
+}
+
+.glyph {
+  width: 21px;
+  height: 19px;
+  background: var(--supply);
+}
+
+.orders button:disabled .glyph {
+  background: #778571;
+}
+
+.mill-glyph {
+  clip-path: polygon(45% 0, 55% 0, 55% 44%, 100% 44%, 100% 56%, 55% 56%, 62% 100%, 38% 100%, 45% 56%, 0 56%, 0 44%, 45% 44%);
+}
+
+.skirmisher-glyph {
+  clip-path: polygon(50% 0, 99% 60%, 64% 60%, 64% 100%, 36% 100%, 36% 60%, 1% 60%);
+}
+
+.vanguard-glyph {
+  clip-path: polygon(8% 0, 92% 0, 92% 63%, 50% 100%, 8% 63%);
+}
+
+.fortify-glyph {
+  clip-path: polygon(0 8%, 21% 8%, 21% 38%, 40% 38%, 40% 8%, 60% 8%, 60% 38%, 79% 38%, 79% 8%, 100% 8%, 100% 100%, 0 100%);
+}
+
+/* End-of-Run scorecard dialog */
+dialog {
+  width: min(24rem, calc(100vw - 20px));
+  max-width: calc(100vw - 20px);
+  padding: 18px 16px 12px;
+  border: 1.5px solid #6b7d60;
+  border-radius: 14px;
+  background: linear-gradient(#273526, #1b241b 55%);
+  color: var(--ink);
+  box-shadow: 0 10px 28px rgba(6, 10, 7, 0.8);
+  text-align: center;
+}
+
+dialog::backdrop {
+  background: rgba(11, 17, 12, 0.8);
+}
+
+dialog .eyebrow {
+  color: var(--supply);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+dialog h2 {
+  margin: 4px 0 2px;
+  font: 400 2.6rem / 1 "Jersey 10", monospace;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+dialog[data-result="win"] h2 {
+  color: var(--player);
+}
+
+dialog[data-result="loss"] h2 {
+  color: var(--enemy);
+}
+
+#result-detail {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.run-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+
+.run-stats div {
+  padding: 6px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: #141c15;
+}
+
+.run-stats .stat-wide {
+  grid-column: 1 / -1;
+}
+
+.run-stats dt {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.run-stats dd {
+  margin: 2px 0 0;
+  color: var(--supply);
+  font-size: 0.96rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+#result-share {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+#result-share button,
+#result-share a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font: 700 0.88rem "Space Grotesk Variable", system-ui, sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+#result-share button {
+  border: 0;
+  background: var(--supply);
+  color: #141c15;
+}
+
+#result-share button:hover {
+  background: #f8daa0;
+}
+
+#result-share a {
+  border: 1px solid #6b7d60;
+  background: #2b3a29;
+  color: var(--player);
+}
+
+#result-share a:hover {
+  background: #384c35;
+}
+
+#result-share p[role="status"] {
+  margin: 0;
+  color: var(--player);
+  font-size: 0.78rem;
+}
+
+#result-share p[role="status"]:empty {
+  display: none;
+}
+
+#result-share textarea {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: #101711;
+  color: var(--ink);
+  font: 0.76rem / 1.35 ui-monospace, monospace;
+}
+
+#result-actions {
+  margin-bottom: 6px;
+}
+
+#result-actions .run-actions {
+  justify-content: center;
+}
+
+.catalog-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 12px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.catalog-link:hover {
+  color: var(--supply);
+}
+
+@media (max-width: 36rem) {
+  .shell {
+    padding-inline: 6px;
+    gap: 6px;
+  }
+
+  .masthead {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .masthead h1 {
+    font-size: 1.7rem;
+    text-align: center;
+  }
+
+  .masthead .run-hud {
+    width: 100%;
+  }
+
+  .masthead .run-hud label {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .masthead .run-hud output {
+    width: auto;
+    min-width: 0;
+  }
+
+  .telemetry {
+    gap: 4px;
+    font-size: 0.66rem;
+  }
+
+  .pill {
+    padding: 3px 5px;
+    gap: 3px;
+  }
+
+  .pill span {
+    display: none;
+  }
+
+  .flag-pip {
+    padding: 3px 4px;
+    font-size: 0.62rem;
+  }
+
+  .orders button {
+    min-height: 74px;
+  }
+}
+
+@media (any-pointer: coarse) and (hover: none) {
+  .hotkey {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orders button {
+    transition: none;
+  }
+}

@@ -9,8 +9,9 @@
 - [Crown & Frontier](./src/crown-and-frontier/GLOSSARY.md): Single-screen 2D Canvas 1v1 RTS **Genre Slice** built around symmetric **Choke Ramps**, three **Sacred Shrines**, a three-unit **Counter Triangle**, and a seeded rival whose **AI Tendency** (**Rush**, **Boom**, or **Tech**) shows through its **Signature Building**
 - [Deep Vein](./src/deep-vein/GLOSSARY.md): First-person cavern extraction **Genre Slice** built around **Core Veins**, the **Drop Pod**, the swarm **Director** and its archetypes
 - [Rift Blade](./src/rift-blade/GLOSSARY.md): Seven **Arena Rounds**, the **Dash-Slice** and the **Relics** that stack across a **Run**.
+- [Supply Line](./src/supply-line/GLOSSARY.md): Vertical 60Hz micro-RTS **Genre Slice** built around **Supply**, **Mills**, **Skirmishers**, armored **Vanguards**, **Fortify** barricades, **Milepost Flags**, **Base**, and **Keep**
 
-*(As Sunset Claim, Ice Cut, and Supply Line graduate into full **Genre Slices**—and as remaining Wave 2 slices finalize theirs—each adds its own context `GLOSSARY.md` under its slice directory.)*
+*(As Sunset Claim and Ice Cut graduate into full **Genre Slices**—and as Order Ledger moves under `src/`—each adds or relocates its own context `GLOSSARY.md` under its slice directory.)*
 
 ## Relationships
 
