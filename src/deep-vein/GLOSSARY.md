@@ -4,18 +4,26 @@ A **Laptop + Mouse** Genre Slice where the player cracks four **Core Veins** in 
 
 ## Language
 
-**Core Vein**
-
+**Core Vein**:
 One of four turquoise crystal deposits marked on the cavern map. Hold E nearby to mine it. Cracking the fourth starts the 60-second extraction countdown.
+_Avoid_: Ore Vein, crystal, deposit
 
-**Drop Pod**
-
+**Drop Pod**:
 The extraction point marked by an amber beacon. Reach it before the countdown expires to finish the **Run** with an extraction.
+_Avoid_: Escape pod, landing pod, extraction point
 
-**Director**
-
+**Director**:
 The system that paces the swarm. Nearby enemies, kills and damage to the player drive its cycle through Build Up, Sustain Peak, Peak Fade and Relax. During extraction it accelerates pursuit even during Relax.
+_Avoid_: Spawner, wave timer
 
-**Runner**
+**Runner**:
+The fast, unarmored archetype that closes in to bite.
+_Avoid_: Chaser, melee enemy
 
-The fast, unarmored enemy that closes in to bite. The other two archetypes are the acid-spitting Spitter and the armored Charger.
+**Spitter**:
+The archetype that holds range and launches dodgeable acid.
+_Avoid_: Turret, ranged enemy
+
+**Charger**:
+The armored archetype that signals, then rushes in a straight line.
+_Avoid_: Brute, tank

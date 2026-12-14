@@ -1,3 +1,4 @@
+// One stepRun call per Slice Kit tick. All simulation timers count ticks.
 import { stepsPerSecond as ticksPerSecond } from "../kit/timestep";
 
 export { ticksPerSecond };
@@ -12,11 +13,11 @@ export const reloadTicks = 90;
 export const weapons = {
   carbine: {
     name: "Pulse Carbine", capacity: 24, cooldown: 9, damage: 25, pellets: 1, spreadYaw: 0, spreadPitch: 0,
-    reservePickup: 8, sound: { frequency: 145, seconds: 0.09, accent: 610 },
+    reservePickup: 8, sound: { frequency: 145, seconds: 0.09, accentFrequency: 610 },
   },
   scattergun: {
     name: "Scattergun", capacity: 6, cooldown: 42, damage: 14, pellets: 9, spreadYaw: 0.135, spreadPitch: 0.1,
-    reservePickup: 2, sound: { frequency: 75, seconds: 0.18, accent: 190 },
+    reservePickup: 2, sound: { frequency: 75, seconds: 0.18, accentFrequency: 190 },
   },
 };
 export type Weapon = keyof typeof weapons;

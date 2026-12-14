@@ -71,9 +71,9 @@ if (unsupported) {
     if (run.result) return;
     const next = stepRun(run, input.read());
     if (next.weapons[next.weapon].ammo < run.weapons[next.weapon].ammo) {
-      const { frequency, seconds, accent } = weapons[next.weapon].sound;
+      const { frequency, seconds, accentFrequency } = weapons[next.weapon].sound;
       hud.playTone(frequency, seconds, "sawtooth");
-      hud.playTone(accent, 0.045, "square");
+      hud.playTone(accentFrequency, 0.045, "square");
     }
     if (next.hitMarker > run.hitMarker) hud.playTone(next.kills > run.kills ? 940 : 350, 0.07, "triangle");
     for (const pan of next.damagePans) hud.playTone(93, 0.15, "square", pan);

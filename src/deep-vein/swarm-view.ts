@@ -54,9 +54,9 @@ function creature({ height, radius }: Body, accent: number, shape: "claws" | "sa
 
 export function swarmView(scene: THREE.Scene, glow: THREE.Texture) {
   const models = {
-    Runner: { mesh: creature(bodies.Runner, 0xff4734, "claws"), stride: 0.31 },
-    Spitter: { mesh: creature(bodies.Spitter, 0x9aff36, "sacs"), stride: 0.13 },
-    Charger: { mesh: creature(bodies.Charger, 0xb682ff, "armor"), stride: 0.13 },
+    Runner: { mesh: creature(bodies.Runner, 0xff4734, "claws"), swayRate: 0.31 },
+    Spitter: { mesh: creature(bodies.Spitter, 0x9aff36, "sacs"), swayRate: 0.13 },
+    Charger: { mesh: creature(bodies.Charger, 0xb682ff, "armor"), swayRate: 0.13 },
   };
   const flash = new THREE.MeshBasicMaterial({ color: 0xfff7dc });
   const warning = new THREE.MeshBasicMaterial({ color: 0xff7140 });
@@ -88,13 +88,13 @@ export function swarmView(scene: THREE.Scene, glow: THREE.Texture) {
   return (run: Run, playing: boolean) => {
     for (const pool of [actors, shots, drops]) for (const item of pool) item.visible = false;
     run.enemies.forEach((enemy, i) => {
-      const { mesh, stride } = models[enemy.kind];
+      const { mesh, swayRate } = models[enemy.kind];
       const actor = reuse(actors, i, mesh);
       actor.visible = playing || distance(enemy, run.player) > 3;
       actor.geometry = mesh.geometry;
       actor.material = enemy.flash ? flash : enemy.chargeTarget && enemy.cooldown % 12 < 6 ? warning : mesh.material;
       const target = enemy.chargeTarget ?? enemy.path[0] ?? run.player;
-      const sway = Math.sin(run.ticks * stride + i);
+      const sway = Math.sin(run.ticks * swayRate + i);
       actor.position.set(enemy.x, 0.06 * Math.abs(sway), enemy.z);
       actor.rotation.set(enemy.chargeTarget ? 0.2 : 0, Math.atan2(target.x - enemy.x, target.z - enemy.z), sway * 0.05, "YXZ");
     });

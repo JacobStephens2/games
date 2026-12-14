@@ -40,7 +40,7 @@ Call `result.showModal()` at the end of a Run. The dialog and the HUD share the 
 
 ### Deep Vein
 
-For a new weapon using the existing firing rules, add one entry to `weapons` in `src/deep-vein/rules.ts` and its model in `effects.ts`. Table order determines the starting weapon, number keys and wheel order. For a new enemy, add one entry to `bodies` and its model in `swarm-view.ts`. The Director repeats the wave in order of `waveSlots`. The Runner takes slots 0 and 2, so it appears twice in the four-enemy wave.
+For a new weapon using the existing firing rules, add one entry to `weapons` in `src/deep-vein/rules.ts` and its model in `effects.ts`. Table order determines the starting weapon and wheel order. The first ten weapons also get number keys, from 1 to 0. Later weapons stay on the wheel only, because the keyboard has no more number keys. For a new enemy using the existing melee, acid or charge attacks, add one entry to `bodies` and its model in `swarm-view.ts`, using one of the existing model shapes. The Director repeats the wave in order of `waveSlots`. The Runner takes slots 0 and 2, so it appears twice in the four-enemy wave.
 
 ### Breach Line
 

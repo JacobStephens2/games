@@ -6,7 +6,7 @@
 - [Order Ledger](./prototypes/order-ledger/GLOSSARY.md): 5x5 seasonal valley-building prototype built around shared Orders, adjacency synergies, and escalating Quotas
 - [Beltline](./src/beltline/GLOSSARY.md): 2D factory-throughput **Genre Slice** built around finite **Ore Veins**, Belts, Processors, and a central Hub clearing Contracts
 - [Breach Line](./src/breach-line/GLOSSARY.md): Deterministic 8x8 squad tactics Genre Slice built around three-Encounter Operations, a three-unit Squad, Swarm Intents, Perk Drafts, and Relay Nodes sharing Grid Integrity
-- [Deep Vein](./src/deep-vein/GLOSSARY.md) covers **Core Veins**, the **Drop Pod**, the swarm **Director** and the **Runner** in a first-person cavern extraction Run.
+- [Deep Vein](./src/deep-vein/GLOSSARY.md): First-person cavern extraction **Genre Slice** built around **Core Veins**, the **Drop Pod**, the swarm **Director** and its archetypes
 
 *(Round 1 prototypes—Sunset Claim, Supply Line, and Ice Cut—and the remaining **Genre Slices**—Crown & Frontier and Rift Blade—add context glossaries lazily under their own directories as their in-game terminology crystallizes.)*
 
