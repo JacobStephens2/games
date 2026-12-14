@@ -337,8 +337,8 @@ test("seeded ice carries momentum after release while bare stone stops immediate
 
 test("reinforcements arrive before 25s, faster and in larger waves in late rounds", () => {
   const empty = { ...startRun("swell"), rivals: [] };
-  expect(roundClock(advance(empty, 180))).toBe("Next wave 2s");
-  expect(roundClock({ ...empty, ticks: 1440 })).toBe("Hold 1s");
+  expect(roundClock(advance(empty, 180))).toEqual({ phase: "nextWave", seconds: 2 });
+  expect(roundClock({ ...empty, ticks: 1440 })).toEqual({ phase: "hold", seconds: 1 });
   const opening = advance(empty, 300);
   expect(opening.rivals).toHaveLength(1);
   expect(opening.draft).toEqual([]);

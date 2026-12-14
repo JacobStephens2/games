@@ -2,7 +2,7 @@ import { dashing, type Point, type Run } from "./simulation";
 
 // Trail flecks and impact sparks share a bounded pool. Overwrite the oldest
 // particle if a large Multi-Blade burst fills it before the trails fade.
-export function createEffects(stage: HTMLElement) {
+export function createEffects(stage: Pick<HTMLElement, "animate">) {
   const particles = Array.from({ length: 256 }, () => ({
     x: 0, y: 0, dx: 0, dy: 0, start: 0, duration: 0, size: 0, color: "",
   }));
@@ -37,14 +37,11 @@ export function createEffects(stage: HTMLElement) {
       if (blade.phase !== "stuck") emit(blade, time, "#ff9afa", 13, 125);
     }
     for (const { at, radius } of run.blasts) burst(at, time, "#ffb55a", radius);
-    const kill = run.kills > previous.kills;
+    const kill = run.killPositions.length > 0;
     const parry = run.deflections > previous.deflections;
-    if (kill) {
-      for (const rival of previous.rivals) {
-        if (!run.rivals.some(r => r.id === rival.id)) burst(rival, time, "#ff557d", 66);
-      }
-    }
-    if (parry || run.shields < previous.shields) burst(run.player, time, parry ? "#64ffff" : "#ffe295", 60);
+    const blocked = run.shields < previous.shields;
+    for (const point of run.killPositions) burst(point, time, "#ff557d", 66);
+    if (parry || blocked) burst(run.player, time, parry ? "#64ffff" : "#ffe295", 60);
     if (!motion.matches && (kill || parry)) {
       stage.animate([
         { transform: "translate(3px, -3px) scale(1.015)" },
@@ -52,9 +49,10 @@ export function createEffects(stage: HTMLElement) {
         { transform: "none" },
       ], 125);
     }
+    return { kill, parry, blocked };
   }
 
-  function draw(ctx: CanvasRenderingContext2D, time: number) {
+  function draw(ctx: Pick<CanvasRenderingContext2D, "fillRect" | "fillStyle" | "globalAlpha">, time: number) {
     for (const p of particles) {
       if (!p.duration) continue;
       const age = Math.max(0, (time - p.start) / p.duration);

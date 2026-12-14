@@ -5,7 +5,7 @@ import { loadout, showDraft, showScorecard } from "./dialogs";
 import { createRenderer } from "./render";
 import {
   chooseRelic, cooldownSeconds, dashing, parrying, roundClock, rounds, startRun, step,
-  type BladePhase, type Run,
+  type BladePhase, type RoundPhase, type Run,
 } from "./simulation";
 import "./style.css";
 
@@ -24,6 +24,9 @@ const tip = document.querySelector<HTMLElement>("#tip span")!;
 const controls = bindControls(canvas);
 const { draw, effects } = createRenderer(canvas);
 const flight: Record<BladePhase, string> = { out: "Flying", stuck: "Stuck", return: "Returning" };
+const clockLabels: Record<RoundPhase, string> = {
+  waves: "Waves", nextWave: "Next wave", hold: "Hold", warning: "Ring in", overtime: "Overtime", cleared: "Cleared",
+};
 
 let run: Run;
 let advance: (seconds: number) => void;
@@ -57,7 +60,8 @@ function beginRound(next: Run) {
 }
 
 function showStatus() {
-  const time = roundClock(run);
+  const timer = roundClock(run);
+  const time = clockLabels[timer.phase] + (timer.seconds ? ` ${timer.seconds}s` : "");
   if (clock.textContent !== time) clock.textContent = time;
   const phase = run.blades[0]?.phase;
   const charge = parrying(run) ? "Parry" : dashing(run) ? "Slice" :
@@ -87,15 +91,12 @@ function tick() {
   }
   const previous = run;
   run = step(previous, input);
-  effects.update(previous, run);
-  const parry = run.deflections > previous.deflections;
-  const kill = run.kills > previous.kills;
+  const { kill, parry, blocked } = effects.update(previous, run);
   if (parry || kill) {
     hitstop = impactTicks;
     if (parry) hud.playTone(1320, 0.09, "sine");
     if (kill) hud.playTone(880, 0.12, "triangle");
-  }
-  else if (run.shields < previous.shields) hud.playTone(330, 0.16, "sine");
+  } else if (blocked) hud.playTone(330, 0.16, "sine");
   else if (input.blade) hud.playTone(previous.blades.length ? 580 : 430, 0.08, "triangle");
   else if (run.cooldown > previous.cooldown) hud.playTone(160, 0.1, "triangle");
   showStatus();

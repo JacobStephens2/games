@@ -34,6 +34,10 @@ const cards: Record<Relic, { description: string; color: string; path: string }>
   },
 };
 
+function relicLabel(name: string, level: number) {
+  return level > 1 ? `${name} ×${level}` : name;
+}
+
 export function showDraft(dialog: HTMLDialogElement, run: Run, select: (relic: Relic) => void) {
   dialog.querySelector(".eyebrow")!.textContent = `Round ${run.round} cleared`;
   const choices = run.draft.map(relic => {
@@ -43,7 +47,7 @@ export function showDraft(dialog: HTMLDialogElement, run: Run, select: (relic: R
     button.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${path}"/></svg>`;
     const level = (run.relics[relic] ?? 0) + 1;
     const name = document.createElement("strong");
-    name.textContent = level > 1 ? `${relic} ×${level}` : relic;
+    name.textContent = relicLabel(relic, level);
     button.append(name, description);
     button.addEventListener("click", () => {
       dialog.close();
@@ -56,7 +60,7 @@ export function showDraft(dialog: HTMLDialogElement, run: Run, select: (relic: R
 }
 
 export function loadout(run: Run) {
-  return Object.entries(run.relics).map(([name, level]) => level > 1 ? `${name} ×${level}` : name);
+  return Object.entries(run.relics).map(([name, level]) => relicLabel(name, level));
 }
 
 const losses = {

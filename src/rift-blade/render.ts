@@ -1,7 +1,7 @@
 import { sizeCanvas } from "../kit/canvas";
 import { createEffects } from "./effects";
 import {
-  type Point, type Run, center, cuttingRadius, dashing, frostRadius, height, iceRadius, parrying,
+  type Point, type Run, blinkTarget, center, cuttingRadius, dashing, frostRadius, height, iceRadius, parrying,
   pillarRadius, pitRadius, ringRadius, width,
 } from "./simulation";
 import { rim, viewHeight, viewWidth } from "./view";
@@ -233,9 +233,10 @@ function drawFighters(ctx: Context, run: Run, time: number, playing: boolean, ai
       ctx.restore();
     }
   }
+  const target = blinkTarget(run);
   for (const blade of blades) {
     if (blade.phase === "stuck") ring(ctx, blade, 21 * scale + Math.sin(time / 110) * 3, "#f585ff");
-    if (blade === blades[0] && run.relics["Blink-to-Blade"] && !run.cooldown) ring(ctx, blade, 29, "#67faff", 3);
+    if (blade === target) ring(ctx, blade, 29, "#67faff", 3);
     drawBlade(ctx, blade, blade.phase === "stuck" ? 0 : time / 36, "#ffadff", scale);
   }
   for (const shot of run.shots) {

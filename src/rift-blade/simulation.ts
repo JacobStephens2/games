@@ -71,6 +71,7 @@ export interface Run {
   draft: Relic[];
   relics: Partial<Record<Relic, number>>;
   kills: number;
+  killPositions: Point[];
   deflections: number;
   shields: number;
   player: Point;
@@ -105,6 +106,7 @@ function startRound(progress: Progress): Run {
   })));
   return {
     ...progress,
+    killPositions: [],
     shields: progress.relics["Guard Shield"] ?? 0,
     ticks: 0,
     draft: [],
@@ -278,18 +280,22 @@ function within(a: Point, b: Point, radius: number) {
   return Math.hypot(a.x - b.x, a.y - b.y) <= radius;
 }
 
+export function blinkTarget(run: Run) {
+  return run.relics["Blink-to-Blade"] && !run.cooldown ? run.blades[0] : undefined;
+}
+
 function movePlayer(run: Run, input: Input) {
   const aim = input.aim ? unit(input.aim) : run.aim;
   const launch = input.dash && !run.cooldown;
   const dashDirection = launch ? unit(input.move ?? aim) : run.dashDirection;
   const cooldown = launch ? recharge : Math.max(0, run.cooldown - 1);
-  const next: Run = { ...run, aim, dashDirection, cooldown, blasts: [] };
-  const blink = run.relics["Blink-to-Blade"];
-  if (launch && blink && run.blades.length) {
+  const next: Run = { ...run, aim, dashDirection, cooldown, blasts: [], killPositions: [] };
+  const target = input.dash && blinkTarget(run);
+  if (target) {
     next.dashDirection = next.momentum = { x: 0, y: 0 };
-    next.player = walk(run.blades[0], next.dashDirection, 0, run.pillars);
+    next.player = walk(target, next.dashDirection, 0, run.pillars);
     next.blades = run.blades.slice(1);
-    next.blasts.push({ at: next.player, radius: 20 + 20 * blink });
+    next.blasts.push({ at: next.player, radius: 20 + 20 * run.relics["Blink-to-Blade"]! });
     return next;
   }
   const direction = dashing(next) ? dashDirection : unit(input.move ?? { x: 0, y: 0 });
@@ -375,18 +381,19 @@ export function ringRadius(run: Run) {
   return outerRadius * (endTick - run.ticks) / (endTick - overtimeTick);
 }
 
-export function roundClock(run: Run) {
-  if (run.draft.length || run.outcome === "victory") return "Cleared";
+export type RoundPhase = "waves" | "nextWave" | "hold" | "warning" | "overtime" | "cleared";
+
+export function roundClock(run: Run): { phase: RoundPhase; seconds: number } {
+  if (run.draft.length || run.outcome === "victory") return { phase: "cleared", seconds: 0 };
   if (run.ticks < lastWaveTick) {
     const left = lastWaveTick - run.ticks;
     const { waveTicks } = difficulty(run.round);
     const untilWave = waveTicks - run.ticks % waveTicks;
-    if (run.rivals.length) return `Waves ${Math.ceil(left * dt)}s`;
-    if (untilWave < left) return `Next wave ${Math.ceil(untilWave * dt)}s`;
-    return `Hold ${Math.ceil(left * dt)}s`;
+    if (!run.rivals.length && untilWave < left) return { phase: "nextWave", seconds: Math.ceil(untilWave * dt) };
+    return { phase: run.rivals.length ? "waves" : "hold", seconds: Math.ceil(left * dt) };
   }
-  if (run.ticks < overtimeTick) return `Ring in ${Math.ceil((overtimeTick - run.ticks) * dt)}s`;
-  return `Overtime ${Math.ceil((endTick - run.ticks) * dt)}s`;
+  if (run.ticks < overtimeTick) return { phase: "warning", seconds: Math.ceil((overtimeTick - run.ticks) * dt) };
+  return { phase: "overtime", seconds: Math.ceil((endTick - run.ticks) * dt) };
 }
 
 function hazard(run: Run, path: Path) {
@@ -427,12 +434,13 @@ export function step(run: Run, input: Input): Run {
     if (hazard(next, target)) continue;
     if ((dashing(next) && hits(player, target, fighterRadius * 2)) ||
       strikes.some(strike => hits(strike, target, strike.radius + fighterRadius))) {
-      next.kills++;
+      next.killPositions.push(moved);
       continue;
     }
     rivals.push(moved);
     if (shot) shots.push(shot);
   }
+  next.kills += next.killPositions.length;
   next.cause = hazard(next, player) ?? (defeated ? "shot" : null);
   if (next.cause) next.outcome = "defeat";
   else if (next.ticks < lastWaveTick) reinforce(next, rivals);
