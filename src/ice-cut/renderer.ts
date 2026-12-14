@@ -84,7 +84,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
   }
 
-  function drawFish(run: Run) {
+  function drawGoldenFish(run: Run) {
     run.fish.forEach((point, index) => {
       const { x, y } = point;
       circle(ctx, point, 3, "#ffdf562b");
@@ -95,6 +95,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx.fillRect(x + 1, y - 2.8, 2, 0.4);
       ctx.globalAlpha = 1;
     });
+  }
+
+  function drawPredators(run: Run) {
     for (const predator of run.predators) {
       const { x, y, direction, motion, kind } = predator;
       const sprite = kind === "Pike" ? pike : muskie;
@@ -121,7 +124,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   return (run: Run, guide: Guide | null) => {
     ctx.save();
     drawIce(run.ice);
-    drawFish(run);
+    drawGoldenFish(run);
+    drawPredators(run);
     ctx.restore();
     if (run.crack?.points.length) {
       trace(ctx, run.crack.points);
