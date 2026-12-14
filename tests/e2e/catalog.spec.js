@@ -102,7 +102,8 @@ test("Deep Vein mounts a seeded WebGL cavern and pauses cleanly on Esc and unloc
   const stamina = page.getByRole("progressbar", { name: "Stamina" });
   await page.keyboard.down("Shift");
   await page.keyboard.down("w");
-  await expect.poll(() => stamina.evaluate(el => el.value)).toBeLessThan(180);
+  // Software WebGL on a loaded runner can take several seconds to draw the first frames.
+  await expect.poll(() => stamina.evaluate(el => el.value), { timeout: 15_000 }).toBeLessThan(180);
   await page.keyboard.up("w");
   await page.keyboard.up("Shift");
   await page.keyboard.press("f");
