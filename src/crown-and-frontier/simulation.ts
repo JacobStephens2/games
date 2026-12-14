@@ -1,3 +1,4 @@
+import { createAiState, stepAi } from "./ai";
 import {
   clampToWorld,
   findPath,
@@ -10,21 +11,31 @@ import {
 import {
   BUILDING_STATS,
   type Building,
+  canAfford,
   type Command,
+  countControlledShrines,
   damageForMatchup,
   distanceBetween,
   findBuilding,
   FIXED_DT,
+  isSignatureBuilding,
   MAX_QUEUE_LENGTH,
   opponentOf,
   type ResourceCost,
   type ResourceKind,
   type ResourceNode,
+  SHRINE_CAPTURE_TIME,
+  SHRINE_DECAY_FACTOR,
+  SHRINE_VICTORY_REQUIRED,
+  SHRINE_VICTORY_SECONDS,
   type Side,
   type SkirmishState,
   STARTING_RESOURCES,
   STARTING_VANGUARD_OFFSETS,
   STARTING_VILLAGER_OFFSETS,
+  TECH_HP_MULTIPLIER,
+  TECH_UPGRADE_COST,
+  TECH_UPGRADE_TIME,
   type Unit,
   type UnitKind,
   UNIT_STATS,
@@ -34,6 +45,10 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from "./rules";
+
+export interface SkirmishOptions {
+  aiEnabled?: boolean;
+}
 
 type CombatTarget =
   | { kind: "unit"; entity: Unit }
@@ -62,14 +77,33 @@ function getKeep(state: SkirmishState, side: Side): Building | undefined {
   return findBuilding(state.buildings, side, "keep", "built");
 }
 
+function findNearestDropOff(state: SkirmishState, side: Side, from: Vec2): Building | undefined {
+  let best: Building | undefined;
+  let bestDist = Infinity;
+  for (const building of state.buildings) {
+    if (building.side !== side || building.status !== "built") continue;
+    if (building.kind !== "keep" && building.kind !== "econDepot") continue;
+    const dist = distanceBetween(building, from);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = building;
+    }
+  }
+  return best;
+}
+
 function createUnit(
   id: number,
   side: Side,
   kind: UnitKind,
   pos: Vec2,
   facing: number,
+  upgradeTier = 0,
 ): Unit {
   const stats = UNIT_STATS[kind];
+  const maxHp = kind !== "villager" && upgradeTier > 0
+    ? Math.round(stats.maxHp * TECH_HP_MULTIPLIER)
+    : stats.maxHp;
   return {
     id,
     side,
@@ -78,8 +112,8 @@ function createUnit(
     y: pos.y,
     facing,
     radius: stats.radius,
-    hp: stats.maxHp,
-    maxHp: stats.maxHp,
+    hp: maxHp,
+    maxHp,
     cooldown: 0,
     carryKind: null,
     carryAmount: 0,
@@ -88,7 +122,7 @@ function createUnit(
   };
 }
 
-export function createSkirmish(seed: string): SkirmishState {
+export function createSkirmish(seed: string, options: SkirmishOptions = {}): SkirmishState {
   const generated = generateMap(seed);
   let nextId = generated.nextEntityId;
   const allocId = () => nextId++;
@@ -129,22 +163,36 @@ export function createSkirmish(seed: string): SkirmishState {
     tick: 0,
     elapsed: 0,
     result: null,
+    victoryReason: null,
     nextEntityId: nextId,
     map: generated.map,
     sides: {
-      player: { resources: { ...STARTING_RESOURCES }, unitsTrained: 0 },
-      rival: { resources: { ...STARTING_RESOURCES }, unitsTrained: 0 },
+      player: {
+        resources: { ...STARTING_RESOURCES },
+        unitsTrained: 0,
+        shrineHoldSeconds: 0,
+        upgradeTier: 0,
+        upgrading: false,
+        upgradeProgress: 0,
+      },
+      rival: {
+        resources: { ...STARTING_RESOURCES },
+        unitsTrained: 0,
+        shrineHoldSeconds: 0,
+        upgradeTier: 0,
+        upgrading: false,
+        upgradeProgress: 0,
+      },
     },
     buildings: generated.buildings,
     nodes: generated.nodes,
+    shrines: generated.shrines,
+    ai: createAiState(seed, options.aiEnabled ?? true),
     units,
     projectiles: [],
     effects: [],
+    events: [],
   };
-}
-
-function canAfford(resources: ResourceCost, cost: ResourceCost): boolean {
-  return resources.food >= cost.food && resources.gold >= cost.gold;
 }
 
 function spendResources(resources: ResourceCost, cost: ResourceCost): void {
@@ -178,7 +226,14 @@ function spawnProducedUnit(state: SkirmishState, building: Building, kind: UnitK
     x: building.x + Math.cos(angle) * spawnDist,
     y: building.y + Math.sin(angle) * spawnDist,
   });
-  const unit = createUnit(state.nextEntityId++, building.side, kind, spawnPos, angle);
+  const unit = createUnit(
+    state.nextEntityId++,
+    building.side,
+    kind,
+    spawnPos,
+    angle,
+    state.sides[building.side].upgradeTier,
+  );
   if (kind === "villager") {
     const rallyNode = chooseVillagerRallyNode(state, building);
     if (rallyNode) {
@@ -205,6 +260,7 @@ function stepBuildings(state: SkirmishState, dt: number): void {
         building.status = "built";
         building.buildProgress = 1;
         building.hp = Math.min(stats.maxHp, Math.max(1, Math.round(building.hp)));
+        state.events.push({ type: "buildingBuilt", side: building.side, kind: building.kind, x: building.x, y: building.y });
       }
       continue;
     }
@@ -215,6 +271,32 @@ function stepBuildings(state: SkirmishState, dt: number): void {
     if (active.remaining <= 1e-6) {
       building.queue.shift();
       spawnProducedUnit(state, building, active.kind);
+    }
+  }
+
+  for (const side of ["player", "rival"] as const) {
+    const sideState = state.sides[side];
+    if (!sideState.upgrading) continue;
+    const forge = findBuilding(state.buildings, side, "forge", "built");
+    if (!forge) {
+      sideState.upgrading = false;
+      sideState.upgradeProgress = 0;
+      continue;
+    }
+    sideState.upgradeProgress = Math.min(1, sideState.upgradeProgress + dt / TECH_UPGRADE_TIME);
+    if (sideState.upgradeProgress >= 1 - 1e-6) {
+      sideState.upgrading = false;
+      sideState.upgradeProgress = 1;
+      sideState.upgradeTier = 1;
+      for (const unit of state.units) {
+        if (unit.side !== side || unit.kind === "villager") continue;
+        const boostedMax = Math.round(UNIT_STATS[unit.kind].maxHp * TECH_HP_MULTIPLIER);
+        const delta = Math.max(0, boostedMax - unit.maxHp);
+        unit.maxHp = boostedMax;
+        unit.hp += delta;
+      }
+      state.events.push({ type: "techResearched", side, tier: sideState.upgradeTier });
+      state.effects.push({ kind: "shrineCapture", x: forge.x, y: forge.y, age: 0, duration: 0.65 });
     }
   }
 }
@@ -342,7 +424,7 @@ function engageTarget(state: SkirmishState, unit: Unit, target: CombatTarget, dt
   if (unit.cooldown > 0) return;
 
   const defenderKind = target.kind === "unit" ? target.entity.kind : null;
-  const damage = damageForMatchup(unit.kind, defenderKind);
+  const damage = damageForMatchup(unit.kind, defenderKind, state.sides[unit.side].upgradeTier);
   unit.cooldown = stats.attackCooldown;
 
   if (stats.projectileSpeed > 0) {
@@ -358,7 +440,7 @@ function engageTarget(state: SkirmishState, unit: Unit, target: CombatTarget, dt
       damage,
     });
   } else {
-    applyDamage(state, target, damage);
+    applyDamage(state, target, damage, false);
     state.effects.push({
       kind: "slash",
       x: (unit.x + targetEntity.x) / 2,
@@ -369,34 +451,40 @@ function engageTarget(state: SkirmishState, unit: Unit, target: CombatTarget, dt
   }
 }
 
-function applyDamage(state: SkirmishState, target: CombatTarget, damage: number): void {
+function applyDamage(state: SkirmishState, target: CombatTarget, damage: number, ranged: boolean): void {
   target.entity.hp = Math.max(0, target.entity.hp - damage);
+  state.events.push({ type: "combatHit", ranged, x: target.entity.x, y: target.entity.y });
   if (target.kind === "unit") {
     target.entity.hitFlash = 0.14;
+  } else if (target.entity.kind === "keep") {
+    state.events.push({ type: "keepUnderAttack", side: target.entity.side, x: target.entity.x, y: target.entity.y });
+    if (target.entity.side === "player") {
+      state.effects.push({ kind: "alert", x: target.entity.x, y: target.entity.y, age: 0, duration: 0.5 });
+    }
   }
 }
 
 function stepGather(state: SkirmishState, unit: Unit, dt: number) {
   const order = unit.order;
   if (order.type !== "gather") return;
-  const keep = getKeep(state, unit.side);
-  if (!keep) {
+  const dropOff = findNearestDropOff(state, unit.side, unit);
+  if (!dropOff) {
     unit.order = { type: "idle" };
     return;
   }
 
   let node = state.nodes.find(n => n.id === order.nodeId);
   if (order.phase === "returning") {
-    const dropDist = keep.radius + unit.radius + 10;
-    if (distanceBetween(unit, keep) <= dropDist) {
+    const dropDist = dropOff.radius + unit.radius + 10;
+    if (distanceBetween(unit, dropOff) <= dropDist) {
       if (unit.carryKind && unit.carryAmount > 0) {
         state.sides[unit.side].resources[unit.carryKind] += Math.round(unit.carryAmount);
       }
       unit.carryAmount = 0;
       unit.carryKind = null;
       if (!node || node.amount <= 0) {
-        const replacement = findNearestNode(state.nodes, keep, node?.kind)
-          ?? findNearestNode(state.nodes, keep);
+        const replacement = findNearestNode(state.nodes, dropOff, node?.kind)
+          ?? findNearestNode(state.nodes, dropOff);
         if (!replacement) {
           unit.order = { type: "idle" };
           return;
@@ -406,7 +494,7 @@ function stepGather(state: SkirmishState, unit: Unit, dt: number) {
         order.phase = "toNode";
       }
     } else {
-      steerToward(state, unit, keep, dt);
+      steerToward(state, unit, dropOff, dt);
     }
     return;
   }
@@ -468,7 +556,7 @@ function stepProjectiles(state: SkirmishState, dt: number): void {
     const dist = Math.hypot(dx, dy);
     const step = proj.speed * dt;
     if (dist <= step + 4) {
-      if (target) applyDamage(state, target, proj.damage);
+      if (target) applyDamage(state, target, proj.damage, true);
       continue;
     }
     proj.x += (dx / dist) * step;
@@ -544,26 +632,146 @@ function formationTargets(state: SkirmishState, count: number, center: Vec2): Ve
   return targets;
 }
 
-function cleanupAndCheckOutcome(state: SkirmishState): void {
-  state.units = state.units.filter(u => u.hp > 0);
-  for (const building of state.buildings) {
-    if (building.status === "footprint" || building.hp > 0) continue;
-    if (building.kind === "keep") {
-      building.hp = 0;
+function stepShrines(state: SkirmishState, dt: number): void {
+  const captureStep = dt / SHRINE_CAPTURE_TIME;
+  const decayStep = captureStep * SHRINE_DECAY_FACTOR;
+
+  for (const shrine of state.shrines) {
+    let playerCount = 0;
+    let rivalCount = 0;
+    for (const unit of state.units) {
+      if (unit.hp <= 0) continue;
+      if (distanceBetween(unit, shrine) <= shrine.radius) {
+        if (unit.side === "player") playerCount++;
+        else rivalCount++;
+      }
+    }
+
+    const wasContested = shrine.contested;
+    if (playerCount > 0 && rivalCount > 0) {
+      shrine.contested = true;
+      shrine.capturingSide = null;
+      if (!wasContested) {
+        state.events.push({ type: "shrineContested", shrineId: shrine.id, label: shrine.label });
+        state.effects.push({ kind: "alert", x: shrine.x, y: shrine.y, age: 0, duration: 0.6 });
+      }
       continue;
     }
-    // Non-Keep buildings raze back to rebuildable footprints, refunding queued units.
+
+    shrine.contested = false;
+    if (playerCount > 0) {
+      shrine.captureProgress = Math.min(1, shrine.captureProgress + captureStep);
+      if (shrine.owner === "rival" && shrine.captureProgress >= -1e-6) {
+        shrine.owner = null;
+        if (shrine.captureProgress < 0) shrine.captureProgress = 0;
+        state.events.push({ type: "shrineNeutralized", shrineId: shrine.id, label: shrine.label, previousOwner: "rival" });
+      }
+      if (shrine.captureProgress >= 1 - 1e-6) {
+        shrine.captureProgress = 1;
+        shrine.capturingSide = null;
+        if (shrine.owner !== "player") {
+          shrine.owner = "player";
+          state.events.push({ type: "shrineCaptured", shrineId: shrine.id, label: shrine.label, side: "player" });
+          state.effects.push({ kind: "shrineCapture", x: shrine.x, y: shrine.y, age: 0, duration: 0.65 });
+        }
+      } else {
+        shrine.capturingSide = "player";
+      }
+      continue;
+    }
+
+    if (rivalCount > 0) {
+      shrine.captureProgress = Math.max(-1, shrine.captureProgress - captureStep);
+      if (shrine.owner === "player" && shrine.captureProgress <= 1e-6) {
+        shrine.owner = null;
+        if (shrine.captureProgress > 0) shrine.captureProgress = 0;
+        state.events.push({ type: "shrineNeutralized", shrineId: shrine.id, label: shrine.label, previousOwner: "player" });
+      }
+      if (shrine.captureProgress <= -1 + 1e-6) {
+        shrine.captureProgress = -1;
+        shrine.capturingSide = null;
+        if (shrine.owner !== "rival") {
+          shrine.owner = "rival";
+          state.events.push({ type: "shrineCaptured", shrineId: shrine.id, label: shrine.label, side: "rival" });
+          state.effects.push({ kind: "shrineCapture", x: shrine.x, y: shrine.y, age: 0, duration: 0.65 });
+        }
+      } else {
+        shrine.capturingSide = "rival";
+      }
+      continue;
+    }
+
+    shrine.capturingSide = null;
+    if (shrine.owner === null) {
+      if (Math.abs(shrine.captureProgress) <= decayStep) {
+        shrine.captureProgress = 0;
+      } else {
+        shrine.captureProgress -= Math.sign(shrine.captureProgress) * decayStep;
+      }
+    } else if (shrine.owner === "player" && shrine.captureProgress < 1) {
+      shrine.captureProgress = Math.min(1, shrine.captureProgress + decayStep);
+    } else if (shrine.owner === "rival" && shrine.captureProgress > -1) {
+      shrine.captureProgress = Math.max(-1, shrine.captureProgress - decayStep);
+    }
+  }
+
+  for (const side of ["player", "rival"] as const) {
+    if (countControlledShrines(state.shrines, side) < SHRINE_VICTORY_REQUIRED) continue;
+    const prev = state.sides[side].shrineHoldSeconds;
+    const next = Math.min(SHRINE_VICTORY_SECONDS, prev + dt);
+    state.sides[side].shrineHoldSeconds = next;
+    for (const remaining of [30, 10]) {
+      const threshold = SHRINE_VICTORY_SECONDS - remaining;
+      if (prev < threshold && next >= threshold) {
+        state.events.push({ type: "shrineCountdownMilestone", side, remainingSeconds: remaining });
+      }
+    }
+  }
+}
+
+function cleanupAndCheckOutcome(state: SkirmishState): void {
+  const surviving: Unit[] = [];
+  for (const unit of state.units) {
+    if (unit.hp > 0) {
+      surviving.push(unit);
+    } else {
+      state.events.push({ type: "unitSlain", side: unit.side, kind: unit.kind, x: unit.x, y: unit.y });
+    }
+  }
+  state.units = surviving;
+  const survivingBuildings: Building[] = [];
+  for (const building of state.buildings) {
+    if (building.status === "footprint" || building.hp > 0) {
+      survivingBuildings.push(building);
+      continue;
+    }
+    if (building.kind === "keep") {
+      building.hp = 0;
+      survivingBuildings.push(building);
+      continue;
+    }
+    // Refund queued units when any production building is razed.
     const resources = state.sides[building.side].resources;
     for (const item of building.queue) {
       const cost = UNIT_STATS[item.kind].cost;
       resources.food += cost.food;
       resources.gold += cost.gold;
     }
+    if (isSignatureBuilding(building.kind)) {
+      if (building.kind === "forge" && state.sides[building.side].upgrading) {
+        state.sides[building.side].upgrading = false;
+        state.sides[building.side].upgradeProgress = 0;
+      }
+      continue;
+    }
+    // Home Barracks / Range-Stable raze back to rebuildable footprints.
     building.status = "footprint";
     building.buildProgress = 0;
     building.hp = 0;
     building.queue = [];
+    survivingBuildings.push(building);
   }
+  state.buildings = survivingBuildings;
 
   const playerKeep = findBuilding(state.buildings, "player", "keep");
   const rivalKeep = findBuilding(state.buildings, "rival", "keep");
@@ -571,11 +779,83 @@ function cleanupAndCheckOutcome(state: SkirmishState): void {
   const rivalKeepDown = rivalKeep !== undefined && rivalKeep.hp <= 0;
   if (playerKeepDown && rivalKeepDown) {
     state.result = "draw";
+    state.victoryReason = "mutualKeepRaze";
   } else if (playerKeepDown) {
     state.result = "defeat";
+    state.victoryReason = "keepRaze";
   } else if (rivalKeepDown) {
     state.result = "victory";
+    state.victoryReason = "keepRaze";
+  } else if (state.sides.player.shrineHoldSeconds >= SHRINE_VICTORY_SECONDS - 1e-6) {
+    state.sides.player.shrineHoldSeconds = SHRINE_VICTORY_SECONDS;
+    state.result = "victory";
+    state.victoryReason = "sacredShrines";
+  } else if (state.sides.rival.shrineHoldSeconds >= SHRINE_VICTORY_SECONDS - 1e-6) {
+    state.sides.rival.shrineHoldSeconds = SHRINE_VICTORY_SECONDS;
+    state.result = "defeat";
+    state.victoryReason = "sacredShrines";
   }
+
+  if (state.result && state.victoryReason) {
+    state.events.push({ type: "runEnded", result: state.result, reason: state.victoryReason });
+  }
+}
+
+function findClearBuildingSite(state: SkirmishState, desired: Vec2, radius: number): Vec2 | null {
+  const isClear = (candidate: Vec2): boolean => {
+    const margin = radius + 16;
+    if (candidate.x < margin || candidate.x > WORLD_WIDTH - margin
+      || candidate.y < margin || candidate.y > WORLD_HEIGHT - margin) {
+      return false;
+    }
+    if (!isPointPassable(state.map, candidate, radius + 4)) return false;
+    for (const building of state.buildings) {
+      if (distanceBetween(candidate, building) < building.radius + radius + 14) return false;
+    }
+    for (const node of state.nodes) {
+      if (node.amount > 0 && distanceBetween(candidate, node) < node.radius + radius + 12) return false;
+    }
+    for (const shrine of state.shrines) {
+      if (distanceBetween(candidate, shrine) < shrine.radius + radius + 10) return false;
+    }
+    return true;
+  };
+
+  const rounded = { x: Math.round(desired.x), y: Math.round(desired.y) };
+  if (isClear(rounded)) return rounded;
+
+  const rings = [24, 48, 72, 96, 128];
+  for (const dist of rings) {
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2;
+      const candidate = {
+        x: Math.round(desired.x + Math.cos(angle) * dist),
+        y: Math.round(desired.y + Math.sin(angle) * dist),
+      };
+      if (isClear(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+function findTrainerForUnit(state: SkirmishState, side: Side, kind: UnitKind): Building | undefined {
+  const stats = UNIT_STATS[kind];
+  const candidates = state.buildings.filter(building => {
+    if (building.side !== side || building.status !== "built") return false;
+    if (building.queue.length >= MAX_QUEUE_LENGTH) return false;
+    if (kind === "spearman") {
+      return building.kind === "barracks" || building.kind === "forwardBarracks";
+    }
+    return building.kind === stats.trainedAt;
+  });
+  if (candidates.length === 0) return undefined;
+  candidates.sort((a, b) => {
+    if (a.queue.length !== b.queue.length) return a.queue.length - b.queue.length;
+    if (a.kind === "forwardBarracks" && b.kind !== "forwardBarracks") return -1;
+    if (b.kind === "forwardBarracks" && a.kind !== "forwardBarracks") return 1;
+    return a.id - b.id;
+  });
+  return candidates[0];
 }
 
 export function applyCommand(state: SkirmishState, command: Command): boolean {
@@ -595,10 +875,51 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
       return true;
     }
 
+    case "buildStructure": {
+      if (findBuilding(state.buildings, command.side, command.kind)) return false;
+      const stats = BUILDING_STATS[command.kind];
+      const resources = state.sides[command.side].resources;
+      if (!canAfford(resources, stats.cost)) return false;
+      const site = findClearBuildingSite(state, command.target, stats.radius);
+      if (!site) return false;
+      spendResources(resources, stats.cost);
+      const towardCenter = Math.atan2(WORLD_HEIGHT / 2 - site.y, WORLD_WIDTH / 2 - site.x);
+      state.buildings.push({
+        id: state.nextEntityId++,
+        side: command.side,
+        kind: command.kind,
+        x: site.x,
+        y: site.y,
+        radius: stats.radius,
+        status: "building",
+        buildProgress: 0,
+        hp: 1,
+        maxHp: stats.maxHp,
+        queue: [],
+        rallyPoint: clampToWorld({
+          x: site.x + Math.cos(towardCenter) * (stats.radius + 46),
+          y: site.y + Math.sin(towardCenter) * (stats.radius + 46),
+        }),
+        rallyNodeId: null,
+      });
+      return true;
+    }
+
+    case "researchTech": {
+      const sideState = state.sides[command.side];
+      if (sideState.upgradeTier > 0 || sideState.upgrading) return false;
+      if (!findBuilding(state.buildings, command.side, "forge", "built")) return false;
+      if (!canAfford(sideState.resources, TECH_UPGRADE_COST)) return false;
+      spendResources(sideState.resources, TECH_UPGRADE_COST);
+      sideState.upgrading = true;
+      sideState.upgradeProgress = 0;
+      return true;
+    }
+
     case "queue": {
       const stats = UNIT_STATS[command.kind];
-      const building = findBuilding(state.buildings, command.side, stats.trainedAt, "built");
-      if (!building || building.queue.length >= MAX_QUEUE_LENGTH) return false;
+      const building = findTrainerForUnit(state, command.side, command.kind);
+      if (!building) return false;
       const resources = state.sides[command.side].resources;
       if (!canAfford(resources, stats.cost)) return false;
       spendResources(resources, stats.cost);
@@ -681,6 +1002,7 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
 }
 
 export function stepSkirmish(state: SkirmishState, dt = FIXED_DT): void {
+  state.events = [];
   if (state.result || !(dt > 0)) return;
   const ticks = Math.max(1, Math.round(dt / FIXED_DT));
   for (let i = 0; i < ticks; i++) {
@@ -695,6 +1017,7 @@ function stepFixedTick(state: SkirmishState): void {
   state.tick += 1;
   state.elapsed = state.tick * FIXED_DT;
 
+  stepAi(state, command => applyCommand(state, command));
   stepBuildings(state, dt);
 
   for (const unit of state.units) {
@@ -742,6 +1065,7 @@ function stepFixedTick(state: SkirmishState): void {
 
   stepProjectiles(state, dt);
   resolveCollisions(state);
+  stepShrines(state, dt);
   cleanupAndCheckOutcome(state);
 
   const liveEffects: SkirmishState["effects"] = [];

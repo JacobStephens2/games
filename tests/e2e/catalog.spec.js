@@ -87,7 +87,12 @@ test("live Genre Slices boot from Play now and return to the Catalog", async ({ 
   await page.goto(origin);
   for (const game of liveSlices) {
     await openGame(page, "Play now", game, hasTouch);
-    await expect(page.locator("canvas")).toBeVisible();
+    if (hasTouch && game.profile === "Laptop + Mouse") {
+      await expect(page.getByText(/requires a laptop and mouse/i)).toBeVisible();
+      await expect(page.locator("canvas")).toBeHidden();
+    } else {
+      await expect(page.locator("canvas")).toBeVisible();
+    }
     await activate(page.getByRole("link", { name: "Back to Catalog" }));
     await expect(page).toHaveURL(origin);
   }

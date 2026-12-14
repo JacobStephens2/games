@@ -2,15 +2,42 @@ export const WORLD_WIDTH = 1200;
 export const WORLD_HEIGHT = 720;
 export const FIXED_DT = 1 / 60;
 export const MAX_QUEUE_LENGTH = 5;
+export const SHRINE_CAPTURE_RADIUS = 58;
+export const SHRINE_CAPTURE_TIME = 5.0;
+export const SHRINE_DECAY_FACTOR = 0.5;
+export const SHRINE_VICTORY_SECONDS = 90;
+export const SHRINE_VICTORY_REQUIRED = 2;
+export const TECH_UPGRADE_COST: Readonly<ResourceCost> = { food: 80, gold: 60 };
+export const TECH_UPGRADE_TIME = 7.5;
+export const TECH_DAMAGE_MULTIPLIER = 1.2;
+export const TECH_HP_MULTIPLIER = 1.15;
 
 export type Side = "player" | "rival";
 export type ResourceKind = "food" | "gold";
 export type UnitKind = "villager" | "spearman" | "archer" | "rider";
 export type CombatUnitKind = Exclude<UnitKind, "villager">;
-export type BuildingKind = "keep" | "barracks" | "rangeStable";
-export type BuildableKind = Exclude<BuildingKind, "keep">;
+export type SignatureBuildingKind = "forwardBarracks" | "econDepot" | "forge";
+export type BuildingKind = "keep" | "barracks" | "rangeStable" | SignatureBuildingKind;
+export type BuildableKind = "barracks" | "rangeStable";
 export type BuildingStatus = "footprint" | "building" | "built";
 export type RunResult = "victory" | "defeat" | "draw";
+export type VictoryReason = "keepRaze" | "sacredShrines" | "mutualKeepRaze";
+export type ShrineLabel = "Center" | "North" | "South";
+export type AiTendency = "rush" | "boom" | "tech";
+
+export const AI_TENDENCIES: readonly AiTendency[] = ["rush", "boom", "tech"];
+
+export const AI_TENDENCY_LABELS: Readonly<Record<AiTendency, string>> = {
+  rush: "Rush",
+  boom: "Boom",
+  tech: "Tech",
+};
+
+export const VICTORY_REASON_LABELS: Readonly<Record<VictoryReason, string>> = {
+  keepRaze: "Keep Raze",
+  sacredShrines: "Sacred Shrines",
+  mutualKeepRaze: "Mutual Keep Raze",
+};
 
 export interface Vec2 {
   x: number;
@@ -177,10 +204,45 @@ export const BUILDING_STATS: Readonly<Record<BuildingKind, BuildingStats>> = {
     maxHp: 360,
     radius: 26,
   },
+  forwardBarracks: {
+    kind: "forwardBarracks",
+    label: "Forward Barracks",
+    shortLabel: "FWD BARRACKS",
+    cost: { food: 75, gold: 20 },
+    buildTime: 2.5,
+    maxHp: 320,
+    radius: 24,
+  },
+  econDepot: {
+    kind: "econDepot",
+    label: "Field Mill",
+    shortLabel: "FIELD MILL",
+    cost: { food: 65, gold: 0 },
+    buildTime: 2.0,
+    maxHp: 300,
+    radius: 22,
+  },
+  forge: {
+    kind: "forge",
+    label: "War Forge",
+    shortLabel: "WAR FORGE",
+    cost: { food: 70, gold: 45 },
+    buildTime: 2.8,
+    maxHp: 340,
+    radius: 24,
+  },
 };
+
+export function isSignatureBuilding(kind: BuildingKind): kind is SignatureBuildingKind {
+  return kind === "forwardBarracks" || kind === "econDepot" || kind === "forge";
+}
 
 export function formatCost(cost: ResourceCost): string {
   return cost.gold > 0 ? `${cost.food}F ${cost.gold}G` : `${cost.food}F`;
+}
+
+export function canAfford(resources: ResourceCost, cost: ResourceCost): boolean {
+  return resources.food >= cost.food && resources.gold >= cost.gold;
 }
 
 export interface QueueItem {
@@ -268,17 +330,54 @@ export interface Projectile {
   damage: number;
 }
 
+export interface SacredShrine {
+  id: number;
+  label: ShrineLabel;
+  x: number;
+  y: number;
+  radius: number;
+  owner: Side | null;
+  /** Signed capture progress in [-1, 1]: -1 = rival owned, 0 = neutral, +1 = player owned. */
+  captureProgress: number;
+  capturingSide: Side | null;
+  contested: boolean;
+}
+
 export interface VisualEffect {
-  kind: "move" | "attackMove" | "attackTarget" | "gather" | "slash";
+  kind: "move" | "attackMove" | "attackTarget" | "gather" | "slash" | "shrineCapture" | "alert";
   x: number;
   y: number;
   age: number;
   duration: number;
 }
 
+export type SimEvent =
+  | { type: "shrineCaptured"; shrineId: number; label: ShrineLabel; side: Side }
+  | { type: "shrineNeutralized"; shrineId: number; label: ShrineLabel; previousOwner: Side }
+  | { type: "shrineContested"; shrineId: number; label: ShrineLabel }
+  | { type: "shrineCountdownMilestone"; side: Side; remainingSeconds: number }
+  | { type: "combatHit"; ranged: boolean; x: number; y: number }
+  | { type: "unitSlain"; side: Side; kind: UnitKind; x: number; y: number }
+  | { type: "keepUnderAttack"; side: Side; x: number; y: number }
+  | { type: "buildingBuilt"; side: Side; kind: BuildingKind; x: number; y: number }
+  | { type: "techResearched"; side: Side; tier: number }
+  | { type: "runEnded"; result: RunResult; reason: VictoryReason };
+
+export interface AiState {
+  enabled: boolean;
+  tendency: AiTendency;
+  nextMacroTick: number;
+  nextTacticTick: number;
+  scouted: boolean;
+}
+
 export interface SideState {
   resources: ResourceCost;
   unitsTrained: number;
+  shrineHoldSeconds: number;
+  upgradeTier: number;
+  upgrading: boolean;
+  upgradeProgress: number;
 }
 
 export interface MapLayout {
@@ -297,18 +396,24 @@ export interface SkirmishState {
   tick: number;
   elapsed: number;
   result: RunResult | null;
+  victoryReason: VictoryReason | null;
   nextEntityId: number;
   map: MapLayout;
   sides: Record<Side, SideState>;
   buildings: Building[];
   nodes: ResourceNode[];
+  shrines: SacredShrine[];
+  ai: AiState;
   units: Unit[];
   projectiles: Projectile[];
   effects: VisualEffect[];
+  events: SimEvent[];
 }
 
 export type Command =
   | { type: "build"; side: Side; kind: BuildableKind }
+  | { type: "buildStructure"; side: Side; kind: SignatureBuildingKind; target: Vec2 }
+  | { type: "researchTech"; side: Side }
   | { type: "queue"; side: Side; kind: UnitKind }
   | { type: "move"; side: Side; unitIds: number[]; target: Vec2 }
   | { type: "attackMove"; side: Side; unitIds: number[]; target: Vec2 }
@@ -335,10 +440,18 @@ export function distanceBetween(a: Vec2, b: Vec2): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-export function damageForMatchup(attacker: UnitKind, defender: UnitKind | null): number {
-  const stats = UNIT_STATS[attacker];
-  if (defender && stats.counterTarget === defender) {
-    return stats.damage * stats.counterMultiplier;
+export function countControlledShrines(shrines: readonly SacredShrine[], side: Side): number {
+  let count = 0;
+  for (const shrine of shrines) {
+    if (shrine.owner === side) count++;
   }
-  return stats.damage;
+  return count;
+}
+
+export function damageForMatchup(attacker: UnitKind, defender: UnitKind | null, upgradeTier = 0): number {
+  const stats = UNIT_STATS[attacker];
+  const base = defender && stats.counterTarget === defender
+    ? stats.damage * stats.counterMultiplier
+    : stats.damage;
+  return upgradeTier > 0 ? base * TECH_DAMAGE_MULTIPLIER : base;
 }

@@ -7,6 +7,9 @@ import {
   type MapLayout,
   type Obstacle,
   type ResourceNode,
+  type SacredShrine,
+  SHRINE_CAPTURE_RADIUS,
+  type ShrineLabel,
   type Side,
   STARTING_VANGUARD_OFFSETS,
   STARTING_VILLAGER_OFFSETS,
@@ -48,6 +51,7 @@ export interface GeneratedMap {
   map: MapLayout;
   buildings: Building[];
   nodes: ResourceNode[];
+  shrines: SacredShrine[];
   nextEntityId: number;
 }
 
@@ -259,6 +263,19 @@ export function generateMap(seed: string): GeneratedMap {
 
   const blockedCells = buildNavGrid(obstacles, ramps);
 
+  const shrineLabels: readonly ShrineLabel[] = ["Center", "North", "South"];
+  const shrines: SacredShrine[] = ramps.slice(0, 3).map((ramp, index) => ({
+    id: allocId(),
+    label: shrineLabels[index],
+    x: ramp.x,
+    y: ramp.y,
+    radius: SHRINE_CAPTURE_RADIUS,
+    owner: null,
+    captureProgress: 0,
+    capturingSide: null,
+    contested: false,
+  }));
+
   return {
     map: {
       width: WORLD_WIDTH,
@@ -272,6 +289,7 @@ export function generateMap(seed: string): GeneratedMap {
     },
     buildings,
     nodes,
+    shrines,
     nextEntityId: nextId,
   };
 }
