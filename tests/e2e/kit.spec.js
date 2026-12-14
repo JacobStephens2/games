@@ -13,6 +13,49 @@ test.beforeEach(async ({ page }) => {
   await page.goto(server.resolvedUrls.local[0]);
 });
 
+test("the canvas receives input under the Seed and the Run result can replay or change it", async ({ page, activate }) => {
+  await page.evaluate(async () => {
+    const { mountHud } = await import("/kit/hud.ts");
+    history.replaceState(null, "", "?seed=first+snow%2B%E2%9D%84");
+    const canvas = document.createElement("canvas");
+    canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%";
+    const result = document.createElement("dialog");
+    const summary = document.createElement("p");
+    result.append(summary);
+    document.body.replaceChildren(canvas, result);
+    let runs = 0;
+    const hud = mountHud(document.body, seed => {
+      result.close();
+      summary.textContent = `Run ${++runs}: ${seed}`;
+    });
+    hud.mountReplayControls(result);
+    canvas.addEventListener("click", () => result.showModal());
+  });
+
+  const seed = page.getByRole("status", { name: "Seed" });
+  const result = page.getByRole("dialog");
+  const { x, y, width, height } = await seed.boundingBox();
+  const position = { x: x + width / 2, y: y + height / 2 };
+  async function endRun(expected) {
+    await activate(page.locator("canvas"), { position });
+    await expect(result).toContainText(expected);
+  }
+
+  await endRun("Run 1: first snow+❄");
+  await activate(result.getByRole("button", { name: "Replay" }));
+  await expect(result).toBeHidden();
+  expect(new URL(page.url()).searchParams.get("seed")).toBe("first snow+❄");
+  await endRun("Run 2: first snow+❄");
+  await activate(result.getByRole("button", { name: "New Seed" }));
+  await expect(result).toBeHidden();
+  const next = new URL(page.url()).searchParams.get("seed");
+  expect(next).toBeTruthy();
+  expect(next).not.toBe("first snow+❄");
+  await expect(seed).toHaveText(next);
+  await activate(page.getByRole("button", { name: "Replay" }));
+  await endRun(`Run 4: ${next}`);
+});
+
 test("the Share Card copies the same text as its WhatsApp link or selects it for manual copy", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.evaluate(async () => {

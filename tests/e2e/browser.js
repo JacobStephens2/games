@@ -2,6 +2,9 @@ import { expect, test as base } from "@playwright/test";
 export { expect };
 
 export const test = base.extend({
+  activate: async ({ hasTouch }, use) => {
+    await use((control, options) => hasTouch ? control.tap(options) : control.click(options));
+  },
   browserErrors: [async ({ page }, use) => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
