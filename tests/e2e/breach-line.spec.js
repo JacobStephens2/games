@@ -1,24 +1,14 @@
-import { preview } from "vite";
 import {
-  ABILITIES, SQUAD, abilityTargets, createEncounter, endTurn, moveUnit, nameOf, reachableTiles, unitAt,
+  abilities, squadRoles, abilityTargets, createEncounter, endTurn, moveUnit, nameOf, reachableTiles, unitAt,
 } from "../../src/breach-line/encounter.ts";
 import { expect, test as base } from "./browser.js";
 
 const seed = "first-snow";
-let server;
-let origin;
-
-base.beforeAll(async () => {
-  server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
-  origin = server.resolvedUrls.local[0];
-});
-
-base.afterAll(async () => server?.close());
 
 // The board is a canvas, so the simulation says which tiles to press and the page's own
 // controls and status line say what happened.
 const test = base.extend({
-  board: async ({ page, hasTouch }, use) => {
+  board: async ({ page, origin, hasTouch }, use) => {
     await page.goto(`${origin}breach-line/?seed=${seed}`);
     const canvas = page.getByRole("img", { name: /^Breach Line board/ });
     await expect(page.getByRole("status", { name: "Turn" })).toHaveText("1/6");
@@ -26,11 +16,12 @@ const test = base.extend({
       const box = await canvas.boundingBox();
       return [box.x + (x + 0.5) * box.width / 8, box.y + (y + 0.5) * box.height / 8];
     };
+    const tap = async tile => page.touchscreen.tap(...await point(tile));
     await use({
       canvas,
       // A finger previews with a first tap. A mouse previews by hovering.
-      aim: async tile => hasTouch ? page.touchscreen.tap(...await point(tile)) : page.mouse.move(...await point(tile)),
-      confirm: async tile => hasTouch ? page.touchscreen.tap(...await point(tile)) : page.mouse.click(...await point(tile)),
+      aim: async tile => hasTouch ? tap(tile) : page.mouse.move(...await point(tile)),
+      confirm: async tile => hasTouch ? tap(tile) : page.mouse.click(...await point(tile)),
     });
   },
 });
@@ -40,7 +31,7 @@ function planAttack(encounter) {
   for (const role of ["marksman", "vanguard"]) {
     for (const stop of reachableTiles(encounter, role)) {
       const moved = moveUnit(encounter, role, stop);
-      for (const ability of SQUAD[role].abilities) {
+      for (const ability of squadRoles[role].abilities) {
         const target = abilityTargets(moved, role, ability).find(tile => unitAt(moved, tile)?.side === "swarm");
         if (target) return { role, stop, ability, target, victim: nameOf(unitAt(moved, target)) };
       }
@@ -72,7 +63,7 @@ test("a seeded Encounter boots inside the viewport with 44px tiles and controls"
 
 test("a move and an attack preview before they confirm, Undo takes the move back and End Turn advances", async ({ page, board, activate }) => {
   const { role, stop, ability, target, victim } = planAttack(createEncounter(seed));
-  const unit = page.getByRole("group", { name: "Squad" }).getByRole("button", { name: SQUAD[role].name });
+  const unit = page.getByRole("group", { name: "Squad" }).getByRole("button", { name: squadRoles[role].name });
   const move = page.getByRole("button", { name: "Move", exact: true });
   const undo = page.getByRole("button", { name: "Undo Move" });
   const hint = page.getByRole("region", { name: "Squad commands" }).getByRole("status");
@@ -80,7 +71,7 @@ test("a move and an attack preview before they confirm, Undo takes the move back
   await activate(unit);
   await expect(unit).toHaveAttribute("aria-pressed", "true");
   await board.aim(stop);
-  await expect(hint).toHaveText(new RegExp(`^Move ${SQUAD[role].name} here\\. (Tap again|Click) to confirm\\.$`));
+  await expect(hint).toHaveText(new RegExp(`^Move ${squadRoles[role].name} here\\. (Tap again|Click) to confirm\\.$`));
   await expect(move).toBeEnabled();
   await expect(undo).toBeDisabled();
   await board.confirm(stop);
@@ -94,9 +85,9 @@ test("a move and an attack preview before they confirm, Undo takes the move back
 
   await board.aim(stop);
   await board.confirm(stop);
-  await expect(page.getByRole("button", { name: ABILITIES[ability].name })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: abilities[ability].name })).toHaveAttribute("aria-pressed", "true");
   await board.aim(target);
-  await expect(hint).toHaveText(new RegExp(`^${ABILITIES[ability].name}: ${victim} takes \\d.* to confirm\\.$`));
+  await expect(hint).toHaveText(new RegExp(`^${abilities[ability].name}: ${victim} takes \\d.* to confirm\\.$`));
   await expect(unit).toBeEnabled();
   await board.confirm(target);
   await expect(unit).toBeDisabled();

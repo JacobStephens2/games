@@ -1,6 +1,6 @@
 import {
-  BOARD_SIZE, COVER_HP, SQUAD, SWARM, forecastIntents, sameTile, terrainAt,
-  type BattleEvent, type Encounter, type IntentForecast, type Tile, type Unit,
+  boardSize, coverHp, forecastIntents, statsOf, terrainAt,
+  type Encounter, type EncounterEvent, type IntentForecast, type SquadRole, type Tile, type Unit,
 } from "./encounter";
 
 export interface BoardView {
@@ -8,20 +8,20 @@ export interface BoardView {
   encounter: Encounter;
   previewing: boolean;
   /** What the previewed or latest command did, drawn over the board. */
-  events: BattleEvent[];
-  selected: string | null;
+  events: EncounterEvent[];
+  selected: SquadRole | null;
   options: Tile[];
   optionKind: "move" | "target";
   focus: Tile | null;
 }
 
-const FONT = '"Space Grotesk Variable", system-ui, sans-serif';
-const INTENT = "#ff5d73";
-const PUSH = "#ffb347";
-const LIME = "#c7fa69";
+const font = '"Space Grotesk Variable", system-ui, sans-serif';
+const intentColour = "#ff5d73";
+const pushColour = "#ffb347";
+const lime = "#c7fa69";
 
 export function drawBoard(context: CanvasRenderingContext2D, size: number, view: BoardView) {
-  const tile = size / BOARD_SIZE;
+  const tile = size / boardSize;
   const centre = ({ x, y }: Tile) => ({ x: (x + 0.5) * tile, y: (y + 0.5) * tile });
   const { encounter } = view;
 
@@ -32,7 +32,9 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     const ux = (b.x - a.x) / length;
     const uy = (b.y - a.y) / length;
     // A blocked push stops at the tile edge instead of reaching the far centre.
-    const end = stub ? { x: a.x + ux * tile * 0.5, y: a.y + uy * tile * 0.5 } : { x: b.x - ux * tile * 0.12, y: b.y - uy * tile * 0.12 };
+    const end = stub
+      ? { x: a.x + ux * tile * 0.5, y: a.y + uy * tile * 0.5 }
+      : { x: b.x - ux * tile * 0.12, y: b.y - uy * tile * 0.12 };
     const head = tile * 0.16;
     context.save();
     context.strokeStyle = context.fillStyle = colour;
@@ -70,7 +72,7 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     context.fill();
     context.stroke();
     context.fillStyle = ink;
-    context.font = `700 ${radius * 1.35}px ${FONT}`;
+    context.font = `700 ${radius * 1.35}px ${font}`;
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillText(text, x, y + radius * 0.08);
@@ -93,13 +95,13 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
   }
 
   /** Damage numbers, push arrows and neutralized marks for a list of events. */
-  function drawEvents(events: BattleEvent[], fill: string, ink: string, slots: Map<number, number>) {
+  function drawEvents(events: EncounterEvent[], fill: string, ink: string, slots: Map<string, number>) {
     for (const event of events) {
-      if (event.type === "push") arrow(event.from, event.to, PUSH, { stub: event.blocked, inset: 0.2 });
+      if (event.type === "push") arrow(event.from, event.to, pushColour, { stub: event.blocked, inset: 0.2 });
       if (event.type === "move") arrow(event.from, event.to, "#ffffffb0", { dashed: true });
       if (event.type === "down") cross(event.at, fill);
       if (event.type === "hit") {
-        const key = event.at.y * BOARD_SIZE + event.at.x;
+        const key = `${event.at.x},${event.at.y}`;
         const slot = slots.get(key) ?? 0;
         slots.set(key, slot + 1);
         badge(event.at, `${event.amount}`, fill, ink, slot);
@@ -134,7 +136,8 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     if (terrain.hazard === "fire") {
       context.fillStyle = "#4a1f1f";
       context.fillRect(left, top, tile, tile);
-      for (const [dx, scale, colour] of [[0.3, 0.3, "#ff8a3c"], [0.68, 0.24, "#ff8a3c"], [0.5, 0.2, "#ffd166"]] as const) {
+      const flames = [[0.3, 0.3, "#ff8a3c"], [0.68, 0.24, "#ff8a3c"], [0.5, 0.2, "#ffd166"]] as const;
+      for (const [dx, scale, colour] of flames) {
         const x = left + tile * dx;
         const base = top + tile * 0.82;
         context.fillStyle = colour;
@@ -152,7 +155,7 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
       context.fill();
       context.fillStyle = "#5c6690";
       context.fillRect(left + tile * 0.14, top + tile * 0.48, tile * 0.72, tile * 0.07);
-      pips(at, terrain.cover, COVER_HP, "#e9ecff");
+      pips(at, terrain.cover, coverHp, "#e9ecff");
     }
     if (terrain.relay) {
       const { x, y } = centre(at);
@@ -227,15 +230,15 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     context.fill();
     context.stroke();
     context.fillStyle = squad ? "#071433" : "#2b0716";
-    context.font = `700 ${r * 1.15}px ${FONT}`;
+    context.font = `700 ${r * 1.15}px ${font}`;
     context.textAlign = "center";
     context.textBaseline = "middle";
-    const names = squad ? SQUAD[unit.role] : SWARM[unit.role];
-    context.fillText(squad ? names.name[0] : names.name.slice(0, 2), x, y + r * 0.08);
-    pips(unit, unit.hp, names.hp, squad ? "#98ebff" : "#ff9fb0");
+    const stats = statsOf(unit);
+    context.fillText(squad ? stats.name[0] : stats.name.slice(0, 2), x, y + r * 0.08);
+    pips(unit, unit.hp, stats.hp, squad ? "#98ebff" : "#ff9fb0");
     context.restore();
     if (unit.id === view.selected) {
-      context.strokeStyle = LIME;
+      context.strokeStyle = lime;
       context.lineWidth = Math.max(2, tile * 0.05);
       context.strokeRect(unit.x * tile + 2, unit.y * tile + 2, tile - 4, tile - 4);
     }
@@ -244,15 +247,15 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
   function drawIntent({ from, path }: IntentForecast) {
     const end = path.at(-1);
     if (!end) return;
-    arrow(from, end, INTENT, { dashed: path.length > 1 });
-    context.strokeStyle = INTENT;
+    arrow(from, end, intentColour, { dashed: path.length > 1 });
+    context.strokeStyle = intentColour;
     context.lineWidth = Math.max(2, tile * 0.04);
     context.strokeRect(end.x * tile + 3, end.y * tile + 3, tile - 6, tile - 6);
   }
 
   context.clearRect(0, 0, size, size);
-  for (let y = 0; y < BOARD_SIZE; y++) {
-    for (let x = 0; x < BOARD_SIZE; x++) drawTerrain({ x, y });
+  for (let y = 0; y < boardSize; y++) {
+    for (let x = 0; x < boardSize; x++) drawTerrain({ x, y });
   }
 
   for (const option of view.options) {
@@ -261,7 +264,7 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     if (view.optionKind === "move") {
       context.fillStyle = "#c7fa6930";
       context.fillRect(left + 2, top + 2, tile - 4, tile - 4);
-      context.fillStyle = LIME;
+      context.fillStyle = lime;
       context.beginPath();
       context.arc(left + tile / 2, top + tile / 2, tile * 0.07, 0, Math.PI * 2);
       context.fill();
@@ -280,8 +283,8 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
   const forecast = encounter.outcome ? [] : forecastIntents(encounter);
   forecast.forEach(drawIntent);
   encounter.units.forEach(drawUnit);
-  const slots = new Map<number, number>();
-  for (const intent of forecast) drawEvents(intent.events, INTENT, "#2b0716", slots);
+  const slots = new Map<string, number>();
+  for (const intent of forecast) drawEvents(intent.events, intentColour, "#2b0716", slots);
   drawEvents(view.events, "#fff6d6", "#2a2203", slots);
 
   if (view.focus) {
@@ -290,7 +293,7 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     context.strokeRect(view.focus.x * tile + 1, view.focus.y * tile + 1, tile - 2, tile - 2);
   }
   if (view.previewing) {
-    context.font = `700 ${Math.max(11, tile * 0.2)}px ${FONT}`;
+    context.font = `700 ${Math.max(11, tile * 0.2)}px ${font}`;
     context.textAlign = "left";
     context.textBaseline = "top";
     const label = "PREVIEW";
@@ -306,8 +309,6 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
 export function tileAtPoint(canvas: HTMLCanvasElement, clientX: number, clientY: number): Tile {
   const bounds = canvas.getBoundingClientRect();
   const along = (offset: number, length: number) =>
-    Math.min(BOARD_SIZE - 1, Math.max(0, Math.floor((offset / length) * BOARD_SIZE)));
+    Math.min(boardSize - 1, Math.max(0, Math.floor((offset / length) * boardSize)));
   return { x: along(clientX - bounds.left, bounds.width), y: along(clientY - bounds.top, bounds.height) };
 }
-
-export const isOption = (options: Tile[], tile: Tile) => options.some(option => sameTile(option, tile));

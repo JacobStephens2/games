@@ -18,7 +18,7 @@ Import the TypeScript helpers you need from `src/kit/`.
 
 ### Run controls
 
-Mount the HUD once alongside the canvas. It shows the current Seed, persistent mute toggle, Catalog link and both replay controls. The Genre Slice's `startRun(seed)` callback runs once just after `mountHud` returns, so it can use the returned controls, and again on each restart. `hud.currentSeed()` reads the Seed in play. A control clicked with a mouse or finger drops focus afterwards, so the Genre Slice's own Space and Enter bindings never re-trigger it. Call `releasePointerFocus(container)` from `hud.ts` to give the Genre Slice's own buttons the same behaviour. Replay keeps the Seed and New Seed generates one. Both write `?seed=` before the callback runs.
+Mount the HUD once alongside the canvas. It shows the current Seed, persistent mute toggle, Catalog link and both replay controls. The Genre Slice's `startRun(seed)` callback runs once just after `mountHud` returns, so it can use the returned controls, and again on each restart. `hud.currentSeed()` reads the Seed in play. A control clicked with a mouse or finger drops focus afterwards, so the Genre Slice's own Space and Enter bindings never re-trigger it. Replay keeps the Seed and New Seed generates one. Both write `?seed=` before the callback runs.
 
 ```ts
 import { mountHud } from "../kit/hud";
@@ -35,7 +35,9 @@ Call `result.showModal()` at the end of a Run. The dialog and the HUD share the 
 
 ### Breach Line
 
-`src/breach-line/encounter.ts` is the whole simulation: `createEncounter(seed)` deals a board, and `moveUnit`, `useAbility`, `undoMove` and `endTurn` each return a new Encounter with the `events` that command caused. Nothing rolls dice after the deal, so a preview is the command itself run on the current Encounter and drawn without being kept. `forecastIntents(encounter)` resolves each swarm Intent alone for the telegraph. Terms are in `src/breach-line/GLOSSARY.md`.
+`src/breach-line/encounter.ts` is the whole simulation: `createEncounter(seed)` deals a board, and `moveUnit`, `useAbility`, `undoMove` and `endTurn` each return a new Encounter with the `events` that command caused. Nothing rolls dice after the deal, so a preview is the command itself run on the current Encounter and drawn without being kept. `forecastIntents(encounter)` runs the swarm's Intents in End Turn order for the Intent arrows, so the board shows exactly what End Turn will do. `describe.ts` turns events and tiles into the status line. Terms are in `src/breach-line/GLOSSARY.md`.
+
+Breach Line is turn-based, so its simulation steps once per command instead of on the fixed `1/60` timestep ADR 0002 describes. Spec #36 asks for that: "Pure fixed-state turn engine decoupled from Canvas rendering". The ADR's other two rules hold: the simulation is pure and apart from the renderer, and all chance comes from the Seed.
 
 ## Round 1
 
