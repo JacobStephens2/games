@@ -4,8 +4,8 @@ import { mountShareCard } from "../kit/share";
 import { CHARTER_SLOTS, type Charter } from "./charters";
 import { cascadePitch, CHARTER_CUE, DRAFT_HAND_CUE, ORDER_CUES } from "./cues";
 import {
-  breakdownLines, cascadeLine, cascadeValue, describeHolding, draftHandPrompt, formatHarvest, orderStatus, plotLabel,
-  plotSummary, seasonReached, shareMetrics,
+  breakdownLines, cascadeLine, cascadeValue, charterSwapPrompt, describeHolding, draftHandPrompt, EARLY_HARVEST_STATUS,
+  formatHarvest, orderStatus, plotLabel, plotSummary, seasonOpening, seasonReached, shareMetrics,
 } from "./describe";
 import { commandForKey, movePlot } from "./input";
 import {
@@ -134,7 +134,7 @@ function redraw() {
 }
 
 function harvestNow() {
-  if (!run.harvest) continueWith(endSeason(run), "Season ended.");
+  if (!run.harvest) continueWith(endSeason(run), EARLY_HARVEST_STATUS);
 }
 
 function renderValley(harvest: Harvest) {
@@ -212,7 +212,7 @@ function renderCharterDraft() {
       }
       selectedCharter = charter.id;
       for (const other of charterDraft.children) other.setAttribute("aria-pressed", String(other === offer));
-      charterReplacement.textContent = `Choose which Charter to replace with ${charter.name}.`;
+      charterReplacement.textContent = charterSwapPrompt(charter);
       charterReplacement.hidden = false;
       renderActiveCharters();
       charterSlots.querySelector("button")!.focus();
@@ -317,7 +317,7 @@ function beginNextSeason(choice: { charterId: string; replaceSlot?: number }) {
   run = next;
   selectedCharter = null;
   void hud.playNotes(CHARTER_CUE);
-  render(`${run.season.name} begins. Choose a Holding or inspect a Plot.`);
+  render(seasonOpening(run.season));
   offers[0].focus();
 }
 

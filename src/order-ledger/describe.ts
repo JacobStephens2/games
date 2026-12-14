@@ -1,3 +1,4 @@
+import type { Charter } from "./charters";
 import {
   clearHarvestBonus, holdingEffect, VALLEY_WIDTH,
   type CascadeStep, type Harvest, type HoldingType, type MultiplierResult, type Order, type Plot, type ProducerResult,
@@ -64,6 +65,19 @@ export function orderStatus(run: Run, order: Order) {
 /** What the status line says when the player picks a Holding from the Draft Hand, or puts it back. */
 export function draftHandPrompt(selected: HoldingType | null) {
   return selected ? `Build ${selected} on a free Meadow or Hill.` : "Choose a Holding or inspect a Plot.";
+}
+
+/** What the status line says when Harvest now seals a Season with Orders left. */
+export const EARLY_HARVEST_STATUS = "Season ended.";
+
+/** What the status line says when a drafted Charter opens the next Season. */
+export function seasonOpening({ name }: Season) {
+  return `${name} begins. ${draftHandPrompt(null)}`;
+}
+
+/** What the Charter draft asks once every Charter slot is full. */
+export function charterSwapPrompt({ name }: Charter) {
+  return `Choose which Charter to replace with ${name}.`;
 }
 
 function holdingValue(result: ProducerResult | MultiplierResult) {

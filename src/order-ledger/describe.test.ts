@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
 import {
-  breakdownLines, cascadeLine, cascadeValue, describeHolding, draftHandPrompt, orderStatus, plotLabel, plotName,
-  plotSummary, seasonReached, shareMetrics,
+  breakdownLines, cascadeLine, cascadeValue, charterSwapPrompt, describeHolding, draftHandPrompt, EARLY_HARVEST_STATUS,
+  orderStatus, plotLabel, plotName, plotSummary, seasonOpening, seasonReached, shareMetrics,
 } from "./describe";
 import { CHARTERS } from "./charters";
-import { applyOrder, calculateHarvest, endSeason, startRun } from "./simulation";
+import { applyOrder, calculateHarvest, endSeason, seasonAt, startRun } from "./simulation";
 import { holding, onMeadows, plotsOf, type PlotOverrides } from "./test-helpers";
 
 const runWith = (plots: PlotOverrides) => onMeadows(startRun("ledger-demo"), plots);
@@ -55,6 +55,12 @@ test("the status line reports each Order as it is spent", () => {
 test("picking a Holding from the Draft Hand says where it can be built", () => {
   expect(draftHandPrompt("Mill")).toBe("Build Mill on a free Meadow or Hill.");
   expect(draftHandPrompt(null)).toBe("Choose a Holding or inspect a Plot.");
+});
+
+test("the status line marks an early Harvest, the next Season and a full set of Charters", () => {
+  expect(EARLY_HARVEST_STATUS).toBe("Season ended.");
+  expect(seasonOpening(seasonAt(2))).toBe("Summer begins. Choose a Holding or inspect a Plot.");
+  expect(charterSwapPrompt(CHARTERS[0])).toBe("Choose which Charter to replace with River Rights.");
 });
 
 test("the Harvest Cascade reads each step as its Holding, Plot and value", () => {
