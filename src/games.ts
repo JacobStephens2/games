@@ -5,7 +5,6 @@ export interface CatalogEntry {
   title: string;
   hook: string;
   profile: InputProfile;
-  isNew?: boolean;
 }
 
 export const playable: CatalogEntry[] = [
@@ -13,14 +12,18 @@ export const playable: CatalogEntry[] = [
   { slug: "supply-line", title: "Supply Line", hook: "Take flags. Storm the keep.", profile: "Either" },
   { slug: "ice-cut", title: "Ice Cut", hook: "Slice the ice to catch fish.", profile: "Phone" },
   { slug: "order-ledger", title: "Order Ledger", hook: "Build for the Harvest.", profile: "Either" },
-  { slug: "rift-blade", title: "Rift Blade", hook: "Dash, throw and catch.", profile: "Either", isNew: true },
-  { slug: "crown-and-frontier", title: "Crown & Frontier", hook: "Seize the rival keep.", profile: "Laptop + Mouse", isNew: true },
-  { slug: "deep-vein", title: "Deep Vein", hook: "Mine deep. Get out.", profile: "Laptop + Mouse", isNew: true },
-  { slug: "beltline", title: "Beltline", hook: "Race to route the ore.", profile: "Laptop + Mouse", isNew: true },
-  { slug: "breach-line", title: "Breach Line", hook: "Outflank the swarm.", profile: "Either", isNew: true },
+  { slug: "rift-blade", title: "Rift Blade", hook: "Dash, throw and catch.", profile: "Either" },
+  { slug: "crown-and-frontier", title: "Crown & Frontier", hook: "Seize the rival keep.", profile: "Laptop + Mouse" },
+  { slug: "deep-vein", title: "Deep Vein", hook: "Mine deep. Get out.", profile: "Laptop + Mouse" },
+  { slug: "beltline", title: "Beltline", hook: "Race to route the ore.", profile: "Laptop + Mouse" },
+  { slug: "breach-line", title: "Breach Line", hook: "Outflank the swarm.", profile: "Either" },
 ];
 
-export const newReleases = playable.filter(game => game.isNew).reverse();
+// New reads newest first, in explicit display order. Playable order cannot
+// carry that order: a graduated Round 1 game keeps its early Play now place
+// yet must still be able to lead New, so prepend its slug here on graduation.
+const newSlugs = ["breach-line", "beltline", "deep-vein", "crown-and-frontier", "rift-blade"];
+export const newReleases = newSlugs.map(slug => playable.find(game => game.slug === slug)!);
 export const upcoming: CatalogEntry[] = [];
 
 export interface ExternalGame extends CatalogEntry {
@@ -42,7 +45,7 @@ export const externalGames: ExternalGame[] = [
     genre: "Word game", hook: "Bridge two words on 2–6 phones and a laptop.", profile: "Phone",
   },
   {
-    slug: "channel-zero-news", title: "The Channel 0 News", url: "https://channelzeronews.app",
+    slug: "channel-zero-news", title: "The Channel Zero News", url: "https://channelzeronews.app",
     genre: "Party game", hook: "Answer prompts and present the news live.", profile: "Either",
   },
   {

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { externalGames, newReleases, playable, upcoming } from "./games";
 
@@ -5,7 +6,11 @@ test("New highlights releases from the full Catalog exactly once", () => {
   const slugs = playable.map(game => game.slug);
   expect(new Set(slugs).size).toBe(slugs.length);
   expect(slugs).toEqual(expect.arrayContaining(["sunset-claim", "ice-cut", "supply-line", "order-ledger"]));
-  expect(newReleases.length).toBeGreaterThan(0);
+  // Pin membership and order, not just that some highlight exists: New is
+  // the five Wave 2 releases, newest first, independent of Play now order.
+  expect(newReleases.map(game => game.slug)).toEqual([
+    "breach-line", "beltline", "deep-vein", "crown-and-frontier", "rift-blade",
+  ]);
   expect(new Set(newReleases).size).toBe(newReleases.length);
   for (const release of newReleases) {
     expect(playable).toContain(release);
@@ -21,4 +26,10 @@ test("External Games have distinct HTTPS destinations, Catalog slugs and play cu
     expect(new URL(game.url).protocol).toBe("https:");
     for (const cue of [game.title, game.hook, game.genre, game.profile]) expect(cue.trim()).toBeTruthy();
   }
+});
+
+test("every Catalog entry, local or External, has its own cover in art.svg", () => {
+  const art = readFileSync(new URL("./art.svg", import.meta.url), "utf8");
+  const covers = new Set([...art.matchAll(/<g id="([^"]+)">/g)].map(match => match[1]));
+  for (const { slug } of [...playable, ...upcoming, ...externalGames]) expect(covers, slug).toContain(slug);
 });

@@ -1,5 +1,7 @@
 // Leave headroom for SFX even when a stem peaks at full scale.
 const musicLevel = 0.5;
+// A setTargetAtTime fade is 98% of the way there after four time constants: about 1 s here.
+export const crossfadeTimeConstant = 0.25;
 
 export function createStemPlayer<Stem extends string>(
   unlocked: Promise<GainNode | undefined>, urls: Record<Stem, string>, initial: NoInfer<Stem>,
@@ -41,7 +43,7 @@ export function createStemPlayer<Stem extends string>(
       // sum at musicLevel even when a second switch interrupts the first fade.
       const now = context.currentTime;
       for (const { name, gain } of layers) {
-        gain.setTargetAtTime(name === selected ? musicLevel : 0, now, 0.08);
+        gain.setTargetAtTime(name === selected ? musicLevel : 0, now, crossfadeTimeConstant);
       }
     };
     signal.addEventListener("abort", () => {

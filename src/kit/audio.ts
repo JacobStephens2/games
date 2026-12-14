@@ -78,7 +78,11 @@ export function mountAudio(container = document.body) {
       ready = Promise.resolve(false);
     }
     ready.then(ok => {
-      unlockMusic?.(ok ? output : undefined);
+      // A refused unlock is not final for music: playMusic is called once at
+      // setup, so keep its resolver for the next gesture instead of settling
+      // that player silent. Tones already retry this way via a fresh `ready`.
+      if (!ok) return;
+      unlockMusic?.(output);
       unlockMusic = undefined;
     });
     finishTouch?.(ready);
@@ -87,6 +91,19 @@ export function mountAudio(container = document.body) {
   for (const event of ["pointerdown", "pointerup", "pointercancel", "touchend", "keydown"]) {
     window.addEventListener(event, unlock, { capture: true, passive: true });
   }
+
+  // A hidden tab goes quiet and picks up where it left off when it returns.
+  let hiddenSuspend = false;
+  document.addEventListener("visibilitychange", () => {
+    if (!context) return;
+    if (document.hidden && context.state === "running") {
+      hiddenSuspend = true;
+      void context.suspend();
+    } else if (!document.hidden && hiddenSuspend) {
+      hiddenSuspend = false;
+      void context.resume();
+    }
+  });
 
   async function playNotes(notes: readonly Note[], { waitForActivation = true, pluck = false, pan = 0 } = {}) {
     if (!notes.length || muted || !ready) return false;
