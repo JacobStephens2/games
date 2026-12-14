@@ -1,0 +1,141 @@
+import { createServer } from "vite";
+import { expect, test } from "./browser.js";
+
+// Load the public TypeScript helpers without shipping a test page in dist/.
+let server;
+test.beforeAll(async () => {
+  server = await createServer({ server: { host: "127.0.0.1", port: 0, hmr: false } });
+  await server.listen();
+});
+test.afterAll(async () => server?.close());
+
+test.beforeEach(async ({ page }) => {
+  await page.goto(server.resolvedUrls.local[0]);
+});
+
+test("the Share Card copies the same text as its WhatsApp link or selects it for manual copy", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate(async () => {
+    const { mountShareCard } = await import("/kit/share.ts");
+    mountShareCard(document.body, {
+      title: "Ice Run", seed: "ice + fire", metrics: ["Points: 42"], url: "https://example.test/run/",
+    });
+  });
+  const text = "Ice Run\nSeed: ice + fire\nPoints: 42\nhttps://example.test/run/?seed=ice+%2B+fire";
+  const link = new URL(await page.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href"));
+  expect(link.origin).toBe("https://wa.me");
+  expect(link.searchParams.get("text")).toBe(text);
+
+  const copy = page.getByRole("button", { name: "Copy Share Card" });
+  await copy.click();
+  await expect(page.getByRole("status")).toHaveText("Share Card copied.");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
+  await copy.click();
+  const fallback = page.getByRole("textbox", { name: "Share Card" });
+  await expect(fallback).toBeFocused();
+  await expect(fallback).toHaveValue(text);
+  expect(await fallback.evaluate(el => [el.selectionStart, el.selectionEnd])).toEqual([0, text.length]);
+});
+
+test("audio unlocks on the first gesture and remembers mute across page loads", async ({ page, hasTouch }) => {
+  const mount = () => page.evaluate(async () => {
+    const { mountAudio } = await import("/kit/audio.ts");
+    const audio = mountAudio();
+    const play = document.createElement("button");
+    play.textContent = "Play tone";
+    const status = document.createElement("output");
+    const playTone = async () => {
+      status.textContent = await audio.playTone(440) ? "Playing" : "Silent";
+    };
+    play.addEventListener("click", playTone);
+    document.body.append(play, status);
+    await playTone();
+  });
+  const tone = page.getByRole("button", { name: "Play tone" });
+  const status = page.getByRole("status");
+  await mount();
+  await expect(status).toHaveText("Silent");
+  if (hasTouch) await tone.tap();
+  else await tone.press("Space");
+  await expect(status).toHaveText("Playing");
+  await page.getByRole("button", { name: "Mute", exact: true }).click();
+  await tone.click();
+  await expect(status).toHaveText("Silent");
+  await page.reload();
+  await mount();
+  await page.getByRole("button", { name: "Unmute" }).click();
+  await tone.click();
+  await expect(status).toHaveText("Playing");
+});
+
+test("a tone requested on the first pointer press plays on activation", async ({ page, context, hasTouch }) => {
+  await page.evaluate(async () => {
+    const { mountAudio } = await import("/kit/audio.ts");
+    const audio = mountAudio();
+    const play = document.createElement("button");
+    play.textContent = "Play tone";
+    play.addEventListener("pointerdown", () => { window.tone = audio.playTone(440); });
+    document.body.prepend(play);
+  });
+  const play = page.getByRole("button", { name: "Play tone" });
+  if (hasTouch) {
+    const { x, y } = await play.boundingBox();
+    const touch = await context.newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + 5, y: y + 5 }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    expect(await page.evaluate(() => window.tone)).toBe(false);
+    await play.tap();
+  } else {
+    await play.click();
+  }
+  expect(await page.evaluate(() => window.tone)).toBe(true);
+});
+
+test("HiDPI resizing keeps 2D drawing in CSS pixels", async ({ page, deviceScaleFactor }) => {
+  const size = await page.evaluate(async () => {
+    const { sizeCanvas } = await import("/kit/canvas.ts");
+    const canvas = document.createElement("canvas");
+    document.body.append(canvas);
+    sizeCanvas(canvas, 80, 40);
+    const ctx = sizeCanvas(canvas, 160, 80);
+    ctx.fillRect(0, 0, 80, 40);
+    const center = ctx.getImageData(canvas.width / 2 - 1, canvas.height / 2 - 1, 2, 1);
+    return {
+      css: [canvas.clientWidth, canvas.clientHeight],
+      pixels: [canvas.width, canvas.height],
+      alpha: [center.data[3], center.data[7]],
+    };
+  });
+  expect(size.css).toEqual([160, 80]);
+  expect(size.pixels).toEqual([160 * deviceScaleFactor, 80 * deviceScaleFactor]);
+  expect(size.alpha).toEqual([255, 0]);
+});
+
+test("new kit honours Round 1 mute choice", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("fun-prototypes:muted", "true"));
+  await page.evaluate(async () => {
+    const { mountAudio } = await import("/kit/audio.ts");
+    mountAudio();
+  });
+  await expect(page.getByRole("button", { name: "Unmute" })).toBeVisible();
+});
+
+test("audio unlocks where only webkitAudioContext exists", async ({ page }) => {
+  await page.evaluate(async () => {
+    window.webkitAudioContext = window.AudioContext;
+    Object.defineProperty(window, "AudioContext", { value: undefined, configurable: true });
+    const { mountAudio } = await import("/kit/audio.ts");
+    const audio = mountAudio();
+    const play = document.createElement("button");
+    play.textContent = "Play tone";
+    const status = document.createElement("output");
+    play.addEventListener("click", async () => {
+      status.textContent = await audio.playTone(440) ? "Playing" : "Silent";
+    });
+    document.body.append(play, status);
+  });
+  await page.getByRole("button", { name: "Play tone" }).click();
+  await expect(page.getByRole("status")).toHaveText("Playing");
+});

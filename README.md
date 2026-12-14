@@ -1,8 +1,26 @@
-# Game prototypes
+# Game Catalog
 
-Serve `prototypes/` as the site root. The pages and ES modules run directly in the browser. To preview locally, run `node tests/e2e/serve-prototypes.js` and open `http://127.0.0.1:8000/`. The browser tests use the same server on an ephemeral port.
+Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite prints for the Catalog. Run `npm run build` to typecheck and build `dist/`, then `npm run preview` to serve that bundle.
 
-## Shared harness
+## Genre Slices
+
+Vite builds each `src/**/index.html` as an independent page. Replace the coming-soon page in the Genre Slice's own directory when the game lands, then move its entry from `upcoming` to `playable` in `src/games.ts`. Keep simulation, rendering and tests in that directory. Three.js is available for Deep Vein.
+
+### Slice Kit
+
+Import the TypeScript helpers you need from `src/kit/`.
+
+- `seed.ts` provides `getSeed()` for the URL Seed or today's local date. `createRandom(seed)` returns one Mulberry32 stream with `nextFloat()`, inclusive `nextInt(min, max)`, half-open `range(min, max)`, `pick(items)` and `shuffle(items)`. The shuffle returns a copy.
+- `timestep.ts` provides `createStepper(step)`. Pass the returned function the elapsed **seconds** each frame. It clamps each frame to 250 ms, calls `step(1 / 60)` for each whole tick and carries the remainder.
+- `canvas.ts` provides `sizeCanvas(canvas, width, height)`. Call it on resize with CSS pixel dimensions. Draw with the returned 2D context in CSS pixels.
+- Call `mountAudio()` from `audio.ts` once per page for a persistent mute toggle and gesture-activated `playTone(frequency, seconds, type)`. Pass a container to place the toggle in a toolbar.
+- `share.ts` provides `formatShareCard({ title, seed, metrics, url })` for metric lines and an absolute game URL. `mountShareCard(container, card)` takes the same data and adds clipboard, manual copy and WhatsApp controls.
+
+## Round 1
+
+Vite serves the four games and `shared/` directly from `prototypes/` in development and copies those directories verbatim into `dist/` on build. To run the original zero-build site independently, run `node tests/e2e/serve-prototypes.js` and open `http://127.0.0.1:8000/`.
+
+### Shared harness
 
 - Import `getSeed()` and `createRandom(seed)` from `/shared/seed.js` to start a reproducible run from the URL seed or local date. The generator returns a value in `[0, 1)` when called directly. Use `random.int(min, max)` for inclusive integer bounds, `random.range(min, max)` for a half-open numeric range, and `random.shuffle(items)` for a shuffled copy. All share the same seeded stream.
 - Call `mountSeedControls(container, startRun)` from `/shared/seed-controls.js` once per game page. It calls `startRun(seed)` immediately and on each replay or new run. It creates replay and New Seed buttons by default. Pass `{ replayLabel, daily }` as the third argument to customize the generated replay button or add a generated Daily Seed button. To place the controls in your own layout, supply buttons with `data-seed-action="replay"`, `"new"`, or `"daily"`. New Seed adds a random seed to the URL, and Daily Seed removes the parameter to use the current local date.
@@ -12,8 +30,13 @@ Serve `prototypes/` as the site root. The pages and ES modules run directly in t
 
 ## Tests
 
-Run `npm ci` with Node.js 22 or later. Use `npm test` for unit tests, then `npx playwright install chromium` and `npm run test:e2e` for touch-enabled mobile Chrome smoke tests at 390×844. The Prototype tests workflow runs both suites for pull requests targeting `prototypes/round-1`.
+The Game tests workflow runs these checks on pull requests to `main`.
+
+1. `npm test` runs the Round 1 Node tests and deploy check.
+2. `npm run test:unit` runs Vitest in `src/`.
+3. `npm run build` typechecks the workspace and builds the site. CI compares the copied Round 1 directories with their originals.
+4. Run `npx playwright install chromium` once, then `npm run test:e2e` after building. Playwright checks the built Catalog and routes at 1280×800 and 390×844 with touch on mobile. It loads the Slice Kit through Vite and runs the original mobile gameplay tests against the zero-build server.
 
 ## Deploy
 
-Run `./scripts/deploy.sh` to mirror the contents of `prototypes/` to `jacob@stephens.page:/var/www/fun.stephens.page/` over SSH. The script requires `rsync` and SSH access to the host and deletes files from the dedicated web root when they are absent from the source tree.
+Run `npm run deploy` to build and mirror the contents of `dist/` to `jacob@stephens.page:/var/www/fun.stephens.page/` over SSH. This requires `rsync` and SSH access to the host. The `--delete` flag removes files from the dedicated web root when they are absent from the bundle.
