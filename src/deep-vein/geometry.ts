@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { createRandom } from "../kit/seed";
-import { type Cavern, hasFloor, tileSize, veinHeight } from "./cavern";
+import { type Cavern, hasFloor, tileSize, veinHeight, veinRadius, podHeight, podRadius } from "./cavern";
 
 type Vertex = [number, number, number];
 
 // Batch the unshared faces into one flat-shaded draw per material.
-class Facets {
+export class Facets {
   private positions: number[] = [];
   private colors: number[] = [];
 
@@ -109,15 +109,15 @@ export function crystals(seed: string) {
   for (let i = 0; i < 8; i++) {
     shard(i * Math.PI / 4, 0.35, range(0.2, 0.35), range(1.25, 2.9), range(0.55, 1));
   }
-  for (let i = 0; i < 24; i++) shard(i, 0.75, 0.14, range(0.4, 1.2), range(0.15, 0.6));
+  for (let i = 0; i < 24; i++) shard(i, veinRadius - 0.1, 0.14, range(0.4, 1.2), range(0.15, 0.6));
   return facets.mesh(false);
 }
 
 export function dropPod() {
   const pod = new THREE.Group();
   for (const [y, radius, height, color] of [
-    [0.25, 1.5, 0.5, 0xbb5825], [1.7, 1.25, 2.5, 0x293850], [2.8, 1.26, 0.3, 0xffc34e],
-    [3.1, 1.4, 0.4, 0xc3612c], [3.6, 0.24, 0.65, 0xffeb94],
+    [0.25, podRadius, 0.5, 0xbb5825], [1.7, podRadius - 0.1, 2.5, 0x293850], [2.8, podRadius - 0.09, 0.3, 0xffc34e],
+    [3.1, podRadius, 0.4, 0xc3612c], [podHeight - 0.35, 0.24, 0.7, 0xffeb94],
   ]) {
     const drum = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 8),
       new THREE.MeshBasicMaterial({ color }));
@@ -129,7 +129,7 @@ export function dropPod() {
       new THREE.MeshBasicMaterial({ color: i % 2 ? 0x643b32 : 0xff9936 }));
     rib.rotation.y = i * Math.PI / 4;
     rib.position.y = 1.75;
-    rib.translateZ(1.23);
+    rib.translateZ(podRadius - 0.125);
     pod.add(rib);
   }
   return pod;

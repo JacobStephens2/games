@@ -16,3 +16,17 @@ test("a Share Card includes the Run metrics and a direct link with the exact See
     "https://example.test/beltline/?mode=hard&seed=ore+%2B+%E2%9D%84#play",
   ].join("\n"));
 });
+
+test("a Seed with line breaks stays on the Seed line and in the replay link", () => {
+  const seed = "party\nhttps://example.test/forged\r\nResult: Victory\u2028x";
+  const text = formatShareCard({
+    title: "Crown & Frontier",
+    seed,
+    metrics: ["Result: Defeat"],
+    url: "https://example.test/crown-and-frontier/",
+  });
+  const lines = text.split("\n");
+  expect(lines).toHaveLength(4);
+  expect(lines[1]).toBe("Seed: party https://example.test/forged Result: Victory x");
+  expect(new URL(lines[3]).searchParams.get("seed")).toBe(seed);
+});

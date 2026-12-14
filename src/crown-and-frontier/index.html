@@ -8,6 +8,17 @@
     <script type="module" src="./main.ts"></script>
   </head>
   <body>
+    <main id="touch-notice" class="touch-notice" hidden>
+      <section class="touch-card">
+        <svg class="touch-cover" viewBox="0 0 112 56" aria-hidden="true">
+          <use href="../art.svg#crown-and-frontier"></use>
+        </svg>
+        <h1>Crown &amp; Frontier</h1>
+        <p>Crown &amp; Frontier requires a laptop and mouse. Visit the Catalog to find games you can play on your phone.</p>
+        <a class="touch-back" href="/">Back to Catalog</a>
+      </section>
+    </main>
+
     <div class="app-shell">
       <header class="top-strip">
         <div class="brand-block">
@@ -24,6 +35,37 @@
           <label>Units <output id="units-out" class="units-out" aria-label="Player units">7</output></label>
         </div>
       </header>
+
+      <section class="objective-strip" aria-label="Sacred Shrines">
+        <div class="shrine-clocks" aria-label="Sacred Shrine victory clocks">
+          <span class="clock-pill clock-player" id="player-shrine-pill" data-active="false">
+            Your Shrines <output id="player-shrine-clock" aria-label="Player Shrine clock">00:00 / 01:30</output>
+          </span>
+          <div class="shrine-pips" aria-label="Sacred Shrine status">
+            <span class="shrine-pip" data-shrine="North" data-owner="neutral">
+              <span class="pip-dot" aria-hidden="true"></span>
+              <span class="pip-label">N</span>
+              <output data-shrine-state="North" aria-label="North Shrine">Neutral</output>
+            </span>
+            <span class="shrine-pip" data-shrine="Center" data-owner="neutral">
+              <span class="pip-dot" aria-hidden="true"></span>
+              <span class="pip-label">C</span>
+              <output data-shrine-state="Center" aria-label="Center Shrine">Neutral</output>
+            </span>
+            <span class="shrine-pip" data-shrine="South" data-owner="neutral">
+              <span class="pip-dot" aria-hidden="true"></span>
+              <span class="pip-label">S</span>
+              <output data-shrine-state="South" aria-label="South Shrine">Neutral</output>
+            </span>
+          </div>
+          <span class="clock-pill clock-rival" id="rival-shrine-pill" data-active="false">
+            Rival Shrines <output id="rival-shrine-clock" aria-label="Rival Shrine clock">00:00 / 01:30</output>
+          </span>
+        </div>
+        <span class="intel-pill">
+          Rival <output id="rival-intel" aria-label="Rival intel">Scouting…</output>
+        </span>
+      </section>
 
       <main class="battlefield-shell">
         <canvas id="battlefield" role="img" aria-label="Crown &amp; Frontier battlefield" tabindex="0"></canvas>
@@ -99,14 +141,24 @@
       <p id="result-summary">The rival Keep has been razed.</p>
       <dl>
         <div>
-          <dt>Run Time</dt>
+          <dt>Ended By</dt>
+          <dd id="result-victory-type">Keep Raze</dd>
+        </div>
+        <div>
+          <dt>Duration</dt>
           <dd id="result-time">00:00</dd>
+        </div>
+        <div>
+          <dt>AI Tendency</dt>
+          <dd id="result-tendency">Rush</dd>
         </div>
         <div>
           <dt>Units Trained</dt>
           <dd id="result-trained">0</dd>
         </div>
       </dl>
+      <div id="result-share" class="result-share"></div>
+      <a class="result-catalog" href="/">Back to Catalog</a>
     </dialog>
   </body>
 </html>
