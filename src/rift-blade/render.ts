@@ -1,17 +1,10 @@
 import { sizeCanvas } from "../kit/canvas";
-import { type Point, type Run, height, width, parrying, dashing, pillarRadius, slainRivals } from "./simulation";
-
-const rim = 32;
-const viewWidth = width + rim * 2;
-const viewHeight = height + rim * 2;
-
-export function arenaPoint(canvas: HTMLCanvasElement, event: PointerEvent) {
-  const rect = canvas.getBoundingClientRect();
-  return {
-    x: (event.clientX - rect.left) / rect.width * viewWidth - rim,
-    y: (event.clientY - rect.top) / rect.height * viewHeight - rim,
-  };
-}
+import { createEffects } from "./effects";
+import {
+  type Point, type Run, bladeRadius, blinkTarget, center, cuttingRadius, dashing, frostRadius, height, iceRadius, parrying,
+  pillarRadius, pitRadius, ringRadius, width,
+} from "./simulation";
+import { rim, viewHeight, viewWidth } from "./view";
 
 type Context = CanvasRenderingContext2D;
 
@@ -32,10 +25,11 @@ function line(ctx: Context, from: Point, to: Point, color: string, weight: numbe
   ctx.stroke();
 }
 
-function drawBlade(ctx: Context, p: Point, rotation: number, color: string) {
+function drawBlade(ctx: Context, p: Point, rotation: number, color: string, scale = 1) {
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.rotate(rotation);
+  ctx.scale(scale, scale);
   ctx.fillStyle = color;
   ctx.shadowColor = color;
   ctx.shadowBlur = 10;
@@ -52,33 +46,97 @@ function drawBlade(ctx: Context, p: Point, rotation: number, color: string) {
   ctx.restore();
 }
 
+function octagon(ctx: Context, y: number, radius: number, color: string) {
+  const edge = radius * 0.5;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(-edge, y - radius);
+  ctx.lineTo(edge, y - radius);
+  ctx.lineTo(radius, y - edge);
+  ctx.lineTo(radius, y + edge);
+  ctx.lineTo(edge, y + radius);
+  ctx.lineTo(-edge, y + radius);
+  ctx.lineTo(-radius, y + edge);
+  ctx.lineTo(-radius, y - edge);
+  ctx.fill();
+}
+
+function ice(ctx: Context, p: Point) {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  octagon(ctx, 0, iceRadius, "#74e5ff");
+  octagon(ctx, 1, iceRadius - 2, "#356bb2");
+  octagon(ctx, -2, iceRadius - 5, "#599edf");
+  ctx.fillStyle = "#a2eaff";
+  ctx.fillRect(-24, -31, 14, 3);
+  ctx.fillRect(-33, -24, 13, 3);
+  ctx.fillRect(17, 23, 15, 3);
+  ctx.fillRect(12, 29, 12, 3);
+  ctx.fillStyle = "#d0fbff";
+  for (let i = 0; i < 6; i++) {
+    ctx.fillRect(-2, -21, 4, 22);
+    ctx.fillRect(-6, -14, 12, 3);
+    ctx.rotate(Math.PI / 3);
+  }
+  ctx.restore();
+}
+
+function pit(ctx: Context, p: Point, time: number) {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  octagon(ctx, 0, pitRadius + 6, "#672351");
+  octagon(ctx, 0, pitRadius + 3, "#ff7e52");
+  octagon(ctx, 0, pitRadius, "#a03155");
+  octagon(ctx, 4, pitRadius - 5, "#0e0821");
+  ctx.translate(0, 2 + Math.round(Math.sin(time / 215) * 2));
+  ctx.fillStyle = "#ff915f";
+  for (let i = 0; i < 2; i++) {
+    ctx.fillRect(-9, -7, 5, 4);
+    ctx.fillRect(4, -7, 5, 4);
+    ctx.fillRect(-5, -3, 10, 4);
+    ctx.translate(0, 9);
+  }
+  ctx.restore();
+}
+
+function floor(ctx: Context, run: Run, time: number) {
+  for (const p of run.ice) ice(ctx, p);
+  for (const p of run.pits) pit(ctx, p, time);
+  if (run.frost) {
+    ctx.lineCap = "round";
+    line(ctx, run.frost.from, run.frost.to, "#74dcff66", frostRadius * 2);
+    line(ctx, run.frost.from, run.frost.to, "#cdfcff", 4);
+    ctx.lineCap = "butt";
+  }
+  const radius = ringRadius(run);
+  if (Number.isFinite(radius)) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.clip();
+    ctx.moveTo(center.x + radius, center.y);
+    ctx.arc(center.x, center.y, radius, 0, 2 * Math.PI);
+    ctx.fillStyle = "#b0154566";
+    ctx.fill("evenodd");
+    ring(ctx, center, radius, "#ff6852", 7);
+    ring(ctx, center, radius, "#ffda94", 2);
+    ctx.restore();
+  }
+}
+
 function pillar(ctx: Context, p: Point) {
   ctx.save();
   ctx.translate(p.x, p.y);
-  function layer(y: number, radius: number, color: string) {
-    const edge = radius * 0.5;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(-edge, y - radius);
-    ctx.lineTo(edge, y - radius);
-    ctx.lineTo(radius, y - edge);
-    ctx.lineTo(radius, y + edge);
-    ctx.lineTo(edge, y + radius);
-    ctx.lineTo(-edge, y + radius);
-    ctx.lineTo(-radius, y + edge);
-    ctx.lineTo(-radius, y - edge);
-    ctx.fill();
-  }
-  layer(9, pillarRadius + 3, "#140b2f99");
-  layer(4, pillarRadius + 2, "#110f25");
-  layer(2, pillarRadius, "#674489");
-  layer(-2, pillarRadius, "#251744");
-  layer(-5, pillarRadius - 3, "#463068");
-  layer(-10, pillarRadius, "#1a1230");
-  layer(-14, pillarRadius, "#b58aea");
-  layer(-11, pillarRadius - 1, "#6a4d9f");
-  layer(-12, pillarRadius - 6, "#352151");
-  layer(-10, pillarRadius - 9, "#533574");
+  octagon(ctx, 9, pillarRadius + 3, "#140b2f99");
+  octagon(ctx, 4, pillarRadius + 2, "#110f25");
+  octagon(ctx, 2, pillarRadius, "#674489");
+  octagon(ctx, -2, pillarRadius, "#251744");
+  octagon(ctx, -5, pillarRadius - 3, "#463068");
+  octagon(ctx, -10, pillarRadius, "#1a1230");
+  octagon(ctx, -14, pillarRadius, "#b58aea");
+  octagon(ctx, -11, pillarRadius - 1, "#6a4d9f");
+  octagon(ctx, -12, pillarRadius - 6, "#352151");
+  octagon(ctx, -10, pillarRadius - 9, "#533574");
   ctx.translate(0, -12);
   ctx.rotate(Math.PI / 4);
   ctx.fillStyle = "#24173d";
@@ -136,7 +194,7 @@ function fighter(ctx: Context, p: Point, player: boolean, time: number) {
 }
 
 function drawFighters(ctx: Context, run: Run, time: number, playing: boolean, aim: Point) {
-  const { player, blade } = run;
+  const { player, blades } = run;
   for (const rival of run.rivals) {
     if (rival.target) {
       ctx.setLineDash([7, 7]);
@@ -148,10 +206,9 @@ function drawFighters(ctx: Context, run: Run, time: number, playing: boolean, ai
     fighter(ctx, rival, false, time);
   }
   if (dashing(run)) {
-    const trail = { x: player.x - run.dashDirection.x * 62, y: player.y - run.dashDirection.y * 62 };
-    line(ctx, trail, player, "#4ef9ff77", 26);
     ring(ctx, player, 31, parrying(run) ? "#fff" : "#5ff", 4);
   }
+  if (run.shields) ring(ctx, player, 28, "#ffe295", 3);
   fighter(ctx, player, true, time);
   if (!playing) {
     ctx.fillStyle = "#80ffff";
@@ -161,9 +218,10 @@ function drawFighters(ctx: Context, run: Run, time: number, playing: boolean, ai
     ctx.fillRect(player.x - 7, player.y - 42, 14, 4);
     ctx.fillRect(player.x - 4, player.y - 38, 8, 4);
   }
-  if (!blade) {
+  const scale = 1 + (cuttingRadius(run) - bladeRadius) / 18;
+  if (!blades.length) {
     const angle = Math.atan2(aim.y, aim.x);
-    drawBlade(ctx, { x: player.x + 26, y: player.y + 3 }, Math.PI / 3, "#efacff");
+    drawBlade(ctx, { x: player.x + 26, y: player.y + 3 }, Math.PI / 3, "#efacff", scale);
     if (playing || aim !== run.aim) {
       ctx.save();
       ctx.translate(player.x, player.y);
@@ -174,14 +232,12 @@ function drawFighters(ctx: Context, run: Run, time: number, playing: boolean, ai
       }
       ctx.restore();
     }
-  } else {
-    if (blade.phase === "stuck") ring(ctx, blade, 21 + Math.sin(time / 110) * 3, "#f585ff");
-    else {
-      const tail = { x: blade.x - blade.direction.x * 54, y: blade.y - blade.direction.y * 54 };
-      line(ctx, tail, blade, "#e66eff66", 11);
-      line(ctx, tail, blade, "#ffe7ff99", 3);
-    }
-    drawBlade(ctx, blade, blade.phase === "stuck" ? 0 : time / 36, "#ffadff");
+  }
+  const target = blinkTarget(run);
+  for (const blade of blades) {
+    if (blade.phase === "stuck") ring(ctx, blade, 21 * scale + Math.sin(time / 110) * 3, "#f585ff");
+    if (blade === target) ring(ctx, blade, 29, "#67faff", 3);
+    drawBlade(ctx, blade, blade.phase === "stuck" ? 0 : time / 36, "#ffadff", scale);
   }
   for (const shot of run.shots) {
     drawBlade(ctx, shot, time / 55, shot.parried ? "#63ffff" : "#ff474d");
@@ -200,27 +256,13 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
   let ctx = resize();
   new ResizeObserver(() => { ctx = resize(); }).observe(stage);
-  let previous: Run | undefined;
-  let bursts: { at: Point; start: number }[] = [];
-  return (run: Run, time: number, playing: boolean, aim = run.aim) => {
-    if (!playing) bursts = [];
-    if (previous) {
-      for (const rival of slainRivals(previous, run)) bursts.push({ at: rival, start: time });
-    }
-    previous = run;
+  const effects = createEffects(stage);
+  function draw(run: Run, time: number, playing: boolean, aim = run.aim) {
     ctx.clearRect(-rim, -rim, viewWidth, viewHeight);
+    floor(ctx, run, time);
     for (const p of run.pillars) pillar(ctx, p);
+    effects.draw(ctx, time);
     drawFighters(ctx, run, time, playing, aim);
-    bursts = bursts.filter(burst => time - burst.start < 320);
-    for (const { at, start } of bursts) {
-      const age = (time - start) / 320;
-      const radius = 12 + age * 45;
-      const size = 9 * (1 - age);
-      ctx.fillStyle = age < 0.25 ? "#fff" : "#ff608c";
-      for (let i = 0; i < 12; i++) {
-        const angle = i * Math.PI / 6;
-        ctx.fillRect(at.x + Math.cos(angle) * radius, at.y + Math.sin(angle) * radius, size, size);
-      }
-    }
-  };
+  }
+  return { draw, effects };
 }
