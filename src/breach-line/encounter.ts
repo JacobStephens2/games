@@ -198,7 +198,7 @@ function push(draft: Encounter, unit: Unit, direction: Direction) {
   const blocked = !onBoard(to) || ledge || isSolid(draft, to);
   draft.events.push({ type: "push", unit: nameOf(unit), from, to, blocked });
   if (!blocked) return place(draft, unit, to);
-  // A collision hurts both sides. A ledge or the board edge only hurts the unit pushed.
+  // A Bump hurts both sides. A ledge or the board edge only bumps the unit pushed.
   if (onBoard(to) && !ledge) hit(draft, to, bumpDamage, "bump");
   hit(draft, from, bumpDamage, "bump");
 }

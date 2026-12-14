@@ -65,7 +65,7 @@ test("a Seed always deals the same 8x8 board, and another Seed deals a different
   expect(boardSize).toBe(8);
 });
 
-test.each(seeds)("Seed %s deals Relay Nodes, terrain, the squad and a telegraphed swarm", seed => {
+test.each(seeds)("Seed %s deals Relay Nodes, terrain, the squad and a swarm with Intents", seed => {
   const encounter = createEncounter(seed);
   const count = (pick: (terrain: (typeof encounter.board)[number]) => unknown) =>
     encounter.board.filter(pick).length;
@@ -335,7 +335,7 @@ const relayStandoff = () => drawn(`
     .. .. .. .. .. .. .. ..
     .. .. .. .. .. .. .. .V`, ["east", "north", "west"]);
 
-test("End Turn resolves every telegraphed Intent against the Relay Nodes, exactly as forecast", () => {
+test("End Turn resolves every Intent against the Relay Nodes, exactly as forecast", () => {
   const encounter = relayStandoff();
   const forecast = forecastIntents(encounter);
   expect(forecast.map(({ id, direction, path }) => ({ id, direction, path }))).toEqual([
@@ -424,12 +424,12 @@ test("End Turn readies the squad, commits the last move and advances the swarm t
     if (unit.side === "squad") expect(unit).toMatchObject({ moved: false, acted: false });
   }
   expect(endTurn(moved)).toEqual(next);
-  // Each swarm unit telegraphs where it will strike from where it now stands.
+  // Each swarm unit shows the Intent it will strike with from where it now stands.
   expect(forecastIntents(next).map(intent => intent.id))
     .toEqual(next.units.filter(unit => unit.side === "swarm").map(unit => unit.id));
 });
 
-test("the swarm closes on what it can hurt and telegraphs the attack", () => {
+test("the swarm closes on what it can hurt and shows its Intent", () => {
   const next = endTurn(drawn(`
     .. .. .. .. .. .. .. ..
     .. .r .. .. .. .. .k ..
@@ -444,7 +444,7 @@ test("the swarm closes on what it can hurt and telegraphs the attack", () => {
   expect(skitter.events).toEqual([{ type: "hit", at: at(6, 4), target: "Marksman", amount: 2, cause: "attack" }]);
 });
 
-test("the swarm never telegraphs an attack on its own side", () => {
+test("the swarm never aims an Intent at its own side", () => {
   for (const seed of seeds) {
     let encounter = createEncounter(seed);
     for (let turn = 1; turn < 3 && !encounter.outcome; turn++) {

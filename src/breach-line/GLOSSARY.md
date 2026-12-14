@@ -1,6 +1,6 @@
 # Breach Line
 
-A deterministic 8x8 squad tactics **Genre Slice** where three squad units hold a line of **Relay Nodes** against a telegraphed **Swarm**.
+A deterministic 8x8 squad tactics **Genre Slice** where three squad units hold a line of **Relay Nodes** against a **Swarm** that shows its **Intents** a turn ahead.
 
 ## Language
 
@@ -25,7 +25,7 @@ The pool every **Relay Node** shares. At zero the **Run** ends.
 _Avoid_: Health, power, lives
 
 **Intent**:
-A **Swarm** unit's telegraphed next attack: a direction fixed when the unit stops moving and resolved on End Turn from wherever the unit then stands.
+A **Swarm** unit's announced next attack: a direction fixed when the unit stops moving and resolved on End Turn from wherever the unit then stands.
 _Avoid_: Plan, telegraph, threat
 
 **Bump**:
