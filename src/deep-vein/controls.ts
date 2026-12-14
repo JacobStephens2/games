@@ -19,6 +19,11 @@ export function controls(canvas: HTMLCanvasElement, onPlay: (playing: boolean) =
   const held = new Set<string>();
   let pending: Input = {};
 
+  function selectWeapon(code: string) {
+    if (code === "Digit1") pending.weapon = "carbine";
+    if (code === "Digit2") pending.weapon = "scattergun";
+  }
+
   function refresh() {
     clearTimeout(timer);
     const delay = availableAt - performance.now();
@@ -86,6 +91,7 @@ export function controls(canvas: HTMLCanvasElement, onPlay: (playing: boolean) =
     if (document.pointerLockElement !== canvas || !requesting) return pause();
     requesting = false;
     playing = true;
+    held.forEach(selectWeapon);
     onPlay(true);
   });
   window.addEventListener("blur", pause);
@@ -104,6 +110,7 @@ export function controls(canvas: HTMLCanvasElement, onPlay: (playing: boolean) =
     held.add(event.code);
     if (!playing) return;
     if (event.code === "Escape") return pause();
+    selectWeapon(event.code);
     if (event.code === "KeyF") pending.flare = true;
     if (event.code === "KeyR") pending.reload = true;
   });
@@ -125,6 +132,12 @@ export function controls(canvas: HTMLCanvasElement, onPlay: (playing: boolean) =
   document.addEventListener("mouseup", event => {
     if (event.button === 0) held.delete("Fire");
   });
+  const startsGesture = wheelGestures();
+  document.addEventListener("wheel", event => {
+    if (!playing || !event.deltaY) return;
+    event.preventDefault();
+    if (startsGesture(event.timeStamp)) pending.swapWeapon = true;
+  }, { passive: false });
 
   function read(): Input {
     const input = pending;
@@ -139,4 +152,17 @@ export function controls(canvas: HTMLCanvasElement, onPlay: (playing: boolean) =
     };
   }
   return { read, reset, pause };
+}
+
+/**
+ * One scroll gesture swaps weapons once. A trackpad sends a burst of wheel events, so a
+ * wheel event starts a new gesture only after a pause since the previous wheel event.
+ */
+export function wheelGestures(pauseMs = 200) {
+  let last = -Infinity;
+  return (timeStamp: number) => {
+    const starts = timeStamp - last > pauseMs;
+    last = timeStamp;
+    return starts;
+  };
 }

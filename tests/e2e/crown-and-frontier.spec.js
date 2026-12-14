@@ -1,4 +1,4 @@
-import { expect, test } from "./browser.js";
+import { expect, expectFreshSeed, test } from "./browser.js";
 
 test("Crown & Frontier desktop smoke: marquee box-select, suppressed right-click move, Q/W/E queueing, control groups, and attack-move", async ({ page, hasTouch, origin }) => {
   test.skip(hasTouch, "Crown & Frontier targets Laptop + Mouse desktop");
@@ -9,6 +9,14 @@ test("Crown & Frontier desktop smoke: marquee box-select, suppressed right-click
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("frontier-alpha");
   const canvas = page.getByRole("img", { name: "Crown & Frontier battlefield" });
   await expect(canvas).toBeVisible();
+
+  // Sacred Shrine HUD indicators and victory clocks are visible without overlapping the Run HUD.
+  await expect(page.getByRole("status", { name: "North Shrine" })).toHaveText("Neutral");
+  await expect(page.getByRole("status", { name: "Center Shrine" })).toHaveText("Neutral");
+  await expect(page.getByRole("status", { name: "South Shrine" })).toHaveText("Neutral");
+  await expect(page.getByRole("status", { name: "Player Shrine clock" })).toHaveText("00:00 / 01:30");
+  await expect(page.getByRole("status", { name: "Rival Shrine clock" })).toHaveText("00:00 / 01:30");
+  await expect(page.getByRole("status", { name: "Rival intel" })).toBeVisible();
 
   // Single-screen desktop layout fits 1280×800 cleanly with no scrolling.
   expect(await page.evaluate(() => [
@@ -64,7 +72,7 @@ test("Crown & Frontier desktop smoke: marquee box-select, suppressed right-click
     });
   });
 
-  const moveX = box.x + box.width * 0.48;
+  const moveX = box.x + box.width * 0.38;
   const moveY = box.y + box.height * 0.50;
   await page.mouse.click(moveX, moveY, { button: "right" });
 
@@ -102,6 +110,125 @@ test("Crown & Frontier desktop smoke: marquee box-select, suppressed right-click
   await page.mouse.wheel(0, -120);
   await page.keyboard.press("Digit0");
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  // Mute / Unmute and Seed Replay / New Seed controls work cleanly.
+  const mute = page.getByRole("button", { name: "Mute", exact: true });
+  const unmute = page.getByRole("button", { name: "Unmute" });
+  await mute.click();
+  await expect(unmute).toBeVisible();
+  await page.reload();
+  await expect(unmute).toBeVisible();
+  await unmute.click();
+  await expect(mute).toBeVisible();
+
+  await page.getByRole("button", { name: "Replay" }).click();
+  await expect(page.getByRole("status", { name: "Seed" })).toHaveText("frontier-alpha");
+  await page.getByRole("button", { name: "New Seed" }).click();
+  await expectFreshSeed(page, "frontier-alpha");
+});
+
+test("marquee box-selection completes cleanly when dragged past the window edge", async ({ page, hasTouch, origin }) => {
+  test.skip(hasTouch, "Crown & Frontier targets Laptop + Mouse desktop");
+  await page.goto(`${origin}crown-and-frontier/?seed=frontier-alpha`);
+  const canvas = page.getByRole("img", { name: "Crown & Frontier battlefield" });
+  const box = await canvas.boundingBox();
+  expect(box).not.toBeNull();
+
+  // Start drag inside the canvas above-left of the starting vanguard, and release outside the 1280×800 window.
+  await page.mouse.move(box.x + box.width * 0.21, box.y + box.height * 0.42);
+  await page.mouse.down({ button: "left" });
+  await page.mouse.move(1340, 860, { steps: 12 });
+  await page.mouse.up({ button: "left" });
+
+  await expect(page.getByRole("status", { name: "Selection" })).toHaveText("4 selected");
+});
+
+test("completed Run shows scorecard with victory type, duration, AI tendency, and valid Share Card export", async ({ page, context, hasTouch, origin }) => {
+  test.skip(hasTouch, "Crown & Frontier targets Laptop + Mouse desktop");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-14T12:00:01Z"));
+
+  await page.goto(`${origin}crown-and-frontier/?seed=frontier-alpha`);
+  await expect(page.getByRole("status", { name: "Seed" })).toHaveText("frontier-alpha");
+
+  // Advance real simulation ticks until the seeded AI opponent ends the uncontested Run.
+  const dialog = page.locator("#run-result");
+  let sawLiveShrineHud = false;
+  for (let step = 0; step < 960; step++) {
+    await page.clock.fastForward(250);
+    const states = await page.locator("[data-shrine-state]").allTextContents();
+    if (states.some(t => t !== "Neutral")) sawLiveShrineHud = true;
+    if (await dialog.isVisible()) break;
+  }
+  expect(sawLiveShrineHud).toBe(true);
+
+  await expect(dialog).toBeVisible();
+  await expect(page.getByRole("status", { name: "Rival intel" })).not.toHaveText("Scouting…");
+  await expect(dialog.locator("#result-victory-type")).toHaveText(/^(Sacred Shrines|Keep Raze|Mutual Keep Raze)$/);
+  await expect(dialog.locator("#result-time")).toHaveText(/^\d{2}:\d{2}$/);
+  await expect(dialog.locator("#result-time")).not.toHaveText("00:00");
+  await expect(dialog.locator("#result-tendency")).toHaveText(/^(Rush|Boom|Tech)$/);
+
+  const heading = await dialog.locator("#result-heading").textContent();
+  const victoryType = await dialog.locator("#result-victory-type").textContent();
+  const duration = await dialog.locator("#result-time").textContent();
+  const tendency = await dialog.locator("#result-tendency").textContent();
+  const trained = await dialog.locator("#result-trained").textContent();
+
+  const expectedText = [
+    "Crown & Frontier",
+    "Seed: frontier-alpha",
+    `Outcome: ${heading} (${victoryType})`,
+    `Duration: ${duration}`,
+    `AI Tendency: ${tendency}`,
+    `Units Trained: ${trained}`,
+    `${origin}crown-and-frontier/?seed=frontier-alpha`,
+  ].join("\n");
+
+  const whatsappHref = await dialog.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href");
+  const waUrl = new URL(whatsappHref);
+  expect(waUrl.origin).toBe("https://wa.me");
+  expect(waUrl.searchParams.get("text")).toBe(expectedText);
+
+  await dialog.getByRole("button", { name: "Copy Share Card" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Share Card copied.");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expectedText);
+
+  // Clipboard failure reveals and keeps focus on the manual-copy Share Card textarea (including on click).
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: () => Promise.reject(new DOMException("Denied", "NotAllowedError")) },
+      configurable: true,
+    });
+  });
+  await dialog.getByRole("button", { name: "Copy Share Card" }).click();
+  const fallback = dialog.getByRole("textbox", { name: "Share Card" });
+  await expect(fallback).toBeVisible();
+  await expect(fallback).toBeFocused();
+  await expect(fallback).toHaveValue(expectedText);
+  await fallback.click();
+  await expect(fallback).toBeFocused();
+
+  // Replay restarts cleanly under the same Seed and clears the dialog.
+  await dialog.getByRole("button", { name: "Replay" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("status", { name: "Seed" })).toHaveText("frontier-alpha");
+  await expect(page.getByRole("status", { name: "Player Shrine clock" })).toHaveText("00:00 / 01:30");
+});
+
+test("touch-only phones see a polite laptop-required notice and can return to the Catalog", async ({ page, hasTouch, origin }) => {
+  test.skip(!hasTouch, "Mobile touch notice check");
+  await page.goto(`${origin}crown-and-frontier/?seed=frontier-alpha`);
+  await expect(page.getByRole("heading", { name: "Crown & Frontier", exact: true })).toBeVisible();
+  await expect(page.getByText(/Crown & Frontier requires a laptop and mouse/i)).toBeVisible();
+  await expect(page.locator("canvas")).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  const back = page.getByRole("link", { name: "Back to Catalog" });
+  const backBox = await back.boundingBox();
+  expect(backBox.height).toBeGreaterThanOrEqual(44);
+  await back.tap();
+  await expect(page).toHaveURL(origin);
 });
 
 test("explicit Move mode (M) on a resource node moves selected Villagers instead of gathering", async ({ page, hasTouch, origin }) => {

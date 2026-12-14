@@ -1,11 +1,13 @@
 import { expect, test } from "vitest";
 import { Raycaster, Vector3 } from "three";
 import { rock } from "./geometry";
-import { veinHeight, veinRadius } from "./cavern";
-import { createRun, stepRun, eyeHeight, type Input } from "./run";
+import { clear, veinHeight, veinRadius } from "./cavern";
+import { createRun, stepRun, type Input } from "./run";
+import { bodies, eyeHeight } from "./rules";
+import { createEnemy } from "./swarm";
 
 function advance(run: ReturnType<typeof createRun>, ticks: number, input: Input = {}) {
-  for (let i = 0; i < ticks; i++) run = stepRun(run, input, 1 / 60);
+  for (let i = 0; i < ticks; i++) run = stepRun(run, input);
   return run;
 }
 
@@ -54,11 +56,14 @@ test("a mined Core Vein no longer blocks the player or incoming pulses", () => {
   expect(advance(near, 60, { forward: 1 }).player.z).toBeGreaterThan(vein.z);
   const mined = advance(near, 120, { mine: true });
   expect(advance(mined, 60, { forward: 1 }).player.z).toBeLessThan(vein.z);
-  expect(advance(mined, 1, { fire: true }).impact!.z).toBeLessThan(vein.z);
+  expect(advance(mined, 1, { fire: true }).impacts[0].z).toBeLessThan(vein.z);
 });
 
 test("a Flare arcs forward, rests, and burns out, with five seconds between throws", () => {
   const start = createRun("quartz");
+  // Stay alive for both burnouts without fighting the swarm.
+  start.director.phase = "Relax";
+  start.director.remaining = 1800;
   const thrown = advance(start, 1, { flare: true });
   const flying = advance(thrown, 12, { flare: true });
   expect(flying.flares[0].z).toBeLessThan(start.player.z);
@@ -74,31 +79,64 @@ test("a Flare arcs forward, rests, and burns out, with five seconds between thro
 test("the Pulse Carbine hits rock in the aim direction, runs dry and cannot fire during a reload", () => {
   const start = createRun("shale");
   const shot = advance(start, 1, { fire: true, turn: Math.PI });
-  expect(shot.ammo).toBe(start.ammo - 1);
-  expect(shot.impact!.z).toBeGreaterThan(start.player.z);
-  expect(shot.impact!.z).toBeLessThan(10);
+  expect(shot.weapons.carbine.ammo).toBe(23);
+  expect(shot.impacts[0].z).toBeGreaterThan(start.player.z);
+  expect(shot.impacts[0].z).toBeLessThan(10);
   const empty = advance(shot, 300, { fire: true });
-  expect(empty.ammo).toBe(0);
-  expect(empty.impact).toBeNull();
+  expect(empty.weapons.carbine.ammo).toBe(0);
+  expect(empty.impacts).toHaveLength(0);
   const loading = advance(empty, 1, { reload: true });
   const waiting = advance(loading, 60, { fire: true });
-  expect(waiting.ammo).toBe(0);
-  expect(waiting.impact).toBeNull();
-  expect(advance(waiting, 30).ammo).toBe(start.ammo);
+  expect(waiting.weapons.carbine.ammo).toBe(0);
+  expect(waiting.impacts).toHaveLength(0);
+  expect(advance(waiting, 30).weapons.carbine.ammo).toBe(24);
 });
 
-test("a completed Run stays fixed across extra ticks in the same frame", () => {
+test("swapping to the Scattergun fires a spread and preserves both magazines and reserves", () => {
+  const first = advance(createRun("mica"), 1, { fire: true });
+  const second = advance(first, 1, { weapon: "scattergun", fire: true });
+  expect(second.weapon).toBe("scattergun");
+  expect(second.impacts.length).toBeGreaterThan(1);
+  expect(second.impacts.some(hit => hit.x < 0)).toBe(true);
+  expect(second.impacts.some(hit => hit.x > 0)).toBe(true);
+  expect(second.weapons.scattergun.ammo).toBe(5);
+  const back = advance(second, 1, { weapon: "carbine", fire: true });
+  expect(back.weapons.carbine.ammo).toBe(23); // swapping cannot skip cooldown
+  const loading = advance(back, 1, { weapon: "scattergun", reload: true });
+  const loaded = advance(loading, 90);
+  expect(loaded.weapons.scattergun.ammo).toBe(6);
+  expect(loaded.weapons.scattergun.reserve).toBe(second.weapons.scattergun.reserve - 1);
+  expect(loaded.weapons.carbine).toMatchObject({ ammo: 23, reserve: first.weapons.carbine.reserve });
+});
+
+test("the fourth Core Vein starts a full minute to reach the Drop Pod and freezes the result", () => {
   const run = createRun("quartz");
   const vein = run.cave.veins[0];
   const ready = {
     ...run,
-    player: { ...run.player, x: vein.x, z: vein.z + 2 },
+    player: { ...run.player, x: vein.x - 2, z: vein.z },
     progress: [119 / 120, 1, 1, 1],
   };
   const input = { mine: true, forward: 1 };
-  const finished = advance(ready, 1, input);
-  expect(finished.progress).toEqual([1, 1, 1, 1]);
-  expect(advance(ready, 2, input)).toEqual(finished);
+  expect(advance(ready, 1).extraction).toBeNull();
+  const sprint = advance(ready, 1, input);
+  expect(sprint.progress).toEqual([1, 1, 1, 1]);
+  expect(sprint.extraction).toBe(3600);
+  expect(sprint.result).toBeNull();
+  // Core Veins sit in outer chambers, so start the escape leg at the entry,
+  // which has the straight tunnel to the Drop Pod this sprint follows.
+  const atEntry = { ...sprint, player: { ...sprint.player, x: 0, z: 5, yaw: 0 } };
+  const escaped = advance(atEntry, 300, { forward: 1, sprint: true });
+  expect(escaped.result).toBe("Extracted");
+  expect(escaped.extraction).toBeGreaterThan(0);
+  expect(advance(escaped, 2, input)).toEqual(escaped);
+
+  const late = advance({ ...sprint, extraction: 2 }, 1);
+  expect(late.result).toBeNull();
+  const stranded = advance(late, 1);
+  expect(stranded.extraction).toBe(0);
+  expect(stranded.result).toBe("Left behind");
+  expect(advance(stranded, 2, input)).toEqual(stranded);
 });
 
 test("the camera stays inside the entry chamber's back wall", { timeout: 15000 }, () => {
@@ -114,17 +152,134 @@ test("the camera stays inside the entry chamber's back wall", { timeout: 15000 }
 
 test("a descending Flare stays outside an unmined Core Vein", () => {
   const run = createRun("quartz");
-  const near = { ...run, player: { ...run.player, x: 2.5, z: 1.4 } };
+  const vein = run.cave.veins[0];
+  const near = { ...run, player: { ...run.player, x: vein.x, z: vein.z + 1.4 } };
   const thrown = advance(near, 1, { tilt: 1.5, flare: true });
   const [flare] = advance(thrown, 120).flares;
-  expect(flare.y > veinHeight || Math.hypot(flare.x - 2.5, flare.z) > veinRadius).toBe(true);
+  expect(flare.y > veinHeight || Math.hypot(flare.x - vein.x, flare.z - vein.z) > veinRadius).toBe(true);
+});
+
+test("a seeded Runner rushes into melee, breaks the shield and can end an idle Run", () => {
+  const start = createRun("quartz");
+  const wave = advance(start, 240);
+  expect(wave.enemies).toHaveLength(1);
+  expect(wave.enemies[0].kind).toBe("Runner");
+  expect(wave.player.shield).toBe(start.player.shield);
+  expect(advance(start, 240)).toEqual(wave);
+  const melee = advance(wave, 210);
+  expect(melee.player.shield).toBeLessThan(start.player.shield);
+  expect(melee.player.health).toBe(start.player.health);
+  expect(melee.director.intensity).toBeGreaterThan(wave.director.intensity);
+  expect(advance(wave, 1200).result).toBe("Overrun");
+});
+
+test("Spitters hold range and launch dodgeable acid that stops on a Core Vein", () => {
+  const run = createRun("amber");
+  const enemy = createEnemy("Spitter", { x: 0, z: -3 });
+  run.enemies.push(enemy);
+  const fired = advance(run, 1);
+  expect(fired.enemies[0].z).toBe(-3);
+  expect(fired.acid).toHaveLength(1);
+  expect(fired.player.shield).toBe(run.player.shield);
+  expect(advance(fired, 90).player.shield).toBeLessThan(run.player.shield);
+  expect(advance(fired, 90, { right: -1 }).player.shield).toBe(run.player.shield);
+
+  const { x, z } = run.cave.veins[0];
+  const blocked = advance({ ...fired, acid: [{ x, z: z - 2, dx: 0, dz: 0.1 }] }, 20);
+  expect(blocked.acid).toHaveLength(0);
+});
+
+test("a Charger signals its rush, commits to a line and recovers after impact", () => {
+  const run = createRun("quartz");
+  run.enemies.push(createEnemy("Charger", { x: 0, z: -3 }));
+  const windup = advance(run, 30);
+  expect(windup.enemies[0].z).toBe(-3);
+  expect(windup.enemies[0].charge).toBeTruthy();
+  const hit = advance(windup, 60);
+  expect(hit.player.shield).toBeLessThan(30);
+  expect(advance(hit, 30).player.shield).toBe(hit.player.shield);
+  const sidestep = advance(windup, 60, { right: -1 });
+  expect(sidestep.enemies[0].x).toBeCloseTo(0);
+  expect(sidestep.player.shield).toBe(run.player.shield);
+});
+
+test("a Runner detours around the solid Drop Pod to reach the player", () => {
+  const run = createRun("quartz");
+  run.player.z = run.cave.pod.z + 4;
+  run.enemies.push(createEnemy("Runner", { x: 0, z: run.cave.pod.z - 4 }));
+  const attacked = advance(run, 175);
+  expect(attacked.player.shield).toBeLessThan(run.player.shield);
+});
+
+test("hits flash and briefly stop the swarm, while armor resists a close Scattergun blast", () => {
+  const run = createRun("mica");
+  run.enemies.push(createEnemy("Runner", { x: 0, z: 2 }));
+  const hit = advance(run, 1, { fire: true });
+  expect(hit.enemies[0].flash).toBeGreaterThan(0);
+  expect(hit.enemies[0].health).toBeLessThan(run.enemies[0].health);
+  expect(advance(hit, 2).enemies[0].z).toBe(hit.enemies[0].z);
+  expect(advance(hit, 10).enemies[0].z).toBeGreaterThan(hit.enemies[0].z);
+  const blast = { weapon: "scattergun", fire: true } as const;
+  expect(advance(run, 1, blast).kills).toBe(1);
+  const armored = createEnemy("Charger", { x: 0, z: 2 });
+  const survivor = advance({ ...run, enemies: [armored] }, 1, blast);
+  expect(survivor.kills).toBe(0);
+  expect(survivor.enemies[0].health).toBeLessThan(armored.health);
+});
+
+test("only close defeats leave shield and reserve ammo shards to collect by moving forward", () => {
+  const run = createRun("quartz");
+  run.player.shield = 10;
+  const enemy = createEnemy("Runner", { x: 0, z: 2 });
+  run.enemies.push(enemy);
+  const kill = advance(run, 1, { weapon: "scattergun", fire: true });
+  expect(kill.shards).toHaveLength(1);
+  expect(kill.player.shield).toBe(10);
+  const collected = advance(kill, 35, { forward: 1 });
+  expect(collected.shards).toHaveLength(0);
+  expect(collected.player.shield).toBeGreaterThan(10);
+  expect(collected.weapons.scattergun.reserve).toBeGreaterThan(kill.weapons.scattergun.reserve);
+  expect(collected.weapons.scattergun.ammo).toBe(5);
+  const distant = advance({ ...run, enemies: [{ ...enemy, z: -4 }] }, 10, { fire: true });
+  expect(distant.kills).toBe(1);
+  expect(distant.shards).toHaveLength(0);
+});
+
+test("a Runner detours even at a grazing angle to the Drop Pod", () => {
+  let run = createRun("quartz");
+  const { z } = run.cave.pod;
+  Object.assign(run.player, { x: 1.8298, z: z - 4 });
+  run.enemies.push(createEnemy("Runner", { x: 1.8298, z: z + 0.5 }));
+  const shield = run.player.shield;
+  for (let i = 0; i < 180; i++) run = stepRun(run, {});
+  expect(run.player.shield).toBeLessThan(shield);
+});
+
+test("a Charger keeps its whole collider clear of the Drop Pod", () => {
+  let run = createRun("quartz");
+  const { z } = run.cave.pod;
+  Object.assign(run.player, { x: 2, z: z - 4 });
+  run.enemies.push(createEnemy("Charger", { x: 2, z: z + 4 }));
+  for (let i = 0; i < 90; i++) {
+    run = stepRun(run, {});
+    const enemy = run.enemies[0];
+    expect(clear(run, enemy.x, enemy.z, bodies.Charger.radius)).toBe(true);
+  }
+});
+
+test("firing forward does not hit an enemy standing behind the player", () => {
+  const run = createRun("mica");
+  // Player at (0,5), yaw 0 aims toward -z. Enemy behind at z=5.4 (0.4 <= radius 0.52).
+  run.enemies.push(createEnemy("Runner", { x: 0, z: 5.4 }));
+  const shot = stepRun(run, { fire: true });
+  expect(shot.enemies[0].health).toBe(run.enemies[0].health);
 });
 
 test("stepRun does not share mining progress with the previous Run", () => {
   const run = createRun("quartz");
-  expect(stepRun(run, {}, 1 / 60).progress).not.toBe(run.progress);
+  expect(stepRun(run, {}).progress).not.toBe(run.progress);
   const reused = { ...run };
-  const stepped = stepRun(reused, {}, 1 / 60);
+  const stepped = stepRun(reused, {});
   stepped.progress[0] = 0.5;
   expect(run.progress[0]).toBe(0);
   expect(reused.progress[0]).toBe(0);

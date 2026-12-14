@@ -5,10 +5,15 @@ interface ShareCard {
   url: string;
 }
 
+// Each Share Card field is one line. A Seed comes from the link a player opened, so a
+// crafted Seed could otherwise add a forged result or link line to the shared text.
+const lineBreaks = /[\r\n\u000b\u000c\u0085\u2028\u2029]+/g;
+const oneLine = (text: string) => text.replace(lineBreaks, " ");
+
 export function formatShareCard({ title, seed, metrics, url }: ShareCard) {
   const link = new URL(url);
   link.searchParams.set("seed", seed);
-  return [title, `Seed: ${seed}`, ...metrics, link.href].join("\n");
+  return [title, `Seed: ${seed}`, ...metrics].map(oneLine).concat(link.href).join("\n");
 }
 
 export function mountShareCard(container: HTMLElement, card: ShareCard) {

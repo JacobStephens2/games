@@ -1,8 +1,11 @@
 import * as THREE from "three";
 import { createRandom } from "../kit/seed";
+import { podHeight } from "./cavern";
 import { crystals, dropPod, rock } from "./geometry";
 import { effects, glowSprite } from "./effects";
-import { eyeHeight, type Run } from "./run";
+import { swarmView } from "./swarm-view";
+import { eyeHeight } from "./rules";
+import type { Run } from "./run";
 
 function glowTexture() {
   const canvas = document.createElement("canvas");
@@ -25,7 +28,7 @@ function buildWorld(run: Run, seed: string, glow: THREE.Texture) {
   const pod = dropPod();
   pod.position.set(cave.pod.x, 0, cave.pod.z);
   const beacon = new THREE.PointLight(0xff7324, 85, 11);
-  beacon.position.y = 4;
+  beacon.position.y = podHeight;
   const signal = glowSprite(glow, 0xff8219, 6);
   signal.material.fog = false;
   beacon.add(signal);
@@ -66,6 +69,7 @@ export function createView(canvas: HTMLCanvasElement) {
   scene.add(camera, shine, new THREE.HemisphereLight(0x94cfff, 0x8b83c1, 0.85));
   const glow = glowTexture();
   const updateEffects = effects(scene, camera, glow);
+  const updateSwarm = swarmView(scene, glow);
   let world: ReturnType<typeof buildWorld>;
 
   function reset(run: Run, seed: string) {
@@ -106,6 +110,7 @@ export function createView(canvas: HTMLCanvasElement) {
     camera.position.set(player.x, eyeHeight, player.z);
     camera.rotation.set(player.pitch, -player.yaw, 0, "YXZ");
     updateEffects(run, playing);
+    updateSwarm(run, playing);
     let nearest = Infinity;
     shine.visible = false;
     world.veins.forEach((vein, i) => {
