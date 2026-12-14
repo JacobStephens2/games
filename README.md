@@ -84,6 +84,14 @@ Supply Line uses a vertical 60Hz HiDPI 2D Canvas lane at `/supply-line/?seed=adv
 
 The pure fixed-timestep (`1/60`) simulation lives in `src/supply-line/simulation.ts`, paired with `renderer.ts`, `effects.ts`, `input.ts`, `audio.ts`, and `main.ts`. Terms are in `src/supply-line/GLOSSARY.md`.
 
+### Order Ledger
+
+Order Ledger is a DOM parchment board at `/order-ledger/?seed=ledger-demo` (`Either`). Tap or click a **Draft Hand** card, then a Meadow or Hill, to build. Tap a **Plot** to inspect it and **Tend** its **Holding** or **Clear** its Brambles. Each **Season** has four **Orders** and ends in a **Harvest Cascade** against a **Quota**. A met Quota drafts one of 12 **Charters**. Eight Quotas win the Run, and Continue Endless plays on.
+
+On a laptop, `1–3` pick a Draft Hand card, `R` redraws, `H` harvests now, and the arrow keys or `WASD` step across the Valley from its center. `Enter` builds on the focused Plot or offers its Order, and a second `Enter` confirms it. `Ctrl`, `Cmd` and `Alt` chords stay the browser's, and the shortcuts pause while a sealed Harvest shows its result.
+
+`simulation.ts` and `charters.ts` are the rules: `startRun(seed)` deals the Valley, and `applyOrder`, `endSeason` and `advanceSeason` each return a new Run. It is turn-based, so it steps once per Order instead of on the fixed `1/60` timestep, as ADR 0002 allows for turn-based slices. `describe.ts` words the Cascade, the Harvest breakdown and the Share Card's metric lines. `input.ts` maps a key press to a shortcut, `cues.ts` holds the Order cues and the Cascade's semitone pitch, and `main.ts` draws the page. Terms are in `src/order-ledger/GLOSSARY.md`.
+
 ## Round 1
 
 To graduate a game, add `src/<slug>/index.html` and its TypeScript entry, keep the existing `playable` entry and restart Vite. That page takes over the same URL in development and production, even if the original directory still exists. Links without a trailing slash keep their Seed. Vite serves and copies only the remaining games from `prototypes/`, including `shared/` until the last graduation. To run the original zero-build site independently, run `node tests/e2e/serve-prototypes.js` and open `http://127.0.0.1:8000/`.

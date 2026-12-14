@@ -1,6 +1,6 @@
 # Order Ledger
 
-A 5x5 seasonal valley-building prototype where limited actions, spatial adjacency, and rule-bending modifiers combine to clear escalating quotas across two years of seasons.
+A 5x5 seasonal valley-building **Genre Slice** (`Either` **Input Profile**) where four scarce **Orders** a **Season**, spatial adjacency, and rule-bending **Charters** combine to clear escalating **Quotas** across two years of **Seasons**.
 
 ## Language
 
@@ -9,11 +9,11 @@ The 5x5 seeded grid of **Plots** that makes up the playable board for a run.
 _Avoid_: Board, map, grid, field
 
 **Plot**:
-A single terrain cell in the **Valley**—such as Meadow, River, Hill, or Brambles—that governs placement and adjacency bonuses.
+A single terrain cell in the **Valley** - such as Meadow, River, Hill, or Brambles - that governs placement and adjacency bonuses.
 _Avoid_: Tile, cell, square, space
 
 **Holding**:
-A player-built structure—either a **Producer** or a **Multiplier**—placed onto an eligible **Plot** to contribute to the **Harvest**.
+A player-built structure - either a **Producer** or a **Multiplier** - placed onto an eligible **Plot** to contribute to the **Harvest**.
 _Avoid_: Building, structure, tile, card
 
 **Producer**:

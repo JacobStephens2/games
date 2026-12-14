@@ -3,15 +3,15 @@
 ## Contexts
 
 - [Portfolio](./GLOSSARY.md): Shared language for the unified **Catalog**, **Genre Slices**, **External Games**, **Input Profiles**, **Seeds**, **Runs**, **Share Cards**, **Votes**, **Feedback**, and **Adaptive Stems**
-- [Order Ledger](./prototypes/order-ledger/GLOSSARY.md): 5x5 seasonal valley-building **Genre Slice** built around shared Orders, adjacency synergies, and escalating Quotas *(moving alongside the graduated slice when migrated)*
 - [Beltline](./src/beltline/GLOSSARY.md): 2D factory-throughput **Genre Slice** built around finite **Ore Veins**, Belts, Processors, and a central Hub clearing Contracts
 - [Breach Line](./src/breach-line/GLOSSARY.md): Deterministic 8x8 squad tactics Genre Slice built around three-Encounter Operations, a three-unit Squad, Swarm Intents, Perk Drafts, and Relay Nodes sharing Grid Integrity
 - [Crown & Frontier](./src/crown-and-frontier/GLOSSARY.md): Single-screen 2D Canvas 1v1 RTS **Genre Slice** built around symmetric **Choke Ramps**, three **Sacred Shrines**, a three-unit **Counter Triangle**, and a seeded rival whose **AI Tendency** (**Rush**, **Boom**, or **Tech**) shows through its **Signature Building**
 - [Deep Vein](./src/deep-vein/GLOSSARY.md): First-person cavern extraction **Genre Slice** built around **Core Veins**, the **Drop Pod**, the swarm **Director** and its archetypes
+- [Order Ledger](./src/order-ledger/GLOSSARY.md): 5x5 seasonal valley-building **Genre Slice** built around a **Valley** of **Plots**, four shared **Orders** a **Season**, **Producer** and **Multiplier** adjacency, the **Harvest Cascade**, escalating **Quotas**, and drafted **Charters**
 - [Rift Blade](./src/rift-blade/GLOSSARY.md): Seven **Arena Rounds**, the **Dash-Slice** and the **Relics** that stack across a **Run**.
 - [Supply Line](./src/supply-line/GLOSSARY.md): Vertical 60Hz micro-RTS **Genre Slice** built around **Supply**, **Mills**, **Skirmishers**, armored **Vanguards**, **Fortify** barricades, **Milepost Flags**, **Base**, and **Keep**
 
-*(As Sunset Claim and Ice Cut graduate into full **Genre Slices** - and as Order Ledger moves under `src/` - each adds or relocates its own context `GLOSSARY.md` under its slice directory.)*
+*(As Sunset Claim and Ice Cut graduate into full **Genre Slices**, each adds its own context `GLOSSARY.md` under its slice directory.)*
 
 ## Relationships
 
