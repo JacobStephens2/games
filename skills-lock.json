@@ -112,6 +112,13 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "keeplore": {
+      "commit": "61d4735a3ec40a4ab22749a5359f98764bdb0237",
+      "computedHash": "753f04cd9d1d4fac65d60780bbe06beca4468a38e4ba0da299fe3fbc6afe00b6",
+      "skillPath": "skills/keeplore/SKILL.md",
+      "source": "JacobStephens2/keeplore",
+      "sourceType": "github"
+    },
     "loop-me": {
       "commit": "8497ce434abe59d36dc159ef47d46b4f84912c4f",
       "computedHash": "5dac8f9919f3e1a528a4f1f00db07c81c3e6092e706376d81c697d16422ab163",
