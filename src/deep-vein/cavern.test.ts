@@ -1,6 +1,18 @@
 import { expect, test } from "vitest";
 import { createCavern, hasFloor } from "./cavern";
 
+test("the Seed moves Core Veins among chambers and changes the number of chambers", () => {
+  const caves = Array.from({ length: 12 }, (_, i) => createCavern(String(i)));
+  expect(new Set(caves.map(c => c.veins[0].x)).size).toBeGreaterThan(1);
+  expect(new Set(caves.map(c => c.rooms.length)).size).toBeGreaterThan(1);
+});
+
+test("the entry Core Vein is not always next to the entry across Seeds", () => {
+  const caves = Array.from({ length: 30 }, (_, i) => createCavern(String(i)));
+  const far = caves.filter(c => Math.hypot(c.veins[0].x, c.veins[0].z) > 6);
+  expect(far.length).toBeGreaterThan(0);
+});
+
 test("a Seed reproduces a branching cavern, four distinct Core Veins and a separate Drop Pod", () => {
   const cave = createCavern("quartz");
   expect(createCavern("quartz")).toEqual(cave);

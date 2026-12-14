@@ -15,7 +15,7 @@
         </svg>
         <p class="tag" id="phase">Cavern extraction</p>
         <h1>Deep <span>Vein</span></h1>
-        <p id="brief">Find the four glowing Core Veins. Get close and hold <strong>E</strong> to mine each one.</p>
+        <p id="brief">Hold <strong>E</strong> near each of the four Core Veins. Then reach the <b>Drop Pod</b> within 60 seconds.</p>
         <div id="controls">
           <ul>
             <li><kbd>WASD</kbd> Move</li>
@@ -26,7 +26,10 @@
             <li><kbd>R</kbd> Reload</li>
             <li><kbd>F</kbd> Throw Flare</li>
             <li><kbd>Esc</kbd> Pause</li>
+            <li><kbd>1 / 2</kbd> Select weapon</li>
+            <li><kbd>Wheel</kbd> Swap</li>
           </ul>
+          <p class="tip">Close kills drop shield and ammo. Move in to collect.</p>
           <label id="sensitivity" hidden>Mouse sensitivity
             <input type="range" aria-label="Mouse sensitivity" min="25" max="200" step="5" value="100">
             <output>100%</output>
@@ -35,28 +38,42 @@
           <p id="message" role="status"></p>
         </div>
         <a id="back" href="/" hidden>Back to Catalog</a>
-        <p id="complete" hidden>All four Core Veins mined. Choose Replay or New Seed for another Run.</p>
+        <div id="complete" hidden>
+          <h2></h2>
+          <dl></dl>
+          <div id="share"></div>
+        </div>
       </section>
     </main>
     <aside id="instruments" hidden aria-label="Cavern instruments">
       <div id="objective">
         <p class="tag">Core Veins</p>
-        <span id="count"></span>
+        <span id="count"></span> <span id="kills"></span>
       </div>
-      <svg id="map" viewBox="-34 -56 68 68" aria-label="Cavern map"></svg>
+      <div id="escape" hidden>
+        <p class="tag">Return to Drop Pod</p>
+        <output aria-label="Time remaining"></output>
+        <span id="bearing" aria-hidden="true">↑</span>
+        <span id="range"></span>
+      </div>
+      <svg id="map" viewBox="-37 -59 74 74" aria-label="Cavern map"></svg>
       <div id="reticle"></div>
+      <p id="pickup" hidden>+ Shield &amp; reserve ammo</p>
       <div id="mining" hidden>
         Hold <kbd>E</kbd> to mine
         <progress aria-label="Core Vein"></progress>
       </div>
       <div id="suit">
         <p id="flare"></p>
+        <label>Health <output></output><progress max="100" aria-label="Health"></progress></label>
+        <label>Shield <output></output><progress aria-label="Shield"></progress></label>
         Stamina
         <progress aria-label="Stamina"></progress>
       </div>
-      <div id="carbine">
+      <div id="weapon">
         <p class="tag">Pulse Carbine</p>
         <output aria-label="Ammo"></output>
+        <span id="reserve"></span>
         <span id="reload"></span>
       </div>
     </aside>

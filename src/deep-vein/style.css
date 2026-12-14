@@ -53,14 +53,16 @@ h1 {
 }
 
 h1 span, strong { color: var(--ice); }
+b { color: var(--gold); }
 #brief { color: #c9dbe5; font-size: 1.14rem; }
+.tip { margin-bottom: 1.1rem; font-size: 0.93rem; color: #aed1df; }
 ul {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.75rem 1rem;
   list-style: none;
-  margin: 1.7rem 0;
-  padding: 1.35rem 0;
+  margin: 1.25rem 0 0.9rem;
+  padding: 1.15rem 0;
   border-block: 1px solid var(--line);
 }
 
@@ -78,7 +80,7 @@ kbd {
   text-transform: uppercase;
 }
 
-#enter, #back {
+#enter, #back, #share button {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -96,7 +98,7 @@ kbd {
 }
 
 #enter::after, #back::after { content: "→" / ""; font-size: 1.5rem; line-height: 1; }
-:is(#enter, #back):is(:hover, :focus-visible) { background: #ffda8b; }
+:is(#enter, #back, #share button):is(:hover, :focus-visible) { background: #ffda8b; }
 #enter:disabled { background: #95b4c5; cursor: wait; }
 #message { min-height: 1.5rem; color: var(--gold); margin-top: 0.6rem; }
 #sensitivity { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 1.5rem; }
@@ -130,6 +132,26 @@ kbd {
 .notice h1 { font-size: clamp(3.2rem, 18vw, 6rem); }
 #back { margin-top: 2rem; }
 
+#complete h2 {
+  margin: 1.5rem 0 0;
+  color: var(--gold);
+  font: 400 3.4rem/1 "Jersey 10", monospace;
+  text-transform: uppercase;
+}
+#complete dl {
+  display: flex;
+  justify-content: space-between;
+  padding-block: 1.1rem;
+  border-block: 1px solid var(--line);
+  margin: 1.1rem 0 1.6rem;
+}
+#complete dt { color: var(--ice); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.1em; }
+#complete dd { margin: 0.35rem 0 0; font: 2.6rem/1 "Jersey 10", monospace; }
+#share button { justify-content: center; }
+#share a { display: inline-block; padding: 0.85rem 0; color: #d6ecf3; }
+#share p { min-height: 1.5rem; color: var(--ice); }
+#share textarea { width: 100%; background: #061120; color: white; padding: 0.5rem; }
+
 #instruments {
   position: fixed;
   inset: 0;
@@ -138,7 +160,7 @@ kbd {
   text-shadow: 0 2px 3px #030814;
 }
 
-#objective, #suit, #carbine, #map, #mining {
+#objective, #suit, #weapon, #map, #mining, #escape, #pickup {
   position: absolute;
   padding: 0.9rem 1.2rem;
   background: #061120cb;
@@ -147,12 +169,25 @@ kbd {
 
 #objective { top: 4%; left: 3%; }
 #objective .tag { color: var(--ice); }
+#kills { margin-left: 0.8rem; }
+#escape, #pickup { left: 50%; transform: translateX(-50%); }
+#escape { top: 4%; text-align: center; color: var(--gold); border-color: currentColor; }
+#escape.urgent, #escape.urgent .tag { color: #ff7756; }
+#bearing { display: inline-block; margin-inline: 0.4rem; font: 700 1.5rem/1 sans-serif; }
+#escape:not([hidden]) ~ #map #pod { stroke: var(--gold); stroke-width: 2; }
+#pickup { bottom: 15%; font-weight: 700; color: var(--ice); }
 #map { top: 4%; right: 3%; width: min(22vh, 22vw); padding: 0; border: 1px solid var(--line); }
 #suit { bottom: 4%; left: 3%; font-size: 0.85rem; }
+#suit label { display: block; margin-bottom: 0.4rem; }
+#suit output { float: right; font-variant-numeric: tabular-nums; }
+#suit label:first-of-type progress { accent-color: #ff8564; }
+#suit > progress { accent-color: var(--gold); }
 #flare { color: var(--ice); font-size: 1rem; font-weight: 700; margin-bottom: 0.5rem; }
 progress { display: block; margin-top: 0.25rem; width: 12rem; height: 0.65rem; accent-color: var(--ice); }
-#carbine { bottom: 4%; right: 3%; text-align: right; border-color: var(--gold); }
-#carbine output, #count { font: 3rem/0.9 "Jersey 10", monospace; }
+#weapon { bottom: 4%; right: 3%; text-align: right; border-color: var(--gold); }
+#weapon output, #count, #escape output { font: 3rem/0.9 "Jersey 10", monospace; }
+#reserve, #kills { font-size: 0.92rem; color: #c9dbe5; }
+#reload { display: block; color: var(--gold); }
 #mining { left: 50%; top: 65%; transform: translateX(-50%); text-align: center; }
 #mining progress { margin-top: 0.7rem; }
 #reticle {
@@ -165,6 +200,25 @@ progress { display: block; margin-top: 0.25rem; width: 12rem; height: 0.65rem; a
   box-shadow: 0 0 4px black, 0 10px white, 0 -10px white, 10px 0 white, -10px 0 white;
   transform: translate(-50%, -50%);
 }
+
+.spread #reticle::before, .hit #reticle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 4.2vh;
+  aspect-ratio: 1;
+  border: 1px solid #ffffffab;
+  border-radius: 50%;
+}
+.hit #reticle::after {
+  width: 1.5rem;
+  border-radius: 0;
+  border: 3px solid var(--gold);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+#instruments.hurt { box-shadow: inset 0 0 12vw #e13229bb; }
 
 @media (max-width: 50rem) {
   #menu { background: #030a13d9; }
