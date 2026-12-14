@@ -1,13 +1,17 @@
 import "./breach-line.css";
 import { sizeCanvas } from "../kit/canvas";
 import { mountHud, releasePointerFocus } from "../kit/hud";
-import { drawBoard, tileAtPoint } from "./board-view";
-import { describeEvents, describeTile, sentences } from "./describe";
+import { mountShareCard } from "../kit/share";
+import { drawBoard, tileAtPoint, type BoardView } from "./board-view";
+import { cueFor, cues, type Cue } from "./cues";
+import { describeEvents, describeTile, scorecardRows, sentences, summarizeEvents } from "./describe";
 import {
-  abilities, abilityTargets, createEncounter, endTurn, fullGridIntegrity, moveUnit, nameOf, reachableTiles,
+  abilities, abilityTargets, endTurn, forecastIntents, fullGridIntegrity, isWon, moveUnit, nameOf, reachableTiles,
   sameTile, squadRoles, squadUnit, swarmOf, turnLimit, undoMove, unitAt, useAbility,
   type AbilityId, type Encounter, type EncounterEvent, type Outcome, type SquadRole, type Tile,
 } from "./encounter";
+import { createOperation, draftPerk, encounterCount, progress, scorecard, type Operation } from "./operation";
+import { perks, type PerkId } from "./perks";
 
 type Mode = "move" | AbilityId;
 
@@ -17,12 +21,16 @@ const frame = find(".board");
 const hint = find("#hint");
 const undo = find<HTMLButtonElement>("#undo");
 const end = find<HTMLButtonElement>("#end-turn");
-const result = find<HTMLDialogElement>("dialog");
+const result = find<HTMLDialogElement>("#result");
+const draft = find<HTMLDialogElement>("#draft");
 const command = find(".command");
 
 const roles = Object.keys(squadRoles) as SquadRole[];
 const modes: Mode[] = ["move", ...Object.keys(abilities) as AbilityId[]];
 const isOption = (options: Tile[], tile: Tile) => options.some(option => sameTile(option, tile));
+const stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
+/** How long the board shows the blow that ended an Encounter before a dialog covers it. */
+const settleMs = 600;
 
 function addButtons<Key extends string>(group: HTMLElement, keys: readonly Key[], press: (key: Key) => void) {
   return new Map(keys.map(key => {
@@ -34,8 +42,7 @@ function addButtons<Key extends string>(group: HTMLElement, keys: readonly Key[]
   }));
 }
 
-let encounter: Encounter;
-let swarmSize = 0;
+let operation: Operation;
 let selected: SquadRole | null = null;
 let mode: Mode = "move";
 /** The lit tile whose command is previewed on the board. Pressing it again confirms. */
@@ -44,12 +51,18 @@ let focus: Tile | null = null;
 let inspected: Tile | null = null;
 /** What the latest confirmed command did, shown until the next press. */
 let recent: EncounterEvent[] = [];
+/** The Encounter before the latest confirmed command, which the board slides its units from. */
+let before: Encounter | null = null;
+/** Why the latest key press did nothing, shown until the next press. */
+let notice = "";
 let finger = false;
 let context: CanvasRenderingContext2D;
 let size = 0;
+let view: BoardView | null = null;
 
 const rosterButtons = addButtons(find(".roster"), roles, role => {
   select(role);
+  hud.playTone(...cues.select);
   render();
 });
 const modeButtons = addButtons(find(".modes"), modes, next => {
@@ -58,15 +71,17 @@ const modeButtons = addButtons(find(".modes"), modes, next => {
   render();
 });
 
-const selectedUnit = () => selected ? squadUnit(encounter, selected) : undefined;
+const selectedUnit = () => selected ? squadUnit(operation.encounter, selected) : undefined;
 
 function options(): Tile[] {
   if (!selected) return [];
+  const { encounter } = operation;
   return mode === "move" ? reachableTiles(encounter, selected) : abilityTargets(encounter, selected, mode);
 }
 
 /** The Encounter the focused command would produce. Commands are pure, so a preview is the real thing. */
 function preview(tile: Tile) {
+  const { encounter } = operation;
   return mode === "move" ? moveUnit(encounter, selected!, tile) : useAbility(encounter, selected!, mode, tile);
 }
 
@@ -79,20 +94,37 @@ function select(role: SquadRole | null) {
 }
 
 function selectNextReady() {
-  select(roles.find(role => squadUnit(encounter, role)?.acted === false) ?? null);
+  select(roles.find(role => squadUnit(operation.encounter, role)?.acted === false) ?? null);
+}
+
+/** Takes the Encounter a command produced, plays its cue and opens whichever dialog its outcome calls for. */
+function advance(next: Encounter, cue: Cue | null = cueFor(next.events)) {
+  before = operation.encounter;
+  operation = progress(operation, next);
+  recent = next.events;
+  if (cue) hud.playTone(...cue);
+  if (!next.outcome) return;
+  const settled = operation;
+  // Let the board show the last blow before a dialog covers it. A restart in the meantime cancels it.
+  setTimeout(() => {
+    if (operation !== settled) return;
+    if (settled.draft) showDraft(settled.draft);
+    else showResult();
+  }, stillMotion.matches ? 0 : settleMs);
 }
 
 function commit(next: Encounter) {
   const acted = mode !== "move";
-  encounter = next;
-  recent = next.events;
+  advance(next);
   if (acted || !selectedUnit()) selectNextReady();
   else select(selected);
-  if (encounter.outcome) showResult(encounter.outcome);
 }
 
 function press(tile: Tile) {
   recent = [];
+  before = null;
+  notice = "";
+  const { encounter } = operation;
   if (encounter.outcome) return;
   if (isOption(options(), tile)) {
     if (focus && sameTile(focus, tile)) commit(preview(tile));
@@ -110,55 +142,117 @@ function press(tile: Tile) {
 function hover(tile: Tile | null) {
   const lit = tile && isOption(options(), tile) ? tile : null;
   const described = lit ? null : tile;
-  const unchanged = (now: Tile | null, before: Tile | null) => now && before ? sameTile(now, before) : now === before;
+  const unchanged = (now: Tile | null, earlier: Tile | null) => now && earlier ? sameTile(now, earlier) : now === earlier;
   if (unchanged(lit, focus) && unchanged(described, inspected)) return;
   focus = lit;
   inspected = described;
   render();
 }
 
+/** Number keys reach only a unit that can still do something this turn. */
+function selectByKey(role: SquadRole) {
+  const unit = squadUnit(operation.encounter, role);
+  if (!unit || operation.encounter.outcome) return;
+  recent = [];
+  if (unit.acted) notice = `${nameOf(unit)} has already acted this turn.`;
+  else {
+    notice = "";
+    select(role);
+    hud.playTone(...cues.select);
+  }
+  render();
+}
+
 function undoLastMove() {
+  const { encounter } = operation;
   if (!encounter.undo || encounter.outcome) return;
   const moved = roles.filter(role => squadUnit(encounter, role)?.moved);
-  encounter = undoMove(encounter);
+  advance(undoMove(encounter), cues.undo);
   recent = [];
+  notice = "";
   // Hand the selection back to the unit whose move was undone.
-  const mover = moved.find(role => !squadUnit(encounter, role)?.moved);
+  const mover = moved.find(role => !squadUnit(operation.encounter, role)?.moved);
   if (mover) select(mover);
   else selectNextReady();
   render();
 }
 
 function finishTurn() {
-  if (encounter.outcome) return;
-  encounter = endTurn(encounter);
-  recent = encounter.events;
+  if (operation.encounter.outcome) return;
+  notice = "";
+  const next = endTurn(operation.encounter);
+  advance(next, cueFor(next.events) ?? cues.endTurn);
   selectNextReady();
-  if (encounter.outcome) showResult(encounter.outcome);
   render();
 }
 
-const outcomes: Record<Outcome, { title: string; line: (turn: number) => string }> = {
-  routed: { title: "Victory", line: turn => `Swarm routed on turn ${turn}.` },
-  held: { title: "Victory", line: () => `The line held for ${turnLimit} turns.` },
-  "grid-lost": { title: "Defeat", line: turn => `Grid Integrity collapsed on turn ${turn}.` },
-  "squad-lost": { title: "Defeat", line: turn => `The squad fell on turn ${turn}.` },
+const outcomes: Record<Outcome, (turn: number) => string> = {
+  routed: turn => `Swarm routed on turn ${turn}.`,
+  held: () => `The line held for ${turnLimit} turns.`,
+  "grid-lost": turn => `Grid Integrity collapsed on turn ${turn}.`,
+  "squad-lost": turn => `The squad fell on turn ${turn}.`,
 };
+const outcomeLine = ({ outcome, turn }: Encounter) => outcome ? outcomes[outcome](turn) : "";
 
-function showResult(outcome: Outcome) {
-  const { title, line } = outcomes[outcome];
-  const neutralized = swarmSize - swarmOf(encounter).length;
+function showDraft(offer: PerkId[]) {
+  const { encounter, encounterNumber } = operation;
+  find("#draft-title").textContent = `Encounter ${encounterNumber} won`;
+  find("#draft-summary").textContent = sentences([
+    outcomeLine(encounter),
+    `Grid Integrity ${encounter.gridIntegrity}/${fullGridIntegrity} and the squad's HP carry into Encounter ${encounterNumber + 1}.`,
+    "Draft one Perk for the rest of the Operation.",
+  ]);
+  find("#draft-perks").replaceChildren(...offer.map(id => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.innerHTML = `<b>${perks[id].name}</b><small>${perks[id].effect}</small>`;
+    button.addEventListener("click", () => {
+      draft.close();
+      operation = draftPerk(operation, id);
+      hud.playTone(...cues.perk);
+      deploy();
+    });
+    return button;
+  }));
+  draft.showModal();
+}
+
+function showResult() {
+  const card = scorecard(operation);
+  const title = card.outcome === "victory" ? "Victory" : "Defeat";
+  const rows = scorecardRows(card);
+  const cue: Cue = card.outcome === "victory" ? cues.victory : cues.defeat;
+  hud.playTone(...cue);
   result.dataset.result = title.toLowerCase();
   find("#result-title").textContent = title;
-  find("#result-summary").textContent = [
-    line(encounter.turn),
-    `Grid Integrity ${encounter.gridIntegrity}/${fullGridIntegrity} · Swarm neutralized ${neutralized}/${swarmSize}`,
-  ].join("\n");
+  find("#result-summary").textContent = sentences([
+    card.outcome === "victory"
+      ? `Operation complete: all ${encounterCount} Encounters won.`
+      : `Operation lost at Encounter ${operation.encounterNumber} of ${encounterCount}.`,
+    outcomeLine(operation.encounter),
+  ]);
+  find("#scorecard").replaceChildren(...rows.flatMap(([label, value]) => {
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const detail = document.createElement("dd");
+    detail.textContent = value;
+    return [term, detail];
+  }));
+  const share = find("#share");
+  share.replaceChildren();
+  mountShareCard(share, {
+    title: "Breach Line",
+    seed: operation.seed,
+    metrics: [title, ...rows.map(([label, value]) => `${label}: ${value}`)],
+    url: location.origin + location.pathname,
+  });
   result.showModal();
 }
 
 function hintText(previewed: Encounter | null) {
-  if (encounter.outcome) return outcomes[encounter.outcome].line(encounter.turn);
+  const { encounter } = operation;
+  if (encounter.outcome) return sentences([describeEvents(recent), outcomeLine(encounter)]);
+  if (notice) return notice;
   const confirm = finger ? "Tap again to confirm." : "Click to confirm.";
   const unit = selectedUnit();
   if (previewed && unit) {
@@ -183,19 +277,25 @@ function hintText(previewed: Encounter | null) {
 function modeLabel(key: Mode) {
   if (key === "move") return "Move";
   const { name } = abilities[key];
-  return key === "cover" ? `${name} ×${encounter.coverCharges}` : name;
+  return key === "cover" ? `${name} ×${operation.encounter.coverCharges}` : name;
 }
 
 function render() {
+  const { encounter } = operation;
   const over = encounter.outcome !== null;
   const unit = selectedUnit();
   const lit = options();
   const previewed = focus && isOption(lit, focus) ? preview(focus) : null;
+  const shown = previewed ?? encounter;
 
+  find("#encounter").textContent = `${operation.encounterNumber}/${encounterCount}`;
   find("#turn").textContent = `${encounter.turn}/${turnLimit}`;
   find("#grid").textContent = `${encounter.gridIntegrity}/${fullGridIntegrity}`;
   find("#swarm").textContent = `${swarmOf(encounter).length}`;
   hint.textContent = hintText(previewed);
+  const owned = find("#perks");
+  owned.hidden = !operation.perks.length;
+  owned.textContent = `Perks: ${operation.perks.map(id => perks[id].name).join(", ")}`;
 
   for (const [role, button] of rosterButtons) {
     const member = squadUnit(encounter, role);
@@ -215,21 +315,51 @@ function render() {
   undo.disabled = over || !encounter.undo;
   end.disabled = over;
 
-  drawBoard(context, size, {
-    encounter: previewed ?? encounter,
+  view = {
+    encounter: shown,
+    // A preview slides from the board as it stands. A confirmed command slides from the board before it.
+    before: previewed ? encounter : before,
+    since: performance.now(),
     previewing: previewed !== null,
     events: previewed?.events ?? recent,
+    intents: shown.outcome ? [] : forecastIntents(shown),
+    callout: previewed && {
+      title: mode === "move" ? "Move" : abilities[mode].name,
+      lines: summarizeEvents(previewed.events),
+    },
     selected,
     options: previewed ? [] : lit,
     optionKind: mode === "move" ? "move" : "target",
     focus,
-  });
+  };
+  // The slide plays once: whatever redraws the board next finds the units where they stand.
+  before = null;
+  draw(view.since);
+}
+
+/** Draws the board at a moment in time. Without motion it draws every animation at rest. */
+function draw(now: number) {
+  if (view) drawBoard(context, size, view, stillMotion.matches ? null : now);
+}
+
+function animate(now: number) {
+  if (!stillMotion.matches) draw(now);
+  requestAnimationFrame(animate);
 }
 
 function resize() {
   size = Math.floor(frame.clientWidth);
   context = sizeCanvas(canvas, size, size);
-  if (encounter) render();
+  if (operation) render();
+}
+
+/** Readies the board for the Encounter now in play: the first of a Run, or the next after a Perk Draft. */
+function deploy() {
+  recent = [];
+  before = null;
+  notice = "";
+  selectNextReady();
+  render();
 }
 
 new ResizeObserver(resize).observe(frame);
@@ -237,17 +367,18 @@ resize();
 
 const hud = mountHud(document.body, seed => {
   result.close();
-  encounter = createEncounter(seed);
-  swarmSize = swarmOf(encounter).length;
-  recent = [];
-  selectNextReady();
-  render();
+  draft.close();
+  operation = createOperation(seed);
+  deploy();
 });
 hud.mountReplayControls(result);
+requestAnimationFrame(animate);
 
 // As in the Run HUD: a button pressed with a mouse or finger gives focus back, so Space still ends
 // the turn. Keyboard activation (detail 0) keeps focus.
 releasePointerFocus(command);
+// The squad cannot leave a won Encounter without drafting.
+draft.addEventListener("cancel", event => event.preventDefault());
 
 canvas.addEventListener("pointerdown", event => { finger = event.pointerType !== "mouse"; });
 canvas.addEventListener("pointermove", event => {
@@ -259,15 +390,14 @@ canvas.addEventListener("pointerleave", event => {
 canvas.addEventListener("click", event => press(tileAtPoint(canvas, event.clientX, event.clientY)));
 undo.addEventListener("click", undoLastMove);
 end.addEventListener("click", finishTurn);
-// Canvas text is drawn once, so draw it again when the web font arrives.
+// Canvas text is drawn once per frame at rest, so draw it again when the web font arrives.
 document.fonts.ready.then(resize);
 
 window.addEventListener("keydown", event => {
-  if (event.ctrlKey || event.metaKey || event.altKey || result.open || !encounter) return;
+  if (event.ctrlKey || event.metaKey || event.altKey || result.open || draft.open || !operation) return;
   const role = roles[Number(event.key) - 1];
-  if (role && squadUnit(encounter, role)) {
-    select(role);
-    render();
+  if (role) {
+    selectByKey(role);
   } else if (event.key.toLowerCase() === "z") {
     undoLastMove();
   } else if (event.key === " ") {

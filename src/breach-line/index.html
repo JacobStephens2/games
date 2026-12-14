@@ -12,6 +12,7 @@
       <header>
         <h1>Breach Line</h1>
         <p class="stats">
+          <label>Encounter <output id="encounter"></output></label>
           <label>Turn <output id="turn"></output></label>
           <label>Grid Integrity <output id="grid"></output></label>
           <label>Swarm <output id="swarm"></output></label>
@@ -28,25 +29,34 @@
           <button type="button" id="undo">Undo Move</button>
           <button type="button" id="end-turn">End Turn</button>
         </div>
+        <p id="perks" hidden></p>
         <details>
           <summary>How to play</summary>
           <ul>
-            <li>Hold the line for 6 turns or neutralize the whole swarm.</li>
-            <li>Relay Nodes share Grid Integrity. Every hit on one costs 1, and at 0 the Run ends.</li>
+            <li>An Operation is 3 Encounters against a growing swarm. Win each by holding the line for 6 turns or neutralizing the whole swarm.</li>
+            <li>Relay Nodes share Grid Integrity. Every hit on one costs 1, and at 0 the Run ends. Grid Integrity, the squad's HP and its losses carry from one Encounter to the next.</li>
+            <li>After each of the first two Encounters, draft 1 of 3 Perks for the rest of the Operation.</li>
             <li>Each turn a squad unit may move once, then use one ability.</li>
             <li>Red arrows are the swarm's Intents. They resolve on End Turn from wherever each unit then stands, so displace a unit to turn its attack.</li>
-            <li>A push into anything deals 1 bump damage to both sides. Ledges block pushes uphill, pits neutralize and fire burns 1.</li>
+            <li>A push or Pull blocked by a unit, Cover or a Relay Node is a Bump: 1 damage to both sides, shown as an orange +1. Ledges block pushes uphill, pits neutralize and fire burns 1.</li>
             <li><b>Vanguard</b> Shield Bash: 1 damage and a push.</li>
             <li><b>Marksman</b> Line Shot: 2 damage to the first thing hit. From high ground it deals 3 and pierces.</li>
-            <li><b>Tactician</b> Swap with any unit within 3 tiles, or Deploy Cover within 2.</li>
-            <li>Keys: <kbd>1</kbd> to <kbd>3</kbd> select, <kbd>Z</kbd> undoes a move, <kbd>Space</kbd> ends the turn.</li>
+            <li><b>Tactician</b> Swap with any unit within 3 tiles, Pull a unit 2 or 3 tiles away in its row or column 1 tile closer, or Deploy Cover within 2.</li>
+            <li>Keys: <kbd>1</kbd> to <kbd>3</kbd> select a unit that has yet to act, <kbd>Z</kbd> undoes a move, <kbd>Space</kbd> ends the turn.</li>
           </ul>
         </details>
       </section>
     </main>
-    <dialog aria-labelledby="result-title">
+    <dialog id="draft" aria-labelledby="draft-title">
+      <h2 id="draft-title"></h2>
+      <p id="draft-summary"></p>
+      <div id="draft-perks" role="group" aria-label="Perk Draft"></div>
+    </dialog>
+    <dialog id="result" aria-labelledby="result-title">
       <h2 id="result-title"></h2>
       <p id="result-summary"></p>
+      <dl id="scorecard" aria-label="Run scorecard"></dl>
+      <div id="share"></div>
     </dialog>
   </body>
 </html>
