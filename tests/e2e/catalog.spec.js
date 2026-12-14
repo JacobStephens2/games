@@ -128,6 +128,32 @@ test("Deep Vein mounts a seeded WebGL cavern and pauses cleanly on Esc and unloc
   await expect(slider).toHaveValue("105");
 });
 
+test("Deep Vein mines with E and turns with mouse look", async ({ page, hasTouch }) => {
+  test.skip(hasTouch, "Laptop + Mouse");
+  test.setTimeout(60000);
+  const marker = () => page.locator("#position").getAttribute("transform");
+  const rotation = transform => Number(/rotate\((-?[\d.]+)\)/.exec(transform)[1]);
+  await page.goto(`${origin}deep-vein/?seed=quartz`);
+  await page.getByRole("button", { name: "Enter cavern" }).click();
+  await expect.poll(() => page.evaluate(() => document.pointerLockElement === document.querySelector("canvas"))).toBe(true);
+  await expect(page.getByRole("status", { name: "Ammo" })).toHaveText("24");
+
+  // W+D walks diagonally from (0,5) toward the entry Core Vein at (2.5,0).
+  await page.keyboard.down("w");
+  await page.keyboard.down("d");
+  await expect(page.locator("#mining")).toBeVisible({ timeout: 15000 });
+  await page.keyboard.up("d");
+  await page.keyboard.up("w");
+  await page.keyboard.down("e");
+  await expect(page.locator("#count")).toHaveText("1 / 4", { timeout: 15000 });
+  await page.keyboard.up("e");
+
+  await page.mouse.move(640, 400);
+  const before = rotation(await marker());
+  await page.mouse.move(900, 400, { steps: 10 });
+  await expect.poll(async () => Math.abs(rotation(await marker()) - before)).toBeGreaterThan(5);
+});
+
 test("Deep Vein retries standard Pointer Lock and recovers a lost WebGL context", async ({ page, hasTouch }) => {
   test.skip(hasTouch, "Laptop + Mouse");
   await page.addInitScript(() => {

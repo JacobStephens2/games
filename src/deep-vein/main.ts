@@ -1,6 +1,6 @@
 import { mountHud } from "../kit/hud";
 import { createStepper } from "../kit/timestep";
-import { controls } from "./controls";
+import { controls, graphicsInterrupted } from "./controls";
 import { instruments } from "./instruments";
 import { createRun, isComplete, stepRun, type Run } from "./run";
 import "./style.css";
@@ -28,7 +28,7 @@ if (unsupported) {
   canvas.addEventListener("webglcontextlost", event => event.preventDefault());
   const { createView } = await import("./view");
   if (gl.isContextLost()) {
-    document.querySelector("#message")!.textContent = "Graphics interrupted. Waiting for WebGL to recover…";
+    document.querySelector("#message")!.textContent = graphicsInterrupted;
     await new Promise(resolve => canvas.addEventListener("webglcontextrestored", resolve, { once: true }));
   }
   const view = createView(canvas);
@@ -66,8 +66,9 @@ if (unsupported) {
     const next = stepRun(run, input.read(), dt);
     if (next.ammo < run.ammo) hud.playTone(145, 0.09, "sawtooth");
     if (next.recharge > run.recharge) hud.playTone(480, 0.16, "triangle");
-    if (next.progress !== run.progress) {
-      const progress = next.progress.find((value, i) => value !== run.progress[i])!;
+    const mined = next.progress.findIndex((value, i) => value !== run.progress[i]);
+    if (mined >= 0) {
+      const progress = next.progress[mined];
       if (progress === 1) hud.playTone(880, 0.3);
       else if (progress * 10 % 1 === 0) hud.playTone(240 + progress * 220, 0.08, "triangle");
     }

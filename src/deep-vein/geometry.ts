@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createRandom } from "../kit/seed";
-import { type Cavern, hasFloor, tileSize } from "./cavern";
+import { type Cavern, hasFloor, tileSize, veinHeight } from "./cavern";
 
 type Vertex = [number, number, number];
 
@@ -105,7 +105,7 @@ export function crystals(seed: string) {
       facets.add(d, c, tip, color, 0xabfff9, 0xf9ffff);
     }
   }
-  shard(-0.5, 0, 0.48, 3.65, 0.28);
+  shard(-0.5, 0, 0.48, veinHeight, 0.28);
   for (let i = 0; i < 8; i++) {
     shard(i * Math.PI / 4, 0.35, range(0.2, 0.35), range(1.25, 2.9), range(0.55, 1));
   }

@@ -6,6 +6,8 @@ export interface Point {
 }
 
 export const tileSize = 2;
+export const veinHeight = 3.65;
+export const veinRadius = 0.85;
 const snap = (n: number) => Math.round(n / tileSize) * tileSize;
 
 export function hasFloor(cave: Cavern, x: number, z: number) {
@@ -37,7 +39,7 @@ export function createCavern(seed: string) {
     room.x += random.nextInt(-3, 3);
     room.z += random.nextInt(-3, 3);
   }
-  const veins = [{ x: entry.x + 2.5, z: entry.z }, ...random.shuffle(outerRooms).slice(0, 3)];
+  const veins = [{ x: entry.x + 2.5, z: entry.z }, ...random.shuffle(outerRooms).slice(0, 3).map(({ x, z }) => ({ x, z }))];
   // Carve once. The mesh, collisions and projectiles all use the same floor.
   const floor = new Map<string, Point>();
   function carve(centerX: number, centerZ: number, radius: number) {

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { Raycaster, Vector3 } from "three";
 import { rock } from "./geometry";
+import { veinHeight, veinRadius } from "./cavern";
 import { createRun, stepRun, eyeHeight, type Input } from "./run";
 
 function advance(run: ReturnType<typeof createRun>, ticks: number, input: Input = {}) {
@@ -116,5 +117,15 @@ test("a descending Flare stays outside an unmined Core Vein", () => {
   const near = { ...run, player: { ...run.player, x: 2.5, z: 1.4 } };
   const thrown = advance(near, 1, { tilt: 1.5, flare: true });
   const [flare] = advance(thrown, 120).flares;
-  expect(flare.y > 3.65 || Math.hypot(flare.x - 2.5, flare.z) > 0.85).toBe(true);
+  expect(flare.y > veinHeight || Math.hypot(flare.x - 2.5, flare.z) > veinRadius).toBe(true);
+});
+
+test("stepRun does not share mining progress with the previous Run", () => {
+  const run = createRun("quartz");
+  expect(stepRun(run, {}, 1 / 60).progress).not.toBe(run.progress);
+  const reused = { ...run };
+  const stepped = stepRun(reused, {}, 1 / 60);
+  stepped.progress[0] = 0.5;
+  expect(run.progress[0]).toBe(0);
+  expect(reused.progress[0]).toBe(0);
 });

@@ -1,5 +1,7 @@
 import type { Input } from "./run";
 
+export const graphicsInterrupted = "Graphics interrupted. Waiting for WebGL to recover…";
+
 export function controls(canvas: HTMLCanvasElement, onPlay: (playing: boolean) => void) {
   const enter = document.querySelector<HTMLButtonElement>("#enter")!;
   const phase = document.querySelector("#phase")!;
@@ -22,7 +24,7 @@ export function controls(canvas: HTMLCanvasElement, onPlay: (playing: boolean) =
     const delay = availableAt - performance.now();
     enter.disabled = lost || requesting || delay > 0;
     if (lost) {
-      message.textContent = "Graphics interrupted. Waiting for WebGL to recover…";
+      message.textContent = graphicsInterrupted;
       return;
     }
     message.textContent = requesting ? "Capturing mouse…" : delay > 0 ? "Mouse released. Please wait a moment…" : "";

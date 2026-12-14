@@ -12,6 +12,7 @@ test("a Seed reproduces a branching cavern, four distinct Core Veins and a separ
   expect(Math.max(...exits)).toBeGreaterThanOrEqual(3);
   expect(cave.veins).toHaveLength(4);
   expect(new Set([...cave.veins, cave.pod].map(p => `${p.x},${p.z}`)).size).toBe(5);
+  expect(new Set([...cave.rooms, ...cave.veins.slice(1)]).size).toBe(cave.rooms.length + 3);
 });
 
 test("the entry has an unbroken walkable route to every chamber across Seeds", () => {

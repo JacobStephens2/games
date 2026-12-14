@@ -1,4 +1,4 @@
-import { createCavern, hasFloor, type Point } from "./cavern";
+import { createCavern, hasFloor, veinHeight, veinRadius, type Point } from "./cavern";
 
 export interface Input {
   turn?: number;
@@ -49,8 +49,8 @@ function clear({ cave, progress }: Run, x: number, z: number, radius: number, y 
   return hasFloor(cave, x - radius, z - radius) && hasFloor(cave, x + radius, z - radius)
     && hasFloor(cave, x - radius, z + radius) && hasFloor(cave, x + radius, z + radius)
     && (y > 4 || Math.hypot(x - cave.pod.x, z - cave.pod.z) > 1.35 + radius)
-    && (y > 3.65 || cave.veins.every((vein, i) =>
-      progress[i] === 1 || Math.hypot(x - vein.x, z - vein.z) > 0.85 + radius));
+    && (y > veinHeight || cave.veins.every((vein, i) =>
+      progress[i] === 1 || Math.hypot(x - vein.x, z - vein.z) > veinRadius + radius));
 }
 
 function move(run: Run, input: Input, dt: number) {
@@ -116,17 +116,19 @@ function trace(run: Run): Position {
 }
 
 function updateCarbine(run: Run, input: Input) {
-  if (run.cooldown > 0) run.cooldown--;
-  if (run.cooldown < 5) run.impact = null;
-  if (run.reload > 0) {
-    if (--run.reload === 0) run.ammo = capacity;
-  } else if (input.reload && run.ammo < capacity) {
-    run.reload = reloadTicks;
-  } else if (input.fire && !run.cooldown && run.ammo) {
-    run.ammo--;
-    run.cooldown = 9;
-    run.impact = trace(run);
+  let { cooldown, reload, ammo, impact } = run;
+  if (cooldown > 0) cooldown--;
+  if (cooldown < 5) impact = null;
+  if (reload > 0) {
+    if (--reload === 0) ammo = capacity;
+  } else if (input.reload && ammo < capacity) {
+    reload = reloadTicks;
+  } else if (input.fire && !cooldown && ammo) {
+    ammo--;
+    cooldown = 9;
+    impact = trace(run);
   }
+  return { cooldown, reload, ammo, impact };
 }
 
 export function isComplete(run: Run) {
@@ -135,8 +137,8 @@ export function isComplete(run: Run) {
 
 export function stepRun(run: Run, input: Input, dt: number): Run {
   if (isComplete(run)) return run;
-  const next = { ...run, player: move(run, input, dt) };
-  updateCarbine(next, input);
+  const moved = { ...run, player: move(run, input, dt) };
+  const next = { ...moved, ...updateCarbine(moved, input), progress: [...run.progress] };
   next.flares = run.flares.filter(f => f.life > 1).map(f => fly(run, f, dt));
   next.recharge = Math.max(0, run.recharge - 1);
   if (input.flare && !next.recharge) {
@@ -150,7 +152,6 @@ export function stepRun(run: Run, input: Input, dt: number): Run {
   const index = nearbyVein(next);
   if (input.mine && index >= 0) {
     const ticks = Math.round(run.progress[index] * 120) + 1;
-    next.progress = [...run.progress];
     next.progress[index] = ticks / 120;
   }
   return next;
