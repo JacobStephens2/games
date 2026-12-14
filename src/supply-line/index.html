@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Supply Line</title>
+    <link rel="icon" href="/pad.svg">
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="masthead">
+        <h1>Supply Line</h1>
+      </header>
+
+      <main class="game">
+        <section class="economy" aria-label="Supply economy">
+          <div class="supply-readout">
+            <label for="supply-bar">Supply</label>
+            <span class="supply-total"><output id="supply" aria-label="Supply">90</output><span id="supply-cap"> / 160</span></span>
+            <output id="mills" aria-label="Mills">0/3 Mills</output>
+            <output id="income" aria-label="Supply income">+3/sec</output>
+          </div>
+          <progress id="supply-bar" max="160" value="90"></progress>
+        </section>
+
+        <section class="telemetry" aria-label="Battlefield status">
+          <div class="pill pill-enemy">
+            <span>Enemy Keep</span>
+            <output id="keep-hp" aria-label="Enemy Keep health">240 HP</output>
+          </div>
+          <div class="flag-pips" role="group" aria-label="Milepost Flags">
+            <span class="flag-pip" data-flag="0" data-owner="neutral">
+              <span class="flag-dot" aria-hidden="true"></span>
+              <output aria-label="Milepost Flag 1">Neutral</output>
+            </span>
+            <span class="flag-pip" data-flag="1" data-owner="neutral">
+              <span class="flag-dot" aria-hidden="true"></span>
+              <output aria-label="Milepost Flag 2">Neutral</output>
+            </span>
+            <span class="flag-pip" data-flag="2" data-owner="neutral">
+              <span class="flag-dot" aria-hidden="true"></span>
+              <output aria-label="Milepost Flag 3">Neutral</output>
+            </span>
+          </div>
+          <div class="pill pill-player">
+            <span>Player Base</span>
+            <output id="base-hp" aria-label="Player Base health">240 HP</output>
+          </div>
+        </section>
+
+        <section class="board" aria-label="Battlefield">
+          <p id="hint">Send Skirmishers to capture flags.</p>
+          <div class="stage">
+            <canvas id="lane" role="img" aria-label="Supply Line battlefield"></canvas>
+          </div>
+        </section>
+
+        <section class="orders" aria-label="Orders">
+          <button type="button" data-order="Mill" aria-keyshortcuts="1" title="Increase Supply income (Key 1)" disabled>
+            <kbd class="hotkey" aria-hidden="true">1</kbd>
+            <span class="glyph mill-glyph" aria-hidden="true"></span>
+            <span class="order-name">Mill</span>
+            <span class="cost">40 Supply</span>
+          </button>
+          <button type="button" data-order="Skirmisher" aria-keyshortcuts="2" title="Send a fast flag-capturing unit (Key 2)" disabled>
+            <kbd class="hotkey" aria-hidden="true">2</kbd>
+            <span class="glyph skirmisher-glyph" aria-hidden="true"></span>
+            <span class="order-name">Skirmisher</span>
+            <span class="cost">25 Supply</span>
+          </button>
+          <button type="button" data-order="Vanguard" aria-keyshortcuts="3" title="Send an armored heavy siege unit (Key 3)" disabled>
+            <kbd class="hotkey" aria-hidden="true">3</kbd>
+            <span class="glyph vanguard-glyph" aria-hidden="true"></span>
+            <span class="order-name">Vanguard</span>
+            <span class="cost">55 Supply</span>
+          </button>
+          <button type="button" data-order="Fortify" aria-keyshortcuts="4" title="Fortify your forward Milepost Flag or Base (Key 4)" disabled>
+            <kbd class="hotkey" aria-hidden="true">4</kbd>
+            <span class="glyph fortify-glyph" aria-hidden="true"></span>
+            <span class="order-name">Fortify</span>
+            <span class="cost">35 Supply</span>
+          </button>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="run-result" aria-labelledby="result-heading">
+      <div class="eyebrow">Run scorecard</div>
+      <h2 id="result-heading"></h2>
+      <p id="result-detail"></p>
+      <dl class="run-stats">
+        <div><dt>Elapsed time</dt><dd id="run-time"></dd></div>
+        <div><dt>Peak Supply/sec</dt><dd id="run-income"></dd></div>
+        <div><dt>Flags held</dt><dd id="run-flags"></dd></div>
+        <div><dt>Commander</dt><dd id="run-commander"></dd></div>
+        <div class="stat-wide"><dt>Total score</dt><dd id="run-score"></dd></div>
+      </dl>
+      <div id="result-share"></div>
+      <div id="result-actions"></div>
+      <a class="catalog-link" href="/">Back to Catalog</a>
+    </dialog>
+  </body>
+</html>
