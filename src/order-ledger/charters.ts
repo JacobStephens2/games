@@ -1,6 +1,8 @@
 import { createRandom } from "../kit/seed";
 
 export const CHARTER_SLOTS = 4;
+/** How many Charters a met Quota offers. */
+export const CHARTER_OFFERS = 3;
 
 /** What a Run's active Charters add to the Harvest rules. An absent key adds nothing. */
 export interface CharterEffects {
@@ -66,7 +68,7 @@ export const CHARTERS: readonly Charter[] = [
 export function dealCharters(seed: string, seasonNumber: number, active: readonly Charter[]): Charter[] {
   const held = new Set(active.map(({ id }) => id));
   const available = CHARTERS.filter(({ id }) => !held.has(id));
-  return createRandom(JSON.stringify([seed, "Charter", seasonNumber])).shuffle(available).slice(0, 3)
+  return createRandom(JSON.stringify([seed, "Charter", seasonNumber])).shuffle(available).slice(0, CHARTER_OFFERS)
     .map(charter => ({ ...charter, effects: { ...charter.effects } }));
 }
 

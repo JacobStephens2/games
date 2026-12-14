@@ -2,15 +2,14 @@ import "./style.css";
 import { mountHud } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { CHARTER_SLOTS, type Charter } from "./charters";
-import { cascadePitch, CHARTER_CUE, DRAFT_CUE, ORDER_CUES } from "./cues";
+import { cascadePitch, CHARTER_CUE, DRAFT_HAND_CUE, ORDER_CUES } from "./cues";
 import {
-  breakdownLines, cascadeLine, cascadeValue, describeHolding, formatHarvest, plotLabel, plotName, plotSummary,
-  seasonReached, shareMetrics,
+  breakdownLines, cascadeLine, cascadeValue, describeHolding, draftHandPrompt, formatHarvest, orderStatus, plotLabel,
+  plotSummary, seasonReached, shareMetrics,
 } from "./describe";
 import { commandForKey, movePlot } from "./input";
 import {
-  advanceSeason, applyOrder, calculateHarvest, canApplyOrder, clearHarvestBonus, DRAFT_SIZE, endSeason,
-  ORDERS_PER_SEASON, outcomeOf, seasonAt, startRun, VALLEY_WIDTH, VICTORY_SEASON,
+  advanceSeason, applyOrder, calculateHarvest, canApplyOrder, DRAFT_HAND_SIZE, endSeason, ORDERS_PER_SEASON, outcomeOf, seasonAt, startRun, VALLEY_WIDTH, VICTORY_SEASON,
   type Harvest, type HoldingType, type Order, type Run,
 } from "./simulation";
 
@@ -51,7 +50,7 @@ function makeButton(parent: Element, className: string, onClick: (event: MouseEv
   return button;
 }
 
-function labelled(tag: "strong" | "small" | "span", text: string) {
+function textElement(tag: "strong" | "small" | "span", text: string) {
   const element = document.createElement(tag);
   element.textContent = text;
   return element;
@@ -73,7 +72,7 @@ const plots = Array.from({ length: VALLEY_WIDTH ** 2 }, (_, index) => {
   plot.addEventListener("focus", () => { cursor = index; });
   return plot;
 });
-const offers = Array.from({ length: DRAFT_SIZE }, (_, slot) => {
+const offers = Array.from({ length: DRAFT_HAND_SIZE }, (_, slot) => {
   const offer = makeButton(hand, "draft-offer", () => chooseHolding(run.draftHand[slot]));
   offer.setAttribute("aria-keyshortcuts", String(slot + 1));
   return offer;
@@ -96,7 +95,7 @@ function inspectionOrder(): PlotOrder | null {
 function inspectPlot(index: number, keyboard: boolean) {
   const build = buildOrder(index);
   if (build) {
-    spend(build, `Built ${build.holding} on ${plotName(index)}.`);
+    spend(build);
     return;
   }
 
@@ -110,8 +109,8 @@ function inspectPlot(index: number, keyboard: boolean) {
 function chooseHolding(type: HoldingType) {
   selectedPlot = null;
   selectedHolding = selectedHolding === type ? null : type;
-  if (selectedHolding) void hud.playNotes(DRAFT_CUE);
-  render(selectedHolding ? `Build ${type} on a free Meadow or Hill.` : "Choose a Holding or inspect a Plot.");
+  if (selectedHolding) void hud.playNotes(DRAFT_HAND_CUE);
+  render(draftHandPrompt(selectedHolding));
 }
 
 /** Adopts the Run an Order or an early Harvest returned: the open Season, or its Harvest Cascade. */
@@ -123,15 +122,15 @@ function continueWith(next: Run, message: string) {
   else render(message);
 }
 
-function spend(order: Order, message: string) {
+function spend(order: Order) {
   const next = applyOrder(run, order);
   if (next === run) return;
   void hud.playNotes(ORDER_CUES[order.type]);
-  continueWith(next, message);
+  continueWith(next, orderStatus(run, order));
 }
 
 function redraw() {
-  spend({ type: "Redraw" }, "Draft Hand redrawn.");
+  spend({ type: "Redraw" });
 }
 
 function harvestNow() {
@@ -150,21 +149,21 @@ function renderValley(harvest: Harvest) {
     button.disabled = run.harvest !== null;
     button.setAttribute("aria-pressed", String(selectedPlot === index));
     button.setAttribute("aria-label", plotLabel(plot, index, dormant.has(index)));
-    button.replaceChildren(labelled("span", holding?.type ?? terrain));
+    button.replaceChildren(textElement("span", holding?.type ?? terrain));
     if (holding) {
-      button.append(labelled("small", dormant.has(index) ? "Dormant" : `Tier ${holding.tier}`), labelled("small", terrain));
+      button.append(textElement("small", dormant.has(index) ? "Dormant" : `Tier ${holding.tier}`), textElement("small", terrain));
     }
   }
 }
 
-function renderDraft() {
+function renderDraftHand() {
   for (const [slot, type] of run.draftHand.entries()) {
     const offer = offers[slot];
     const description = describeHolding(type);
     offer.setAttribute("aria-pressed", String(selectedHolding === type));
     offer.setAttribute("aria-label", type);
     offer.setAttribute("aria-description", description);
-    offer.replaceChildren(keyHint(String(slot + 1)), labelled("strong", type), labelled("span", description));
+    offer.replaceChildren(keyHint(String(slot + 1)), textElement("strong", type), textElement("span", description));
   }
 }
 
@@ -175,7 +174,7 @@ function renderResult(harvest: Harvest) {
   byId("result-total").textContent = `${formatHarvest(harvest.total)} / ${formatHarvest(run.season.quota)} Harvest`;
   byId("result-breakdown").replaceChildren(...breakdownLines(harvest).map(([label, value]) => {
     const item = document.createElement("li");
-    item.append(label, labelled("strong", value));
+    item.append(label, textElement("strong", value));
     return item;
   }));
   (byId("harvest-breakdown") as HTMLDetailsElement).open = false;
@@ -198,7 +197,7 @@ function renderResult(harvest: Harvest) {
 }
 
 function charterLabel(element: Element, charter: Charter) {
-  element.append(labelled("strong", charter.name), labelled("small", charter.description));
+  element.append(textElement("strong", charter.name), textElement("small", charter.description));
 }
 
 function renderCharterDraft() {
@@ -258,7 +257,7 @@ async function showHarvest(harvest: Harvest, message: string) {
 
   for (const [index, step] of steps.entries()) {
     const plot = plots[step.plotIndex];
-    const pop = labelled("span", cascadeValue(step));
+    const pop = textElement("span", cascadeValue(step));
     pop.className = "harvest-pop";
     pop.setAttribute("aria-hidden", "true");
     plot.append(pop);
@@ -268,7 +267,7 @@ async function showHarvest(harvest: Harvest, message: string) {
     projectedHarvest.textContent = formatHarvest(runningHarvest);
     void hud.playPluck(cascadePitch(index));
     await new Promise(resolve => setTimeout(resolve, stepTime));
-    // Replay or New Seed during the Cascade starts another Run. Leave its board alone.
+    // Replay or New Seed during the Cascade starts another Run. Leave its Valley alone.
     if (run !== closedRun) return;
     plot.classList.remove("harvesting");
     pop.remove();
@@ -299,16 +298,13 @@ function render(message: string) {
   result.hidden = true;
   cascade.hidden = true;
   byId("play-orders").hidden = run.harvest !== null;
-  if (!run.harvest) renderDraft();
+  if (!run.harvest) renderDraftHand();
 }
 
 plotOrder.addEventListener("click", () => {
   const order = inspectionOrder();
   if (!order) return;
-  const { holding } = run.valley[order.plotIndex];
-  spend(order, holding
-    ? `Tended ${holding.type} to Tier ${holding.tier + 1}.`
-    : `${plotName(order.plotIndex)} cleared. +${formatHarvest(clearHarvestBonus(run))} Harvest.`);
+  spend(order);
   if (!run.harvest) plots[order.plotIndex].focus({ preventScroll: true });
 });
 
@@ -337,6 +333,12 @@ function dismissHint() {
 }
 
 document.addEventListener("click", dismissHint, { capture: true, once: true });
+
+// Enter on a Plot moves focus to its Order and back, so a held Enter would chain Build into Tend.
+// One press activates one button; the repeats of a held Enter activate nothing.
+window.addEventListener("keydown", event => {
+  if (event.key === "Enter" && event.repeat && event.target instanceof HTMLButtonElement) event.preventDefault();
+});
 
 // The shortcuts work while a Season is open. A sealed Harvest leaves the keys to the result.
 window.addEventListener("keydown", event => {

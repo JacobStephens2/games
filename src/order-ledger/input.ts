@@ -28,7 +28,8 @@ const STEPS: Readonly<Record<string, Step>> = {
   arrowdown: { dx: 0, dy: 1 }, s: { dx: 0, dy: 1 },
   arrowright: { dx: 1, dy: 0 }, d: { dx: 1, dy: 0 },
 };
-const DRAFT_SLOT = /^(?:Digit|Numpad)?([1-3])$/;
+const DIGIT = /^[1-3]$/;
+const DIGIT_ROW = /^Digit([1-3])$/;
 
 function isTyping(target: KeyPress["target"]) {
   if (!target || !("tagName" in target)) return false;
@@ -48,9 +49,11 @@ export function commandForKey(press: KeyPress): Command | null {
   if (press.repeat) return null;
   if (key === "r") return { type: "redraw" };
   if (key === "h") return { type: "harvest" };
-  // Read the digit's position first, for layouts that put digits behind Shift.
-  const slot = DRAFT_SLOT.exec(press.code) ?? DRAFT_SLOT.exec(press.key);
-  return slot ? { type: "draft", slot: Number(slot[1]) - 1 } : null;
+  // A typed digit picks its slot, from the digit row or a numpad with NumLock on. A layout that
+  // puts digits behind Shift picks by the digit row's position. With NumLock off a numpad key
+  // types End or PageDown, and those stay the browser's.
+  const digit = DIGIT.test(press.key) ? press.key : DIGIT_ROW.exec(press.code)?.[1];
+  return digit ? { type: "draft", slot: Number(digit) - 1 } : null;
 }
 
 /** The Plot one step from `index`, or `index` itself at the Valley's edge. */

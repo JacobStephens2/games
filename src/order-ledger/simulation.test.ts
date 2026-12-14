@@ -2,12 +2,9 @@ import { expect, test } from "vitest";
 import { CHARTERS, type Charter } from "./charters";
 import {
   advanceSeason, applyOrder, calculateHarvest, endSeason, outcomeOf, seasonAt, startRun,
-  type Holding, type HoldingType, type Order, type Plot, type Run, type SeasonName,
+  type HoldingType, type Order, type Plot, type Run, type SeasonName,
 } from "./simulation";
-
-type PlotOverrides = Record<number, Partial<Plot>>;
-
-const holding = (type: HoldingType, tier = 1): { holding: Holding } => ({ holding: { type, tier } });
+import { holding, onMeadows, plotsOf, type PlotOverrides } from "./test-helpers";
 
 function charter(id: string): Charter {
   const found = CHARTERS.find(candidate => candidate.id === id);
@@ -16,20 +13,15 @@ function charter(id: string): Charter {
 }
 
 function harvestFrom(plots: PlotOverrides, season: SeasonName = "Spring", charterIds: string[] = []) {
-  const run = startRun("Harvest examples");
-  const valley = run.valley.map((_, index): Plot => ({ terrain: "Meadow", holding: null, ...plots[index] }));
-  return calculateHarvest({ ...run, valley, season: { ...run.season, name: season }, charters: charterIds.map(charter) });
+  const run = onMeadows(startRun("Harvest examples"), plots);
+  return calculateHarvest({ ...run, season: { ...run.season, name: season }, charters: charterIds.map(charter) });
 }
 
 function harvestAt(harvest: ReturnType<typeof calculateHarvest>, plotIndex: number) {
   return harvest.producerResults.find(entry => entry.plotIndex === plotIndex)!.total;
 }
 
-function plotsOf(run: Run, terrain: Plot["terrain"]) {
-  return run.valley.flatMap((plot, index) => plot.terrain === terrain ? [index] : []);
-}
-
-/** A Charter that boosts none of the Quarries these Runs score, so their Harvest stays fixed. */
+/** A Charter that boosts none of the Quarries these Runs harvest, so their Harvest stays fixed. */
 function neutralCharter(run: Run) {
   return run.charterDraft.find(({ id }) => id !== "hill-quarries" && id !== "tended-producers")!;
 }
@@ -99,7 +91,7 @@ test("Clear grants 10 Harvest and Redraw deterministically deals fresh Holdings"
   expect(redrawn.valley).toEqual(cleared.valley);
 });
 
-test("Producers score their terrain and Holding neighbors at their Tier", () => {
+test("Producers harvest their terrain and Holding neighbors at their Tier", () => {
   const harvest = harvestFrom({
     0: holding("Farm", 2), 1: { terrain: "River" }, 5: { terrain: "River" },
     6: holding("Farm"), 7: holding("Orchard"), 8: holding("Farm"), 12: holding("Orchard"),

@@ -15,6 +15,35 @@ async function recordNotes(page) {
   return async voice => (await page.evaluate(() => window.notes)).filter(note => note.voice === voice);
 }
 
+/** The play steps these tests share. A string names a button exactly and a pattern matches its label. */
+function playOn(page, activate) {
+  const button = name => page.getByRole("button", { name, exact: typeof name === "string" });
+  return {
+    button,
+    /** Picks a Holding from the Draft Hand, then a Plot to build it on. */
+    async build(holding, plot) {
+      await activate(button(holding));
+      await activate(button(plot));
+    },
+    /** Inspects a Plot and tends its Holding. */
+    async tend(plot) {
+      await activate(button(plot));
+      await activate(button("Tend"));
+    },
+    /** Clears the first Brambles left in the Valley. */
+    async clearBrambles() {
+      await activate(button(/, Brambles$/).first());
+      await activate(button("Clear"));
+    },
+  };
+}
+
+/** A Charter that boosts no Quarry, so the next Season's pinned Harvest holds whatever the Seed offers. */
+function neutralCharter(page) {
+  return page.getByRole("group", { name: "Choose a Charter" }).getByRole("button")
+    .filter({ hasNotText: /Stonemasons|Deep Roots/ }).first();
+}
+
 test("Order Ledger plays four shared Orders and an early Harvest under the Run HUD", async ({
   page, viewport, hasTouch, origin, activate,
 }) => {
@@ -23,6 +52,7 @@ test("Order Ledger plays four shared Orders and an early Harvest under the Run H
   const hand = page.getByRole("group", { name: "Draft Hand" });
   const orders = page.getByTestId("orders");
   const hud = page.getByRole("group", { name: "Run controls" });
+  const { build, tend, clearBrambles } = playOn(page, activate);
 
   await expect(page.getByRole("heading", { name: "Order Ledger", exact: true })).toBeVisible();
   await expect(hud.getByRole("status", { name: "Seed" })).toHaveText("ledger-demo");
@@ -42,33 +72,28 @@ test("Order Ledger plays four shared Orders and an early Harvest under the Run H
   await expect(orders).toHaveText("4 / 4");
 
   // The parchment layout: a 3fr 2fr split on a laptop, one stacked column on a phone.
-  const board = await page.locator(".valley-panel").boundingBox();
+  const valleyPanel = await page.locator(".valley-panel").boundingBox();
   const side = await page.locator(".orders-panel").boundingBox();
   if (hasTouch) {
-    expect(side.y).toBeGreaterThanOrEqual(board.y + board.height);
-    expect(side.width).toBe(board.width);
+    expect(side.y).toBeGreaterThanOrEqual(valleyPanel.y + valleyPanel.height);
+    expect(side.width).toBe(valleyPanel.width);
   } else {
-    expect(side.x).toBeGreaterThanOrEqual(board.x + board.width);
-    expect(side.y).toBe(board.y);
-    expect(board.width / side.width).toBeCloseTo(1.5, 2);
+    expect(side.x).toBeGreaterThanOrEqual(valleyPanel.x + valleyPanel.width);
+    expect(side.y).toBe(valleyPanel.y);
+    expect(valleyPanel.width / side.width).toBeCloseTo(1.5, 2);
   }
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe("rgb(238, 233, 217)");
 
-  const hill = valley.getByRole("button", { name: /, Hill$/ }).first();
-  const river = valley.getByRole("button", { name: /, River$/ }).first();
-  await activate(hand.getByRole("button", { name: "Quarry" }));
-  await activate(river);
+  // A River takes no Holding, so the first Build spends nothing.
+  await build("Quarry", "Plot C1, River");
   await expect(orders).toHaveText("4 / 4");
-  await activate(hand.getByRole("button", { name: "Quarry" }));
-  await activate(hill);
+  await build("Quarry", "Plot B2, Hill");
   await expect(orders).toHaveText("3 / 4");
-  await activate(valley.getByRole("button", { name: /Quarry, Tier 1/ }));
-  await activate(page.getByRole("button", { name: "Tend" }));
+  await tend(/Quarry, Tier 1/);
   await expect(valley.getByRole("button", { name: /Quarry, Tier 2/ })).toBeVisible();
   await expect(orders).toHaveText("2 / 4");
 
-  await activate(valley.getByRole("button", { name: /, Brambles$/ }).first());
-  await activate(page.getByRole("button", { name: "Clear" }));
+  await clearBrambles();
   await expect(orders).toHaveText("1 / 4");
   await activate(page.getByRole("button", { name: "Redraw" }));
   await expect(orders).toHaveText("0 / 4");
@@ -77,7 +102,7 @@ test("Order Ledger plays four shared Orders and an early Harvest under the Run H
 
   const charterDraft = page.getByRole("group", { name: "Choose a Charter" });
   await expect(charterDraft.getByRole("button")).toHaveCount(3);
-  await activate(charterDraft.getByRole("button").filter({ hasNotText: /Stonemasons|Deep Roots/ }).first());
+  await activate(neutralCharter(page));
   await expect(orders).toHaveText("4 / 4");
   await activate(page.getByRole("button", { name: "Harvest now" }));
   await expect(page.getByRole("heading", { name: "Quota missed" })).toBeFocused();
@@ -173,11 +198,10 @@ test("the Harvest Cascade plays rising semitone plucks beside the Order cues and
 }) => {
   const notes = await recordNotes(page);
   await page.goto(`${origin}order-ledger/?seed=mill-tier-0`);
+  const { build } = playOn(page, activate);
   const harvestPair = async () => {
-    await activate(page.getByRole("button", { name: "Farm", exact: true }));
-    await activate(page.getByRole("button", { name: /^Plot C1, Meadow/ }));
-    await activate(page.getByRole("button", { name: "Mill", exact: true }));
-    await activate(page.getByRole("button", { name: /^Plot D1, Hill/ }));
+    await build("Farm", /^Plot C1, Meadow/);
+    await build("Mill", /^Plot D1, Hill/);
     await activate(page.getByRole("button", { name: "Harvest now" }));
     await expect(page.getByRole("heading", { name: "Harvest Cascade" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Quota missed" })).toBeFocused();
@@ -218,10 +242,8 @@ test("Cleared Brambles play a rising pluck and pop on each Plot during the Harve
     new MutationObserver(observePops).observe(document, { childList: true, subtree: true });
   });
   await page.goto(origin + demo);
-  for (let order = 0; order < 3; order += 1) {
-    await activate(page.getByRole("button", { name: /, Brambles$/ }).first());
-    await activate(page.getByRole("button", { name: "Clear", exact: true }));
-  }
+  const { clearBrambles } = playOn(page, activate);
+  for (let order = 0; order < 3; order += 1) await clearBrambles();
   await activate(page.getByRole("button", { name: "Harvest now" }));
   await expect(page.getByRole("heading", { name: "Quota met", exact: true })).toBeFocused();
   expect(await page.evaluate(() => window.harvestPops)).toEqual([
@@ -240,10 +262,8 @@ test("Replay during the Harvest Cascade starts a clean Run that the old Cascade 
 }) => {
   await page.clock.install();
   await page.goto(origin + demo);
-  for (let order = 0; order < 2; order += 1) {
-    await activate(page.getByRole("button", { name: /, Brambles$/ }).first());
-    await activate(page.getByRole("button", { name: "Clear", exact: true }));
-  }
+  const { clearBrambles } = playOn(page, activate);
+  for (let order = 0; order < 2; order += 1) await clearBrambles();
   await activate(page.getByRole("button", { name: "Harvest now" }));
   await expect(page.getByRole("heading", { name: "Harvest Cascade" })).toBeVisible();
   await activate(page.getByRole("group", { name: "Run controls" }).getByRole("button", { name: "Replay" }));
@@ -259,18 +279,14 @@ test("Order Ledger previews Winter warmth and shows the effective Spring rule af
   page, origin, activate,
 }) => {
   await page.goto(origin + demo);
-  await activate(page.getByRole("button", { name: "Quarry", exact: true }));
-  await activate(page.getByRole("button", { name: "Plot B2, Hill", exact: true }));
-  for (const tier of [1, 2]) {
-    await activate(page.getByRole("button", { name: new RegExp(`Quarry, Tier ${tier}`) }));
-    await activate(page.getByRole("button", { name: "Tend", exact: true }));
-  }
+  const { build, tend, clearBrambles } = playOn(page, activate);
+  await build("Quarry", "Plot B2, Hill");
+  for (const tier of [1, 2]) await tend(new RegExp(`Quarry, Tier ${tier}`));
   const harvest = page.getByRole("button", { name: "Harvest now" });
   const charterDraft = page.getByRole("group", { name: "Choose a Charter" });
   await activate(harvest);
   await activate(charterDraft.getByRole("button", { name: /^Land Grant/ }));
-  await activate(page.getByRole("button", { name: /, Brambles$/ }).first());
-  await activate(page.getByRole("button", { name: "Clear", exact: true }));
+  await clearBrambles();
   await activate(harvest);
   await activate(charterDraft.getByRole("button", { name: /^Early Rains/ }));
   await expect(page.getByText("Next Winter", { exact: true })).toBeVisible();
@@ -282,10 +298,7 @@ test("Order Ledger previews Winter warmth and shows the effective Spring rule af
   await expect(page.locator("#next-rule")).toHaveText("Farms & Orchards +100%.");
   expect(await page.locator("#season-rule").evaluate(rule => rule.getClientRects().length)).toBe(1);
 
-  for (let order = 0; order < 2; order += 1) {
-    await activate(page.getByRole("button", { name: /, Brambles$/ }).first());
-    await activate(page.getByRole("button", { name: "Clear", exact: true }));
-  }
+  for (let order = 0; order < 2; order += 1) await clearBrambles();
   await activate(harvest);
   await activate(charterDraft.getByRole("button").first());
   await expect(page.locator("#season")).toHaveText("Spring");
@@ -296,15 +309,7 @@ test("Order Ledger awards Victory with a Share Card before offering a Charter fo
   page, origin, activate,
 }) => {
   await page.goto(origin + demo);
-  const button = name => page.getByRole("button", { name, exact: typeof name === "string" });
-  const build = async (holding, plot) => {
-    await activate(button(holding));
-    await activate(button(plot));
-  };
-  const tend = async plot => {
-    await activate(button(new RegExp(`^Plot ${plot},`)));
-    await activate(button("Tend"));
-  };
+  const { button, build, tend } = playOn(page, activate);
   const chooseFirstCharter = async slotsFull => {
     const offers = page.getByRole("group", { name: "Choose a Charter" }).getByRole("button");
     await expect(offers).toHaveCount(3);
@@ -313,14 +318,14 @@ test("Order Ledger awards Victory with a Share Card before offering a Charter fo
   };
 
   await build("Quarry", "Plot D1, Meadow");
-  await tend("D1");
-  await tend("D1");
+  await tend(/^Plot D1,/);
+  await tend(/^Plot D1,/);
   await build("Market", "Plot E1, Meadow");
   await chooseFirstCharter(false);
   await build("Market", "Plot D2, Hill");
-  await tend("E1");
-  await tend("D2");
-  await tend("E1");
+  await tend(/^Plot E1,/);
+  await tend(/^Plot D2,/);
+  await tend(/^Plot E1,/);
   await chooseFirstCharter(false);
 
   for (let season = 3; season <= 8; season += 1) {
@@ -344,10 +349,10 @@ test("Order Ledger awards Victory with a Share Card before offering a Charter fo
 
 test("a Hearth shows how much it boosts the adjacent Mill in the Harvest Cascade", async ({ page, origin, activate }) => {
   await page.goto(`${origin}order-ledger/?seed=hearth-chain-52`);
-  for (const [holding, plot] of [["Farm", "Plot A1, Meadow"], ["Mill", "Plot B1, Hill"], ["Hearth", "Plot C1, Meadow"]]) {
-    await activate(page.getByRole("button", { name: holding, exact: true }));
-    await activate(page.getByRole("button", { name: plot, exact: true }));
-  }
+  const { build } = playOn(page, activate);
+  await build("Farm", "Plot A1, Meadow");
+  await build("Mill", "Plot B1, Hill");
+  await build("Hearth", "Plot C1, Meadow");
   await activate(page.getByRole("button", { name: "Harvest now" }));
   const hearth = page.getByRole("button", { name: /Plot C1, Meadow, Hearth/ });
   await expect(hearth.locator(".harvest-pop")).toHaveText("×1.25 Multiplier bonus");
@@ -357,15 +362,13 @@ test("a Hearth shows how much it boosts the adjacent Mill in the Harvest Cascade
 
 test("occupied Plots keep their terrain visible in the Valley", async ({ page, origin, activate }) => {
   await page.goto(origin + demo);
-  const quarry = page.getByRole("group", { name: "Draft Hand" }).getByRole("button", { name: "Quarry" });
-  const hill = page.getByRole("button", { name: /^Plot B2, Hill/ });
-  const meadow = page.getByRole("button", { name: /^Plot A1, Meadow/ });
+  const { button, build } = playOn(page, activate);
+  const hill = button(/^Plot B2, Hill/);
+  const meadow = button(/^Plot A1, Meadow/);
 
-  await activate(quarry);
-  await activate(hill);
-  await activate(page.getByRole("button", { name: "Redraw" }));
-  await activate(quarry);
-  await activate(meadow);
+  await build("Quarry", "Plot B2, Hill");
+  await activate(button("Redraw"));
+  await build("Quarry", "Plot A1, Meadow");
 
   await expect(hill.getByText("Quarry", { exact: true })).toBeVisible();
   await expect(hill.getByText("Hill", { exact: true })).toBeVisible();
@@ -377,23 +380,18 @@ test("inspecting tended Multipliers shows their current Tier effects", async ({ 
   await page.goto(origin + demo);
   const valley = page.getByRole("group", { name: "Valley" });
   const status = page.locator("#order-status");
-  const tend = page.getByRole("button", { name: "Tend" });
-  await activate(page.getByRole("button", { name: "Hearth", exact: true }));
-  await activate(valley.getByRole("button", { name: /^Plot A1, Meadow/ }));
-  await activate(valley.getByRole("button", { name: /Hearth, Tier 1/ }));
-  await activate(tend);
+  const { build, tend } = playOn(page, activate);
+  await build("Hearth", /^Plot A1, Meadow/);
+  await tend(/Hearth, Tier 1/);
   await activate(valley.getByRole("button", { name: /Hearth, Tier 2/ }));
   await expect(status).toHaveText("Hearth, Tier 2. ×1.5 & Winter warmth.");
 
   await page.goto(`${origin}order-ledger/?seed=mill-tier-0`);
-  await activate(page.getByRole("button", { name: "Farm", exact: true }));
-  await activate(valley.getByRole("button", { name: /^Plot C1, Meadow/ }));
+  await build("Farm", /^Plot C1, Meadow/);
   const harvest = page.locator("#projected-harvest");
   const unboostedHarvest = Number(await harvest.innerText());
-  await activate(page.getByRole("button", { name: "Mill", exact: true }));
-  await activate(valley.getByRole("button", { name: /^Plot D1, Hill/ }));
-  await activate(valley.getByRole("button", { name: /Mill, Tier 1/ }));
-  await activate(tend);
+  await build("Mill", /^Plot D1, Hill/);
+  await tend(/Mill, Tier 1/);
   await activate(valley.getByRole("button", { name: /Mill, Tier 2/ }));
   await expect(status).toHaveText("Mill, Tier 2. ×2 Farm & Orchard.");
   await expect(harvest).toHaveText(String(unboostedHarvest * 2));
@@ -416,7 +414,7 @@ test("desktop hotkeys pick from the Draft Hand, walk the Valley, Redraw and Harv
     return event.defaultPrevented;
   }, init);
 
-  // The Draft Hand deals Hearth, Orchard, Quarry. Each badge names the key that picks its card.
+  // The Draft Hand deals Hearth, Orchard, Quarry. Each badge names the key that picks its Holding.
   await expect(hand.locator("kbd")).toHaveText(["1", "2", "3"]);
   await page.keyboard.press("3");
   await expect(hand.getByRole("button", { name: "Quarry" })).toHaveAttribute("aria-pressed", "true");
@@ -426,7 +424,10 @@ test("desktop hotkeys pick from the Draft Hand, walk the Valley, Redraw and Harv
   await expect(hand.getByRole("button", { name: "Quarry" })).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("1");
   await expect(hand.getByRole("button", { name: "Hearth" })).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("Numpad3");
+  // A numpad digit picks with NumLock on. With NumLock off the key types PageDown and stays the browser's.
+  expect(await sendKey({ key: "PageDown", code: "Numpad3" })).toBe(false);
+  await expect(hand.getByRole("button", { name: "Hearth" })).toHaveAttribute("aria-pressed", "true");
+  expect(await sendKey({ key: "3", code: "Numpad3" })).toBe(true);
   await expect(hand.getByRole("button", { name: "Quarry" })).toHaveAttribute("aria-pressed", "true");
 
   // Arrows and WASD step from the center of the Valley, and Enter builds on the focused Plot.
@@ -471,8 +472,7 @@ test("desktop hotkeys pick from the Draft Hand, walk the Valley, Redraw and Harv
 
   // A sealed Harvest ignores the shortcuts until the next Season opens.
   expect(await sendKey({ key: "h", code: "KeyH" })).toBe(false);
-  await page.getByRole("group", { name: "Choose a Charter" }).getByRole("button")
-    .filter({ hasNotText: /Stonemasons|Deep Roots/ }).first().click();
+  await neutralCharter(page).click();
   await expect(orders).toHaveText("4 / 4");
   await page.keyboard.press("h");
   await expect(page.getByRole("heading", { name: "Quota missed" })).toBeFocused();
@@ -480,6 +480,27 @@ test("desktop hotkeys pick from the Draft Hand, walk the Valley, Redraw and Harv
   await page.keyboard.press("r");
   await expect(status).toHaveText("Season ended.");
   await expect(page.getByRole("heading", { name: "Quota missed" })).toBeVisible();
+});
+
+test("a held Enter on a Plot spends one Order, as it did before graduation", async ({ page, hasTouch, origin }) => {
+  test.skip(hasTouch, "Desktop keyboard");
+  await page.goto(`${origin}order-ledger/?seed=ledger-demo`);
+  await page.keyboard.press("3"); // The Draft Hand deals Hearth, Orchard, Quarry.
+  await page.getByRole("button", { name: "Plot B2, Hill", exact: true }).focus();
+  // Key auto-repeat: every keydown after the first arrives with repeat set.
+  for (let repeat = 0; repeat < 8; repeat += 1) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(page.getByRole("button", { name: "Plot B2, Hill, Quarry, Tier 1", exact: true })).toBeVisible();
+  await expect(page.getByTestId("orders")).toHaveText("3 / 4");
+
+  // Held on Brambles it offers Clear and stops there. A second press confirms it.
+  await page.getByRole("button", { name: "Plot C2, Brambles", exact: true }).focus();
+  for (let repeat = 0; repeat < 8; repeat += 1) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(page.getByRole("button", { name: "Clear", exact: true })).toBeFocused();
+  await expect(page.getByTestId("orders")).toHaveText("3 / 4");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("orders")).toHaveText("2 / 4");
 });
 
 test("a phone shows no shortcut badges and a tap neither moves focus to an Order nor needs a key", async ({

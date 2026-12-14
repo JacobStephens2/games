@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { cascadePitch, CHARTER_CUE, DRAFT_CUE, ORDER_CUES } from "./cues";
+import { cascadePitch, CHARTER_CUE, DRAFT_HAND_CUE, ORDER_CUES } from "./cues";
 
 test("the Harvest Cascade climbs one semitone per step from A3", () => {
   expect(cascadePitch(0)).toBe(220);
@@ -10,7 +10,7 @@ test("the Harvest Cascade climbs one semitone per step from A3", () => {
 
 test("each Order, a Draft Hand pick and a drafted Charter has its own short cue", () => {
   expect(Object.keys(ORDER_CUES).sort()).toEqual(["Build", "Clear", "Redraw", "Tend"]);
-  const cues = [...Object.values(ORDER_CUES), DRAFT_CUE, CHARTER_CUE];
+  const cues = [...Object.values(ORDER_CUES), DRAFT_HAND_CUE, CHARTER_CUE];
   expect(new Set(cues.map(cue => JSON.stringify(cue))).size).toBe(cues.length);
   for (const cue of cues) {
     expect(cue.length).toBeGreaterThan(0);

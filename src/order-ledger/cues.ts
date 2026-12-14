@@ -17,7 +17,7 @@ export const ORDER_CUES: Readonly<Record<Order["type"], Cue>> = {
 };
 
 /** Picking a Holding from the Draft Hand. */
-export const DRAFT_CUE: Cue = [note(587.33, 0.05)];
+export const DRAFT_HAND_CUE: Cue = [note(587.33, 0.05)];
 
 /** Drafting a Charter between Seasons. */
 export const CHARTER_CUE: Cue = [note(523.25, 0.07), note(659.25, 0.07), note(783.99, 0.12)];

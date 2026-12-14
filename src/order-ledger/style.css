@@ -289,7 +289,7 @@ body {
   font: 700 0.65rem / 1.4 ui-monospace, monospace;
 }
 
-/* A Draft Hand badge sits on the card's top edge like a tab, clear of the Holding's name. */
+/* A Draft Hand badge sits on the offered Holding's top edge like a tab, clear of the Holding's name. */
 .draft-offer .hotkey {
   position: absolute;
   top: 0;

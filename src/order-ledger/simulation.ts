@@ -5,11 +5,13 @@ export const VALLEY_WIDTH = 5;
 export const ORDERS_PER_SEASON = 4;
 export const VICTORY_SEASON = 8;
 export const CLEAR_BONUS = 10;
-export const DRAFT_SIZE = 3;
+export const DRAFT_HAND_SIZE = 3;
 const MAX_TIER = 3;
 
 export type Terrain = "Meadow" | "River" | "Hill" | "Brambles";
-export type HoldingType = "Farm" | "Orchard" | "Quarry" | "Mill" | "Market" | "Hearth";
+export type ProducerType = "Farm" | "Orchard" | "Quarry";
+export type MultiplierType = "Mill" | "Market" | "Hearth";
+export type HoldingType = ProducerType | MultiplierType;
 export type SeasonName = "Spring" | "Summer" | "Autumn" | "Winter";
 export type Outcome = "Victory" | "Quota met" | "Quota missed";
 
@@ -41,7 +43,7 @@ export type Order =
 export interface ProducerResult {
   kind: "Producer";
   plotIndex: number;
-  type: HoldingType;
+  type: ProducerType;
   tier: number;
   base: number;
   multiplier: number;
@@ -57,7 +59,7 @@ interface HearthBoost {
 export interface MultiplierResult {
   kind: "Multiplier";
   plotIndex: number;
-  type: HoldingType;
+  type: MultiplierType;
   tier: number;
   factor: number;
   /** Whether an adjacent Producer took this Multiplier's factor. */
@@ -96,13 +98,23 @@ export interface Run {
   charterDraft: readonly Charter[];
 }
 
-interface HoldingRule {
-  /** Only a Producer has base Harvest. */
-  base?: number;
+interface ProducerRule {
+  base: number;
   bonus: number;
+  /** The terrain whose neighbors earn the bonus. */
   terrain?: Terrain;
-  /** The Holding types this one counts or boosts. A Multiplier without any boosts every Producer. */
+  /** The neighboring Holding types that earn the bonus. */
   targets?: readonly HoldingType[];
+}
+
+interface MultiplierRule {
+  base?: never;
+  terrain?: never;
+  bonus: number;
+  /** The Producers it boosts. A Multiplier without any boosts every Producer. */
+  targets?: readonly ProducerType[];
+  /** The Charter effect that raises its bonus. */
+  charter: "mill" | "market" | "hearth";
 }
 
 const repeat = <T>(value: T, count: number): T[] => Array.from({ length: count }, () => value);
@@ -114,16 +126,20 @@ const TERRAIN: readonly Terrain[] = [
   ...repeat<Terrain>("Hill", 4),
   ...repeat<Terrain>("Brambles", 4),
 ];
-const CROP_TYPES: readonly HoldingType[] = ["Farm", "Orchard"];
-const HOLDING_RULES: Record<HoldingType, HoldingRule> = {
+const CROP_TYPES: readonly ProducerType[] = ["Farm", "Orchard"];
+const PRODUCER_RULES: Record<ProducerType, ProducerRule> = {
   Farm: { base: 6, bonus: 4, terrain: "River" },
   Orchard: { base: 5, bonus: 3, targets: CROP_TYPES },
   Quarry: { base: 8, bonus: 5, terrain: "Hill" },
-  Mill: { bonus: 0.5, targets: CROP_TYPES },
-  Market: { bonus: 0.5 },
-  Hearth: { bonus: 0.25 },
 };
-const HOLDINGS = Object.keys(HOLDING_RULES) as HoldingType[];
+const MULTIPLIER_RULES: Record<MultiplierType, MultiplierRule> = {
+  Mill: { bonus: 0.5, targets: CROP_TYPES, charter: "mill" },
+  Market: { bonus: 0.5, charter: "market" },
+  Hearth: { bonus: 0.25, charter: "hearth" },
+};
+// The Seed shuffles this list for every Draft Hand, so its order is part of every shared Seed.
+const HOLDINGS = [...Object.keys(PRODUCER_RULES), ...Object.keys(MULTIPLIER_RULES)] as HoldingType[];
+const isProducer = (type: HoldingType): type is ProducerType => Object.hasOwn(PRODUCER_RULES, type);
 const SEASONS: readonly SeasonName[] = ["Spring", "Summer", "Autumn", "Winter"];
 
 interface SeasonRule {
@@ -174,7 +190,7 @@ export function startRun(seed: string): Run {
   return {
     seed,
     valley: createRandom(seed).shuffle(TERRAIN).map(terrain => ({ terrain, holding: null })),
-    draftHand: shuffledHoldings(seed, 0).slice(0, DRAFT_SIZE),
+    draftHand: shuffledHoldings(seed, 0).slice(0, DRAFT_HAND_SIZE),
     deal: 0,
     season: seasonAt(1),
     orders: ORDERS_PER_SEASON,
@@ -255,17 +271,18 @@ function adjacentPlots(valley: readonly Plot[], index: number): Neighbor[] {
 
 /** A Holding's base Harvest and adjacency bonus at a Tier, before Seasons and Charters. */
 export function holdingEffect(type: HoldingType, tier = 1) {
-  const { base = 0, bonus, terrain = null, targets = [] } = HOLDING_RULES[type];
-  return { base: base * tier, bonus: bonus * tier, terrain, targets };
+  const rule: ProducerRule | MultiplierRule = isProducer(type) ? PRODUCER_RULES[type] : MULTIPLIER_RULES[type];
+  const targets: readonly HoldingType[] = rule.targets ?? [];
+  return { base: (rule.base ?? 0) * tier, bonus: rule.bonus * tier, terrain: rule.terrain ?? null, targets };
 }
 
-interface Scoring {
+/** What a Harvest reads besides the Valley: the Season's rule and the active Charters' effects. */
+interface HarvestTerms {
   rule: SeasonRule;
   effects: CharterEffects;
 }
 
-function producerYield(plot: Plot & { holding: Holding }, neighbors: Neighbor[], { rule, effects }: Scoring) {
-  const { type, tier } = plot.holding;
+function producerYield(type: ProducerType, tier: number, ground: Terrain, neighbors: Neighbor[], { rule, effects }: HarvestTerms) {
   const { base, bonus, terrain, targets } = holdingEffect(type, tier);
   switch (type) {
     case "Farm":
@@ -274,21 +291,21 @@ function producerYield(plot: Plot & { holding: Holding }, neighbors: Neighbor[],
     case "Orchard":
       return base + (bonus + (effects.orchard ?? 0))
         * neighbors.filter(({ holding }) => holding && targets.includes(holding.type)).length;
-    default:
-      return plot.terrain === terrain || neighbors.some(neighbor => neighbor.terrain === terrain)
+    case "Quarry":
+      return ground === terrain || neighbors.some(neighbor => neighbor.terrain === terrain)
         ? base + bonus + (effects.quarry ?? 0)
         : base;
   }
 }
 
-const isProducer = (type: HoldingType) => HOLDING_RULES[type].base !== undefined;
-const isCrop = (type: HoldingType) => CROP_TYPES.includes(type);
-const scoringTimes = ({ repeatTended }: SeasonRule, tier: number) => repeatTended && tier >= 2 ? 2 : 1;
+const isCrop = (type: ProducerType) => CROP_TYPES.includes(type);
+/** Autumn harvests a tended Holding twice. */
+const harvestTimes = ({ repeatTended }: SeasonRule, tier: number) => repeatTended && tier >= 2 ? 2 : 1;
 
-function multiplierAt(valley: readonly Plot[], plotIndex: number, { type, tier }: Holding, scoring: Scoring): MultiplierResult {
-  const { rule, effects } = scoring;
+function multiplierAt(valley: readonly Plot[], plotIndex: number, type: MultiplierType, tier: number, terms: HarvestTerms): MultiplierResult {
+  const { rule, effects } = terms;
   const neighbors = adjacentPlots(valley, plotIndex);
-  let bonus = holdingEffect(type, tier).bonus + (effects[type.toLowerCase() as "mill" | "market" | "hearth"] ?? 0);
+  let bonus = holdingEffect(type, tier).bonus + (effects[MULTIPLIER_RULES[type].charter] ?? 0);
   if (type === "Market") {
     const types = neighbors.flatMap(({ holding }) => holding ? [holding.type] : []);
     bonus *= new Set(types).size * rule.tradeFactor;
@@ -298,12 +315,12 @@ function multiplierAt(valley: readonly Plot[], plotIndex: number, { type, tier }
   const hearths = neighbors.flatMap(({ plotIndex: hearthIndex, holding: hearth }) => {
     if (hearth?.type !== "Hearth") return [];
     const hearthBonus = holdingEffect("Hearth", hearth.tier).bonus + (effects.hearth ?? 0);
-    return [{ plotIndex: hearthIndex, factor: (1 + hearthBonus) ** scoringTimes(rule, hearth.tier) }];
+    return [{ plotIndex: hearthIndex, factor: (1 + hearthBonus) ** harvestTimes(rule, hearth.tier) }];
   });
   for (const hearth of hearths) bonus *= hearth.factor;
   return {
     kind: "Multiplier", plotIndex, type, tier,
-    factor: (1 + bonus) ** scoringTimes(rule, tier),
+    factor: (1 + bonus) ** harvestTimes(rule, tier),
     applies: false,
     bonusFactor: null,
     hearths,
@@ -313,17 +330,19 @@ function multiplierAt(valley: readonly Plot[], plotIndex: number, { type, tier }
 export function calculateHarvest({ valley, season, clearedBrambles, charters }: Pick<Run, "valley" | "season" | "clearedBrambles" | "charters">): Harvest {
   const effects = charterEffects(charters);
   const rule = seasonRule(season.name, effects);
-  const scoring = { rule, effects };
+  const terms = { rule, effects };
   const multipliers = new Map<number, MultiplierResult>();
   const producerResults: ProducerResult[] = [];
   for (const [plotIndex, { holding }] of valley.entries()) {
-    if (holding && !isProducer(holding.type)) multipliers.set(plotIndex, multiplierAt(valley, plotIndex, holding, scoring));
+    if (!holding) continue;
+    const { type, tier } = holding;
+    if (!isProducer(type)) multipliers.set(plotIndex, multiplierAt(valley, plotIndex, type, tier, terms));
   }
   for (const [plotIndex, plot] of valley.entries()) {
-    const { holding } = plot;
-    if (!holding || multipliers.has(plotIndex)) continue;
+    if (!plot.holding) continue;
+    const { type, tier } = plot.holding;
+    if (!isProducer(type)) continue;
 
-    const { type, tier } = holding;
     const neighbors = adjacentPlots(valley, plotIndex);
     const dormant = rule.dormantCrops && isCrop(type) && !neighbors.some(neighbor => (
       neighbor.holding?.type === "Hearth" || (neighbor.holding?.type === "Mill" && type === "Farm")
@@ -333,13 +352,13 @@ export function calculateHarvest({ valley, season, clearedBrambles, charters }: 
     const growth = isCrop(type) ? rule.cropFactor : 1;
     const base = dormant
       ? 0
-      : (producerYield({ ...plot, holding }, neighbors, scoring) + tendedBonus + meadowBonus) * growth * scoringTimes(rule, tier);
+      : (producerYield(type, tier, plot.terrain, neighbors, terms) + tendedBonus + meadowBonus) * growth * harvestTimes(rule, tier);
     let multiplier = 1;
     if (!dormant) {
       for (const neighbor of neighbors) {
         const boost = multipliers.get(neighbor.plotIndex);
         if (!boost) continue;
-        const { targets } = HOLDING_RULES[boost.type];
+        const { targets } = MULTIPLIER_RULES[boost.type];
         if (targets && !targets.includes(type)) continue;
         multiplier *= boost.factor;
         boost.applies = true;
@@ -401,7 +420,7 @@ export function advanceSeason(run: Run, { charterId, replaceSlot }: { charterId?
   return {
     ...run,
     deal,
-    draftHand: shuffledHoldings(run.seed, deal).slice(0, DRAFT_SIZE),
+    draftHand: shuffledHoldings(run.seed, deal).slice(0, DRAFT_HAND_SIZE),
     season: seasonAt(run.season.number + 1, charters),
     orders: ORDERS_PER_SEASON,
     clearedBrambles: [],

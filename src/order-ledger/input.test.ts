@@ -14,6 +14,12 @@ test("1 to 3 pick a Draft Hand slot from the digit row or the numpad", () => {
   expect(commandForKey(press("4", { code: "Digit4" }))).toBeNull();
 });
 
+test("a numpad key with NumLock off stays the browser's navigation key", () => {
+  expect(commandForKey(press("PageDown", { code: "Numpad3" }))).toBeNull();
+  expect(commandForKey(press("End", { code: "Numpad1" }))).toBeNull();
+  expect(commandForKey(press("3", { code: "Numpad3" }))).toEqual({ type: "draft", slot: 2 });
+});
+
 test("R redraws and H harvests in either case", () => {
   expect(commandForKey(press("r"))).toEqual({ type: "redraw" });
   expect(commandForKey(press("R"))).toEqual({ type: "redraw" });

@@ -1,16 +1,13 @@
 import { expect, test } from "vitest";
 import {
-  breakdownLines, cascadeLine, cascadeValue, describeHolding, plotLabel, plotName, plotSummary, seasonReached, shareMetrics,
+  breakdownLines, cascadeLine, cascadeValue, describeHolding, draftHandPrompt, orderStatus, plotLabel, plotName,
+  plotSummary, seasonReached, shareMetrics,
 } from "./describe";
-import { applyOrder, calculateHarvest, endSeason, startRun, type HoldingType, type Plot, type Run } from "./simulation";
+import { CHARTERS } from "./charters";
+import { applyOrder, calculateHarvest, endSeason, startRun } from "./simulation";
+import { holding, onMeadows, plotsOf, type PlotOverrides } from "./test-helpers";
 
-function runWith(plots: Record<number, Partial<Plot>>, changes: Partial<Run> = {}): Run {
-  const run = startRun("ledger-demo");
-  const valley = run.valley.map((_, index): Plot => ({ terrain: "Meadow", holding: null, ...plots[index] }));
-  return { ...run, valley, ...changes };
-}
-
-const holding = (type: HoldingType, tier = 1) => ({ holding: { type, tier } });
+const runWith = (plots: PlotOverrides) => onMeadows(startRun("ledger-demo"), plots);
 
 test("Plots are named by column letter and row number", () => {
   expect([0, 6, 12, 24].map(plotName)).toEqual(["Plot A1", "Plot B2", "Plot C3", "Plot E5"]);
@@ -44,6 +41,22 @@ test("inspecting a Plot says what it holds or what the player can do there", () 
   expect(plotSummary(run, 4)).toBe("Choose a Holding to build on this Meadow.");
 });
 
+test("the status line reports each Order as it is spent", () => {
+  const run = runWith({ 6: { terrain: "Hill" }, 7: holding("Quarry", 2), 8: { terrain: "Brambles" } });
+  expect(orderStatus(run, { type: "Build", plotIndex: 6, holding: "Quarry" })).toBe("Built Quarry on Plot B2.");
+  expect(orderStatus(run, { type: "Tend", plotIndex: 7 })).toBe("Tended Quarry to Tier 3.");
+  expect(orderStatus(run, { type: "Clear", plotIndex: 8 })).toBe("Plot D2 cleared. +10 Harvest.");
+  expect(orderStatus(run, { type: "Redraw" })).toBe("Draft Hand redrawn.");
+
+  const landGrant = CHARTERS.filter(({ id }) => id === "clear-bonus");
+  expect(orderStatus({ ...run, charters: landGrant }, { type: "Clear", plotIndex: 8 })).toBe("Plot D2 cleared. +15 Harvest.");
+});
+
+test("picking a Holding from the Draft Hand says where it can be built", () => {
+  expect(draftHandPrompt("Mill")).toBe("Build Mill on a free Meadow or Hill.");
+  expect(draftHandPrompt(null)).toBe("Choose a Holding or inspect a Plot.");
+});
+
 test("the Harvest Cascade reads each step as its Holding, Plot and value", () => {
   const { steps } = calculateHarvest(runWith({
     0: holding("Farm"), 1: holding("Mill"), 2: holding("Hearth"), 10: holding("Quarry"), 24: holding("Market"),
@@ -64,7 +77,7 @@ test("a Hearth that boosts a Producer and a Multiplier shows both", () => {
 
 test("a dormant crop and cleared Brambles read plainly in the Cascade", () => {
   let run = startRun("ledger-demo");
-  const [first, second] = run.valley.flatMap((plot, index) => plot.terrain === "Brambles" ? [index] : []);
+  const [first, second] = plotsOf(run, "Brambles");
   run = applyOrder(run, { type: "Clear", plotIndex: first });
   run = applyOrder(run, { type: "Clear", plotIndex: second });
   run = applyOrder(run, { type: "Build", plotIndex: second, holding: "Quarry" });
@@ -79,9 +92,9 @@ test("a dormant crop and cleared Brambles read plainly in the Cascade", () => {
   expect(dormant.steps.map(cascadeValue)).toEqual(["Dormant"]);
 });
 
-test("the Harvest breakdown lists Holdings, then cleared Brambles, or says nothing scored", () => {
+test("the Harvest breakdown lists Holdings, then cleared Brambles, or says nothing was harvested", () => {
   let run = startRun("ledger-demo");
-  const [brambles] = run.valley.flatMap((plot, index) => plot.terrain === "Brambles" ? [index] : []);
+  const [brambles] = plotsOf(run, "Brambles");
   run = applyOrder(run, { type: "Clear", plotIndex: brambles });
   run = applyOrder(run, { type: "Build", plotIndex: 6, holding: "Quarry" });
   expect(breakdownLines(endSeason(run).harvest!)).toEqual([
@@ -92,7 +105,7 @@ test("the Harvest breakdown lists Holdings, then cleared Brambles, or says nothi
 });
 
 test("the Share Card reports Cumulative Harvest and the Season reached", () => {
-  const run = endSeason(runWith({ 0: holding("Quarry", 3) }, { cumulativeHarvest: 38.25 }));
+  const run = endSeason({ ...runWith({ 0: holding("Quarry", 3) }), cumulativeHarvest: 38.25 });
   expect(seasonReached(run.season)).toBe("1 (Year 1 Spring)");
   expect(shareMetrics(run)).toEqual(["Cumulative Harvest: 62.25", "Season reached: 1 (Year 1 Spring)"]);
   expect(seasonReached({ ...run.season, number: 10, year: 3, name: "Summer" })).toBe("10 (Year 3 Summer)");
