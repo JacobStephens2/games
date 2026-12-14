@@ -18,12 +18,12 @@ const roundOne = [
   { title: "Order Ledger", slug: "order-ledger", profile: "Either" },
 ];
 const deepVein = { title: "Deep Vein", slug: "deep-vein", profile: "Laptop + Mouse" };
+const beltline = { title: "Beltline", slug: "beltline", profile: "Laptop + Mouse" };
 const riftBlade = { title: "Rift Blade", slug: "rift-blade", profile: "Either" };
 const liveSlices = [
   { title: "Crown & Frontier", slug: "crown-and-frontier", profile: "Laptop + Mouse" },
 ];
 const upcoming = [
-  { title: "Beltline", slug: "beltline", profile: "Laptop + Mouse" },
   { title: "Breach Line", slug: "breach-line", profile: "Either" },
 ];
 
@@ -51,7 +51,7 @@ test("the built Catalog lists all nine games with Input Profiles and hooks", asy
   expect(await page.evaluate(() => navigator.maxTouchPoints > 0)).toBe(hasTouch);
 
   await expect(page.getByRole("link")).toHaveCount(9);
-  for (const { title, profile } of [...roundOne, riftBlade, ...liveSlices, deepVein, ...upcoming]) {
+  for (const { title, profile } of [...roundOne, riftBlade, ...liveSlices, deepVein, beltline, ...upcoming]) {
     const game = page.getByRole("link", { name: title, exact: true });
     await expect(game.getByText(profile, { exact: true })).toBeVisible();
     await expect(game).toHaveAccessibleDescription(/^.+\. (Laptop \+ Mouse|Phone|Either)$/);
@@ -239,6 +239,14 @@ test("Deep Vein cancels context loss during boot", async ({ page, hasTouch }) =>
   });
   await page.goto(`${origin}deep-vein/?seed=quartz`);
   expect(await page.evaluate(() => window.initialLoss)).toBe(true);
+});
+
+test("Beltline opens from the Catalog and its HUD returns there", async ({ page, hasTouch, activate }) => {
+  await page.goto(origin);
+  await openGame(page, "Play now", beltline, hasTouch);
+  await expect(page.getByRole("status", { name: "Seed" })).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
+  await activate(page.getByRole("link", { name: "Back to Catalog" }));
+  await expect(page).toHaveURL(origin);
 });
 
 test("Rift Blade launches from Play now", async ({ page, hasTouch }) => {

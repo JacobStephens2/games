@@ -4,7 +4,7 @@ import "./hud.css";
 
 // A control clicked with a mouse or finger must not keep focus, or the Genre Slice's next
 // Space or Enter press would activate it again. Keyboard activation (detail 0) keeps focus.
-function releasePointerFocus(controls: HTMLElement) {
+export function releasePointerFocus(controls: HTMLElement) {
   controls.addEventListener("click", event => {
     const active = document.activeElement;
     if (event.detail > 0 && active instanceof HTMLElement && controls.contains(active)) active.blur();
