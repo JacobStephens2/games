@@ -49,17 +49,29 @@ export function drawBar(
   ctx.fillRect(x, y, width * clamped, height);
 }
 
-export function drawPolygon(ctx: CanvasRenderingContext2D, sides: number, radius: number, phase: number): void {
+export function drawBadgePip(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  text: string,
+  fontSize: number,
+  stroke = false,
+): void {
+  ctx.fillStyle = "#171424";
   ctx.beginPath();
-  for (let i = 0; i < sides; i++) {
-    const a = phase + (i / sides) * Math.PI * 2;
-    const r = radius * (0.86 + 0.14 * Math.sin(i * 2.1));
-    const px = Math.cos(a) * r;
-    const py = Math.sin(a) * r;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  if (stroke) {
+    ctx.strokeStyle = "#c7fa69";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
   }
-  ctx.closePath();
+  ctx.fillStyle = "#c7fa69";
+  ctx.font = `700 ${fontSize}px "Space Grotesk Variable", system-ui, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x, y);
 }
 
 export function roundRect(

@@ -19,6 +19,7 @@ import {
   FIXED_DT,
   isSignatureBuilding,
   MAX_QUEUE_LENGTH,
+  maxHpForUnit,
   opponentOf,
   type ResourceCost,
   type ResourceKind,
@@ -30,7 +31,6 @@ import {
   STARTING_RESOURCES,
   STARTING_VANGUARD_OFFSETS,
   STARTING_VILLAGER_OFFSETS,
-  TECH_HP_MULTIPLIER,
   TECH_UPGRADE_COST,
   TECH_UPGRADE_TIME,
   type Unit,
@@ -216,7 +216,7 @@ function stepBuildings(state: SkirmishState, dt: number): void {
       sideState.upgradeTier = 1;
       for (const unit of state.units) {
         if (unit.side !== side || unit.kind === "villager") continue;
-        const boostedMax = Math.round(UNIT_STATS[unit.kind].maxHp * TECH_HP_MULTIPLIER);
+        const boostedMax = maxHpForUnit(unit.kind, sideState.upgradeTier);
         const delta = Math.max(0, boostedMax - unit.maxHp);
         unit.maxHp = boostedMax;
         unit.hp += delta;

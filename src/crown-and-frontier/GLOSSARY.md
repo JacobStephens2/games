@@ -5,7 +5,7 @@ A single-screen 2D Canvas 1v1 RTS **Genre Slice** where a **Run** plays out acro
 ## Language
 
 **Sacred Shrine**:
-One of three central capture zones (North, Center, South) set on the frontier's **Choke Ramps**. Standing inside uncontested captures a **Sacred Shrine** in 5 seconds; rival presence contests and pauses it, and abandoning a partial capture decays it at half rate. Holding at least two uncontested **Sacred Shrines** advances that side's 90-second cumulative victory clock without resetting on loss.
+One of three central sanctum objectives (North, Center, South) set on the frontier's **Choke Ramps**. Standing inside uncontested captures a **Sacred Shrine** in 5 seconds; rival presence contests and pauses it, and abandoning a partial capture decays it at half rate. Holding at least two uncontested **Sacred Shrines** advances that side's 90-second cumulative victory clock without resetting on loss.
 _Avoid_: Control point, capture zone, flag, sacred site
 
 **AI Tendency**:
@@ -45,7 +45,7 @@ The three-unit combat matchup—Spearman > Rider > Archer > Spearman—where eac
 _Avoid_: Rock-paper-scissors, unit chart, hard counter
 
 **Villager**:
-The worker unit trained at the **Keep** (`Q`) that auto-rallies onto Food or Gold nodes, carries 10 resources per trip back to the nearest **Keep** or **Field Mill**, and automatically switches to another node on depletion.
+The resource-gathering unit trained at the **Keep** (`Q`) that auto-rallies onto Food or Gold nodes, carries 10 resources per trip back to the nearest **Keep** or **Field Mill**, and automatically switches to another node on depletion.
 _Avoid_: Peasant, probe, worker, gatherer
 
 **Choke Ramp**:

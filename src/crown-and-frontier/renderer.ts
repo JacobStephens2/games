@@ -1,7 +1,7 @@
 import { type ViewportTransform } from "./camera";
 import { drawBuildings } from "./render-buildings";
 import { drawEffects, drawMarquee, drawRallyLines, type RenderOverlay } from "./render-overlay";
-import { drawLabelPill, drawPolygon, roundRect } from "./render-primitives";
+import { drawLabelPill, roundRect } from "./render-primitives";
 import { drawShrineLabels, drawShrines } from "./render-shrines";
 import { drawProjectiles, drawUnits } from "./render-units";
 import {
@@ -240,12 +240,12 @@ function drawObstacles(ctx: CanvasRenderingContext2D, obstacles: readonly Obstac
       ctx.fillStyle = "#473b5e";
       ctx.strokeStyle = "#261f38";
       ctx.lineWidth = 2;
-      drawPolygon(ctx, 7, obs.radius, 0.3);
+      traceRidgeSilhouette(ctx, 7, obs.radius, 0.3);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = "#685884";
-      drawPolygon(ctx, 6, obs.radius * 0.62, -0.2);
+      traceRidgeSilhouette(ctx, 6, obs.radius * 0.62, -0.2);
       ctx.fill();
     } else {
       // Woodline canopy.
@@ -271,4 +271,17 @@ function drawObstacles(ctx: CanvasRenderingContext2D, obstacles: readonly Obstac
     }
     ctx.restore();
   }
+}
+
+function traceRidgeSilhouette(ctx: CanvasRenderingContext2D, sides: number, radius: number, phase: number): void {
+  ctx.beginPath();
+  for (let i = 0; i < sides; i++) {
+    const a = phase + (i / sides) * Math.PI * 2;
+    const r = radius * (0.86 + 0.14 * Math.sin(i * 2.1));
+    const px = Math.cos(a) * r;
+    const py = Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
 }

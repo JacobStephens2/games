@@ -1,4 +1,4 @@
-import { drawBar, drawLabelPill, FACTION_PALETTE, type FactionPalette, roundRect } from "./render-primitives";
+import { drawBadgePip, drawBar, drawLabelPill, FACTION_PALETTE, type FactionPalette, roundRect } from "./render-primitives";
 import {
   BUILDING_STATS,
   type Building,
@@ -68,18 +68,7 @@ export function drawBuildings(
       const current = building.queue[0];
       const progress = 1 - current.remaining / current.total;
       drawBar(ctx, -building.radius, building.radius + 7, building.radius * 2, 5, progress, "#c7fa69");
-      ctx.fillStyle = "#171424";
-      ctx.beginPath();
-      ctx.arc(building.radius + 2, -building.radius + 2, 9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#c7fa69";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.fillStyle = "#c7fa69";
-      ctx.font = '700 10px "Space Grotesk Variable", system-ui, sans-serif';
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(String(building.queue.length), building.radius + 2, -building.radius + 2);
+      drawBadgePip(ctx, building.radius + 2, -building.radius + 2, 9, String(building.queue.length), 10, true);
     }
 
     // Forge upgrade progress bar.

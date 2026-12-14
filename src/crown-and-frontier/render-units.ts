@@ -1,5 +1,5 @@
 import { type RenderOverlay } from "./render-overlay";
-import { drawBar, FACTION_PALETTE, type FactionPalette } from "./render-primitives";
+import { drawBadgePip, drawBar, FACTION_PALETTE, type FactionPalette } from "./render-primitives";
 import { type Projectile, type SkirmishState, type Unit } from "./rules";
 
 export function drawUnits(ctx: CanvasRenderingContext2D, state: SkirmishState, overlay: RenderOverlay): void {
@@ -64,15 +64,7 @@ export function drawUnits(ctx: CanvasRenderingContext2D, state: SkirmishState, o
     // Control group badge.
     const groupNum = groupLookup.get(unit.id);
     if (groupNum !== undefined && unit.side === "player") {
-      ctx.fillStyle = "#171424";
-      ctx.beginPath();
-      ctx.arc(unit.radius + 3, -unit.radius - 2, 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#c7fa69";
-      ctx.font = '700 8.5px "Space Grotesk Variable", system-ui, sans-serif';
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(String(groupNum), unit.radius + 3, -unit.radius - 2);
+      drawBadgePip(ctx, unit.radius + 3, -unit.radius - 2, 6, String(groupNum), 8.5);
     }
 
     ctx.restore();

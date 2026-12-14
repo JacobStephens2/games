@@ -496,6 +496,11 @@ export function shrineDisplayState(shrine: SacredShrine): ShrineDisplayState {
   return { kind: "neutral" };
 }
 
+export function maxHpForUnit(kind: UnitKind, upgradeTier = 0): number {
+  const base = UNIT_STATS[kind].maxHp;
+  return kind !== "villager" && upgradeTier > 0 ? Math.round(base * TECH_HP_MULTIPLIER) : base;
+}
+
 export function damageForMatchup(attacker: UnitKind, defender: UnitKind | null, upgradeTier = 0): number {
   const stats = UNIT_STATS[attacker];
   const base = defender && stats.counterTarget === defender

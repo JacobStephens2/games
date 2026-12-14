@@ -12,7 +12,6 @@ export interface RenderOverlay {
   controlGroups: readonly ReadonlySet<number>[];
   marquee: MarqueeBox | null;
   hoverWorld: Vec2 | null;
-  cursorMode: "normal" | "attackMove" | "move";
 }
 
 export function drawRallyLines(ctx: CanvasRenderingContext2D, state: SkirmishState): void {

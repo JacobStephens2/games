@@ -10,10 +10,10 @@ import {
   damageForMatchup,
   distanceBetween,
   findNearestNode,
+  maxHpForUnit,
   opponentOf,
   type Side,
   type SkirmishState,
-  TECH_HP_MULTIPLIER,
   type Unit,
   type UnitKind,
   UNIT_STATS,
@@ -35,9 +35,7 @@ export function createUnit(
   upgradeTier = 0,
 ): Unit {
   const stats = UNIT_STATS[kind];
-  const maxHp = kind !== "villager" && upgradeTier > 0
-    ? Math.round(stats.maxHp * TECH_HP_MULTIPLIER)
-    : stats.maxHp;
+  const maxHp = maxHpForUnit(kind, upgradeTier);
   return {
     id,
     side,

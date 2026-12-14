@@ -136,7 +136,7 @@ test("seeded AI adapts unit mix against a skewed player army and decisively wins
   expect(canAfford({ food: 59, gold: 25 }, BUILDING_STATS.rangeStable.cost)).toBe(false);
 });
 
-test("AI reduced to a single Villager gathers Food to recover instead of trapping its worker on Gold", () => {
+test("AI reduced to a single Villager gathers Food to recover instead of trapping its Villager on Gold", () => {
   const rushSeed = findSeedForTendency("rush");
   const state = createSkirmish(rushSeed);
   const lone = state.units.find(u => u.side === "rival" && u.kind === "villager")!;

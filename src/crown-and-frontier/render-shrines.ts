@@ -80,7 +80,7 @@ function drawShrine(ctx: CanvasRenderingContext2D, shrine: SacredShrine, pulse: 
   ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
   ctx.fill();
 
-  // Outer capture zone boundary ring.
+  // Outer Sacred Shrine boundary ring.
   ctx.strokeStyle = colors.ring;
   ctx.lineWidth = 1.6;
   ctx.setLineDash([6, 4]);
