@@ -6,6 +6,7 @@ import {
   SHRINE_VICTORY_SECONDS,
 } from "./rules";
 import { createSkirmish, stepSkirmish } from "./simulation";
+import { advanceSeconds } from "./test-helpers";
 
 test("Sacred Shrines capture uncontested, freeze while contested, neutralize/flip, and decay when abandoned", () => {
   const state = createSkirmish("shrine-rules", { aiEnabled: false });
@@ -19,7 +20,7 @@ test("Sacred Shrines capture uncontested, freeze while contested, neutralize/fli
   playerSpear.order = { type: "idle" };
   state.units = [playerSpear];
 
-  stepSkirmish(state, SHRINE_CAPTURE_TIME * 0.5);
+  advanceSeconds(state, SHRINE_CAPTURE_TIME * 0.5);
   expect(center.owner).toBeNull();
   expect(center.captureProgress).toBeCloseTo(0.5, 2);
   expect(center.capturingSide).toBe("player");
@@ -33,24 +34,24 @@ test("Sacred Shrines capture uncontested, freeze while contested, neutralize/fli
   rivalSpear.order = { type: "idle" };
   state.units = [playerSpear, rivalSpear];
   const frozenProgress = center.captureProgress;
-  stepSkirmish(state, 1.5);
+  advanceSeconds(state, 1.5);
   expect(center.contested).toBe(true);
   expect(center.capturingSide).toBeNull();
   expect(center.captureProgress).toBeCloseTo(frozenProgress, 4);
 
   // Removing the rival lets the player finish capturing the Shrine.
   state.units = [playerSpear];
-  stepSkirmish(state, SHRINE_CAPTURE_TIME * 0.6);
+  advanceSeconds(state, SHRINE_CAPTURE_TIME * 0.6);
   expect(center.owner).toBe("player");
   expect(center.captureProgress).toBe(1);
   expect(center.contested).toBe(false);
 
   // Replacing with an uncontested rival neutralizes, then flips ownership to rival.
   state.units = [rivalSpear];
-  stepSkirmish(state, SHRINE_CAPTURE_TIME + 0.1);
+  advanceSeconds(state, SHRINE_CAPTURE_TIME + 0.1);
   expect(center.owner).toBeNull();
   expect(center.captureProgress).toBeLessThanOrEqual(0);
-  stepSkirmish(state, SHRINE_CAPTURE_TIME);
+  advanceSeconds(state, SHRINE_CAPTURE_TIME);
   expect(center.owner).toBe("rival");
   expect(center.captureProgress).toBe(-1);
 
@@ -59,13 +60,13 @@ test("Sacred Shrines capture uncontested, freeze while contested, neutralize/fli
   playerSpear.x = north.x;
   playerSpear.y = north.y;
   state.units = [playerSpear];
-  stepSkirmish(state, SHRINE_CAPTURE_TIME * 0.4);
+  advanceSeconds(state, SHRINE_CAPTURE_TIME * 0.4);
   const partial = north.captureProgress;
   expect(partial).toBeGreaterThan(0.3);
   state.units = [];
-  stepSkirmish(state, 2);
+  advanceSeconds(state, 2);
   expect(north.captureProgress).toBeLessThan(partial);
-  stepSkirmish(state, SHRINE_CAPTURE_TIME * 2);
+  advanceSeconds(state, SHRINE_CAPTURE_TIME * 2);
   expect(north.captureProgress).toBe(0);
 });
 
@@ -86,7 +87,7 @@ test("contesting a held Sacred Shrine pauses its owner's victory clock", () => {
   }
   run.units = [defender, raider];
 
-  stepSkirmish(run, SHRINE_VICTORY_SECONDS + 5);
+  advanceSeconds(run, SHRINE_VICTORY_SECONDS + 5);
   expect(north.contested).toBe(true);
   expect(north.owner).toBe("player");
   expect(run.sides.player.shrineHoldSeconds).toBe(0);
@@ -101,27 +102,27 @@ test("holding at least 2 of 3 Sacred Shrines runs a 90-second cumulative victory
   // Holding only 1 Shrine never advances the victory clock.
   center.owner = "player";
   center.captureProgress = 1;
-  stepSkirmish(winRun, 20);
+  advanceSeconds(winRun, 20);
   expect(winRun.sides.player.shrineHoldSeconds).toBe(0);
   expect(winRun.result).toBeNull();
 
   // Holding 2 Shrines accumulates 40 seconds, then losing 1 pauses WITHOUT resetting.
   north.owner = "player";
   north.captureProgress = 1;
-  stepSkirmish(winRun, 40);
+  advanceSeconds(winRun, 40);
   expect(winRun.sides.player.shrineHoldSeconds).toBeCloseTo(40, 2);
   expect(winRun.result).toBeNull();
 
   north.owner = null;
   north.captureProgress = 0;
-  stepSkirmish(winRun, 15);
+  advanceSeconds(winRun, 15);
   expect(winRun.sides.player.shrineHoldSeconds).toBeCloseTo(40, 2);
   expect(winRun.result).toBeNull();
 
   // Regaining the 2nd Shrine resumes cumulatively and triggers Sacred Shrines victory at 90s.
   north.owner = "player";
   north.captureProgress = 1;
-  stepSkirmish(winRun, SHRINE_VICTORY_SECONDS - 40 + 0.5);
+  advanceSeconds(winRun, SHRINE_VICTORY_SECONDS - 40 + 0.5);
   expect(winRun.sides.player.shrineHoldSeconds).toBe(SHRINE_VICTORY_SECONDS);
   expect(winRun.result).toBe("victory");
   expect(winRun.victoryReason).toBe("sacredShrines");
@@ -133,7 +134,7 @@ test("holding at least 2 of 3 Sacred Shrines runs a 90-second cumulative victory
   lossRun.shrines[0].captureProgress = -1;
   lossRun.shrines[2].owner = "rival";
   lossRun.shrines[2].captureProgress = -1;
-  stepSkirmish(lossRun, SHRINE_VICTORY_SECONDS + 0.5);
+  advanceSeconds(lossRun, SHRINE_VICTORY_SECONDS + 0.5);
   expect(lossRun.sides.rival.shrineHoldSeconds).toBe(SHRINE_VICTORY_SECONDS);
   expect(lossRun.result).toBe("defeat");
   expect(lossRun.victoryReason).toBe("sacredShrines");

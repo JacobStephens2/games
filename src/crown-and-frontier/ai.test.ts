@@ -9,6 +9,7 @@ import {
   UNIT_STATS,
 } from "./rules";
 import { applyCommand, createSkirmish, stepSkirmish } from "./simulation";
+import { advanceSeconds } from "./test-helpers";
 
 function findSeedForTendency(target: AiTendency): string {
   for (let i = 1; i <= 200; i++) {
@@ -34,8 +35,8 @@ test("seeded AI selects Rush, Boom, or Tech deterministically and replays identi
     expect(a.ai.tendency).toBe(tendency);
     expect(b.ai.tendency).toBe(tendency);
 
-    stepSkirmish(a, 50);
-    stepSkirmish(b, 50);
+    advanceSeconds(a, 50);
+    advanceSeconds(b, 50);
 
     expect(a.sides.rival).toEqual(b.sides.rival);
     expect(a.buildings).toEqual(b.buildings);
@@ -59,9 +60,9 @@ test("Rush, Boom, and Tech AI tendencies build distinct signature structures and
     s.units = s.units.filter(u => u.side === "rival");
   }
 
-  stepSkirmish(rush, 55);
-  stepSkirmish(boom, 55);
-  stepSkirmish(tech, 55);
+  advanceSeconds(rush, 55);
+  advanceSeconds(boom, 55);
+  advanceSeconds(tech, 55);
 
   // Signature readable structures for each tendency.
   expect(rush.buildings.some(b => b.side === "rival" && b.kind === AI_PROFILES.rush.signatureBuilding && b.status !== "footprint")).toBe(true);
@@ -110,8 +111,8 @@ test("seeded AI adapts unit mix against a skewed player army and decisively wins
   const seenAdaptiveRiders = new Set<number>();
   const seenBaselineRiders = new Set<number>();
   for (let sec = 0; sec < 60; sec++) {
-    stepSkirmish(adaptive, 1);
-    stepSkirmish(baseline, 1);
+    advanceSeconds(adaptive, 1);
+    advanceSeconds(baseline, 1);
     for (const u of adaptive.units) {
       if (u.side === "rival" && u.kind === "rider") seenAdaptiveRiders.add(u.id);
     }
@@ -126,7 +127,7 @@ test("seeded AI adapts unit mix against a skewed player army and decisively wins
   // Against an idle player, every AI tendency decisively finishes the Run within 4 minutes.
   for (const tendency of AI_TENDENCIES) {
     const skirmish = createSkirmish(findSeedForTendency(tendency));
-    stepSkirmish(skirmish, 240);
+    advanceSeconds(skirmish, 240);
     expect(skirmish.result, `AI ${tendency} should win against an idle player`).toBe("defeat");
     expect(["sacredShrines", "keepRaze"]).toContain(skirmish.victoryReason);
   }
@@ -144,7 +145,7 @@ test("AI reduced to a single Villager gathers Food to recover instead of trappin
   state.units = [lone];
   state.sides.rival.resources = { food: 20, gold: 200 };
 
-  stepSkirmish(state, 30);
+  advanceSeconds(state, 30);
   const villagers = state.units.filter(u => u.side === "rival" && u.kind === "villager").length;
   expect(state.sides.rival.resources.food > 20 || villagers > 1).toBe(true);
 });
@@ -163,7 +164,7 @@ test("Tech AI replaces raided Villagers instead of freezing macro while saving f
   state.sides.rival.upgrading = false;
   state.sides.rival.upgradeTier = 0;
 
-  stepSkirmish(state, 20);
+  advanceSeconds(state, 20);
   const villagers = state.units.filter(u => u.side === "rival" && u.kind === "villager").length;
   expect(villagers > 0 || rivalKeep.queue.length > 0).toBe(true);
 });

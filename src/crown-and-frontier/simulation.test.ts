@@ -11,11 +11,7 @@ import {
   WORLD_WIDTH,
 } from "./rules";
 import { applyCommand, createSkirmish, stepSkirmish } from "./simulation";
-
-function advanceSeconds(state: ReturnType<typeof createSkirmish>, seconds: number) {
-  const ticks = Math.round(seconds / FIXED_DT);
-  for (let i = 0; i < ticks; i++) stepSkirmish(state, FIXED_DT);
-}
+import { advanceSeconds } from "./test-helpers";
 
 test("generates a deterministic symmetric-fair seeded map with Keeps, resources, woodlines, choke ramps, and build footprints", () => {
   const first = createSkirmish("frontier-alpha");
@@ -448,6 +444,14 @@ test("variable dt desyncs elapsed clock from movement", () => {
   const state = createSkirmish("frontier-alpha");
   stepSkirmish(state, 1);
   expect(state.elapsed).toBeCloseTo(1, 5);
+});
+
+test("advanceSeconds steps one fixed tick at a time so events hold only the last tick", { timeout: 15000 }, () => {
+  const viaHelper = createSkirmish("frontier-alpha");
+  advanceSeconds(viaHelper, 50);
+  const perTick = createSkirmish("frontier-alpha");
+  for (let i = 0; i < Math.round(50 / FIXED_DT); i++) stepSkirmish(perTick, FIXED_DT);
+  expect(viaHelper).toEqual(perTick);
 });
 
 test("razing a production building refunds its queued units", () => {
