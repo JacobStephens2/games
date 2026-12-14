@@ -11,6 +11,7 @@ const ponds = [
 ];
 export const pondCount = ponds.length;
 export const clearGoal = 80;
+export const predatorBonus = 100;
 export const perks = ["Golden Lure", "Safe Anchor", "Cold Snap"] as const;
 export type Perk = typeof perks[number];
 type Drag = ({ type: "start" | "move" | "release" } & Point) | { type: "cancel" };
@@ -104,7 +105,7 @@ function capture(run: Run, points: Point[]): Run {
     ...run, ice, cleared, fish, predators, crack: null, notice: "captured",
     phase: !finished ? "playing" : run.pondNumber === pondCount ? "victory" : "draft",
     pondsCleared: finished ? run.pondNumber : run.pondsCleared,
-    score: run.score + Math.round(caught * run.fishValue * chunk / 100) + (run.predators.length - predators.length) * 100,
+    score: run.score + Math.round(caught * run.fishValue * chunk / 100) + (run.predators.length - predators.length) * predatorBonus,
     pikeTrapped, muskieTrapped,
     biggestSlice: Math.max(run.biggestSlice, chunk),
     fishCaught: run.fishCaught + caught,

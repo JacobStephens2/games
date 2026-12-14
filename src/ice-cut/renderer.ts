@@ -1,4 +1,5 @@
 import { sizeCanvas } from "../kit/canvas";
+import type { CaptureFeedback } from "./feedback";
 import type { Point } from "./geometry";
 import { extent, snow, type Guide } from "./input";
 import { pondSize, radius } from "./patrol";
@@ -9,6 +10,9 @@ function trace(ctx: CanvasRenderingContext2D, points: Point[]) {
   ctx.moveTo(points[0].x, points[0].y);
   for (const { x, y } of points.slice(1)) ctx.lineTo(x, y);
 }
+
+const splashMs = 420;
+const shatterMs = 520;
 
 function circle(ctx: CanvasRenderingContext2D, point: Point, size: number, color: string) {
   ctx.fillStyle = color;
@@ -26,6 +30,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   let ctx: CanvasRenderingContext2D;
   let water: CanvasGradient;
   let scale: number;
+  let splashes: { points: Point[]; start: number }[] = [];
+  let shatter: { ice: Point[]; start: number } | null = null;
 
   function resize() {
     const size = stage.getBoundingClientRect().width;
@@ -121,12 +127,74 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
   }
 
-  return (run: Run, guide: Guide | null) => {
+  // A trapped predator leaves a ring of spray; the cut that clears a Pond
+  // flashes and streaks the ice that was left.
+  function drawCaptureEffects(now: number) {
+    if (shatter) {
+      const progress = Math.max(0, now - shatter.start) / shatterMs;
+      if (progress >= 1) {
+        shatter = null;
+      } else {
+        ctx.save();
+        trace(ctx, shatter.ice);
+        ctx.closePath();
+        ctx.clip();
+        ctx.globalAlpha = 0.7 * (1 - progress);
+        ctx.fillStyle = "#d8f9ff";
+        ctx.fillRect(0, 0, pondSize, pondSize);
+        ctx.strokeStyle = "#eefcff";
+        ctx.lineWidth = 0.6;
+        const drift = still.matches ? 0 : progress * 3;
+        ctx.beginPath();
+        for (let x = -pondSize; x < pondSize + 10; x += 16) {
+          ctx.moveTo(x - drift, 0);
+          ctx.lineTo(x + 27, 40);
+          ctx.lineTo(x + 22, 60);
+          ctx.lineTo(x + 60 + drift, pondSize);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    splashes = splashes.filter(({ start }) => now - start < splashMs);
+    for (const { points, start } of splashes) {
+      const progress = Math.max(0, now - start) / splashMs;
+      const size = radius + 1 + (still.matches ? 0 : progress * 6);
+      ctx.globalAlpha = 1 - progress;
+      ctx.strokeStyle = "#ecffff";
+      ctx.lineWidth = 0.45;
+      for (const { x, y } of points) {
+        ctx.beginPath();
+        ctx.arc(x, y, size, 0, 2 * Math.PI);
+        for (let shard = 0; shard < 7; shard++) {
+          const dx = Math.cos(shard * 2 * Math.PI / 7);
+          const dy = Math.sin(shard * 2 * Math.PI / 7);
+          ctx.moveTo(x + (size + 0.8) * dx, y + (size + 0.8) * dy);
+          ctx.lineTo(x + (size + 2.2) * dx, y + (size + 2.2) * dy);
+        }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function capture({ splashes: points, shatter: ice }: CaptureFeedback, now: number) {
+    if (points.length) splashes.push({ points, start: now });
+    if (ice) shatter = { ice, start: now };
+  }
+
+  function reset() {
+    splashes = [];
+    shatter = null;
+  }
+
+  function draw(run: Run, guide: Guide | null, now: number) {
     ctx.save();
     drawIce(run.ice);
     drawGoldenFish(run);
     drawPredators(run);
     ctx.restore();
+    drawCaptureEffects(now);
     if (run.crack?.points.length) {
       trace(ctx, run.crack.points);
       ctx.lineWidth = 5 / scale;
@@ -144,5 +212,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       circle(ctx, guide.cursor, 7 / scale, "#112344");
       circle(ctx, guide.cursor, 4 / scale, "#8ffff0");
     }
-  };
+  }
+
+  return { capture, draw, reset };
 }

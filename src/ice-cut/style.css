@@ -153,6 +153,41 @@ canvas.hit-stop { outline: 5px solid #ff7867; }
 }
 #active { color: var(--aqua); margin-top: 12px; font-size: 0.8rem; }
 
+#rewards {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, 21rem);
+  text-align: center;
+  pointer-events: none;
+}
+.reward {
+  display: inline-block;
+  margin: 2px;
+  padding: 5px 10px;
+  border: 1px solid currentColor;
+  border-radius: 2rem;
+  background: var(--panel);
+  color: var(--gold);
+  font-size: 0.82rem;
+  font-weight: 700;
+  animation: reward-fade 1.65s both;
+}
+.reward.predator { color: #ffb8a6; }
+@keyframes reward-fade {
+  0%, 75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reward { animation: reward-rise 1.65s ease-out both; }
+  @keyframes reward-rise {
+    from { opacity: 0; transform: translateY(12px); }
+    12%, 72% { opacity: 1; }
+    to { opacity: 0; transform: translateY(-11px); }
+  }
+}
+
 .guide {
   color: #c5dcff;
   font-size: 0.88rem;
