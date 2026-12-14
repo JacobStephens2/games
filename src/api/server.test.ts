@@ -256,3 +256,25 @@ test("a voter can request their state without putting their identifier in the UR
   expect(totals.clave).toEqual({ up: 1, down: 0, net: 1, vote: 1, hasFeedback: true });
   expect(totals.beltline).toEqual({ up: 0, down: 0, net: 0, vote: 0, hasFeedback: false });
 });
+
+test("a question mark in an earlier query value keeps the caller’s Vote state", async () => {
+  const api = await start();
+  const response = await fetch(`${api}/votes?label=Fun?&voterId=lou`);
+  expect(response.status).toBe(200);
+  expect((await response.json()).clave).toEqual({ up: 0, down: 0, net: 0, vote: 0, hasFeedback: false });
+});
+
+test.each(["feedback", "authorName"])("retrying a split emoji in %s keeps the Feedback timestamp", async field => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime("2026-01-01T10:00:00Z");
+  const api = await start({ feedbackToken: "owner" });
+  const splitEmoji = ("a".repeat(499) + "🎮").slice(0, 500);
+  const body = { voterId: "lou", vote: 1, feedback: "Great!", [field]: splitEmoji };
+  expect((await put(api, "clave", body)).status).toBe(200);
+  const before = await ownerNotes(api);
+  expect(before[0][field]).toBe("a".repeat(499) + "\uFFFD");
+
+  vi.setSystemTime("2026-01-01T10:05:00Z");
+  expect((await put(api, "clave", body)).status).toBe(200);
+  expect(await ownerNotes(api)).toEqual(before);
+});

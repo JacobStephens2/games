@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isIP } from "node:net";
+import { toUSVString } from "node:util";
 import { externalGames, playable } from "../games.ts";
 import { createVoteLimiter } from "./rate-limit.ts";
 import { openVotes, type Vote } from "./votes.ts";
@@ -46,9 +47,11 @@ function parseVote(body: string): Vote | undefined {
   const { voterId, vote, feedback, authorName } = data;
   if (!validVoterId(voterId) || (vote !== 1 && vote !== -1 && vote !== 0)) return;
   if (!optionalText(feedback) || !optionalText(authorName)) return;
+  // Match SQLite's UTF-8 representation before comparing a retry to the saved note.
   return {
-    voterId, vote, authorName,
-    feedback: feedback === undefined ? undefined : [...feedback].slice(0, feedbackLimit).join(""),
+    voterId, vote,
+    authorName: authorName === undefined ? undefined : toUSVString(authorName),
+    feedback: feedback === undefined ? undefined : [...toUSVString(feedback)].slice(0, feedbackLimit).join(""),
   };
 }
 
@@ -87,7 +90,8 @@ export function createVoteServer(options: VoteServerOptions) {
     function send(status: number, body: unknown) {
       response.writeHead(status).end(JSON.stringify(body));
     }
-    const [path, query] = (request.url ?? "").split("?", 2);
+    const target = request.url ?? "";
+    const [path] = target.split("?", 1);
     if (request.method === "GET" && path === "/api/health") {
       return send(200, { ok: true });
     }
@@ -103,7 +107,8 @@ export function createVoteServer(options: VoteServerOptions) {
       return send(200, votes.feedback());
     }
     if (request.method === "GET" && path === "/api/votes") {
-      const voterId = request.headers["x-voter-id"] ?? new URLSearchParams(query).get("voterId") ?? undefined;
+      const query = new URLSearchParams(target.slice(path.length));
+      const voterId = request.headers["x-voter-id"] ?? query.get("voterId") ?? undefined;
       if (voterId !== undefined && !validVoterId(voterId)) return send(400, { error: "Invalid voterId" });
       return send(200, Object.fromEntries([...slugs].map(slug => [slug, votes.summary(slug, voterId)])));
     }
