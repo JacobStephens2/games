@@ -18,15 +18,9 @@ const redirectGame: Connect.NextHandleFunction = (request, response, next) => {
 };
 
 // Set VOTE_API to the origin of a running Vote API (`npm run api`) to forward /api to it.
+// Without one, /api/votes is the empty file in public/api/, as on any static host.
 const voteApi = process.env.VOTE_API;
 const proxy = voteApi ? { "/api": voteApi } : undefined;
-
-// Without one, dev and preview are static: answer /api with no content rather than a 404,
-// which the browser would log as an error on every page that asks for Votes.
-const noVoteApi: Connect.NextHandleFunction = (request, response, next) => {
-  if (voteApi || !request.url?.startsWith("/api/")) return next();
-  response.writeHead(204, { "Cache-Control": "no-store" }).end();
-};
 
 export default defineConfig({
   root: "src",
@@ -42,14 +36,12 @@ export default defineConfig({
   plugins: [{
     name: "round-one",
     configureServer(server) {
-      server.middlewares.use(noVoteApi);
       server.middlewares.use(redirectGame);
       for (const dir of legacyDirs) {
         server.middlewares.use(`/${dir}`, sirv(`prototypes/${dir}`, { dev: true }));
       }
     },
     configurePreviewServer(server) {
-      server.middlewares.use(noVoteApi);
       server.middlewares.use(redirectGame);
     },
     writeBundle({ dir }) {

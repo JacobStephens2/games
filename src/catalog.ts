@@ -69,9 +69,17 @@ grid.innerHTML = games.map(gameCard).join("");
 const cards = new Map(games.map((game, index) => [game, grid.children[index] as HTMLElement]));
 const votes = connectVotes();
 for (const [game, card] of cards) mountVote(card, game, votes);
-// Rank once, as the Tallies arrive. A Vote cast afterwards changes its counts in place and the
-// order on the next visit, so a card never moves out from under the pointer that pressed it.
-votes.ready.then(() => grid.append(...rankByVotes(games, votes.tally).map(game => cards.get(game)!)));
+// Rank once, as the Vote tallies arrive. A Vote cast afterwards changes its counts in place and
+// the order on the next visit, so a card never moves out from under the pointer that pressed it.
+votes.ready.then(ready => {
+  if (!ready) return;
+  const ranked = rankByVotes(games, votes.tally).map(game => cards.get(game)!);
+  if (ranked.every((card, index) => card === grid.children[index])) return;
+  // Moving a card drops the focus inside it, so give it back.
+  const focused = document.activeElement;
+  grid.append(...ranked);
+  if (focused instanceof HTMLElement && grid.contains(focused)) focused.focus();
+});
 document.getElementById("upcoming")!.innerHTML = upcoming.map(gameCard).join("");
 // Once every Genre Slice is live there is nothing left to tease.
 document.getElementById("upcoming")!.closest("section")!.hidden = upcoming.length === 0;

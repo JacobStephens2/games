@@ -1,14 +1,17 @@
-/** One game's Vote standing, with the caller's own Vote and whether they left Feedback. */
+/** A thumbs-up or a thumbs-down. */
+export type Thumb = 1 | -1;
+
+/** One game's Vote counts, with this browser's own Vote (0 for none) and whether it left Feedback. */
 export interface Tally {
   up: number;
   down: number;
-  vote: 1 | -1 | 0;
+  vote: Thumb | 0;
   hasFeedback: boolean;
 }
 
 type Tallies = Record<string, Tally>;
 
-/** Highest net Votes first, then most thumbs-up. Ties, and games with no Tally, keep registry order. */
+/** Highest net Votes first, then most thumbs-up. Ties, and games with no tally, keep registry order. */
 export function rankByVotes<Game extends { slug: string }>(
   games: readonly Game[],
   tallyOf: (slug: string) => Tally | undefined,
@@ -19,8 +22,8 @@ export function rankByVotes<Game extends { slug: string }>(
   return [...games].sort((a, b) => net(b) - net(a) || up(b) - up(a));
 }
 
-/** The Tally after the player presses a thumb: pressing their own Vote again clears it. */
-export function castVote(tally: Tally, thumb: 1 | -1): Tally {
+/** The tally after the player presses a thumb: pressing their own Vote again clears it. */
+export function castVote(tally: Tally, thumb: Thumb): Tally {
   const vote = tally.vote === thumb ? 0 : thumb;
   return {
     ...tally,
@@ -33,7 +36,7 @@ export function castVote(tally: Tally, thumb: 1 | -1): Tally {
 const voterKey = "fun-game:voter-id";
 
 interface VoteOptions {
-  /** Where the Vote API answers. A static preview has none, and then there are no Tallies. */
+  /** Where the Vote API answers. A static host has none, and then there are no tallies. */
   api?: string;
   storage?: Pick<Storage, "getItem" | "setItem">;
 }
@@ -65,8 +68,8 @@ function voterId(storage: () => Pick<Storage, "getItem" | "setItem">) {
 }
 
 /**
- * Loads every game's Tally for this browser and saves its Votes and Feedback. A host with no
- * Vote API, such as a static preview, leaves `ready` false and every Tally undefined.
+ * Loads every game's tally for this browser and saves its Votes and Feedback. A host with no
+ * Vote API, such as a static preview, leaves `ready` false and every tally undefined.
  */
 export function connectVotes({ api = "/api", storage }: VoteOptions = {}) {
   const id = voterId(() => storage ?? localStorage);
@@ -104,7 +107,7 @@ export function connectVotes({ api = "/api", storage }: VoteOptions = {}) {
         body: JSON.stringify({ voterId: id, ...change }),
       }));
       if (tally) saved[slug] = tally;
-      // A newer press is already showing: its own answer settles the Tally.
+      // A newer press is already showing: its own answer settles the tally.
       if (turn === latest[slug]) shown[slug] = saved[slug];
       return Boolean(tally);
     });
@@ -113,11 +116,11 @@ export function connectVotes({ api = "/api", storage }: VoteOptions = {}) {
   }
 
   return {
-    /** Resolves true once the Tallies have loaded, or false when there is no Vote API. */
+    /** Resolves true once the tallies have loaded, or false when there is no Vote API. */
     ready: load(),
     tally: (slug: string): Tally | undefined => shown[slug],
     /** Presses a thumb, which shows at once, and resolves whether the Vote API saved it. */
-    cast(slug: string, thumb: 1 | -1) {
+    cast(slug: string, thumb: Thumb) {
       const tally = shown[slug];
       if (!tally) return Promise.resolve(false);
       shown[slug] = castVote(tally, thumb);

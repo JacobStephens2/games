@@ -1,9 +1,9 @@
-import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, expect, test } from "vitest";
+import { listen } from "../api/listen";
 import { createVoteServer } from "../api/server";
 import { castVote, connectVotes, rankByVotes } from "./votes";
 
@@ -15,11 +15,7 @@ let server: ReturnType<typeof createVoteServer> | undefined;
 
 async function startApi() {
   server = createVoteServer({ databasePath, feedbackToken: "owner" });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("Expected a TCP port");
-  return `http://127.0.0.1:${address.port}/api`;
+  return `${await listen(server)}/api`;
 }
 
 async function stopApi() {
@@ -36,11 +32,7 @@ afterEach(async () => {
 let host: Server | undefined;
 async function startHost(status: number, type: string, body: string) {
   host = createServer((_request, response) => response.writeHead(status, { "Content-Type": type }).end(body));
-  host.listen(0, "127.0.0.1");
-  await once(host, "listening");
-  const address = host.address();
-  if (!address || typeof address === "string") throw new Error("Expected a TCP port");
-  return `http://127.0.0.1:${address.port}/api`;
+  return `${await listen(host)}/api`;
 }
 async function stopHost() {
   await host?.[Symbol.asyncDispose]();
@@ -114,16 +106,18 @@ test.for([
   ["a 404 page", 404, "text/html", "<!doctype html><title>Not found</title>"],
   ["a page in place of JSON", 200, "text/html", "<!doctype html><title>Game Catalog</title>"],
   ["no content", 204, "text/plain", ""],
-  ["JSON that is not a set of Tallies", 200, "application/json", "[1, 2]"],
+  // public/api/votes, which a static host serves in place of the Vote API.
+  ["an empty set of Vote tallies", 200, "application/octet-stream", "{}\n"],
+  ["JSON that is not a set of Vote tallies", 200, "application/json", "[1, 2]"],
   ["an error with a JSON body", 503, "application/json", '{"rift-blade":{"up":1,"down":0}}'],
-] as const)("a host that answers the Vote API with %s leaves the page without Tallies", async ([, status, type, body]) => {
+] as const)("a host that answers the Vote API with %s leaves the page without Vote tallies", async ([, status, type, body]) => {
   const votes = connectVotes({ api: await startHost(status, type, body), storage: browserStorage() });
   expect(await votes.ready).toBe(false);
   expect(votes.tally("rift-blade")).toBeUndefined();
   expect(await votes.cast("rift-blade", 1)).toBe(false);
 });
 
-test("an unreachable Vote API leaves the page without Tallies", async () => {
+test("an unreachable Vote API leaves the page without Vote tallies", async () => {
   const api = await startHost(200, "text/plain", "");
   await stopHost();
   const votes = connectVotes({ api, storage: browserStorage() });
@@ -131,7 +125,7 @@ test("an unreachable Vote API leaves the page without Tallies", async () => {
   expect(votes.tally("rift-blade")).toBeUndefined();
 });
 
-test("a Vote shows at once, and one the Vote API cannot save returns to the last saved Tally", async () => {
+test("a Vote shows at once, and one the Vote API cannot save returns to the last saved Vote tally", async () => {
   const api = await startApi();
   const votes = connectVotes({ api, storage: browserStorage() });
   await votes.ready;
@@ -159,6 +153,18 @@ test("thumbs pressed in quick succession settle on the last one", async () => {
   const reloaded = connectVotes({ api, storage });
   await reloaded.ready;
   expect(reloaded.tally("clave")).toEqual({ up: 1, down: 0, vote: 1, hasFeedback: false });
+});
+
+test("the answer to an earlier press does not undo a later one still being saved", async () => {
+  const votes = connectVotes({ api: await startApi(), storage: browserStorage() });
+  await votes.ready;
+  const first = votes.cast("thereish", 1);
+  const second = votes.cast("thereish", -1);
+  expect(await first).toBe(true);
+  // The Vote API has answered thumbs-up, and the thumbs-down pressed after it still shows.
+  expect(votes.tally("thereish")).toEqual({ up: 0, down: 1, vote: -1, hasFeedback: false });
+  expect(await second).toBe(true);
+  expect(votes.tally("thereish")).toEqual({ up: 0, down: 1, vote: -1, hasFeedback: false });
 });
 
 test("Feedback reaches the owner with the player's Vote and never comes back to a browser", async () => {

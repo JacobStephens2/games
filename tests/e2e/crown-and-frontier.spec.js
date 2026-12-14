@@ -197,7 +197,7 @@ test("completed Run shows scorecard with victory type, duration, AI tendency, an
   expect(waUrl.searchParams.get("text")).toBe(expectedText);
 
   await dialog.getByRole("button", { name: "Copy Share Card" }).click();
-  await expect(dialog.getByRole("status")).toHaveText("Share Card copied.");
+  await expect(dialog.locator("#result-share").getByRole("status")).toHaveText("Share Card copied.");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expectedText);
 
   // Clipboard failure reveals and keeps focus on the manual-copy Share Card textarea (including on click).

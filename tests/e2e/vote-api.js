@@ -44,7 +44,7 @@ export async function mockVoteApi(page, others = {}) {
 
 /**
  * Mocks the Vote API before a Genre Slice loads. Call the returned check on its Run end-screen:
- * the game's own Tally shows there, and a thumb saves a Vote under the game's slug.
+ * the game's own Vote tally shows there, and a thumb saves a Vote under the game's slug.
  */
 export async function mockRunEndVote(page, { title, slug }) {
   const puts = await mockVoteApi(page, { [slug]: { up: 3, down: 1 } });

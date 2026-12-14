@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import sirv from "sirv";
 import { expect, test } from "./browser.js";
 import { mockVoteApi } from "./vote-api.js";
 
@@ -68,6 +70,9 @@ test("a thumb casts, flips and clears the player's Vote, and the next visit keep
   const loaded = ["Supply Line", "Sunset Claim", "Ice Cut", ...registryOrder.slice(3)];
   await expect(thumbsUp(vote)).toHaveText("👍 0");
   expect(await titles(page)).toEqual(loaded);
+  // A screen reader announces a live region only if it is there before its first message.
+  await expect(status).toHaveCount(1);
+  await expect(status).toBeEmpty();
 
   await activate(thumbsUp(vote));
   await expect(thumbsUp(vote)).toHaveAttribute("aria-pressed", "true");
@@ -97,8 +102,8 @@ test("a thumb casts, flips and clears the player's Vote, and the next visit keep
   await expect(status).toHaveText("Vote cleared.");
 
   expect(puts.map(put => [put.slug, put.vote])).toEqual([["ice-cut", 1], ["ice-cut", -1], ["ice-cut", 0]]);
-  // One anonymous identifier for this browser, in the form the Vote API accepts.
-  expect(puts[0].voterId).toMatch(/^[0-9a-f]{32}$/);
+  // One anonymous identifier for this browser, in the form the Vote API accepts (README).
+  expect(puts[0].voterId).toMatch(/^[A-Za-z0-9_.-]{1,128}$/);
   expect(new Set(puts.map(put => put.voterId)).size).toBe(1);
 });
 
@@ -135,6 +140,71 @@ test("Feedback goes to the owner with an optional name and never shows on the Ca
   await activate(vote.getByRole("button", { name: "Feedback sent" }));
   await expect(note).toHaveValue("");
   await expect(page.locator("body")).not.toContainText("lead felt lost");
+});
+
+test("the keyboard keeps its place when Feedback is sent, and when sending fails", async ({ page, origin, dropVoteApi }) => {
+  await mockVoteApi(page);
+  await page.goto(origin);
+  const vote = voteOn(page, "Clave");
+  const send = vote.getByRole("button", { name: "Send Feedback" });
+  async function writeNote() {
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Lovely art.");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(send).toBeFocused();
+    await page.keyboard.press("Enter");
+  }
+
+  await vote.getByRole("button", { name: "Feedback", exact: true }).focus();
+  await writeNote();
+  await expect(vote.getByRole("status")).toHaveText("Feedback sent to the owner.");
+  // The form closed under the focus, which returns to the button that opened it.
+  await expect(vote.getByRole("button", { name: "Feedback sent" })).toBeFocused();
+
+  await dropVoteApi();
+  await writeNote();
+  await expect(vote.getByRole("status")).toHaveText("Feedback not sent. Try again.");
+  await expect(send).toBeFocused();
+});
+
+for (const [name, mocked] of [["ranks by net Votes", true], ["finds no Vote API", false]]) {
+  test(`a card link focused while the Vote tallies load keeps focus when Play now ${name}`, async ({ page, origin }) => {
+    if (mocked) await mockVoteApi(page, { clave: { up: 7, down: 0 } });
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route(/\/api\/votes$/, async route => {
+      await gate;
+      await route.fallback();
+    });
+    const answered = page.waitForResponse(/\/api\/votes$/);
+    await page.goto(origin);
+    const link = playNow(page).getByRole("link", { name: "Ice Cut" });
+    await link.focus();
+    await expect(link).toBeFocused();
+    release();
+    await answered;
+    if (mocked) await expect(voteOn(page, "Ice Cut")).toBeVisible();
+    else await page.waitForTimeout(200);
+    await expect(link).toBeFocused();
+    expect((await titles(page))[0]).toBe(mocked ? "Clave" : "Sunset Claim");
+  });
+}
+
+test("the built site on a plain static host shows the Catalog without Vote controls or errors", async ({ page }) => {
+  // Neither Vite nor the Vote API: only the files in dist/, as on the web host before /api/ is proxied.
+  const host = createServer(sirv("dist"));
+  await new Promise(resolve => host.listen(0, "127.0.0.1", resolve));
+  try {
+    const answered = page.waitForResponse(/\/api\/votes$/);
+    await page.goto(`http://127.0.0.1:${host.address().port}/`);
+    expect((await answered).status()).toBe(200);
+    await expect(playNow(page).getByRole("link")).toHaveCount(15);
+    expect(await titles(page)).toEqual(registryOrder);
+    await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(0);
+  } finally {
+    await new Promise(resolve => host.close(resolve));
+  }
 });
 
 test("a static preview shows the Catalog and a Run end-screen without Vote controls or errors", async ({ page, origin, hasTouch }) => {

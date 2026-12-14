@@ -42,7 +42,7 @@
   .vote button:hover { background: color-mix(in srgb, currentColor 20%, transparent); }
 }
 .vote button:focus-visible { outline: 3px solid var(--vote-up); outline-offset: 1px; }
-.vote button:disabled { opacity: 0.55; cursor: default; }
+.vote button[aria-disabled="true"] { opacity: 0.55; cursor: default; }
 
 .vote .thumb[aria-pressed="true"] {
   border-color: var(--vote-up);
@@ -97,4 +97,8 @@
 }
 
 .vote [role="status"] { font-size: 0.8rem; font-weight: 700; opacity: 1; text-align: var(--vote-align, center); }
-.vote [role="status"]:empty { display: none; }
+/*
+ * A live region must already be rendered when its first message arrives, so it is never
+ * display: none. While empty it leaves the flex flow, where it would cost a row gap.
+ */
+.vote [role="status"]:empty { position: absolute; }

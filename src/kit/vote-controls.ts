@@ -1,4 +1,4 @@
-import { connectVotes, type Votes } from "./votes";
+import { connectVotes, type Thumb, type Votes } from "./votes";
 import "./vote-controls.css";
 
 let mounted = 0;
@@ -34,7 +34,8 @@ export function mountVote(
       <small>Only the owner reads Feedback. It never shows on this site.</small>
       <button type="submit">Send Feedback</button>
     </form>`;
-  const thumbs = [...group.querySelectorAll<HTMLButtonElement>(".thumb")];
+  const thumbs = ([1, -1] satisfies Thumb[]).map(thumb =>
+    [thumb, group.querySelector<HTMLButtonElement>(`.thumb[value="${thumb}"]`)!] as const);
   const note = group.querySelector<HTMLButtonElement>(".note")!;
   const form = group.querySelector("form")!;
   const text = form.querySelector("textarea")!;
@@ -46,12 +47,11 @@ export function mountVote(
     const tally = votes.tally(slug);
     group.hidden = !tally;
     if (!tally) return;
-    for (const thumb of thumbs) {
-      const up = thumb.value === "1";
-      const count = up ? tally.up : tally.down;
-      thumb.setAttribute("aria-pressed", String(tally.vote === Number(thumb.value)));
-      thumb.setAttribute("aria-label", `${up ? "Thumbs up" : "Thumbs down"}: ${count}`);
-      thumb.querySelector(".count")!.textContent = String(count);
+    for (const [thumb, button] of thumbs) {
+      const [label, count] = thumb === 1 ? ["Thumbs up", tally.up] : ["Thumbs down", tally.down];
+      button.setAttribute("aria-pressed", String(tally.vote === thumb));
+      button.setAttribute("aria-label", `${label}: ${count}`);
+      button.querySelector(".count")!.textContent = String(count);
     }
     note.textContent = tally.hasFeedback ? "Feedback sent" : "Feedback";
   }
@@ -61,9 +61,9 @@ export function mountVote(
     note.setAttribute("aria-expanded", String(open));
   }
 
-  for (const thumb of thumbs) {
-    thumb.addEventListener("click", async () => {
-      const saved = votes.cast(slug, thumb.value === "1" ? 1 : -1);
+  for (const [thumb, button] of thumbs) {
+    button.addEventListener("click", async () => {
+      const saved = votes.cast(slug, thumb);
       render();
       status.textContent = "";
       const kept = await saved;
@@ -82,17 +82,22 @@ export function mountVote(
   form.addEventListener("submit", async event => {
     event.preventDefault();
     if (!text.value.trim()) return text.focus();
-    send.disabled = true;
+    // A disabled button drops keyboard focus, so a send in flight is marked, not disabled.
+    if (send.getAttribute("aria-disabled") === "true") return;
+    send.setAttribute("aria-disabled", "true");
     status.textContent = "";
     const sent = await votes.sendFeedback(slug, text.value, name.value);
-    send.disabled = false;
+    send.removeAttribute("aria-disabled");
     render();
     if (!sent) {
       status.textContent = "Feedback not sent. Try again.";
       return;
     }
+    // Closing the form would drop a focus inside it: hand that to the button that opened it.
+    const focusWithin = form.contains(document.activeElement);
     form.reset();
     showForm(false);
+    if (focusWithin) note.focus();
     status.textContent = "Feedback sent to the owner.";
   });
 

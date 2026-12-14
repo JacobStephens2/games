@@ -4,6 +4,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
+import { listen } from "./listen";
 import { createVoteServer, type VoteServerOptions } from "./server";
 
 const directory = mkdtempSync(join(tmpdir(), "catalog-votes-"));
@@ -13,11 +14,7 @@ let server: ReturnType<typeof createVoteServer>;
 
 async function start(options: Omit<VoteServerOptions, "databasePath"> = {}) {
   server = createVoteServer({ databasePath, ...options });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("Expected a TCP port");
-  return `http://127.0.0.1:${address.port}/api`;
+  return `${await listen(server)}/api`;
 }
 
 afterEach(async () => {
