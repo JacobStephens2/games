@@ -10,6 +10,8 @@ export default defineConfig({
     },
     {
       name: "mobile-chrome",
+      // Beltline is a Laptop + Mouse Genre Slice, so its pointer tests run on desktop only.
+      testIgnore: "**/beltline.spec.js",
       use: { ...devices["Pixel 5"], viewport: { width: 390, height: 844 }, hasTouch: true },
     },
   ],

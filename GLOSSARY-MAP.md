@@ -4,8 +4,9 @@
 
 - [Portfolio](./GLOSSARY.md): Shared language for the unified **Catalog**, **Genre Slices**, **Input Profiles**, **Seeds**, **Runs**, and **Share Cards**
 - [Order Ledger](./prototypes/order-ledger/GLOSSARY.md): 5x5 seasonal valley-building prototype built around shared Orders, adjacency synergies, and escalating Quotas
+- [Beltline](./src/beltline/GLOSSARY.md): 2D factory-throughput **Genre Slice** built around finite **Ore Veins**, Belts, Processors, and a central Hub clearing Contracts
 
-*(Round 1 prototypes—Sunset Claim, Supply Line, and Ice Cut—and each new **Genre Slice**—Beltline, Deep Vein, Breach Line, Crown & Frontier, and Rift Blade—add context glossaries lazily under their own directories as their in-game terminology crystallizes.)*
+*(Round 1 prototypes—Sunset Claim, Supply Line, and Ice Cut—and each remaining **Genre Slice**—Deep Vein, Breach Line, Crown & Frontier, and Rift Blade—add context glossaries lazily under their own directories as their in-game terminology crystallizes.)*
 
 ## Relationships
 

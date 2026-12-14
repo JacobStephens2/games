@@ -52,7 +52,7 @@ The Game tests workflow runs these checks on pull requests to `main`.
 1. `npm test` runs the Round 1 Node tests and deploy check.
 2. `npm run test:unit` runs Vitest in `src/`.
 3. `npm run build` typechecks the workspace and builds the site. CI compares the copied Round 1 directories with their originals.
-4. Run `npx playwright install chromium` once, then `npm run test:e2e` after building. Playwright checks the built Catalog and routes at 1280×800 and 390×844 with touch on mobile. It loads the Slice Kit through Vite and runs the original mobile gameplay tests against the zero-build server.
+4. Run `npx playwright install chromium` once, then `npm run test:e2e` after building. Playwright checks the built Catalog and routes at 1280×800 and 390×844 with touch on mobile. It loads the Slice Kit through Vite and runs the original mobile gameplay tests against the zero-build server. Beltline is `Laptop + Mouse`, so `tests/e2e/beltline.spec.js` drives its mouse and keyboard controls at 1280×800 only.
 
 ## Deploy
 

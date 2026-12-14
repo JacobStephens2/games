@@ -1,0 +1,223 @@
+import { preview } from "vite";
+import { expect, test } from "./browser.js";
+
+let server;
+let origin;
+
+test.beforeAll(async () => {
+  server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+  origin = server.resolvedUrls.local[0];
+});
+
+test.afterAll(async () => server?.close());
+
+test.beforeEach(async ({ page }) => {
+  await page.goto(`${origin}beltline/?seed=first+snow`);
+  await expect(page.getByRole("heading", { name: "Beltline" })).toBeVisible();
+});
+
+// At 1280×800 the 24×16 grid boots centred at 40 px a tile, which puts tile (0, 0) at (160, 80).
+// The Hub covers tiles (11, 7) to (12, 8). On the Seed "first snow", (14, 5) is an Iron Ore Vein.
+const center = (x, y) => [160 + x * 40 + 20, 80 + y * 40 + 20];
+const ironVein = [14, 5];
+
+function readouts(page) {
+  const tile = page.getByRole("status", { name: "Tile" });
+  return {
+    tile,
+    progress: page.getByRole("status", { name: "Contract progress" }),
+    async at(x, y) {
+      await page.mouse.move(...center(x, y));
+      return tile;
+    },
+  };
+}
+
+test("the Seed lays out the same grid around the central Hub on every load", async ({ page }) => {
+  const { at } = readouts(page);
+  await expect(page.getByRole("status", { name: "Seed" })).toHaveText("first snow");
+  for (const [x, y] of [[11, 7], [12, 7], [11, 8], [12, 8]]) await expect(await at(x, y)).toHaveText("Hub");
+  for (const [x, y] of [[10, 7], [13, 8], [11, 6], [12, 9]]) await expect(await at(x, y)).toHaveText("Open ground");
+  await expect(await at(...ironVein)).toHaveText("Iron Ore Vein, 36 left");
+
+  await page.reload();
+  await expect(await at(...ironVein)).toHaveText("Iron Ore Vein, 36 left");
+});
+
+test.describe("on a HiDPI display", () => {
+  test.use({ deviceScaleFactor: 2 });
+
+  test("the canvas fills the viewport at two device pixels per CSS pixel", async ({ page }) => {
+    const canvas = page.getByLabel("Factory grid");
+    await expect(canvas).toHaveJSProperty("width", 2560);
+    await expect(canvas).toHaveJSProperty("height", 1600);
+    expect(await canvas.boundingBox()).toEqual({ x: 0, y: 0, width: 1280, height: 800 });
+  });
+});
+
+test("hotkeys 1 to 5 and the palette each pick one of the five buildings", async ({ page }) => {
+  const palette = page.getByRole("toolbar", { name: "Buildings" });
+  const names = ["Extractor", "Belt", "Splitter", "Processor", "Overclock Beacon"];
+  const pressed = () => palette.getByRole("button", { pressed: true });
+  await expect(palette.getByRole("button")).toHaveText(names.map((name, i) => `${name}${i + 1}`));
+  await expect(pressed()).toHaveAccessibleName("Extractor");
+
+  for (const [i, name] of [...names.entries()].reverse()) {
+    await page.keyboard.press(String(i + 1));
+    await expect(pressed()).toHaveAccessibleName(name);
+  }
+  for (const name of names) {
+    await palette.getByRole("button", { name, exact: true }).click();
+    await expect(pressed()).toHaveAccessibleName(name);
+  }
+});
+
+test("an Extractor, a drag-painted Belt line and a Processor deliver Iron Plates to the Hub", async ({ page }) => {
+  const { at, progress } = readouts(page);
+  await expect(progress).toHaveText("0 / 24 Iron Plates");
+
+  // R turns the next building: the Extractor faces south, then the Processor faces west into the Hub.
+  await at(...ironVein);
+  await page.keyboard.press("r");
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(await at(...ironVein)).toHaveText("Extractor facing south on Iron Ore Vein, 36 left");
+
+  await page.keyboard.press("4");
+  await at(13, 7);
+  await page.keyboard.press("r");
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(await at(13, 7)).toHaveText("Processor facing west");
+
+  // One drag down from under the Extractor and round the corner into the Processor.
+  await page.keyboard.press("2");
+  await at(14, 6);
+  await page.mouse.down();
+  await page.mouse.move(...center(14, 7), { steps: 4 });
+  await page.mouse.move(...center(13, 7), { steps: 4 });
+  await page.mouse.up();
+  await expect(await at(14, 6)).toHaveText("Belt facing south");
+  await expect(await at(14, 7)).toHaveText("Belt facing west");
+  await expect(await at(13, 7)).toHaveText("Processor facing west");
+
+  await expect(progress).toHaveText("1 / 24 Iron Plates", { timeout: 10_000 });
+  await expect(await at(...ironVein)).toHaveText(/^Extractor facing south on Iron Ore Vein, (\d|[12]\d|3[0-4]) left$/);
+});
+
+test("delivering the Contract 1 quota ends the Run with a result that replays the same Seed", async ({ page }) => {
+  test.setTimeout(60_000);
+  const { at, progress } = readouts(page);
+  async function build(hotkey, turns, tiles) {
+    await page.keyboard.press(hotkey);
+    // Turn the next building over open ground, where R cannot reach a placed one.
+    await at(8, 11);
+    for (let i = 0; i < turns; i++) await page.keyboard.press("r");
+    for (const [x, y] of tiles) await page.mouse.click(...center(x, y));
+  }
+  async function paint(...corners) {
+    await at(...corners[0]);
+    await page.mouse.down();
+    for (const corner of corners.slice(1)) await page.mouse.move(...center(...corner), { steps: 6 });
+    await page.mouse.up();
+  }
+
+  // Three Iron Ore Veins, each feeding its own Processor on a face of the Hub.
+  await build("1", 1, [[14, 5], [15, 5], [3, 5]]);
+  await build("4", 1, [[13, 7], [13, 8]]);
+  await build("4", 2, [[10, 7]]);
+  await page.keyboard.press("2");
+  await paint([14, 6], [14, 7], [13, 7]);
+  await paint([15, 6], [15, 8], [13, 8]);
+  await paint([3, 6], [3, 7], [10, 7]);
+
+  const result = page.getByRole("dialog", { name: "Contract 1 complete" });
+  await expect(result).toBeVisible({ timeout: 40_000 });
+  await expect(result).toContainText(/24 Iron Plates delivered in 0:[0-3]\d\./);
+  await expect(progress).toHaveText("24 / 24 Iron Plates");
+
+  await result.getByRole("button", { name: "Replay" }).click();
+  await expect(result).toBeHidden();
+  await expect(progress).toHaveText("0 / 24 Iron Plates");
+  await expect(page.getByRole("status", { name: "Seed" })).toHaveText("first snow");
+  await expect(await at(14, 6)).toHaveText("Open ground");
+  await expect(await at(...ironVein)).toHaveText("Iron Ore Vein, 36 left");
+});
+
+test("a Belt drag released over the HUD still reaches the pointer and then stops painting", async ({ page }) => {
+  const { at } = readouts(page);
+  const replay = await page.getByRole("button", { name: "Replay" }).boundingBox();
+  // The HUD's Replay button sits above column 15, just off the top of the grid.
+  const overReplay = [replay.x + replay.width / 2, replay.y + replay.height / 2];
+
+  await page.keyboard.press("2");
+  await at(5, 0);
+  await page.mouse.down();
+  await page.mouse.move(...center(15, 0), { steps: 5 });
+  await page.mouse.move(...overReplay, { steps: 3 });
+  await page.mouse.up();
+  await expect(page.getByRole("status", { name: "Seed" })).toHaveText("first snow");
+
+  await page.mouse.move(...center(5, 3));
+  await page.mouse.move(...center(8, 3), { steps: 3 });
+  for (const x of [5, 8]) await expect(await at(x, 3)).toHaveText("Open ground");
+  for (const x of [5, 10, 14]) await expect(await at(x, 0)).toHaveText("Belt facing east");
+  await expect(await at(15, 0)).toHaveText("Belt facing north");
+});
+
+test("R rotates a placed building and right-click demolishes without opening the browser menu", async ({ page }) => {
+  const { at } = readouts(page);
+  await page.evaluate(() => {
+    window.menusPrevented = [];
+    window.addEventListener("contextmenu", event => window.menusPrevented.push(event.defaultPrevented));
+  });
+
+  await page.keyboard.press("2");
+  await at(6, 8);
+  await page.mouse.down();
+  await page.mouse.move(...center(8, 8), { steps: 4 });
+  await page.mouse.up();
+  for (const x of [6, 7, 8]) await expect(await at(x, 8)).toHaveText("Belt facing east");
+
+  await at(7, 8);
+  await page.keyboard.press("r");
+  await expect(await at(7, 8)).toHaveText("Belt facing south");
+  await expect(await at(6, 8)).toHaveText("Belt facing east");
+
+  await page.mouse.click(...center(7, 8), { button: "right" });
+  await expect(await at(7, 8)).toHaveText("Open ground");
+  await expect(await at(8, 8)).toHaveText("Belt facing east");
+  expect(await page.evaluate(() => window.menusPrevented)).toEqual([true]);
+
+  // Holding the right button and dragging clears every building the pointer crosses.
+  await at(8, 8);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(...center(6, 8), { steps: 6 });
+  await page.mouse.up({ button: "right" });
+  for (const x of [6, 7, 8]) await expect(await at(x, 8)).toHaveText("Open ground");
+});
+
+test("the wheel zooms about the pointer, and keys or a middle-drag pan the grid", async ({ page }) => {
+  const { at, tile } = readouts(page);
+  // One tile left of the Hub's centre line. Zooming in on the Hub's centre grows the Hub over it.
+  const beside = center(10, 7);
+  await page.mouse.move(640, 400);
+  await expect(tile).toHaveText("Hub");
+  await page.mouse.wheel(0, -400);
+  await page.mouse.move(...beside);
+  await expect(tile).toHaveText("Hub");
+  await page.mouse.move(640, 400);
+  await page.mouse.wheel(0, 400);
+  await expect(await at(10, 7)).toHaveText("Open ground");
+
+  // Panning right slides the Hub left, under the resting pointer.
+  await page.keyboard.down("d");
+  await expect(tile).toHaveText("Hub");
+  await page.keyboard.up("d");
+
+  await page.mouse.down({ button: "middle" });
+  await page.mouse.move(beside[0] - 200, beside[1], { steps: 4 });
+  await page.mouse.up({ button: "middle" });
+  await page.mouse.move(...beside);
+  await expect(tile).toHaveText("Open ground");
+});
