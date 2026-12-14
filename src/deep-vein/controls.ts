@@ -1,0 +1,137 @@
+import type { Input } from "./run";
+
+export function controls(canvas: HTMLCanvasElement, onPlay: (playing: boolean) => void) {
+  const enter = document.querySelector<HTMLButtonElement>("#enter")!;
+  const phase = document.querySelector("#phase")!;
+  const message = document.querySelector("#message")!;
+  const sensitivity = document.querySelector<HTMLElement>("#sensitivity")!;
+  const slider = sensitivity.querySelector("input")!;
+  slider.addEventListener("input", () => {
+    sensitivity.querySelector("output")!.value = slider.value + "%";
+  });
+  let playing = false;
+  let requesting = false;
+  let lost = false;
+  let availableAt = 0;
+  let timer = 0;
+  const held = new Set<string>();
+  let pending: Input = {};
+
+  function refresh() {
+    clearTimeout(timer);
+    const delay = availableAt - performance.now();
+    enter.disabled = lost || requesting || delay > 0;
+    if (lost) {
+      message.textContent = "Graphics interrupted. Waiting for WebGL to recover…";
+      return;
+    }
+    message.textContent = requesting ? "Capturing mouse…" : delay > 0 ? "Mouse released. Please wait a moment…" : "";
+    if (delay > 0) timer = window.setTimeout(refresh, Math.ceil(delay));
+  }
+
+  function pause() {
+    requesting = false;
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    if (playing) {
+      playing = false;
+      held.clear();
+      pending = {};
+      phase.textContent = "Run paused";
+      enter.textContent = "Resume";
+      sensitivity.hidden = false;
+      // Browsers can reject an immediate re-lock after the user's escape gesture.
+      availableAt = performance.now() + 1500;
+      onPlay(false);
+    }
+    refresh();
+  }
+
+  function reset() {
+    pause();
+    phase.textContent = "Cavern extraction";
+    enter.textContent = "Enter cavern";
+    sensitivity.hidden = true;
+  }
+
+  function denied() {
+    if (!requesting) return;
+    requesting = false;
+    refresh();
+    message.textContent = "Mouse capture failed. Click again to retry.";
+  }
+  // Promise-based browsers also emit pointerlockerror for the raw request.
+  // Its delayed event must not cancel a successful standard retry.
+  async function request(raw: boolean) {
+    try {
+      const result = raw ? canvas.requestPointerLock({ unadjustedMovement: true }) : canvas.requestPointerLock();
+      if (!result) document.addEventListener("pointerlockerror", denied, { once: true });
+      await result;
+    } catch (error) {
+      if (raw && requesting && error instanceof Error && error.name === "NotSupportedError") {
+        await request(false);
+      } else {
+        denied();
+      }
+    }
+  }
+  enter.addEventListener("click", () => {
+    requesting = true;
+    refresh();
+    request(true);
+  });
+  document.addEventListener("pointerlockchange", () => {
+    document.removeEventListener("pointerlockerror", denied);
+    if (document.pointerLockElement !== canvas || !requesting) return pause();
+    requesting = false;
+    playing = true;
+    onPlay(true);
+  });
+  window.addEventListener("blur", pause);
+  canvas.addEventListener("webglcontextlost", event => {
+    event.preventDefault();
+    lost = true;
+    pause();
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    lost = false;
+    refresh();
+  });
+  window.addEventListener("keydown", event => {
+    if (!playing) return;
+    if (event.code === "Escape") return pause();
+    if (event.repeat) return;
+    held.add(event.code);
+    if (event.code === "KeyF") pending.flare = true;
+    if (event.code === "KeyR") pending.reload = true;
+  });
+  window.addEventListener("keyup", event => held.delete(event.code));
+  document.addEventListener("mousemove", event => {
+    if (!playing) return;
+    const scale = Number(slider.value) * 0.000022;
+    pending.turn = (pending.turn ?? 0) + event.movementX * scale;
+    pending.tilt = (pending.tilt ?? 0) - event.movementY * scale;
+  });
+  document.addEventListener("mousedown", event => {
+    if (playing && event.button === 0) {
+      held.add("Fire");
+      pending.fire = true;
+    }
+  });
+  document.addEventListener("mouseup", event => {
+    if (event.button === 0) held.delete("Fire");
+  });
+
+  function read(): Input {
+    const input = pending;
+    pending = {};
+    return {
+      ...input,
+      forward: Number(held.has("KeyW")) - Number(held.has("KeyS")),
+      right: Number(held.has("KeyD")) - Number(held.has("KeyA")),
+      sprint: held.has("ShiftLeft") || held.has("ShiftRight"),
+      mine: held.has("KeyE"),
+      fire: input.fire || held.has("Fire"),
+    };
+  }
+  return { read, reset, pause };
+}

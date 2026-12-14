@@ -1,0 +1,30 @@
+import { expect, test } from "vitest";
+import { createCavern, hasFloor } from "./cavern";
+
+test("a Seed reproduces a branching cavern, four distinct Core Veins and a separate Drop Pod", () => {
+  const cave = createCavern("quartz");
+  expect(createCavern("quartz")).toEqual(cave);
+  const other = createCavern("slate");
+  expect(other.tunnels).not.toEqual(cave.tunnels);
+  expect(other.veins).not.toEqual(cave.veins);
+
+  const exits = cave.rooms.map((_, i) => cave.tunnels.filter(pair => pair.includes(i)).length);
+  expect(Math.max(...exits)).toBeGreaterThanOrEqual(3);
+  expect(cave.veins).toHaveLength(4);
+  expect(new Set([...cave.veins, cave.pod].map(p => `${p.x},${p.z}`)).size).toBe(5);
+});
+
+test("the entry has an unbroken walkable route to every chamber across Seeds", () => {
+  for (let seed = 0; seed < 30; seed++) {
+    const cave = createCavern(String(seed));
+    const reached = new Set<string>();
+    const queue = [{ x: 0, z: 5 }];
+    for (const { x, z } of queue) {
+      const key = `${x},${z}`;
+      if (reached.has(key) || !hasFloor(cave, x, z)) continue;
+      reached.add(key);
+      queue.push({ x: x + 1, z }, { x: x - 1, z }, { x, z: z + 1 }, { x, z: z - 1 });
+    }
+    for (const room of cave.rooms) expect(reached.has(`${room.x},${room.z}`)).toBe(true);
+  }
+});
