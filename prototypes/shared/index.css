@@ -1,0 +1,103 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #17221f;
+  color: #f5f1e6;
+  overscroll-behavior-y: none;
+}
+
+body {
+  min-height: 100dvh;
+  margin: 0;
+}
+
+canvas {
+  touch-action: none;
+  user-select: none;
+}
+
+button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+main {
+  width: min(44rem, calc(100% - 2.5rem));
+  margin-inline: auto;
+  padding-block: clamp(3rem, 9vh, 6rem);
+}
+
+h1 {
+  margin: 0 0 1.75rem;
+  font-size: clamp(2.4rem, 8vw, 4.25rem);
+  line-height: 1.05;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}
+
+.prototypes {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.prototypes a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  box-sizing: border-box;
+  min-height: 5.25rem;
+  padding: 1rem clamp(1rem, 4vw, 1.75rem);
+  border-radius: 0.5rem;
+  color: #17221f;
+  font-size: clamp(1.3rem, 5vw, 1.8rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  text-decoration: none;
+}
+
+.prototype-hook {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  letter-spacing: normal;
+}
+
+.sunset-claim {
+  background: #f5ae86;
+}
+
+.supply-line {
+  background: #c7d88d;
+}
+
+.ice-cut {
+  background: #a9dbea;
+}
+
+.order-ledger {
+  background: #eed18d;
+}
+
+.prototypes a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+a:focus-visible {
+  outline: 2px solid #f5f1e6;
+  outline-offset: 3px;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 1.25rem;
+  color: inherit;
+  text-underline-offset: 0.2em;
+}

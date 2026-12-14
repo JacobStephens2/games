@@ -1,0 +1,23 @@
+name: Prototype tests
+
+on:
+  pull_request:
+    branches: [prototypes/round-1]
+
+permissions:
+  contents: read
+
+jobs:
+  prototype-tests:
+    name: Prototype tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
