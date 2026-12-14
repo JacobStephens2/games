@@ -2,6 +2,15 @@ import { mountAudio } from "./audio";
 import { freshSeed, getSeed } from "./seed";
 import "./hud.css";
 
+// A control clicked with a mouse or finger must not keep focus, or the Genre Slice's next
+// Space or Enter press would activate it again. Keyboard activation (detail 0) keeps focus.
+function releasePointerFocus(controls: HTMLElement) {
+  controls.addEventListener("click", event => {
+    const active = document.activeElement;
+    if (event.detail > 0 && active instanceof HTMLElement && controls.contains(active)) active.blur();
+  });
+}
+
 export function mountHud(container: HTMLElement, startRun: (seed: string) => void) {
   const hud = document.createElement("div");
   hud.className = "run-hud";
@@ -14,6 +23,7 @@ export function mountHud(container: HTMLElement, startRun: (seed: string) => voi
   seedOutput.value = getSeed();
   container.append(hud);
   const audio = mountAudio(hud);
+  releasePointerFocus(hud);
 
   function restart(seed: string) {
     const url = new URL(location.href);
@@ -31,10 +41,12 @@ export function mountHud(container: HTMLElement, startRun: (seed: string) => voi
       <button type="button" class="new-seed">New Seed</button>`;
     actions.querySelector(".replay")!.addEventListener("click", () => restart(seedOutput.value));
     actions.querySelector(".new-seed")!.addEventListener("click", () => restart(freshSeed()));
+    releasePointerFocus(actions);
     target.append(actions);
   }
 
   mountReplayControls(hud);
-  startRun(seedOutput.value);
-  return { ...audio, mountReplayControls };
+  // Start the first Run after mountHud returns, so startRun can use the returned controls.
+  queueMicrotask(() => startRun(seedOutput.value));
+  return { ...audio, mountReplayControls, currentSeed: () => seedOutput.value };
 }

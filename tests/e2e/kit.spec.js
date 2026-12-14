@@ -179,3 +179,38 @@ test("audio unlocks where only webkitAudioContext exists", async ({ page }) => {
   await page.getByRole("button", { name: "Play tone" }).click();
   await expect(page.getByRole("status")).toHaveText("Playing");
 });
+
+test("startRun can use the returned HUD and a clicked control leaves Space to the game", async ({ page, activate }) => {
+  await page.evaluate(async () => {
+    const { mountHud } = await import("/kit/hud.ts");
+    history.replaceState(null, "", "?seed=moss");
+    const log = document.createElement("output");
+    log.setAttribute("aria-label", "Run log");
+    document.body.replaceChildren(log);
+    let runs = 0;
+    let jumps = 0;
+    const hud = mountHud(document.body, () => {
+      log.value = `Run ${++runs} on ${hud.currentSeed()}, ${jumps} jumps`;
+    });
+    window.addEventListener("keydown", event => {
+      if (event.key !== " ") return;
+      log.value = `Run ${runs} on ${hud.currentSeed()}, ${++jumps} jumps`;
+    });
+  });
+
+  const log = page.getByRole("status", { name: "Run log" });
+  await expect(log).toHaveText("Run 1 on moss, 0 jumps");
+  const replay = page.getByRole("button", { name: "Replay" });
+  await activate(replay);
+  await expect(log).toHaveText("Run 2 on moss, 0 jumps");
+  await expect(replay).not.toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(log).toHaveText("Run 2 on moss, 1 jumps");
+
+  const mute = page.getByRole("button", { name: "Mute" });
+  await activate(mute);
+  await expect(page.getByRole("button", { name: "Unmute" })).not.toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(log).toHaveText("Run 2 on moss, 2 jumps");
+  await expect(page.getByRole("button", { name: "Unmute" })).toBeVisible();
+});
