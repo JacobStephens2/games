@@ -6,6 +6,7 @@
 - [Order Ledger](./prototypes/order-ledger/GLOSSARY.md): 5x5 seasonal valley-building **Genre Slice** built around shared Orders, adjacency synergies, and escalating Quotas *(moving alongside the graduated slice when migrated)*
 - [Beltline](./src/beltline/GLOSSARY.md): 2D factory-throughput **Genre Slice** built around finite **Ore Veins**, Belts, Processors, and a central Hub clearing Contracts
 - [Breach Line](./src/breach-line/GLOSSARY.md): Deterministic 8x8 squad tactics Genre Slice built around three-Encounter Operations, a three-unit Squad, Swarm Intents, Perk Drafts, and Relay Nodes sharing Grid Integrity
+- [Rift Blade](./src/rift-blade/GLOSSARY.md): Seven **Arena Rounds**, the **Dash-Slice** and the **Relics** that stack across a **Run**.
 
 *(As Sunset Claim, Ice Cut, and Supply Line graduate into full **Genre Slices**—and as remaining Wave 2 slices finalize theirs—each adds its own context `GLOSSARY.md` under its slice directory.)*
 
