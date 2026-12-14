@@ -180,3 +180,23 @@ test("a rival moving into the edge of the blade during a tick is hit", () => {
   };
   expect(step(start, { aim: right }).outcome).toBe("victory");
 });
+
+test.each([[100, 91], [104, 90.25]])("a glancing throw from (%i, %f) banks away at first contact", (x, y) => {
+  const start = { ...startRun("glance"), player: { x, y }, pillars: [{ x: 170, y: 132 }] };
+  const thrown = step(start, { aim: right, blade: true });
+  const run = advance(thrown, 5, { aim: right });
+  expect(run.blade?.bounced).toBe(true);
+  expect(run.blade!.direction.y).toBeLessThan(0);
+});
+
+test("the final catch can slice a rival before their throw leaves", () => {
+  const run = startRun("last tick");
+  const next = step({
+    ...run,
+    blade: { x: 360, y: 388, direction: { x: 0, y: 1 }, phase: "return", bounced: true },
+    rivals: [{ ...run.rivals[0], x: 360, y: 370, target: run.player, fireIn: 1 }],
+  }, {});
+  expect(next.blade).toBeNull();
+  expect(next.shots).toEqual([]);
+  expect(next.outcome).toBe("victory");
+});

@@ -62,59 +62,81 @@ export function unit({ x, y }: Point): Point {
   return { x: x / length, y: y / length };
 }
 
-function move(p: Point, direction: Point, speed: number) {
-  return { x: p.x + direction.x * speed * dt, y: p.y + direction.y * speed * dt };
+function move(p: Point, direction: Point, distance: number) {
+  return { x: p.x + direction.x * distance, y: p.y + direction.y * distance };
 }
 
 function offset(from: Point, to: Point) {
   return { x: to.x - from.x, y: to.y - from.y };
 }
 
-function contact(p: Point, radius: number, pillars: Point[]) {
-  const x = Math.max(radius, Math.min(width - radius, p.x));
-  const y = Math.max(radius, Math.min(height - radius, p.y));
-  if (x !== p.x || y !== p.y) return { x, y };
-  const limit = pillarRadius + radius;
-  for (const pillar of pillars) {
-    const delta = offset(pillar, p);
-    if (Math.hypot(delta.x, delta.y) < limit) {
-      const normal = unit(delta);
-      return { x: pillar.x + normal.x * limit, y: pillar.y + normal.y * limit };
-    }
-  }
-  return null;
+function wallDistance(start: number, component: number, size: number) {
+  if (component === 0) return Infinity;
+  const edge = component > 0 ? size - bladeRadius : bladeRadius;
+  return (edge - start) / component;
 }
 
-function fly({ player, aim, blade, pillars }: Run, action = false): Blade | null {
+function traceBlade(from: Point, direction: Point, speed: number, pillars: Point[]) {
+  const horizontal = wallDistance(from.x, direction.x, width);
+  const vertical = wallDistance(from.y, direction.y, height);
+  let distance = speed * dt;
+  let normal: Point | undefined;
+  if (Math.min(horizontal, vertical) <= distance) {
+    distance = Math.min(horizontal, vertical);
+    normal = horizontal === vertical ? direction :
+      horizontal < vertical ? { x: 1, y: 0 } : { x: 0, y: 1 };
+  }
+  // Project each pillar center onto the ray. The near end of the chord
+  // through the expanded pillar is where the blade's leading edge touches.
+  for (const pillar of pillars) {
+    const { x, y } = offset(from, pillar);
+    const along = x * direction.x + y * direction.y;
+    const across = x * direction.y - y * direction.x;
+    const halfChordSquared = (pillarRadius + bladeRadius) ** 2 - across ** 2;
+    if (along <= 0 || halfChordSquared < 0) continue;
+    const entry = along - Math.sqrt(halfChordSquared);
+    if (entry > distance) continue;
+    distance = Math.max(0, entry);
+    normal = unit(offset(pillar, move(from, direction, distance)));
+  }
+  return { to: move(from, direction, distance), normal };
+}
+
+type Path = { from: Point; to: Point };
+type Flight = { blade: Blade | null; strike?: Path };
+
+function fly({ player, aim, blade, pillars }: Run, action = false): Flight {
   if (!blade) {
-    if (!action) return null;
+    if (!action) return { blade: null };
     blade = { ...player, phase: "out", direction: aim, bounced: false };
   } else if (action || blade.phase === "return") {
     const delta = offset(blade, player);
-    if (Math.hypot(delta.x, delta.y) <= 1080 * dt) return null;
+    const distance = 1080 * dt;
+    if (Math.hypot(delta.x, delta.y) <= distance) {
+      return { blade: null, strike: { from: blade, to: player } };
+    }
     const direction = unit(delta);
-    return { ...blade, ...move(blade, direction, 1080), phase: "return", direction };
+    const to = move(blade, direction, distance);
+    return { blade: { ...blade, ...to, phase: "return", direction }, strike: { from: blade, to } };
   }
-  if (blade.phase === "stuck") return blade;
+  if (blade.phase === "stuck") return { blade };
   const direction = blade.bounced ? blade.direction : unit({
     x: blade.direction.x + aim.x * dt,
     y: blade.direction.y + aim.y * dt,
   });
-  const next = move(blade, direction, 720);
-  const hit = contact(next, bladeRadius, pillars);
-  if (!hit) return { ...blade, ...next, direction };
-  const normal = unit(offset(next, hit));
+  const { to, normal } = traceBlade(blade, direction, 720, pillars);
+  const strike = { from: blade, to };
+  if (!normal) return { blade: { ...blade, ...to, direction }, strike };
   const { x, y } = direction;
   const projection = 2 * (x * normal.x + y * normal.y);
-  return {
-    ...hit,
+  const bank: Blade = {
+    ...to,
     direction: { x: x - projection * normal.x, y: y - projection * normal.y },
     bounced: true,
     phase: blade.bounced ? "stuck" : "out",
   };
+  return { blade: bank, strike };
 }
-
-type Path = { from: Point; to: Point };
 
 // In the target's frame, find the closest point on the relative path this tick.
 function hits(strike: Path, target: Path, radius = bladeRadius + fighterRadius) {
@@ -127,8 +149,16 @@ function hits(strike: Path, target: Path, radius = bladeRadius + fighterRadius) 
 }
 
 function walk(p: Point, direction: Point, speed: number, pillars: Point[]) {
-  const next = move(p, unit(direction), speed);
-  return contact(next, fighterRadius, pillars) ?? next;
+  const next = move(p, unit(direction), speed * dt);
+  const limit = pillarRadius + fighterRadius;
+  for (const pillar of pillars) {
+    const delta = offset(pillar, next);
+    if (Math.hypot(delta.x, delta.y) < limit) return move(pillar, unit(delta), limit);
+  }
+  return {
+    x: Math.max(fighterRadius, Math.min(width - fighterRadius, next.x)),
+    y: Math.max(fighterRadius, Math.min(height - fighterRadius, next.y)),
+  };
 }
 
 const recharge = 60;
@@ -152,12 +182,15 @@ function movePlayer(run: Run, input: Input) {
   return next;
 }
 
-function pursue(rival: Rival, run: Run): Rival {
+function pursue(rival: Rival, run: Run): { moved: Rival; shot?: Shot } {
   const fireIn = rival.fireIn - 1;
   if (fireIn <= 30) {
     const target = rival.target ?? run.player;
-    if (fireIn > 0) return { ...rival, fireIn, target };
-    return { ...rival, fireIn: 142, target: null };
+    if (fireIn > 0) return { moved: { ...rival, fireIn, target } };
+    return {
+      moved: { ...rival, fireIn: 142, target: null },
+      shot: { x: rival.x, y: rival.y, direction: unit(offset(rival, target)), parried: false },
+    };
   }
   // Approach from alternating sides and circle once in range.
   const delta = offset(rival, run.player);
@@ -168,7 +201,7 @@ function pursue(rival: Rival, run: Run): Rival {
     x: approach * delta.x - strafe * delta.y,
     y: approach * delta.y + strafe * delta.x,
   };
-  return { ...rival, ...walk(rival, direction, 66, run.pillars), fireIn };
+  return { moved: { ...rival, ...walk(rival, direction, 66, run.pillars), fireIn } };
 }
 
 function resolveShots(next: Run, player: Path) {
@@ -176,15 +209,14 @@ function resolveShots(next: Run, player: Path) {
   const reflected: Path[] = [];
   let defeated = false;
   for (const shot of next.shots) {
-    const end = move(shot, shot.direction, shot.parried ? 600 : 310);
-    const wall = contact(end, bladeRadius, next.pillars);
-    const path = { from: shot, to: wall ?? end };
+    const { to, normal } = traceBlade(shot, shot.direction, shot.parried ? 600 : 310, next.pillars);
+    const path = { from: shot, to };
     if (shot.parried) reflected.push(path);
     if (!shot.parried && hits(path, player)) {
       if (!parrying(next)) defeated = true;
       else shots.push({ ...path.to, direction: { x: -shot.direction.x, y: -shot.direction.y }, parried: true });
-    } else if (!wall) {
-      shots.push({ ...shot, ...end });
+    } else if (!normal) {
+      shots.push({ ...shot, ...to });
     }
   }
   return { shots, reflected, defeated };
@@ -193,24 +225,19 @@ function resolveShots(next: Run, player: Path) {
 export function step(run: Run, input: Input): Run {
   if (run.outcome) return run;
   const next = movePlayer(run, input);
-  const blade = fly(next, input.blade);
+  const { blade, strike } = fly(next, input.blade);
   const player = { from: run.player, to: next.player };
   const { shots, reflected: strikes, defeated } = resolveShots(next, player);
-  if ((blade || run.blade) && (run.blade?.phase !== "stuck" || input.blade)) {
-    strikes.push({ from: run.blade ?? next.player, to: blade ?? next.player });
-  }
+  if (strike) strikes.push(strike);
 
   const rivals: Rival[] = [];
   for (const rival of run.rivals) {
-    const moved = pursue(rival, next);
+    const { moved, shot } = pursue(rival, next);
     const target = { from: rival, to: moved };
     if (dashing(next) && hits(player, target, fighterRadius * 2)) continue;
     if (strikes.some(strike => hits(strike, target))) continue;
     rivals.push(moved);
-    if (rival.fireIn === 1 && rival.target) {
-      const direction = unit(offset(rival, rival.target));
-      shots.push({ x: rival.x, y: rival.y, direction, parried: false });
-    }
+    if (shot) shots.push(shot);
   }
   const outcome = defeated ? "defeat" : rivals.length ? null : "victory";
   return { ...next, blade, shots, rivals, outcome };
