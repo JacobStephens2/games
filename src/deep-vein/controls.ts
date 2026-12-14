@@ -97,15 +97,19 @@ export function controls(canvas: HTMLCanvasElement, onPlay: (playing: boolean) =
     lost = false;
     refresh();
   });
+  // Track held keys even before Pointer Lock settles: a key pressed while clicking Enter
+  // cavern, or in the gap before pointerlockchange fires, must still count once play starts.
   window.addEventListener("keydown", event => {
-    if (!playing) return;
-    if (event.code === "Escape") return pause();
     if (event.repeat) return;
     held.add(event.code);
+    if (!playing) return;
+    if (event.code === "Escape") return pause();
     if (event.code === "KeyF") pending.flare = true;
     if (event.code === "KeyR") pending.reload = true;
   });
   window.addEventListener("keyup", event => held.delete(event.code));
+  // Keys released while the window is unfocused never send keyup.
+  window.addEventListener("blur", () => held.clear());
   document.addEventListener("mousemove", event => {
     if (!playing) return;
     const scale = Number(slider.value) * 0.000022;

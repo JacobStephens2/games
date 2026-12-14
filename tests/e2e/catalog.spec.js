@@ -99,11 +99,12 @@ test("Deep Vein mounts a seeded WebGL cavern and pauses cleanly on Esc and unloc
   expect(await canvas.evaluate(el => Boolean(el.getContext("webgl2")))).toBe(true);
 
   const locked = () => page.evaluate(() => document.pointerLockElement === document.querySelector("canvas"));
+  // Hold Shift+W through the click: keys pressed before Pointer Lock settles must still count.
+  await page.keyboard.down("Shift");
+  await page.keyboard.down("w");
   await page.getByRole("button", { name: "Enter cavern" }).click();
   await expect.poll(locked).toBe(true);
   const stamina = page.getByRole("progressbar", { name: "Stamina" });
-  await page.keyboard.down("Shift");
-  await page.keyboard.down("w");
   // Software WebGL on a loaded runner can take several seconds to draw the first frames.
   await expect.poll(() => stamina.evaluate(el => el.value), { timeout: 15_000 }).toBeLessThan(180);
   await page.keyboard.up("w");
