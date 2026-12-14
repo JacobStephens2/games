@@ -1,6 +1,14 @@
 import { expect, test as base } from "@playwright/test";
 export { expect };
 
+export async function expectFreshSeed(page, previousSeed) {
+  const next = new URL(page.url()).searchParams.get("seed");
+  expect(next).toBeTruthy();
+  expect(next).not.toBe(previousSeed);
+  await expect(page.getByRole("status", { name: "Seed" })).toHaveText(next);
+  return next;
+}
+
 export const test = base.extend({
   activate: async ({ hasTouch }, use) => {
     await use((control, options) => hasTouch ? control.tap(options) : control.click(options));

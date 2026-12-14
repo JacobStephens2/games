@@ -1,5 +1,5 @@
 import { createServer } from "vite";
-import { expect, test } from "./browser.js";
+import { expect, expectFreshSeed, test } from "./browser.js";
 
 // Load the public TypeScript helpers without shipping a test page in dist/.
 let server;
@@ -48,10 +48,7 @@ test("the canvas receives input under the Seed and the Run result can replay or 
   await endRun("Run 2: first snow+❄");
   await activate(result.getByRole("button", { name: "New Seed" }));
   await expect(result).toBeHidden();
-  const next = new URL(page.url()).searchParams.get("seed");
-  expect(next).toBeTruthy();
-  expect(next).not.toBe("first snow+❄");
-  await expect(seed).toHaveText(next);
+  const next = await expectFreshSeed(page, "first snow+❄");
   await activate(page.getByRole("button", { name: "Replay" }));
   await endRun(`Run 4: ${next}`);
 });

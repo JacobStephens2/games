@@ -1,5 +1,5 @@
 import { createServer, preview } from "vite";
-import { expect, test } from "./browser.js";
+import { expect, expectFreshSeed, test } from "./browser.js";
 
 let server;
 let origin;
@@ -124,10 +124,7 @@ test("the Rift Blade HUD replays the daily Seed and starts a fresh shareable Run
 
   await activate(fresh);
   await expect(page.getByText("Demo Run 3")).toBeVisible();
-  const next = new URL(page.url()).searchParams.get("seed");
-  expect(next).toBeTruthy();
-  expect(next).not.toBe(daily);
-  await expect(seed).toHaveText(next);
+  const next = await expectFreshSeed(page, daily);
   await activate(replay);
   await expect(page.getByText("Demo Run 4")).toBeVisible();
   await expect(page).toHaveURL(`${origin}rift-blade/?mode=solo&seed=${next}#play`);
