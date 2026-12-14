@@ -8,12 +8,14 @@ Vite builds each `src/**/index.html` as an independent page. Replace the coming-
 
 Deep Vein uses Three.js WebGL at `/deep-vein/?seed=quartz`. On a laptop with a mouse, choose Enter cavern to capture the pointer. Mine the four turquoise Core Veins marked on the map. The amber beacon marks the Drop Pod. Press Esc to pause, adjust mouse sensitivity or return to the Catalog.
 
+Beltline uses 2D Canvas at `/beltline/?seed=first+snow`. On a laptop with a mouse, place Extractors on Ore Veins and drag Belts into Processors and the Hub to clear three Contracts before each deadline: Iron Plates, then Copper Wire and Circuits, then Power Cores. Pick a Recipe from the left-hand toolbar or press `E` over a Processor. `Space` toggles 2× speed. An Overclock Beacon fed Coal doubles the Extractors and Processors around it. The result screen scores the Run by time and ore left in the veins, and copies a Share Card.
+
 ### Slice Kit
 
 Import the TypeScript helpers you need from `src/kit/`.
 
 - `seed.ts` provides `getSeed()` for the URL Seed. A missing or empty `?seed=` uses today's local date. `freshSeed()` generates a random Seed. `createRandom(seed)` returns one Mulberry32 stream with `nextFloat()`, inclusive `nextInt(min, max)`, half-open `range(min, max)`, `pick(items)` and `shuffle(items)`. The shuffle returns a copy.
-- `timestep.ts` provides `createStepper(step)`. Pass the returned function the elapsed **seconds** each frame. It clamps each frame to 250 ms, calls `step(1 / 60)` for each whole tick and carries the remainder.
+- `timestep.ts` provides `createStepper(step)`. Pass the returned function the elapsed **seconds** each frame. It clamps each frame to 250 ms, calls `step(1 / 60)` for each whole tick and carries the remainder. `stepsPerSecond` is that tick rate, 60, for a Genre Slice that counts its own durations in ticks.
 - `canvas.ts` provides `sizeCanvas(canvas, width, height)`. Call it on resize with CSS pixel dimensions. Draw with the returned 2D context in CSS pixels.
 - The HUD mounts `audio.ts` once and exposes `hud.playTone(frequency, seconds, type)` after a user gesture. Pages without the HUD can call `mountAudio(container)` directly.
 - `share.ts` provides `formatShareCard({ title, seed, metrics, url })` for metric lines and an absolute game URL. `mountShareCard(container, card)` takes the same data and adds clipboard, manual copy and WhatsApp controls.

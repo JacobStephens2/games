@@ -1,5 +1,5 @@
 import { preview } from "vite";
-import { expect, test } from "./browser.js";
+import { expect, expectFreshSeed, test } from "./browser.js";
 
 let server;
 let origin;
@@ -12,14 +12,25 @@ test.beforeAll(async () => {
 test.afterAll(async () => server?.close());
 
 test.beforeEach(async ({ page }) => {
+  // Every synth cue starts one oscillator, so the frequencies started are the cues heard.
+  await page.addInitScript(() => {
+    window.tones = [];
+    const { start } = OscillatorNode.prototype;
+    OscillatorNode.prototype.start = function (...args) {
+      window.tones.push(this.frequency.value);
+      return start.apply(this, args);
+    };
+  });
   await page.goto(`${origin}beltline/?seed=first+snow`);
   await expect(page.getByRole("heading", { name: "Beltline" })).toBeVisible();
 });
 
 // At 1280×800 the 24×16 grid boots centred at 40 px a tile, which puts tile (0, 0) at (160, 80).
-// The Hub covers tiles (11, 7) to (12, 8). On the Seed "first snow", (14, 5) is an Iron Ore Vein.
+// The Hub covers tiles (11, 7) to (12, 8). On the Seed "first snow", (14, 5) is an Iron Ore Vein
+// and (7, 7) is an Obstacle.
 const center = (x, y) => [160 + x * 40 + 20, 80 + y * 40 + 20];
 const ironVein = [14, 5];
+const tones = page => page.evaluate(() => window.tones);
 
 function readouts(page) {
   const tile = page.getByRole("status", { name: "Tile" });
@@ -42,6 +53,18 @@ async function build(page, hotkey, turns, tiles) {
   for (const [x, y] of tiles) await page.mouse.click(...center(x, y));
 }
 
+// Turns the building already on a tile clockwise `turns` times.
+async function turn(page, [x, y], turns) {
+  await page.mouse.move(...center(x, y));
+  for (let i = 0; i < turns; i++) await page.keyboard.press("r");
+}
+
+// The time left on the current Contract, in seconds.
+async function secondsLeft(page) {
+  const [minutes, seconds] = (await page.getByRole("status", { name: "Time left" }).textContent()).split(":");
+  return minutes * 60 + Number(seconds);
+}
+
 // Drags the Belt from the first tile through each corner in one press.
 async function paint(page, ...corners) {
   await page.keyboard.press("2");
@@ -60,6 +83,14 @@ test("the Seed lays out the same grid around the central Hub on every load", asy
 
   await page.reload();
   await expect(await at(...ironVein)).toHaveText("Iron Ore Vein, 36 left");
+});
+
+test("nothing can be built on an Obstacle", async ({ page }) => {
+  const { at } = readouts(page);
+  await expect(await at(7, 7)).toHaveText("Obstacle");
+  await build(page, "2", 0, [[7, 7], [6, 7]]);
+  await expect(await at(7, 7)).toHaveText("Obstacle");
+  await expect(await at(6, 7)).toHaveText("Belt facing east");
 });
 
 test.describe("on a HiDPI display", () => {
@@ -101,40 +132,242 @@ test("an Extractor, a drag-painted Belt line and a Processor deliver Iron Plates
   await build(page, "1", 1, [ironVein]);
   await expect(await at(...ironVein)).toHaveText("Extractor facing south on Iron Ore Vein, 36 left");
   await build(page, "4", 1, [[13, 7]]);
-  await expect(await at(13, 7)).toHaveText("Processor facing west");
+  await expect(await at(13, 7)).toHaveText("Iron Plate Processor facing west");
 
   // One drag down from under the Extractor and round the corner into the Processor.
   await paint(page, [14, 6], [14, 7], [13, 7]);
   await expect(await at(14, 6)).toHaveText("Belt facing south");
   await expect(await at(14, 7)).toHaveText("Belt facing west");
-  await expect(await at(13, 7)).toHaveText("Processor facing west");
+  await expect(await at(13, 7)).toHaveText("Iron Plate Processor facing west");
 
   await expect(progress).toHaveText("1 / 24 Iron Plates", { timeout: 10_000 });
-  await expect(await at(...ironVein)).toHaveText(/^Extractor facing south on Iron Ore Vein, (\d|[12]\d|3[0-4]) left$/);
+  // The Extractor outpaces the Processor, so it may be waiting on the Belt when the pointer reads it.
+  await expect(await at(...ironVein)).toHaveText(
+    /^Extractor facing south(, congested)? on Iron Ore Vein, (\d|[12]\d|3[0-4]) left$/,
+  );
 });
 
-test("delivering the Contract 1 quota ends the Run with a result that replays the same Seed", async ({ page }) => {
-  test.setTimeout(60_000);
-  const { at, progress } = readouts(page);
-  // Three Iron Ore Veins, each feeding its own Processor on a face of the Hub.
-  await build(page, "1", 1, [ironVein, [15, 5], [3, 5]]);
-  await build(page, "4", 1, [[13, 7], [13, 8]]);
-  await build(page, "4", 2, [[10, 7]]);
-  await paint(page, [14, 6], [14, 7], [13, 7]);
-  await paint(page, [15, 6], [15, 8], [13, 8]);
-  await paint(page, [3, 6], [3, 7], [10, 7]);
+test("the Recipes toolbar and E switch what a Processor crafts", async ({ page }) => {
+  const { at } = readouts(page);
+  const recipes = page.getByRole("toolbar", { name: "Recipes" });
+  const pressed = toolbar => toolbar.getByRole("button", { pressed: true });
+  const names = [
+    "Iron Plate: 1 Iron Ore",
+    "Copper Wire: 1 Copper Ore",
+    "Circuit: 1 Iron Plate + 2 Copper Wire",
+    "Power Core: 1 Circuit + 1 Iron Plate + 2 Coal",
+  ];
+  await expect(recipes.getByRole("button")).toHaveCount(names.length);
+  for (const [i, name] of names.entries()) await expect(recipes.getByRole("button").nth(i)).toHaveAccessibleName(name);
+  await expect(pressed(recipes)).toHaveAccessibleName(/^Iron Plate/);
 
-  const result = page.getByRole("dialog", { name: "Contract 1 complete" });
-  await expect(result).toBeVisible({ timeout: 40_000 });
-  await expect(result).toContainText(/24 Iron Plates delivered in 0:[0-3]\d\./);
-  await expect(progress).toHaveText("24 / 24 Iron Plates");
+  // Picking a Recipe picks the Processor with it, and the next Processor placed crafts that Item.
+  const circuit = recipes.getByRole("button", { name: /^Circuit/ });
+  await circuit.click();
+  await expect(circuit).not.toBeFocused();
+  await expect(pressed(recipes)).toHaveAccessibleName(/^Circuit/);
+  await expect(pressed(page.getByRole("toolbar", { name: "Buildings" }))).toHaveAccessibleName("Processor");
+  await page.mouse.click(...center(6, 8));
+  await expect(await at(6, 8)).toHaveText("Circuit Processor facing east");
 
+  // With another Recipe picked, a click on the placed Processor refits it.
+  await recipes.getByRole("button", { name: /^Power Core/ }).click();
+  await page.mouse.click(...center(6, 8));
+  await expect(await at(6, 8)).toHaveText("Power Core Processor facing east");
+
+  // E steps the Processor under the pointer through the Recipes and leaves the brush alone.
+  for (const name of ["Iron Plate", "Copper Wire", "Circuit"]) {
+    await page.keyboard.press("e");
+    await expect(await at(6, 8)).toHaveText(`${name} Processor facing east`);
+  }
+  await expect(pressed(recipes)).toHaveAccessibleName(/^Power Core/);
+
+  // Over open ground, E steps the brush's Recipe instead.
+  await at(6, 10);
+  await page.keyboard.press("e");
+  await expect(pressed(recipes)).toHaveAccessibleName(/^Iron Plate/);
+  await page.mouse.click(...center(6, 10));
+  await expect(await at(6, 10)).toHaveText("Iron Plate Processor facing east");
+  await expect(await at(6, 8)).toHaveText("Circuit Processor facing east");
+});
+
+test("Space and the speed toggle double the simulation, and an unfilled Contract 1 ends the Run out of time", async ({ page }) => {
+  test.setTimeout(90_000);
+  // A clock the test steps by hand: each simulated second is exactly sixty ticks at 1× speed.
+  await page.clock.install();
+  await page.goto(`${origin}beltline/?seed=first+snow`);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  const speed = page.getByRole("button", { name: "2× speed" });
+  await expect(speed).toHaveAttribute("aria-pressed", "false");
+
+  const start = await secondsLeft(page);
+  await page.clock.runFor(10_000);
+  const atNormalSpeed = start - await secondsLeft(page);
+  expect(atNormalSpeed).toBeGreaterThanOrEqual(9);
+  expect(atNormalSpeed).toBeLessThanOrEqual(11);
+
+  await page.keyboard.press("Space");
+  await expect(speed).toHaveAttribute("aria-pressed", "true");
+  await page.clock.runFor(10_000);
+  const atDoubleSpeed = start - atNormalSpeed - await secondsLeft(page);
+  expect(atDoubleSpeed).toBeGreaterThanOrEqual(19);
+  expect(atDoubleSpeed).toBeLessThanOrEqual(21);
+
+  // The toggle is a button too. A mouse click leaves no focus on it for the next Space to press.
+  await speed.click();
+  await expect(speed).toHaveAttribute("aria-pressed", "false");
+  await expect(speed).not.toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(speed).toHaveAttribute("aria-pressed", "true");
+
+  // Contract 1 allows 2:30 and nothing is built, so the rest of it runs out in about a minute at 2×.
+  await page.clock.runFor(61_000);
+  const result = page.getByRole("dialog", { name: "Out of time" });
+  await expect(result).toBeVisible();
+  await expect(result).toContainText(
+    "Contract 1 fell due. 0 of 3 Contracts cleared in 2:30 with 100% of the ore still in the veins.",
+  );
+  const card = new URL(await result.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href"));
+  expect(card.searchParams.get("text")).toBe([
+    "Beltline", "Seed: first snow", "Out of time: 0/3 Contracts", "Time: 2:30", "Ore left: 100%",
+    `${origin}beltline/?seed=first+snow`,
+  ].join("\n"));
+
+  // A new Run starts back at 1× speed with the full deadline.
   await result.getByRole("button", { name: "Replay" }).click();
   await expect(result).toBeHidden();
+  await expect(speed).toHaveAttribute("aria-pressed", "false");
+  await page.clock.runFor(100);
+  expect(await secondsLeft(page)).toBe(150);
+});
+
+test("placing, a stalled Extractor and the Mute toggle are heard through the Slice Kit's synth", async ({ page }) => {
+  const mute = page.getByRole("button", { name: "Mute", exact: true });
+  const unmute = page.getByRole("button", { name: "Unmute" });
+  // Each Belt placed sounds the 520 Hz placement cue.
+  await build(page, "2", 0, [[5, 0]]);
+  await expect.poll(() => tones(page)).toEqual([520]);
+
+  await mute.click();
+  await expect(unmute).toBeVisible();
+  await page.mouse.click(...center(6, 0));
+  await unmute.click();
+  await page.mouse.click(...center(7, 0));
+  // Two cues for three Belts: the one placed while muted made no sound.
+  await expect.poll(() => tones(page)).toEqual([520, 520]);
+  for (const x of [5, 6, 7]) await expect(await readouts(page).at(x, 0)).toHaveText("Belt facing east");
+
+  // An Extractor with nowhere to push its ore stalls five seconds in, and the 233 Hz alert sounds once.
+  await build(page, "1", 0, [ironVein]);
+  await page.keyboard.press("Space");
+  await expect(await readouts(page).at(...ironVein)).toHaveText(
+    "Extractor facing east, stalled on Iron Ore Vein, 35 left", { timeout: 10_000 },
+  );
+  await expect.poll(() => tones(page)).toEqual([520, 520, 520, 233]);
+
+  // The mute choice outlives the page.
+  await mute.click();
+  await page.reload();
+  await expect(unmute).toBeVisible();
+});
+
+test("a factory rebuilt for each Contract wins the Run, and its result shares and replays the Seed", async ({ page, context }) => {
+  test.setTimeout(150_000);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { at, progress } = readouts(page);
+  const title = page.locator(".contract-title");
+  const recipes = page.getByRole("toolbar", { name: "Recipes" });
+  const recipe = name => recipes.getByRole("button", { name: new RegExp(`^${name}`) });
+  const speed = page.getByRole("button", { name: "2× speed" });
+
+  // Contract 1: two Iron Ore lines, each through its own Iron Plate Processor on the Hub's east face.
+  await expect(title).toHaveText("Contract 1");
+  await build(page, "1", 1, [ironVein, [15, 5]]);
+  await build(page, "4", 1, [[13, 7], [13, 8]]);
+  await paint(page, [14, 6], [14, 7], [13, 7]);
+  await paint(page, [15, 6], [15, 8], [13, 8]);
+  await page.keyboard.press("Space");
+  await expect(title).toHaveText("Contract 2", { timeout: 30_000 });
+  await expect(progress).toHaveText("0 / 12 Copper Wire · 0 / 6 Circuits");
+  // The delivery chime is 880 Hz. Clearing a Contract adds a 660 Hz and 990 Hz pair.
+  expect(await tones(page)).toEqual(expect.arrayContaining([880, 990]));
+
+  // Contract 2: both ore lines now feed the lower Processor, which turns south into a Splitter.
+  // The Splitter hands plates to a Circuit Processor and to the Belt under the Hub. That Belt also
+  // carries the Circuits and a second Copper Wire line in.
+  await page.keyboard.press("Space");
+  await turn(page, [14, 7], 3);
+  await turn(page, [13, 8], 3);
+  await build(page, "3", 3, [[13, 9]]);
+  await recipe("Circuit").click();
+  await build(page, "4", 1, [[13, 10], [14, 10]]);
+  await recipe("Copper Wire").click();
+  await page.mouse.click(...center(14, 10));
+  await expect(await at(14, 10)).toHaveText("Copper Wire Processor facing west");
+  await expect(await at(13, 10)).toHaveText("Circuit Processor facing west");
+  await paint(page, [12, 10], [12, 8]);
+  await build(page, "1", 1, [[14, 13]]);
+  await paint(page, [14, 12], [14, 10]);
+  await build(page, "4", 1, [[11, 9]]);
+  await build(page, "1", 1, [[15, 13]]);
+  await paint(page, [15, 14], [11, 14], [11, 9]);
+  await speed.click();
+  await expect(title).toHaveText("Contract 3", { timeout: 60_000 });
+  await expect(progress).toHaveText("0 / 6 Power Cores");
+
+  // Contract 3: a Power Core Processor replaces the Belt under the Hub. It keeps the Circuits and
+  // plates that Belt was carrying, and Coal takes over the side the second wire line came in by.
+  await page.keyboard.press("Space");
+  await at(11, 9);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(...center(11, 14), { steps: 10 });
+  await page.mouse.move(...center(15, 14), { steps: 10 });
+  await page.mouse.move(...center(15, 13), { steps: 3 });
+  await page.mouse.up({ button: "right" });
+  await page.mouse.click(...center(12, 9), { button: "right" });
+  await recipe("Power Core").click();
+  await build(page, "4", 2, [[12, 9]]);
+  await expect(await at(12, 9)).toHaveText("Power Core Processor facing north");
+  await build(page, "1", 0, [[5, 13]]);
+  await paint(page, [5, 12], [5, 9], [12, 9]);
+  // A second Coal Extractor fuels an Overclock Beacon, which doubles the first one's pace.
+  await build(page, "5", 0, [[4, 14]]);
+  await build(page, "1", 2, [[4, 13]]);
+  await expect(await at(4, 14)).toHaveText(/^Overclock Beacon, lit, [0-3] of 3 Coal in its tank$/, { timeout: 10_000 });
+  await expect(await at(5, 13)).toHaveText(/^Extractor facing north, boosted(, congested)? on Coal Vein, \d+ left$/);
+  await page.keyboard.press("Space");
+
+  const result = page.getByRole("dialog", { name: "Victory" });
+  await expect(result).toBeVisible({ timeout: 60_000 });
+  await expect(progress).toHaveText("6 / 6 Power Cores");
+  expect(await tones(page)).toContain(1320);
+  const detail = await result.locator(".detail").textContent();
+  const [, time, ore] = detail.match(/^All 3 Contracts cleared in ([1-4]:[0-5]\d) with ([5-9]\d)% of the ore still in the veins\.$/);
+
+  // The Share Card carries the scorecard and a link that opens the same Seed.
+  const card = [
+    "Beltline", "Seed: first snow", "Victory: 3/3 Contracts", `Time: ${time}`, `Ore left: ${ore}%`,
+    `${origin}beltline/?seed=first+snow`,
+  ].join("\n");
+  await result.getByRole("button", { name: "Copy Share Card" }).click();
+  await expect(result.getByRole("status")).toHaveText("Share Card copied.");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(card);
+  const whatsapp = new URL(await result.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href"));
+  expect(whatsapp.searchParams.get("text")).toBe(card);
+
+  // Replay keeps the Seed and clears the factory. New Seed lays out a different grid.
+  await result.getByRole("button", { name: "Replay" }).click();
+  await expect(result).toBeHidden();
+  await expect(title).toHaveText("Contract 1");
   await expect(progress).toHaveText("0 / 24 Iron Plates");
+  await expect(speed).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("first snow");
   await expect(await at(14, 6)).toHaveText("Open ground");
   await expect(await at(...ironVein)).toHaveText("Iron Ore Vein, 36 left");
+
+  await page.getByRole("group", { name: "Run controls" }).getByRole("button", { name: "New Seed" }).click();
+  await expectFreshSeed(page, "first snow");
+  await expect(await at(...ironVein)).not.toHaveText("Iron Ore Vein, 36 left");
 });
 
 test("a Belt drag released over the HUD still reaches the pointer and then stops painting", async ({ page }) => {

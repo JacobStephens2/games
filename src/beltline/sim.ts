@@ -1,7 +1,9 @@
 import { createRandom } from "../kit/seed";
+import { stepsPerSecond } from "../kit/timestep";
 
 export type Ore = "iron-ore" | "copper-ore" | "coal";
-export type Item = Ore | "iron-plate";
+export type RecipeId = "iron-plate" | "copper-wire" | "circuit" | "power-core";
+export type Item = Ore | RecipeId;
 export type Dir = "north" | "east" | "south" | "west";
 
 /** A grid position, counted in tiles from the top-left corner. */
@@ -16,6 +18,8 @@ export interface GameMap {
   /** Top-left tile of the 2×2 Hub. */
   hub: Tile;
   veins: Vein[];
+  /** Tiles nothing can be built on. */
+  obstacles: Tile[];
 }
 
 export const dirs: readonly Dir[] = ["north", "east", "south", "west"];
@@ -27,7 +31,6 @@ export const vectors: Record<Dir, Vector> = {
 };
 
 export const hubSize = 2;
-export const ticksPerSecond = 60;
 
 export function inBounds(grid: { width: number; height: number }, { x, y }: Tile) {
   return x >= 0 && x < grid.width && y >= 0 && y < grid.height;
@@ -67,26 +70,36 @@ export function generateMap(seed: string): GameMap {
     }
     for (const tile of cluster) veins.push({ ...tile, ore, amount: random.nextInt(24, 40) });
   });
-  return { width, height, hub, veins };
+
+  // Lone Obstacles, off the grid's edge and never touching each other, cannot wall a vein in.
+  const obstacles: Tile[] = [];
+  const count = random.nextInt(6, 10);
+  while (obstacles.length < count) {
+    const tile = { x: random.nextInt(1, width - 2), y: random.nextInt(1, height - 2) };
+    const touching = obstacles.some(other => Math.abs(other.x - tile.x) <= 1 && Math.abs(other.y - tile.y) <= 1);
+    if (!taken.has(tile.y * width + tile.x) && !nearHub(tile) && !touching) obstacles.push(tile);
+  }
+  return { width, height, hub, veins, obstacles };
 }
 
-interface Extractor { kind: "extractor"; dir: Dir; progress: number; output: Item | null }
+/** A building that pushes Items out. `waited` counts the ticks its Item has been ready with nowhere to go. */
+interface Pusher { dir: Dir; waited: number }
+interface Extractor extends Pusher { kind: "extractor"; progress: number; output: Item | null }
 /** `entered` is the direction the item was travelling when it came onto the Belt. */
-interface Belt { kind: "belt"; dir: Dir; item: Item | null; progress: number; entered: Dir }
+interface Belt extends Pusher { kind: "belt"; item: Item | null; progress: number; entered: Dir }
 /** `turn` is the side, counted clockwise from its left, that gets the next item. */
-interface Splitter { kind: "splitter"; dir: Dir; item: Item | null; progress: number; turn: number }
-/** `progress` counts ticks into the current craft, which began when the input was consumed. */
-interface Processor {
+interface Splitter extends Pusher { kind: "splitter"; item: Item | null; progress: number; turn: number }
+/** `progress` counts work into the current craft, which began when the input was consumed. */
+interface Processor extends Pusher {
   kind: "processor";
-  dir: Dir;
   recipe: RecipeId;
   stock: Partial<Record<Item, number>>;
   crafting: boolean;
   progress: number;
   output: Item | null;
 }
-/** Placeable from the palette. Its boost to neighbouring buildings arrives with the later Contracts. */
-interface Beacon { kind: "beacon"; dir: Dir }
+/** `fuel` is the Coal waiting in the tank and `burning` the ticks left on the Coal alight. Its `dir` changes nothing. */
+interface Beacon { kind: "beacon"; dir: Dir; fuel: number; burning: number }
 export type Building = Extractor | Belt | Splitter | Processor | Beacon;
 export type BuildingKind = Building["kind"];
 
@@ -96,48 +109,92 @@ export interface Run {
   hub: Tile;
   /** Indexed by `y * width + x`, like `buildings`. */
   veins: (Vein | null)[];
+  obstacles: boolean[];
   buildings: (Building | null)[];
+  contracts: readonly Contract[];
+  /** Index into `contracts` of the Contract the Hub is counting toward. */
+  contract: number;
+  /** The tick the current Contract began. Its deadline counts from here. */
+  contractStart: number;
+  /** What the Hub has counted toward the current Contract. */
+  counted: Partial<Record<Item, number>>;
+  /** Every Item the Hub has taken this Run, counted or not. */
   delivered: Partial<Record<Item, number>>;
-  /** Fixed 1/60 s steps simulated so far. The clock stops when the Run completes. */
+  /** The Hub's latest delivery: when it landed and whether the Contract counted it. */
+  hubTook: { tick: number; counted: boolean } | null;
+  /** Fixed steps simulated so far. The clock stops when the Run ends. */
   tick: number;
-  status: "running" | "complete";
+  /** A Run is lost when a Contract falls due unfilled or the ore left cannot cover the Contracts. */
+  status: "running" | "victory" | "timeout" | "exhausted";
+  /** Ore the Seed laid in the veins, which the scorecard measures what is left against. */
+  oreLaid: number;
+  /** Set when ore leaves the Run for good, so the next step checks what is left against the Contracts. */
+  oreSpent: boolean;
   /** Tile indices in the sequence buildings step. Cleared whenever the layout changes. */
   stepOrder: number[] | null;
 }
 
-export const extractTicks = ticksPerSecond;
+export const extractTicks = stepsPerSecond;
 export const beltTicks = 15;
 
-interface Recipe { inputs: Partial<Record<Item, number>>; output: Item; ticks: number }
-export type RecipeId = "iron-plate";
+/** Each Recipe is keyed by the Item it crafts. */
+export interface Recipe { inputs: Partial<Record<Item, number>>; ticks: number }
 export const recipes: Record<RecipeId, Recipe> = {
-  "iron-plate": { inputs: { "iron-ore": 1 }, output: "iron-plate", ticks: 90 },
+  "iron-plate": { inputs: { "iron-ore": 1 }, ticks: 90 },
+  "copper-wire": { inputs: { "copper-ore": 1 }, ticks: 60 },
+  circuit: { inputs: { "iron-plate": 1, "copper-wire": 2 }, ticks: 120 },
+  "power-core": { inputs: { circuit: 1, "iron-plate": 1, coal: 2 }, ticks: 180 },
 };
-export const contract: { title: string; item: Item; quota: number } = {
-  title: "Contract 1",
-  item: "iron-plate",
-  quota: 24,
-};
+export const recipeIds = Object.keys(recipes) as RecipeId[];
 
-/** How many of the Contract's item the Hub has taken so far. */
-export const contractProgress = (run: Run) => run.delivered[contract.item] ?? 0;
+/** `seconds` is how long the Hub has to fill every quota, counted from when the Contract begins. */
+export interface Contract { title: string; quotas: Partial<Record<Item, number>>; seconds: number }
+export const contracts: readonly Contract[] = [
+  { title: "Contract 1", quotas: { "iron-plate": 24 }, seconds: 150 },
+  { title: "Contract 2", quotas: { "copper-wire": 12, circuit: 6 }, seconds: 210 },
+  { title: "Contract 3", quotas: { "power-core": 6 }, seconds: 240 },
+];
+
+export const currentContract = (run: Run) => run.contracts[run.contract];
+/** Ticks until the current Contract falls due. */
+export const ticksLeft = (run: Run) => run.contractStart + currentContract(run).seconds * stepsPerSecond - run.tick;
+
+/**
+ * A lit Overclock Beacon multiplies the work rate of every Extractor and Processor within `radius` tiles,
+ * diagonals included. It burns one Coal from its tank every `burnTicks`, whether or not they have work.
+ */
+export const overclock = { radius: 1, multiplier: 2, fuel: "coal" as Item, burnTicks: 4 * stepsPerSecond, tank: 3 };
+
+/** An Item ready to leave reads as congested, and then as stalled, once it has waited this many ticks. */
+const congestedTicks = stepsPerSecond / 2;
+const stalledTicks = 4 * stepsPerSecond;
 
 /** A Processor holds this many crafts' worth of each input before it turns more away. */
 const stockedCrafts = 2;
 
-export function createRun(map: GameMap): Run {
+export function createRun(map: GameMap, contractSet: readonly Contract[] = contracts): Run {
   const tiles = map.width * map.height;
   const veins: (Vein | null)[] = Array(tiles).fill(null);
   for (const vein of map.veins) veins[vein.y * map.width + vein.x] = { ...vein };
+  const obstacles: boolean[] = Array(tiles).fill(false);
+  for (const obstacle of map.obstacles) obstacles[obstacle.y * map.width + obstacle.x] = true;
   return {
     width: map.width,
     height: map.height,
     hub: { ...map.hub },
     veins,
+    obstacles,
     buildings: Array(tiles).fill(null),
+    contracts: contractSet,
+    contract: 0,
+    contractStart: 0,
+    counted: {},
     delivered: {},
+    hubTook: null,
     tick: 0,
     status: "running",
+    oreLaid: map.veins.reduce((sum, vein) => sum + vein.amount, 0),
+    oreSpent: true,
     stepOrder: null,
   };
 }
@@ -156,6 +213,7 @@ function neighbor(run: Run, index: number, dir: Dir) {
 
 export const veinAt = (run: Run, tile: Tile) => run.veins[indexOf(run, tile)] ?? null;
 export const buildingAt = (run: Run, tile: Tile) => run.buildings[indexOf(run, tile)] ?? null;
+export const isObstacle = (run: Run, tile: Tile) => run.obstacles[indexOf(run, tile)] ?? false;
 
 export function onHub(run: Run, { x, y }: Tile) {
   return x >= run.hub.x && x < run.hub.x + hubSize && y >= run.hub.y && y < run.hub.y + hubSize;
@@ -165,24 +223,38 @@ export function onHub(run: Run, { x, y }: Tile) {
 export const turned = (dir: Dir, quarterTurns: number) => dirs[(dirs.indexOf(dir) + quarterTurns) % 4];
 export const opposite = (dir: Dir) => turned(dir, 2);
 
-const create: { [Kind in BuildingKind]: (dir: Dir) => Extract<Building, { kind: Kind }> } = {
-  extractor: dir => ({ kind: "extractor", dir, progress: 0, output: null }),
-  belt: dir => ({ kind: "belt", dir, item: null, progress: 0, entered: dir }),
-  splitter: dir => ({ kind: "splitter", dir, item: null, progress: 0, turn: 0 }),
-  processor: dir => ({ kind: "processor", dir, recipe: "iron-plate", stock: {}, crafting: false, progress: 0, output: null }),
-  beacon: dir => ({ kind: "beacon", dir }),
+const create: { [Kind in BuildingKind]: (dir: Dir, recipe: RecipeId) => Extract<Building, { kind: Kind }> } = {
+  extractor: dir => ({ kind: "extractor", dir, waited: 0, progress: 0, output: null }),
+  belt: dir => ({ kind: "belt", dir, waited: 0, item: null, progress: 0, entered: dir }),
+  splitter: dir => ({ kind: "splitter", dir, waited: 0, item: null, progress: 0, turn: 0 }),
+  processor: (dir, recipe) => ({
+    kind: "processor", dir, waited: 0, recipe, stock: {}, crafting: false, progress: 0, output: null,
+  }),
+  beacon: dir => ({ kind: "beacon", dir, fuel: 0, burning: 0 }),
 };
 
 export function canPlace(run: Run, kind: BuildingKind, tile: Tile) {
   const index = indexOf(run, tile);
-  if (index < 0 || onHub(run, tile) || run.buildings[index]) return false;
+  if (index < 0 || onHub(run, tile) || run.obstacles[index] || run.buildings[index]) return false;
   return kind !== "extractor" || run.veins[index] !== null;
 }
 
-export function place(run: Run, kind: BuildingKind, tile: Tile, dir: Dir) {
+/** `recipe` is what a Processor crafts. The other buildings ignore it. */
+export function place(run: Run, kind: BuildingKind, tile: Tile, dir: Dir, recipe: RecipeId = "iron-plate") {
   if (!canPlace(run, kind, tile)) return false;
-  run.buildings[indexOf(run, tile)] = create[kind](dir);
+  run.buildings[indexOf(run, tile)] = create[kind](dir, recipe);
   run.stepOrder = null;
+  return true;
+}
+
+/** Refits the Processor on a tile for another Recipe. It starts empty, so whatever it held is lost. */
+export function setRecipe(run: Run, tile: Tile, recipe: RecipeId) {
+  const index = indexOf(run, tile);
+  const building = run.buildings[index];
+  if (building?.kind !== "processor") return false;
+  if (building.recipe === recipe) return true;
+  run.buildings[index] = create.processor(building.dir, recipe);
+  run.oreSpent = true;
   return true;
 }
 
@@ -199,6 +271,7 @@ export function demolish(run: Run, tile: Tile) {
   if (!run.buildings[index]) return false;
   run.buildings[index] = null;
   run.stepOrder = null;
+  run.oreSpent = true;
   return true;
 }
 
@@ -242,18 +315,60 @@ function computeStepOrder(run: Run) {
   return order;
 }
 
+/** Whether a lit Overclock Beacon reaches the tile. */
+export function boosted(run: Run, { x, y }: Tile) {
+  for (let dy = -overclock.radius; dy <= overclock.radius; dy++) {
+    for (let dx = -overclock.radius; dx <= overclock.radius; dx++) {
+      const building = buildingAt(run, { x: x + dx, y: y + dy });
+      if (building?.kind === "beacon" && building.burning > 0) return true;
+    }
+  }
+  return false;
+}
+
+/** How much work an Extractor or Processor at an index does in a tick. */
+const workRate = (run: Run, index: number) => boosted(run, tileAt(run, index)) ? overclock.multiplier : 1;
+
+/** How long the Item a building is trying to hand on has been held up. */
+export function congestion(building: Building) {
+  if (building.kind === "beacon" || building.waited < congestedTicks) return "clear";
+  return building.waited < stalledTicks ? "congested" : "stalled";
+}
+
+/** The Hub takes every Item, and counts it only while the current Contract still wants more of it. */
+function deliver(run: Run, item: Item) {
+  run.delivered[item] = (run.delivered[item] ?? 0) + 1;
+  const { quotas } = currentContract(run);
+  const counted = run.counted[item] ?? 0;
+  const wanted = counted < (quotas[item] ?? 0);
+  run.hubTook = { tick: run.tick, counted: wanted };
+  if (!wanted) {
+    run.oreSpent = true;
+    return;
+  }
+  run.counted[item] = counted + 1;
+  const filled = (Object.entries(quotas) as [Item, number][]).every(([wanted, quota]) => (run.counted[wanted] ?? 0) >= quota);
+  if (!filled) return;
+  if (run.contract === run.contracts.length - 1) {
+    run.status = "victory";
+    return;
+  }
+  run.contract++;
+  run.contractStart = run.tick;
+  run.counted = {};
+}
+
 /** Hands an item to whatever lies `dir` of the tile and reports whether it was taken. */
 function offer(run: Run, from: number, dir: Dir, item: Item) {
   const to = neighbor(run, from, dir);
   if (to < 0) return false;
   if (onHub(run, tileAt(run, to))) {
-    const count = run.delivered[item] = (run.delivered[item] ?? 0) + 1;
-    if (item === contract.item && count >= contract.quota) run.status = "complete";
+    deliver(run, item);
     return true;
   }
   const target = run.buildings[to];
-  // Nothing enters a building through the face it pushes out of.
-  if (!target || target.dir === opposite(dir)) return false;
+  // Nothing enters a building through a face it pushes out of.
+  if (!target || outputs(target).includes(opposite(dir))) return false;
   switch (target.kind) {
     case "belt":
       if (target.item) return false;
@@ -271,9 +386,22 @@ function offer(run: Run, from: number, dir: Dir, item: Item) {
       target.stock[item] = held + 1;
       return true;
     }
+    case "beacon":
+      if (item !== overclock.fuel || target.fuel >= overclock.tank) return false;
+      target.fuel++;
+      // Coal in the tank will burn, so the Contracts can no longer count on it.
+      run.oreSpent = true;
+      return true;
     default:
       return false;
   }
+}
+
+/** Offers the Item at a building's exit to the tile `dir` of it, and counts the ticks it has been turned away. */
+function push(run: Run, from: number, building: Pusher, dir: Dir, item: Item) {
+  const taken = offer(run, from, dir, item);
+  building.waited = taken ? 0 : building.waited + 1;
+  return taken;
 }
 
 function stepProcessor(run: Run, index: number, processor: Processor) {
@@ -284,17 +412,97 @@ function stepProcessor(run: Run, index: number, processor: Processor) {
     processor.crafting = true;
     processor.progress = 0;
   }
-  if (processor.crafting && processor.progress < recipe.ticks) processor.progress++;
+  if (processor.crafting) processor.progress += workRate(run, index);
   if (processor.crafting && processor.progress >= recipe.ticks && !processor.output) {
     processor.crafting = false;
-    processor.output = recipe.output;
+    processor.output = processor.recipe;
   }
-  if (processor.output && offer(run, index, processor.dir, processor.output)) processor.output = null;
+  if (processor.output && push(run, index, processor, processor.dir, processor.output)) processor.output = null;
+}
+
+type OreCount = Record<Ore, number>;
+const noOre = (): OreCount => ({ "iron-ore": 0, "copper-ore": 0, coal: 0 });
+
+function addOre(total: OreCount, ore: OreCount, times: number) {
+  for (const kind of Object.keys(ore) as Ore[]) total[kind] += ore[kind] * times;
+}
+
+const oreCosts = new Map<Item, OreCount>();
+/** The ore that goes into one of an Item, traced back through its Recipe. */
+function oreCost(item: Item): OreCount {
+  let cost = oreCosts.get(item);
+  if (cost) return cost;
+  cost = noOre();
+  if (item in recipes) {
+    for (const [input, count] of Object.entries(recipes[item as RecipeId].inputs) as [Item, number][]) {
+      addOre(cost, oreCost(input), count);
+    }
+  } else {
+    cost[item as Ore] = 1;
+  }
+  oreCosts.set(item, cost);
+  return cost;
+}
+
+/** The Items a building holds, each with how many of it. */
+function held(building: Building): [Item, number][] {
+  switch (building.kind) {
+    case "extractor":
+      return building.output ? [[building.output, 1]] : [];
+    case "belt":
+    case "splitter":
+      return building.item ? [[building.item, 1]] : [];
+    case "processor": {
+      const items = Object.entries(building.stock) as [Item, number][];
+      // A craft under way has consumed its inputs, which are worth the Item they are becoming.
+      const crafted = Number(building.crafting) + Number(building.output !== null);
+      if (crafted) items.push([building.recipe, crafted]);
+      return items;
+    }
+    case "beacon":
+      return [];
+  }
+}
+
+/** Whether the ore in the veins and in the factory can still fill this Contract and every later one. */
+function canFillContracts(run: Run) {
+  const needed = noOre();
+  run.contracts.slice(run.contract).forEach((contract, ahead) => {
+    for (const [item, quota] of Object.entries(contract.quotas) as [Item, number][]) {
+      addOre(needed, oreCost(item), quota - (ahead === 0 ? run.counted[item] ?? 0 : 0));
+    }
+  });
+  const left = noOre();
+  for (const vein of run.veins) if (vein) left[vein.ore] += vein.amount;
+  for (const building of run.buildings) {
+    if (building) for (const [item, count] of held(building)) addOre(left, oreCost(item), count);
+  }
+  return (Object.keys(needed) as Ore[]).every(ore => left[ore] >= needed[ore]);
 }
 
 export function step(run: Run) {
   if (run.status !== "running") return;
   run.tick++;
+  stepBuildings(run);
+  if (run.status !== "running") return;
+  if (run.oreSpent) {
+    run.oreSpent = false;
+    if (!canFillContracts(run)) run.status = "exhausted";
+  }
+  if (run.status === "running" && ticksLeft(run) <= 0) run.status = "timeout";
+}
+
+/** How a Run is scored: Contracts cleared, simulated seconds played and the share of the Seed's ore still in the veins. */
+export function scorecard(run: Run) {
+  const oreLeft = run.veins.reduce((sum, vein) => sum + (vein?.amount ?? 0), 0);
+  return {
+    cleared: run.status === "victory" ? run.contracts.length : run.contract,
+    seconds: run.tick / stepsPerSecond,
+    oreLeft: run.oreLaid ? oreLeft / run.oreLaid : 0,
+  };
+}
+
+function stepBuildings(run: Run) {
   run.stepOrder ??= computeStepOrder(run);
   for (const index of run.stepOrder) {
     if (run.status !== "running") return;
@@ -302,37 +510,42 @@ export function step(run: Run) {
     switch (building.kind) {
       case "extractor": {
         const vein = run.veins[index]!;
-        if (!building.output && vein.amount > 0 && ++building.progress >= extractTicks) {
+        if (!building.output && vein.amount > 0 && (building.progress += workRate(run, index)) >= extractTicks) {
           vein.amount--;
           building.progress = 0;
           building.output = vein.ore;
         }
-        if (building.output && offer(run, index, building.dir, building.output)) building.output = null;
+        if (building.output && push(run, index, building, building.dir, building.output)) building.output = null;
         break;
       }
       case "belt":
         if (!building.item) break;
         if (building.progress < beltTicks) building.progress++;
-        if (building.progress >= beltTicks && offer(run, index, building.dir, building.item)) building.item = null;
+        if (building.progress >= beltTicks && push(run, index, building, building.dir, building.item)) building.item = null;
         break;
       case "splitter": {
         if (!building.item) break;
         if (building.progress < beltTicks) building.progress++;
         if (building.progress < beltTicks) break;
         const sides = outputs(building);
-        for (let i = 0; i < sides.length; i++) {
+        for (let i = 0; i < sides.length && building.item; i++) {
           const side = (building.turn + i) % sides.length;
           if (!offer(run, index, sides[side], building.item)) continue;
           building.item = null;
           building.turn = (side + 1) % sides.length;
-          break;
         }
+        building.waited = building.item ? building.waited + 1 : 0;
         break;
       }
       case "processor":
         stepProcessor(run, index, building);
         break;
       case "beacon":
+        if (building.burning > 0) building.burning--;
+        if (building.burning === 0 && building.fuel > 0) {
+          building.fuel--;
+          building.burning = overclock.burnTicks;
+        }
         break;
     }
   }

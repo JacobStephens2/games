@@ -5,11 +5,11 @@ A 2D factory-throughput **Genre Slice** where a **Run** routes finite ore from *
 ## Language
 
 **Item**:
-One unit carried between buildings: an ore mined from an **Ore Vein**, or something a **Processor** crafted from ore, such as an Iron Plate.
+One unit carried between buildings: an ore mined from an **Ore Vein**, or something a **Processor** crafted, such as an Iron Plate or a Circuit.
 _Avoid_: Resource, good, unit, product
 
 **Recipe**:
-The inputs a **Processor** consumes, the **Item** it crafts from them and how long the craft takes.
+The inputs a **Processor** consumes, the **Item** it crafts from them and how long the craft takes. The four Recipes are Iron Plate, Copper Wire, Circuit and Power Core.
 _Avoid_: Blueprint, formula, conversion
 
 **Hub**:
@@ -19,6 +19,10 @@ _Avoid_: Base, core, depot, sink
 **Ore Vein**:
 A grid tile holding a finite count of Iron Ore, Copper Ore or Coal, laid out by the **Seed**.
 _Avoid_: Deposit, node, patch, resource tile
+
+**Obstacle**:
+A grid tile nothing can be built on, laid out by the **Seed**.
+_Avoid_: Rock, boulder, wall, hazard
 
 **Extractor**:
 A building placed on an **Ore Vein** that mines one ore at a time and pushes it out of the side it faces.
@@ -37,9 +41,17 @@ A building that consumes its **Recipe**'s inputs and pushes the crafted **Item**
 _Avoid_: Smelter, furnace, assembler, factory
 
 **Overclock Beacon**:
-A building that boosts the **Extractors** and **Processors** beside it.
+A building that burns Coal to double the pace of the **Extractors** and **Processors** on the eight tiles around it. It burns one Coal every four seconds while lit, whether or not they have work.
 _Avoid_: Booster, accelerator, tower
 
+**Stalled**:
+How a building reads once the **Item** at its exit has waited four seconds for the next building to take it. After half a second it reads as congested.
+_Avoid_: Jammed, blocked, clogged
+
 **Contract**:
-A quota of crafted **Items** that the **Hub** must receive. Clearing the last Contract completes the **Run**.
+A quota of crafted **Items** that the **Hub** must receive before the Contract's deadline. A **Run** has three: Iron Plates, then Copper Wire and Circuits, then Power Cores. Clearing the last one ends the **Run** in Victory. The **Run** is lost out of time when a Contract falls due unfilled, and out of ore when the veins and the factory can no longer cover the Contracts.
 _Avoid_: Order, quest, objective, level
+
+**Scorecard**:
+How an ended **Run** is measured: Contracts cleared, simulated time played and the share of the **Seed**'s ore still in the veins.
+_Avoid_: Score, rating, grade

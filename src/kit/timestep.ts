@@ -1,4 +1,5 @@
-const stepsPerSecond = 60;
+/** Fixed simulation steps in a second. A Genre Slice counts its ticks against this. */
+export const stepsPerSecond = 60;
 const maxFrameSeconds = 0.25;
 
 export function createStepper(step: (dt: number) => void) {
