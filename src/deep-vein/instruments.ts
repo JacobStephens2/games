@@ -1,4 +1,4 @@
-import { fullStamina, nearbyVein, type Run } from "./run";
+import { fullStamina, nearbyVein, veinCount, type Run } from "./run";
 import { distance } from "./cavern";
 import { maxShield, ticksPerSecond, urgentTicks, weapons } from "./rules";
 
@@ -38,10 +38,6 @@ export function instruments() {
       <g id="markers">${veins.join("")}</g>
       <g id="swarm" fill="#ff694f" stroke="#311222" stroke-width=".45"></g>
       <path id="position" fill="white" stroke="#051423" stroke-width=".6" d="M0 -4 2.5 3 0 2 -2.5 3Z"/>`;
-  }
-
-  function veinCount({ progress }: Run) {
-    return `${progress.filter(value => value === 1).length} / ${progress.length}`;
   }
 
   function update(run: Run) {
@@ -84,5 +80,5 @@ export function instruments() {
     reload.textContent = run.reload ? "Reloading" : active.ammo ? "" : active.reserve ? "R · Reload" : "Empty · Swap";
   }
 
-  return { chart, update, veinCount };
+  return { chart, update };
 }

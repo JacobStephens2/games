@@ -91,7 +91,7 @@ function approach(run: Run, enemy: Enemy, target: Point, speed: number) {
 }
 
 function pursue(run: Run, enemy: Enemy) {
-  const speed = enemy.kind === "Runner" ? 5 : 3;
+  const speed = bodies[enemy.kind].speed;
   if (canReach(run, enemy, bodies[enemy.kind].radius) && approach(run, enemy, run.player, speed)) {
     enemy.path = [];
     return;
@@ -154,12 +154,12 @@ function attack(run: Run) {
   }
 }
 
-export function updateSwarm(run: Run, kills: number) {
+export function updateSwarm(run: Run, newKills: number) {
   const { player } = run;
   const before = player.health + player.shield;
   if (!run.hitstop) attack(run);
   const nearby = run.enemies.filter(enemy => distance(enemy, player) < 7).length;
-  const pressure = nearby * 0.35 + kills * 18 + 2 * (before - player.health - player.shield);
+  const pressure = nearby * 0.35 + newKills * 18 + 2 * (before - player.health - player.shield);
   run.director = stepDirector(run.director, pressure, run.extraction);
   if (run.director.spawn && run.enemies.length < 18) spawn(run, run.director.spawn);
 }

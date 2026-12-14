@@ -135,20 +135,43 @@ test("Deep Vein mines with E and turns with mouse look", async ({ page, hasTouch
   test.setTimeout(60000);
   const marker = () => page.locator("#position").getAttribute("transform");
   const rotation = transform => Number(/rotate\((-?[\d.]+)\)/.exec(transform)[1]);
-  await page.goto(`${origin}deep-vein/?seed=quartz`);
+  await page.goto(`${origin}deep-vein/?seed=seed-30`);
   await page.getByRole("button", { name: "Enter cavern" }).click();
   await expect.poll(() => page.evaluate(() => document.pointerLockElement === document.querySelector("canvas"))).toBe(true);
   await expect(page.getByRole("status", { name: "Ammo" })).toHaveText("24");
 
-  // On quartz, the entry Core Vein lies diagonally ahead to the right.
-  await page.keyboard.down("w");
-  await page.keyboard.down("d");
+  // Core Veins sit in outer chambers, so steer by the map: read the player
+  // and vein markers, then hold the WASD keys that close the gap. Key
+  // commands are slow enough that one blind diagonal would drift off line.
+  const point = transform => transform.match(/-?[\d.]+/g).slice(0, 2).map(Number);
+  const veins = await page.locator("#markers path").evaluateAll(nodes =>
+    nodes.map(node => node.getAttribute("transform")));
+  const [tx, tz] = veins.map(point).sort((a, b) =>
+    Math.hypot(a[0], a[1] - 5) - Math.hypot(b[0], b[1] - 5))[0];
+  const held = new Set();
+  const steer = async (want) => {
+    for (const key of ["w", "a", "s", "d"]) {
+      if (want.has(key) === held.has(key)) continue;
+      if (want.has(key)) { await page.keyboard.down(key); held.add(key); }
+      else { await page.keyboard.up(key); held.delete(key); }
+    }
+  };
+  for (let i = 0; i < 80; i++) {
+    const [x, z] = point(await marker());
+    if (Math.hypot(tx - x, tz - z) < 1.8 && await page.locator("#mining").isVisible()) break;
+    const want = new Set();
+    if (tz - z < -0.25) want.add("w");
+    if (tz - z > 0.25) want.add("s");
+    if (tx - x < -0.25) want.add("a");
+    if (tx - x > 0.25) want.add("d");
+    await steer(want);
+    await page.waitForTimeout(200);
+  }
   await expect(page.locator("#mining")).toBeVisible({ timeout: 15000 });
-  await page.keyboard.up("d");
-  await page.keyboard.up("w");
   await page.keyboard.down("e");
   await expect(page.locator("#count")).toHaveText("1 / 4", { timeout: 15000 });
   await page.keyboard.up("e");
+  await steer(new Set());
 
   await page.mouse.move(640, 400);
   const before = rotation(await marker());

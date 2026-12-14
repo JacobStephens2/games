@@ -123,7 +123,10 @@ test("the fourth Core Vein starts a full minute to reach the Drop Pod and freeze
   expect(sprint.progress).toEqual([1, 1, 1, 1]);
   expect(sprint.extraction).toBe(3600);
   expect(sprint.result).toBeNull();
-  const escaped = advance(sprint, 300, { forward: 1, sprint: true });
+  // Core Veins sit in outer chambers, so start the escape leg at the entry,
+  // which has the straight tunnel to the Drop Pod this sprint follows.
+  const atEntry = { ...sprint, player: { ...sprint.player, x: 0, z: 5, yaw: 0 } };
+  const escaped = advance(atEntry, 300, { forward: 1, sprint: true });
   expect(escaped.result).toBe("Extracted");
   expect(escaped.extraction).toBeGreaterThan(0);
   expect(advance(escaped, 2, input)).toEqual(escaped);
@@ -262,6 +265,14 @@ test("a Charger keeps its whole collider clear of the Drop Pod", () => {
     const enemy = run.enemies[0];
     expect(clear(run, enemy.x, enemy.z, bodies.Charger.radius)).toBe(true);
   }
+});
+
+test("firing forward does not hit an enemy standing behind the player", () => {
+  const run = createRun("mica");
+  // Player at (0,5), yaw 0 aims toward -z. Enemy behind at z=5.4 (0.4 <= radius 0.52).
+  run.enemies.push(createEnemy("Runner", { x: 0, z: 5.4 }));
+  const shot = stepRun(run, { fire: true });
+  expect(shot.enemies[0].health).toBe(run.enemies[0].health);
 });
 
 test("stepRun does not share mining progress with the previous Run", () => {

@@ -14,7 +14,8 @@ export interface Input {
   flare?: boolean;
   fire?: boolean;
   reload?: boolean;
-  weapon?: Weapon | "swap";
+  weapon?: Weapon;
+  swapWeapon?: boolean;
 }
 
 export const fullStamina = 180;
@@ -73,6 +74,10 @@ function move(run: Run, input: Input) {
 
 export function nearbyVein({ cave, player, progress }: Run) {
   return cave.veins.findIndex((vein, i) => progress[i] < 1 && distance(player, vein) <= 2.8);
+}
+
+export function veinCount({ progress }: Run) {
+  return `${progress.filter(value => value === 1).length} / ${progress.length}`;
 }
 
 function fly(run: Run, flare: Flare): Flare {

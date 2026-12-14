@@ -49,10 +49,7 @@ export function createCavern(seed: string) {
     const spoke = i === 1 || i === count || random.nextFloat() < 0.45;
     tunnels.push([spoke ? 1 : i, i + 1]);
   }
-  const veins = [
-    { x: random.range(2.2, 3.6), z: random.range(-1, 1) },
-    ...random.shuffle(rooms.slice(2)).slice(0, 3).map(room => ({ ...room })),
-  ];
+  const veins = random.shuffle(rooms.slice(2)).slice(0, 4).map(room => ({ ...room }));
   // Carve once. The mesh, collisions and projectiles all use the same floor.
   const floor = new Map<string, Point>();
   function carve(centerX: number, centerZ: number, radius: number) {

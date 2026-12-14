@@ -3,7 +3,7 @@ import { mountShareCard } from "../kit/share";
 import { createStepper } from "../kit/timestep";
 import { controls, graphicsInterrupted } from "./controls";
 import { instruments } from "./instruments";
-import { createRun, stepRun, type Run } from "./run";
+import { createRun, stepRun, veinCount, type Run } from "./run";
 import { extractionTicks, ticksPerSecond, urgentTicks } from "./rules";
 import "./style.css";
 
@@ -91,7 +91,7 @@ if (unsupported) {
     run = next;
   }
 
-  function scorecard(result: string) {
+  function showCompletedRun(result: NonNullable<Run["result"]>) {
     document.querySelector("#phase")!.textContent = "Run complete";
     document.querySelector<HTMLElement>("#brief")!.hidden = true;
     document.querySelector<HTMLElement>("#controls")!.hidden = true;
@@ -99,7 +99,7 @@ if (unsupported) {
     complete.querySelector("h2")!.textContent = result;
     const time = run.extraction === null ? "—" : `${((extractionTicks - run.extraction) / ticksPerSecond).toFixed(1)}s`;
     const stats = [
-      ["Core Veins", panels.veinCount(run)],
+      ["Core Veins", veinCount(run)],
       ["Kills", String(run.kills)],
       ["Extraction time", time],
     ];
@@ -117,7 +117,7 @@ if (unsupported) {
     previous = now;
     if (run.result) {
       input.pause();
-      scorecard(run.result);
+      showCompletedRun(run.result);
       return;
     }
     panels.update(run);

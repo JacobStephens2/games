@@ -135,7 +135,7 @@ export function controls(canvas: HTMLCanvasElement, onPlay: (playing: boolean) =
   document.addEventListener("wheel", event => {
     if (!playing || !event.deltaY) return;
     event.preventDefault();
-    pending.weapon = "swap";
+    pending.swapWeapon = true;
   }, { passive: false });
 
   function read(): Input {

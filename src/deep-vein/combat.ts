@@ -25,7 +25,10 @@ function trace(run: Run, direction: Position): Position {
     for (const enemy of run.enemies) {
       const body = bodies[enemy.kind];
       if (enemy.health <= 0 || y > body.height || distance({ x, z }, enemy) > body.radius) continue;
-      enemy.health -= (run.weapon === "carbine" ? 25 : 14) * (1 - body.armor);
+      // The first sample is the player's centre, so require the enemy centre
+      // to be in front of the aim or a point-blank enemy behind is hit.
+      if ((enemy.x - run.player.x) * direction.x + (enemy.z - run.player.z) * direction.z <= 0) continue;
+      enemy.health -= weapons[run.weapon].damage * (1 - body.armor);
       enemy.flash = 8;
       run.hitstop = 3;
       if (enemy.health <= 0) {
@@ -56,8 +59,9 @@ export function collectShards(run: Run) {
 }
 
 export function updateWeapon(run: Run, input: Input) {
-  if (input.weapon && input.weapon !== run.weapon) {
-    run.weapon = input.weapon === "swap" ? (run.weapon === "carbine" ? "scattergun" : "carbine") : input.weapon;
+  const requested = input.weapon ?? (input.swapWeapon ? (run.weapon === "carbine" ? "scattergun" : "carbine") : undefined);
+  if (requested && requested !== run.weapon) {
+    run.weapon = requested;
     run.reload = run.flash = 0;
   }
   if (run.flash) run.flash--;
@@ -68,7 +72,7 @@ export function updateWeapon(run: Run, input: Input) {
   }
 
   const gun = run.weapons[run.weapon];
-  const { capacity, cooldown } = weapons[run.weapon];
+  const { capacity, cooldown, pellets, spreadYaw, spreadPitch } = weapons[run.weapon];
   if (run.reload) {
     if (--run.reload === 0) {
       const rounds = Math.min(capacity - gun.ammo, gun.reserve);
@@ -82,14 +86,12 @@ export function updateWeapon(run: Run, input: Input) {
     gun.cooldown = cooldown;
     run.flash = 5;
     run.impacts = [trace(run, aim(run.player))];
-    if (run.weapon === "scattergun") {
-      for (let i = 0; i < 8; i++) {
-        const angle = Math.PI * i / 4;
-        run.impacts.push(trace(run, aim({
-          yaw: run.player.yaw + Math.cos(angle) * 0.135,
-          pitch: run.player.pitch + Math.sin(angle) * 0.1,
-        })));
-      }
+    for (let i = 0; i < pellets - 1; i++) {
+      const angle = 2 * Math.PI * i / (pellets - 1);
+      run.impacts.push(trace(run, aim({
+        yaw: run.player.yaw + Math.cos(angle) * spreadYaw,
+        pitch: run.player.pitch + Math.sin(angle) * spreadPitch,
+      })));
     }
     run.enemies = run.enemies.filter(enemy => enemy.health > 0);
   }
