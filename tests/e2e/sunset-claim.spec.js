@@ -110,6 +110,8 @@ test("a seeded Run boots inside the viewport on a HiDPI canvas with 44px tiles a
 test("a short laptop window and a narrow phone keep the board and the tools in reach", async ({ page, island, hasTouch }) => {
   // Under the two-column breakpoint the board gives up width before it pushes past the fold.
   await page.setViewportSize(hasTouch ? { width: 360, height: 740 } : { width: 800, height: 600 });
+  // The frame resizes at once, and its ResizeObserver fits the canvas a frame later: measure the fitted board.
+  await expect.poll(() => island.canvas.evaluate(canvas => canvas.offsetWidth - canvas.parentElement.clientWidth)).toBe(0);
   const box = await island.canvas.boundingBox();
   expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize().height);
   expect(layoutFor(box.width).tile).toBeGreaterThanOrEqual(44);
