@@ -24,7 +24,7 @@ function audioBus() {
   };
 }
 
-test.each(["constructor", "resume"])("a refused AudioContext %s settles readiness and allows a retry", async failure => {
+test.each(["constructor", "resume"])("a refused AudioContext %s leaves the same stem player pending for the next gesture", async failure => {
   const bus = audioBus();
   let unavailable = true;
   const listeners: Record<string, (event: { isTrusted: boolean }) => void> = {};
@@ -43,19 +43,33 @@ test.each(["constructor", "resume"])("a refused AudioContext %s settles readines
   });
   vi.stubGlobal("document", {
     body: { append() {} },
+    addEventListener() {},
     createElement() { return { style: {}, addEventListener() {} }; },
   });
   const audio = mountAudio();
+  // The documented setup calls playMusic once, so that same player must
+  // survive a refused first unlock instead of needing a second call.
   const music = audio.playMusic(stems, "day");
   listeners.keydown({ isTrusted: true });
   const timeout = new Promise(resolve => setTimeout(() => resolve("pending"), 100));
-  expect(await Promise.race([music.ready, timeout])).toBe(false);
+  expect(await Promise.race([music.ready, timeout])).toBe("pending");
   expect(bus.sources()).toHaveLength(0);
 
   unavailable = false;
-  const retry = audio.playMusic(stems, "night");
   listeners.keydown({ isTrusted: true });
-  expect(await retry.ready).toBe(true);
+  expect(await music.ready).toBe(true);
+});
+
+test("stem readiness settles false when no AudioContext implementation exists", async () => {
+  vi.stubGlobal("PointerEvent", class {});
+  vi.stubGlobal("window", { addEventListener() {} });
+  vi.stubGlobal("document", {
+    body: { append() {} },
+    addEventListener() {},
+    createElement() { return { style: {}, addEventListener() {} }; },
+  });
+  const audio = mountAudio();
+  expect(await audio.playMusic(stems, "day").ready).toBe(false);
 });
 
 test("Adaptive Stems wait for unlock, then loop from a shared beat with the latest selection", async () => {
