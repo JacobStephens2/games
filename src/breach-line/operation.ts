@@ -32,7 +32,8 @@ export interface Scorecard {
   perks: PerkId[];
 }
 
-// Each Encounter and each Perk Draft draws from its own stream, so neither depends on how the last was played.
+// Each Encounter's terrain and each Perk Draft's offers draw from their own stream, so neither depends on how
+// the last Encounter was played. The swarm's opening Intents do: it reacts to where the surviving squad deploys.
 const encounterSeed = (seed: string, encounterNumber: number) => `${seed}#${encounterNumber}`;
 const draftSeed = (seed: string, encounterNumber: number) => `${seed}#draft-${encounterNumber}`;
 

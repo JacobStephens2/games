@@ -49,7 +49,7 @@ Taking back the latest move, available until an ability or End Turn commits it.
 _Avoid_: Rewind, take back, reset
 
 **Perk**:
-A squad upgrade that lasts the rest of the **Operation**. Each adds a fixed bonus to one stat or ability: push distance, Line Shot damage, ability range, move, HP or **Cover** charges.
+A lasting squad bonus, drafted between Encounters, that holds for the rest of the **Operation**. Each adds a fixed bonus to one stat or ability: push distance, Line Shot damage, ability range, move, HP or **Cover** charges.
 _Avoid_: Upgrade, power-up, relic, buff
 
 **Perk Draft**:
