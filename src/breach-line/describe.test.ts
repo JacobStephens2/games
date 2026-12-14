@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { describeEvents, describeTile, scorecardRows, summarizeEvents } from "./describe";
+import { describeEvents, describeTile, scorecardRows, shareMetrics, summarizeEvents } from "./describe";
 import {
   boardSize, endTurn, fullGridIntegrity, squadRoles, swarmRoles,
   type Direction, type Encounter, type SquadRole, type SwarmRole, type Terrain, type Tile,
@@ -94,6 +94,23 @@ test("the scorecard reads as labelled rows, for the result dialog and the Share 
   }).at(-1)).toEqual(["Perks", "None"]);
 });
 
+test("the Share Card leads with the result, then gives the scorecard a line per row", () => {
+  expect(shareMetrics({
+    outcome: "victory", encountersWon: 3, gridIntegrity: 4, turnsUsed: 13, neutralized: 11, swarmFaced: 12,
+    perks: ["extended-range", "servo-legs"],
+  })).toEqual([
+    "Victory", "Encounters won: 3/3", "Grid Integrity: 4/6", "Turns used: 13", "Swarm neutralized: 11/12",
+    "Perks: Extended Range, Servo Legs",
+  ]);
+  expect(shareMetrics({
+    outcome: "defeat", encountersWon: 1, gridIntegrity: 0, turnsUsed: 9, neutralized: 4, swarmFaced: 7,
+    perks: ["cover-charge"],
+  })).toEqual([
+    "Defeat", "Encounters won: 1/3", "Grid Integrity: 0/6", "Turns used: 9", "Swarm neutralized: 4/7",
+    "Perks: Cover Charge",
+  ]);
+});
+
 /**
  * One board that shows every sentence a tile can say. The Ram slams the Skitter into the pit before the
  * Skitter's turn comes, the Spitter has the Vanguard in line, a second Ram faces a Relay Node and a second
@@ -153,14 +170,14 @@ test("a squad unit's tile says whether it can still move or act, then what it st
   expect(describeTile(encounter, at(6, 4))).toBe("Vanguard, 5 HP. Ready.");
   expect(describeTile(encounter, at(5, 7))).toBe("Marksman, 3 HP. Has moved and can still act.");
   expect(describeTile(encounter, at(4, 7)))
-    .toBe("Tactician, 3 HP. Has acted this turn. High ground: climbing costs 2 and pushes cannot go up it.");
+    .toBe("Tactician, 3 HP. Has acted this turn. High ground: climbing costs 2, and no push or Pull goes up it.");
 });
 
 test("an empty tile says what the ground or the thing built on it does", () => {
   const encounter = scene();
   expect(describeTile(encounter, at(0, 6))).toBe("Relay Node. Every hit on it costs 1 Grid Integrity.");
   expect(describeTile(encounter, at(2, 5))).toBe("Cover, 2 HP. Blocks moves, pushes and shots.");
-  expect(describeTile(encounter, at(4, 2))).toBe("Pit: neutralizes any unit pushed in.");
+  expect(describeTile(encounter, at(4, 2))).toBe("Pit: neutralizes any unit pushed or pulled in.");
   expect(describeTile(encounter, at(5, 5))).toBe("Fire: burns 1 when a unit lands in it.");
   expect(describeTile(encounter, at(0, 0))).toBe("Open ground.");
 });

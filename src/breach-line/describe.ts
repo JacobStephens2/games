@@ -1,9 +1,9 @@
 import {
-  attackOf, forecastIntents, fullGridIntegrity, nameOf, terrainAt, unitAt,
+  attackOf, distance, forecastIntents, fullGridIntegrity, isShove, nameOf, terrainAt, unitAt,
   type Encounter, type EncounterEvent, type Tile,
 } from "./encounter";
 import { encounterCount, type Scorecard } from "./operation";
-import { perks } from "./perks";
+import { perkNames } from "./perks";
 
 /** Joins the sentences that have something to say into one status line. */
 export const sentences = (parts: string[]) => parts.filter(Boolean).join(" ");
@@ -17,9 +17,9 @@ export function describeEvents(events: EncounterEvent[]) {
       const cause = { attack: "", bump: " from the Bump", fire: " from fire" }[event.cause];
       return `${event.target} takes ${event.amount}${cause}.`;
     }
-    if (event.type === "push" || event.type === "pull") {
+    if (isShove(event)) {
       const verb = event.type === "push" ? "pushed" : "pulled";
-      const tiles = Math.abs(event.to.x - event.from.x) + Math.abs(event.to.y - event.from.y);
+      const tiles = distance(event.from, event.to);
       if (event.blocked) return `${event.unit} is ${verb} but blocked.`;
       return tiles > 1 ? `${event.unit} is ${verb} ${tiles} tiles.` : `${event.unit} is ${verb}.`;
     }
@@ -50,7 +50,7 @@ export function summarizeEvents(events: EncounterEvent[]) {
       const total = damage.get(key(event.at)) ?? { target: event.target, amount: 0 };
       total.amount += event.amount;
       damage.set(key(event.at), total);
-    } else if ((event.type === "push" || event.type === "pull") && !event.blocked) {
+    } else if (isShove(event) && !event.blocked) {
       const total = damage.get(key(event.from));
       damage.delete(key(event.from));
       if (total) damage.set(key(event.to), total);
@@ -73,8 +73,14 @@ export function scorecardRows(card: Scorecard): [label: string, value: string][]
     ["Grid Integrity", `${card.gridIntegrity}/${fullGridIntegrity}`],
     ["Turns used", `${card.turnsUsed}`],
     ["Swarm neutralized", `${card.neutralized}/${card.swarmFaced}`],
-    ["Perks", card.perks.map(id => perks[id].name).join(", ") || "None"],
+    ["Perks", perkNames(card.perks) || "None"],
   ];
+}
+
+/** The Share Card's metric lines: the result, then the scorecard a line per row. */
+export function shareMetrics(card: Scorecard) {
+  const result = card.outcome === "victory" ? "Victory" : "Defeat";
+  return [result, ...scorecardRows(card).map(([label, value]) => `${label}: ${value}`)];
 }
 
 /** What stands on a tile and what the ground does, for a press or hover that is not a command. */
@@ -82,8 +88,8 @@ export function describeTile(encounter: Encounter, tile: Tile) {
   const unit = unitAt(encounter, tile);
   const terrain = terrainAt(encounter, tile);
   const ground = sentences([
-    terrain.high ? "High ground: climbing costs 2 and pushes cannot go up it." : "",
-    terrain.hazard === "pit" ? "Pit: neutralizes any unit pushed in." : "",
+    terrain.high ? "High ground: climbing costs 2, and no push or Pull goes up it." : "",
+    terrain.hazard === "pit" ? "Pit: neutralizes any unit pushed or pulled in." : "",
     terrain.hazard === "fire" ? "Fire: burns 1 when a unit lands in it." : "",
   ]);
   if (!unit) {

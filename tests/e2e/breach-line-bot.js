@@ -5,17 +5,26 @@ import {
 const squadNames = Object.values(squadRoles).map(role => role.name);
 const hpOf = units => units.reduce((total, unit) => total + unit.hp, 0);
 
+// What the bot weighs. Grid Integrity outranks the squad, and the squad outranks hurting the swarm.
+const gridWeight = 14;
+const squadHpWeight = 3;
+const squadUnitWeight = 6;
+const swarmHpWeight = 2;
+const swarmUnitWeight = 5;
+/** An Encounter already decided outweighs any board still in play. */
+const decided = 1e4;
+
 /** How good a board is for the squad once the Intents now showing have resolved. */
 function worth(encounter) {
-  if (encounter.outcome) return isWon(encounter.outcome) ? 1e4 : -1e4;
-  let value = encounter.gridIntegrity * 14
-    + hpOf(squadOf(encounter)) * 3 + squadOf(encounter).length * 6
-    - hpOf(swarmOf(encounter)) * 2 - swarmOf(encounter).length * 5;
+  if (encounter.outcome) return isWon(encounter.outcome) ? decided : -decided;
+  let value = encounter.gridIntegrity * gridWeight
+    + hpOf(squadOf(encounter)) * squadHpWeight + squadOf(encounter).length * squadUnitWeight
+    - hpOf(swarmOf(encounter)) * swarmHpWeight - swarmOf(encounter).length * swarmUnitWeight;
   for (const event of forecastIntents(encounter).flatMap(intent => intent.events)) {
-    if (event.type === "hit" && event.target === "Relay Node") value -= 14;
-    else if (event.type === "hit" && squadNames.includes(event.target)) value -= event.amount * 3;
-    else if (event.type === "hit" && event.target !== "Cover") value += event.amount * 2;
-    else if (event.type === "down") value += squadNames.includes(event.unit) ? -6 : 5;
+    if (event.type === "hit" && event.target === "Relay Node") value -= gridWeight;
+    else if (event.type === "hit" && squadNames.includes(event.target)) value -= event.amount * squadHpWeight;
+    else if (event.type === "hit" && event.target !== "Cover") value += event.amount * swarmHpWeight;
+    else if (event.type === "down") value += squadNames.includes(event.unit) ? -squadUnitWeight : swarmUnitWeight;
   }
   return value;
 }

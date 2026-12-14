@@ -4,14 +4,14 @@ import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { drawBoard, tileAtPoint, type BoardView } from "./board-view";
 import { cueFor, cues, type Cue } from "./cues";
-import { describeEvents, describeTile, scorecardRows, sentences, summarizeEvents } from "./describe";
+import { describeEvents, describeTile, scorecardRows, sentences, shareMetrics, summarizeEvents } from "./describe";
 import {
-  abilities, abilityTargets, endTurn, forecastIntents, fullGridIntegrity, isWon, moveUnit, nameOf, reachableTiles,
+  abilities, abilityTargets, endTurn, forecastIntents, fullGridIntegrity, moveUnit, nameOf, reachableTiles,
   sameTile, squadRoles, squadUnit, swarmOf, turnLimit, undoMove, unitAt, useAbility,
   type AbilityId, type Encounter, type EncounterEvent, type Outcome, type SquadRole, type Tile,
 } from "./encounter";
 import { createOperation, draftPerk, encounterCount, progress, scorecard, type Operation } from "./operation";
-import { perks, type PerkId } from "./perks";
+import { perkNames, perks, type PerkId } from "./perks";
 
 type Mode = "move" | AbilityId;
 
@@ -22,7 +22,7 @@ const hint = find("#hint");
 const undo = find<HTMLButtonElement>("#undo");
 const end = find<HTMLButtonElement>("#end-turn");
 const result = find<HTMLDialogElement>("#result");
-const draft = find<HTMLDialogElement>("#draft");
+const draftDialog = find<HTMLDialogElement>("#draft");
 const command = find(".command");
 
 const roles = Object.keys(squadRoles) as SquadRole[];
@@ -60,12 +60,21 @@ let context: CanvasRenderingContext2D;
 let size = 0;
 let view: BoardView | null = null;
 
+/** Clears what the board and the status line still show of the latest command or key press. */
+function clearFeedback() {
+  recent = [];
+  before = null;
+  notice = "";
+}
+
 const rosterButtons = addButtons(find(".roster"), roles, role => {
+  notice = "";
   select(role);
   hud.playTone(...cues.select);
   render();
 });
 const modeButtons = addButtons(find(".modes"), modes, next => {
+  notice = "";
   mode = next;
   focus = inspected = null;
   render();
@@ -108,7 +117,7 @@ function advance(next: Encounter, cue: Cue | null = cueFor(next.events)) {
   // Let the board show the last blow before a dialog covers it. A restart in the meantime cancels it.
   setTimeout(() => {
     if (operation !== settled) return;
-    if (settled.draft) showDraft(settled.draft);
+    if (settled.offer) showDraft(settled.offer);
     else showResult();
   }, stillMotion.matches ? 0 : settleMs);
 }
@@ -121,9 +130,7 @@ function commit(next: Encounter) {
 }
 
 function press(tile: Tile) {
-  recent = [];
-  before = null;
-  notice = "";
+  clearFeedback();
   const { encounter } = operation;
   if (encounter.outcome) return;
   if (isOption(options(), tile)) {
@@ -144,6 +151,8 @@ function hover(tile: Tile | null) {
   const described = lit ? null : tile;
   const unchanged = (now: Tile | null, earlier: Tile | null) => now && earlier ? sameTile(now, earlier) : now === earlier;
   if (unchanged(lit, focus) && unchanged(described, inspected)) return;
+  // The status line now belongs to the tile under the pointer.
+  notice = "";
   focus = lit;
   inspected = described;
   render();
@@ -207,20 +216,19 @@ function showDraft(offer: PerkId[]) {
     button.type = "button";
     button.innerHTML = `<b>${perks[id].name}</b><small>${perks[id].effect}</small>`;
     button.addEventListener("click", () => {
-      draft.close();
       operation = draftPerk(operation, id);
+      draftDialog.close();
       hud.playTone(...cues.perk);
-      deploy();
+      readyBoard();
     });
     return button;
   }));
-  draft.showModal();
+  draftDialog.showModal();
 }
 
 function showResult() {
   const card = scorecard(operation);
   const title = card.outcome === "victory" ? "Victory" : "Defeat";
-  const rows = scorecardRows(card);
   const cue: Cue = card.outcome === "victory" ? cues.victory : cues.defeat;
   hud.playTone(...cue);
   result.dataset.result = title.toLowerCase();
@@ -231,7 +239,7 @@ function showResult() {
       : `Operation lost at Encounter ${operation.encounterNumber} of ${encounterCount}.`,
     outcomeLine(operation.encounter),
   ]);
-  find("#scorecard").replaceChildren(...rows.flatMap(([label, value]) => {
+  find("#scorecard").replaceChildren(...scorecardRows(card).flatMap(([label, value]) => {
     const term = document.createElement("dt");
     term.textContent = label;
     const detail = document.createElement("dd");
@@ -243,7 +251,7 @@ function showResult() {
   mountShareCard(share, {
     title: "Breach Line",
     seed: operation.seed,
-    metrics: [title, ...rows.map(([label, value]) => `${label}: ${value}`)],
+    metrics: shareMetrics(card),
     url: location.origin + location.pathname,
   });
   result.showModal();
@@ -294,8 +302,8 @@ function render() {
   find("#swarm").textContent = `${swarmOf(encounter).length}`;
   hint.textContent = hintText(previewed);
   const owned = find("#perks");
-  owned.hidden = !operation.perks.length;
-  owned.textContent = `Perks: ${operation.perks.map(id => perks[id].name).join(", ")}`;
+  owned.hidden = !encounter.perks.length;
+  owned.textContent = `Perks: ${perkNames(encounter.perks)}`;
 
   for (const [role, button] of rosterButtons) {
     const member = squadUnit(encounter, role);
@@ -354,10 +362,8 @@ function resize() {
 }
 
 /** Readies the board for the Encounter now in play: the first of a Run, or the next after a Perk Draft. */
-function deploy() {
-  recent = [];
-  before = null;
-  notice = "";
+function readyBoard() {
+  clearFeedback();
   selectNextReady();
   render();
 }
@@ -366,10 +372,10 @@ new ResizeObserver(resize).observe(frame);
 resize();
 
 const hud = mountHud(document.body, seed => {
-  result.close();
-  draft.close();
   operation = createOperation(seed);
-  deploy();
+  result.close();
+  draftDialog.close();
+  readyBoard();
 });
 hud.mountReplayControls(result);
 requestAnimationFrame(animate);
@@ -377,8 +383,12 @@ requestAnimationFrame(animate);
 // As in the Run HUD: a button pressed with a mouse or finger gives focus back, so Space still ends
 // the turn. Keyboard activation (detail 0) keeps focus.
 releasePointerFocus(command);
-// The squad cannot leave a won Encounter without drafting.
-draft.addEventListener("cancel", event => event.preventDefault());
+// The squad cannot leave a won Encounter without drafting. A browser lets a page refuse only the first
+// Escape of a run, so a Perk Draft that closes with its offer still open comes straight back.
+draftDialog.addEventListener("cancel", event => event.preventDefault());
+draftDialog.addEventListener("close", () => {
+  if (operation.offer) draftDialog.showModal();
+});
 
 canvas.addEventListener("pointerdown", event => { finger = event.pointerType !== "mouse"; });
 canvas.addEventListener("pointermove", event => {
@@ -394,7 +404,7 @@ end.addEventListener("click", finishTurn);
 document.fonts.ready.then(resize);
 
 window.addEventListener("keydown", event => {
-  if (event.ctrlKey || event.metaKey || event.altKey || result.open || draft.open || !operation) return;
+  if (event.ctrlKey || event.metaKey || event.altKey || result.open || draftDialog.open || !operation) return;
   const role = roles[Number(event.key) - 1];
   if (role) {
     selectByKey(role);

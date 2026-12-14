@@ -1,5 +1,5 @@
 import {
-  boardSize, coverHp, fullHp, nameOf, terrainAt,
+  boardSize, coverHp, distance, fullHp, isShove, nameOf, terrainAt,
   type Encounter, type EncounterEvent, type IntentForecast, type SquadRole, type Tile, type Unit,
 } from "./encounter";
 
@@ -130,9 +130,7 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
   /** Damage numbers, push arrows and neutralized marks for a list of events. */
   function drawEvents(events: EncounterEvent[], fill: string, ink: string, slots: Map<string, number>) {
     for (const event of events) {
-      if (event.type === "push" || event.type === "pull") {
-        arrow(event.from, event.to, pushColour, { stub: event.blocked, inset: 0.2 });
-      }
+      if (isShove(event)) arrow(event.from, event.to, pushColour, { stub: event.blocked, inset: 0.2 });
       if (event.type === "move") arrow(event.from, event.to, "#ffffffb0", { dashed: true });
       if (event.type === "down") cross(event.at, fill);
       if (event.type === "hit") {
@@ -302,11 +300,12 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     );
     for (const unit of encounter.units) drawUnit(unit, between(stoodAt(unit), unit));
     if (slide === 1) return;
-    const far = (a: Tile, b: Tile) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
     for (const unit of view.before?.units ?? []) {
       if (encounter.units.some(standing => standing.id === unit.id)) continue;
       const falls = view.events.flatMap(event => event.type === "down" && event.unit === nameOf(unit) ? [event.at] : []);
-      const fell = falls.reduce((nearest, at) => far(at, unit) < far(nearest, unit) ? at : nearest, falls[0] ?? unit);
+      const fell = falls.reduce((nearest, at) => (
+        distance(at, unit) < distance(nearest, unit) ? at : nearest
+      ), falls[0] ?? unit);
       drawUnit(unit, between(unit, fell), 1 - slide);
     }
   }
@@ -346,7 +345,7 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     // What the preview does, and what the Intents it leaves standing will then do.
     const shown = [...view.events, ...view.intents.flatMap(intent => intent.events)];
     const busy = [at, ...(actor ? [actor] : []), ...shown.flatMap(event => (
-      event.type === "push" || event.type === "pull" || event.type === "move" ? [event.from, event.to] : [event.at]
+      isShove(event) || event.type === "move" ? [event.from, event.to] : [event.at]
     ))];
     const covered = (spot: { left: number; top: number }) => busy.filter(({ x, y }) => (
       x * tile < spot.left + width && (x + 1) * tile > spot.left

@@ -1,10 +1,9 @@
-import { formatShareCard } from "../../src/kit/share.ts";
-import { scorecardRows } from "../../src/breach-line/describe.ts";
 import {
-  abilities, squadRoles, abilityTargets, endTurn, moveUnit, nameOf, reachableTiles, squadUnit, unitAt,
+  abilities, squadRoles, abilityTargets, endTurn, moveUnit, nameOf, reachableTiles, squadOf, squadUnit, unitAt,
+  useAbility,
 } from "../../src/breach-line/encounter.ts";
 import { createOperation, draftPerk, progress, scorecard } from "../../src/breach-line/operation.ts";
-import { perks } from "../../src/breach-line/perks.ts";
+import { perkNames, perks } from "../../src/breach-line/perks.ts";
 import { planTurn } from "./breach-line-bot.js";
 import { expect, expectFreshSeed, test as base } from "./browser.js";
 
@@ -209,6 +208,58 @@ test("a click on a squad button, a board tile or End Turn leaves the keyboard sh
   await expect(board.roster(first)).toHaveAttribute("aria-pressed", "true");
 });
 
+test.describe("the spent-unit notice", () => {
+  // Acts with one unit, presses its number key and returns what the test needs to carry on.
+  async function spend(page, board) {
+    const plan = planAttack(firstEncounter());
+    const notice = `${squadRoles[plan.role].name} has already acted this turn.`;
+    const hint = page.getByRole("region", { name: "Squad commands" }).getByRole("status");
+    await board.command(plan);
+    const after = useAbility(moveUnit(firstEncounter(), plan.role, plan.stop), plan.role, plan.ability, plan.target);
+    const ready = Object.keys(squadRoles).filter(role => squadUnit(after, role)?.acted === false);
+    await expect(board.roster(ready[0])).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press(String(Object.keys(squadRoles).indexOf(plan.role) + 1));
+    await expect(hint).toHaveText(notice);
+    return { after, ready, hint, notice };
+  }
+
+  test("gives way to the next hover preview", async ({ page, board, hasTouch }) => {
+    test.skip(hasTouch, "Hotkeys belong to the laptop half of the Input Profile");
+    const { after, ready, hint } = await spend(page, board);
+    await board.aim(reachableTiles(after, ready[0])[0]);
+    await expect(hint).toHaveText(new RegExp(`^Move ${squadRoles[ready[0]].name} here\\. Click to confirm\\.$`));
+  });
+
+  test("gives way when another unit is picked from the roster", async ({ page, board, hasTouch }) => {
+    test.skip(hasTouch, "Hotkeys belong to the laptop half of the Input Profile");
+    const { ready, hint, notice } = await spend(page, board);
+    await board.roster(ready.at(-1)).click();
+    await expect(hint).not.toHaveText(notice);
+  });
+});
+
+test("the Perk Draft stays open however often Escape is pressed", async ({ page, board, activate, hasTouch }) => {
+  test.skip(hasTouch, "Escape belongs to the laptop half of the Input Profile");
+  test.slow();
+  const draft = page.getByRole("dialog", { name: /^Encounter \d won$/ });
+  let operation = createOperation(seed);
+  while (!operation.outcome && !operation.offer) {
+    const planned = planTurn(operation.encounter);
+    for (const command of planned.commands) await board.command(command);
+    if (planned.encounter.outcome) {
+      operation = progress(operation, planned.encounter);
+    } else {
+      await activate(page.getByRole("button", { name: "End Turn" }));
+      operation = progress(operation, endTurn(planned.encounter));
+    }
+  }
+  expect(operation.offer).toHaveLength(3);
+  await expect(draft).toBeVisible();
+  // Nothing between the presses: a page may refuse only the first Escape of a run.
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Escape");
+  await expect(draft).toBeVisible();
+});
+
 test("a full Operation: three Encounters, two Perk Drafts, the Run scorecard, the Share Card and a New Seed", async ({ page, board, activate, context, viewport }) => {
   test.slow();
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -230,7 +281,7 @@ test("a full Operation: three Encounters, two Perk Drafts, the Run scorecard, th
       await activate(page.getByRole("button", { name: "End Turn" }));
       operation = progress(operation, endTurn(planned.encounter));
     }
-    if (!operation.draft) continue;
+    if (!operation.offer) continue;
 
     // The Encounter is won: Grid Integrity and the squad carry over, and one of three Perks joins them.
     await expect(draft).toBeVisible();
@@ -239,28 +290,27 @@ test("a full Operation: three Encounters, two Perk Drafts, the Run scorecard, th
       `Grid Integrity ${operation.encounter.gridIntegrity}/6 and the squad's HP carry into Encounter ${encounterNumber + 1}.`,
     );
     const offers = draft.getByRole("group", { name: "Perk Draft" }).getByRole("button");
-    await expect(offers).toHaveText(operation.draft.map(id => perks[id].name + perks[id].effect));
+    await expect(offers).toHaveText(operation.offer.map(id => perks[id].name + perks[id].effect));
     await expectTouchTargets(offers);
     await page.keyboard.press("Escape");
     await expect(draft).toBeVisible();
 
-    const [perk] = operation.draft;
-    const survivors = operation.encounter.units.filter(unit => unit.side === "squad");
+    const [perk] = operation.offer;
+    const survivors = squadOf(operation.encounter);
     await activate(offers.first());
     operation = draftPerk(operation, perk);
     await expect(draft).toBeHidden();
-    await expect(page.getByText(`Perks: ${operation.perks.map(id => perks[id].name).join(", ")}`)).toBeVisible();
+    await expect(page.getByText(`Perks: ${perkNames(operation.encounter.perks)}`)).toBeVisible();
     for (const role of Object.keys(squadRoles)) {
       const unit = squadUnit(operation.encounter, role);
       await expect(board.roster(role)).toContainText(unit ? `${unit.hp} HP` : "down");
     }
-    expect(operation.encounter.units.filter(unit => unit.side === "squad")).toHaveLength(survivors.length);
+    expect(squadOf(operation.encounter)).toHaveLength(survivors.length);
   }
 
   // The greedy squad wins this Seed.
   expect(operation.outcome).toBe("victory");
   const card = scorecard(operation);
-  const rows = scorecardRows(card);
   await expect(result.getByRole("heading", { name: "Victory" })).toBeVisible();
   await expect(result).toContainText("Operation complete: all 3 Encounters won.");
   const scores = result.getByRole("definition");
@@ -268,21 +318,16 @@ test("a full Operation: three Encounters, two Perk Drafts, the Run scorecard, th
     ["Encounters won", "Grid Integrity", "Turns used", "Swarm neutralized", "Perks"],
   );
   await expect(scores).toHaveText([
-    "3/3", `${card.gridIntegrity}/6`, `${card.turnsUsed}`, `${card.neutralized}/12`,
-    card.perks.map(id => perks[id].name).join(", "),
+    "3/3", `${card.gridIntegrity}/6`, `${card.turnsUsed}`, `${card.neutralized}/12`, perkNames(card.perks),
   ]);
-  expect(rows.map(([, value]) => value)).toEqual(await scores.allTextContents());
 
   // One press exports the Share Card: the title, the Seed, the scorecard and a link that deals this Run again.
-  const text = formatShareCard({
-    title: "Breach Line", seed, url: new URL("/breach-line/", page.url()).href,
-    metrics: ["Victory", ...rows.map(([label, value]) => `${label}: ${value}`)],
-  });
-  expect(text.split("\n")).toEqual([
+  expect(new URL(page.url()).searchParams.get("seed")).toBe(seed);
+  const text = [
     "Breach Line", `Seed: ${seed}`, "Victory", "Encounters won: 3/3", `Grid Integrity: ${card.gridIntegrity}/6`,
-    `Turns used: ${card.turnsUsed}`, `Swarm neutralized: ${card.neutralized}/12`,
-    `Perks: ${card.perks.map(id => perks[id].name).join(", ")}`, page.url(),
-  ]);
+    `Turns used: ${card.turnsUsed}`, `Swarm neutralized: ${card.neutralized}/12`, `Perks: ${perkNames(card.perks)}`,
+    page.url(),
+  ].join("\n");
   const copy = result.getByRole("button", { name: "Copy Share Card" });
   const whatsapp = result.getByRole("link", { name: "Share on WhatsApp" });
   expect(new URL(await whatsapp.getAttribute("href")).searchParams.get("text")).toBe(text);
@@ -305,7 +350,7 @@ test("a full Operation: three Encounters, two Perk Drafts, the Run scorecard, th
 test("ending every turn loses the Operation the way the Seed dictates, and Replay deals it again", async ({ page, board, activate }) => {
   let operation = createOperation(seed);
   let turnsEnded = 0;
-  for (; !operation.outcome && !operation.draft; turnsEnded++) {
+  for (; !operation.outcome && !operation.offer; turnsEnded++) {
     operation = progress(operation, endTurn(operation.encounter));
   }
   // Left alone, the swarm takes the Relay Nodes apart in the first Encounter.

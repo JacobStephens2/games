@@ -78,6 +78,10 @@ export type EncounterEvent =
   | { type: "down"; unit: UnitName; at: Tile; cause: "damage" | "pit" }
   | { type: "deploy"; at: Tile };
 
+/** Whether an event is a unit being pushed or pulled, blocked or not. */
+export const isShove = (event: EncounterEvent): event is Extract<EncounterEvent, Shove> =>
+  event.type === "push" || event.type === "pull";
+
 export interface Encounter {
   turn: number;
   gridIntegrity: number;
@@ -104,7 +108,7 @@ const tiles = Array.from({ length: boardSize ** 2 }, (_, i): Tile => (
 ));
 const index = ({ x, y }: Tile) => y * boardSize + x;
 const tileOf = ({ x, y }: Tile): Tile => ({ x, y });
-const distance = (a: Tile, b: Tile) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+export const distance = (a: Tile, b: Tile) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const onBoard = ({ x, y }: Tile) => x >= 0 && x < boardSize && y >= 0 && y < boardSize;
 const step = (from: Tile, direction: Direction): Tile => (
   { x: from.x + steps[direction].x, y: from.y + steps[direction].y }
@@ -218,7 +222,7 @@ function isClear(encounter: Encounter, tile: Tile) {
  * Shoves a unit up to `tiles` tiles, or drags it when the Tactician pulls. It slides until something
  * stops it, and whatever stops it short bumps. A pit takes it as it crosses. Fire burns it only where it stops.
  */
-function push(draft: Encounter, unit: Unit, direction: Direction, type: "push" | "pull" = "push", tiles = 1) {
+function shove(draft: Encounter, unit: Unit, direction: Direction, type: "push" | "pull" = "push", tiles = 1) {
   const from = tileOf(unit);
   const slide = (to: Tile) => {
     if (sameTile(from, to)) return;
@@ -249,7 +253,7 @@ function bash(draft: Encounter, from: Tile, direction: Direction, tiles = 1) {
   if (!onBoard(at)) return;
   const target = unitAt(draft, at);
   hit(draft, at, bashDamage, "attack");
-  if (target?.hp) push(draft, target, direction, "push", tiles);
+  if (target?.hp) shove(draft, target, direction, "push", tiles);
 }
 
 /** The tiles a shot crosses: up to and including the first solid thing, or out to the board edge. */
@@ -324,7 +328,7 @@ export const abilities: Record<AbilityId, Ability> = {
       .filter(other => (other.x === unit.x || other.y === unit.y)
         && distance(unit, other) >= 2 && distance(unit, other) <= pullRange + bonus(encounter, "range"))
       .map(tileOf),
-    use: (draft, unit, target) => push(draft, unitAt(draft, target)!, directionTo(target, unit), "pull"),
+    use: (draft, unit, target) => shove(draft, unitAt(draft, target)!, directionTo(target, unit), "pull"),
   },
   cover: {
     name: "Deploy Cover",
@@ -510,7 +514,7 @@ export function undoMove(encounter: Encounter): Encounter {
 }
 
 /** What an Encounter starts from. An Operation carries Grid Integrity, the squad's HP and its Perks into the next. */
-export interface Deployment {
+export interface Carryover {
   gridIntegrity: number;
   swarmSize: number;
   /** The HP of each squad unit still standing. A role left out stays down. */
@@ -520,10 +524,10 @@ export interface Deployment {
 
 const squadRoleIds = Object.keys(squadRoles) as SquadRole[];
 
-export function createEncounter(seed: string, deployment: Partial<Deployment> = {}): Encounter {
-  const { gridIntegrity = fullGridIntegrity, swarmSize = standardSwarmSize, perks = [] } = deployment;
-  const squad = deployment.squad
-    ?? Object.fromEntries(squadRoleIds.map(role => [role, squadRoles[role].hp + bonusOf(perks, "hp")]));
+export function createEncounter(seed: string, carried: Partial<Carryover> = {}): Encounter {
+  const { gridIntegrity = fullGridIntegrity, swarmSize = standardSwarmSize, perks = [] } = carried;
+  // A squad nobody carried in is fresh: every unit at the HP in its table.
+  const squad = carried.squad ?? Object.fromEntries(squadRoleIds.map(role => [role, squadRoles[role].hp]));
   const random = createRandom(seed);
   const board = Array.from({ length: boardSize ** 2 }, (): Terrain => (
     { high: false, hazard: null, cover: 0, relay: false }

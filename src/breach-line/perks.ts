@@ -25,6 +25,8 @@ export const perks = {
 } as const satisfies Record<string, { name: string; effect: string; bonus: Partial<Bonus> }>;
 export type PerkId = keyof typeof perks;
 export const perkIds = Object.keys(perks) as PerkId[];
+/** Perks by name, as the page and the Share Card list them. */
+export const perkNames = (owned: readonly PerkId[]) => owned.map(id => perks[id].name).join(", ");
 
 /** The total a set of Perks adds to one stat. */
 export function bonusOf(owned: readonly PerkId[], stat: keyof Bonus): number {

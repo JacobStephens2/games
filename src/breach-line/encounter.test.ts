@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import {
   boardSize, coverHp, fullGridIntegrity, squadRoles, swarmRoles, turnLimit, abilityTargets, createEncounter, endTurn,
-  forecastIntents, fullHp, moveUnit, reachableTiles, terrainAt, undoMove, unitAt, useAbility,
+  forecastIntents, fullHp, moveUnit, reachableTiles, squadOf, swarmOf, terrainAt, undoMove, unitAt, useAbility,
   type Direction, type Encounter, type SquadRole, type SwarmRole, type Terrain, type Tile,
 } from "./encounter";
 import { type PerkId } from "./perks";
@@ -483,23 +483,22 @@ test("an Encounter starts with what the Operation carries into it", () => {
   expect(carried.coverCharges).toBe(3);
   expect(carried.perks).toEqual(["cover-charge", "armor-plating"]);
   // The Marksman fell in an earlier Encounter and stays down. The others bring the HP they had left.
-  const squad = carried.units.filter(unit => unit.side === "squad");
-  expect(squad.map(({ role, hp }) => ({ role, hp }))).toEqual([
+  expect(squadOf(carried).map(({ role, hp }) => ({ role, hp }))).toEqual([
     { role: "vanguard", hp: 2 }, { role: "tactician", hp: 3 },
   ]);
-  const swarm = carried.units.filter(unit => unit.side === "swarm").map(unit => unit.role);
+  const swarm = swarmOf(carried).map(unit => unit.role);
   expect(swarm).toHaveLength(6);
   expect(swarm).toEqual(expect.arrayContaining(["skitter", "ram", "spitter"]));
   expect(createEncounter("carry", { swarmSize: 6 })).toEqual(createEncounter("carry", { swarmSize: 6 }));
 });
 
-test("Armor Plating raises every squad unit's full HP by 1", () => {
+test("Armor Plating raises every squad unit's full HP by 1, and the swarm's not at all", () => {
   const plated = createEncounter("plate", { perks: ["armor-plating"] });
-  for (const unit of plated.units) {
-    const base = unit.side === "squad" ? squadRoles[unit.role].hp + 1 : swarmRoles[unit.role].hp;
-    expect(unit.hp).toBe(base);
-    expect(fullHp(plated, unit)).toBe(base);
-  }
+  expect(squadOf(plated).map(unit => fullHp(plated, unit))).toEqual([6, 4, 4]);
+  expect(squadOf(createEncounter("plate")).map(unit => fullHp(plated, unit) - 1)).toEqual([5, 3, 3]);
+  for (const unit of swarmOf(plated)) expect(fullHp(plated, unit)).toBe(swarmRoles[unit.role].hp);
+  // The Encounter deals the HP it is handed. Patching up a plated squad is the Operation's job.
+  expect(squadOf(plated).map(unit => unit.hp)).toEqual([5, 3, 3]);
 });
 
 const relayStandoff = () => drawn(`
