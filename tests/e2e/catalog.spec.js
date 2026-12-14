@@ -24,6 +24,7 @@ const liveSlices = [
   { title: "Breach Line", slug: "breach-line", profile: "Either" },
   { title: "Crown & Frontier", slug: "crown-and-frontier", profile: "Laptop + Mouse" },
 ];
+const allGames = [...roundOne, riftBlade, ...liveSlices, deepVein, beltline];
 
 test("dev and preview redirect Round 1 links without a trailing slash and preserve the Seed", async ({ request }) => {
   const dev = await createServer({ server: { host: "127.0.0.1", port: 0, hmr: false } });
@@ -48,12 +49,74 @@ test("the built Catalog lists all nine games with Input Profiles and hooks", asy
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
   expect(await page.evaluate(() => navigator.maxTouchPoints > 0)).toBe(hasTouch);
 
-  await expect(page.getByRole("link")).toHaveCount(9);
-  for (const { title, profile } of [...roundOne, riftBlade, ...liveSlices, deepVein, beltline]) {
-    const game = page.getByRole("link", { name: title, exact: true });
+  const grid = page.getByRole("region", { name: "Play now" });
+  await expect(grid.getByRole("link")).toHaveCount(9);
+  for (const { title, profile } of allGames) {
+    const game = grid.getByRole("link", { name: title, exact: true });
     await expect(game.getByText(profile, { exact: true })).toBeVisible();
     await expect(game).toHaveAccessibleDescription(/^.+\. (Laptop \+ Mouse|Phone|Either)$/);
   }
+});
+
+test("New is one row of playable Genre Slices above Play now", async ({ page, hasTouch }) => {
+  await page.goto(origin);
+  const row = page.getByRole("region", { name: "New", exact: true });
+  const grid = page.getByRole("region", { name: "Play now" });
+  await expect(row).toBeVisible();
+  const band = await row.boundingBox();
+  expect(band.y + band.height).toBeLessThanOrEqual((await grid.boundingBox()).y);
+  const links = await row.getByRole("link").all();
+  expect(links.length).toBeGreaterThan(0);
+  const first = await links[0].boundingBox();
+  for (const link of links) {
+    expect((await link.boundingBox()).y).toBe(first.y);
+    const title = await link.getByRole("heading").textContent();
+    await expect(grid.getByRole("link", { name: title, exact: true })).toHaveAttribute("href", await link.getAttribute("href"));
+  }
+  const firstTitle = await links[0].getByRole("heading").textContent();
+  await openGame(page, "New", allGames.find(game => game.title === firstTitle), hasTouch);
+});
+
+test("tabbing through New brings each highlighted game fully into view", async ({ page }) => {
+  await page.goto(origin);
+  const row = page.getByRole("region", { name: "New", exact: true });
+  for (const link of await row.getByRole("link").all()) {
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    await expect(link).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("More Games identifies all six External Games and opens them in a new tab", async ({ page, context }) => {
+  await page.goto(origin);
+  const more = page.getByRole("region", { name: "More Games" });
+  const destinations = [
+    ["Wire Report", "https://wire.stephens.page"],
+    ["Clowder & Crest", "https://clowderandcrest.com"],
+    ["Thereish", "https://thereish.app/game"],
+    ["The Channel 0 News", "https://channelzeronews.app"],
+    ["Clave", "https://clave.dance/"],
+    ["Princess Rosie", "https://rosie.stephens.page"],
+  ];
+  await expect(more.getByRole("link")).toHaveCount(6);
+  for (const [title, href] of destinations) {
+    const link = more.getByRole("link", { name: title, exact: true });
+    await expect(link).toHaveAttribute("href", href);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener");
+    await expect(link).toHaveAccessibleDescription(/.+\. (Laptop \+ Mouse|Phone|Either) .+new tab/i);
+    await expect(link.getByText(new URL(href).host)).toBeVisible();
+  }
+
+  // Check real navigation without depending on the availability of the destination.
+  await context.route("https://thereish.app/game", route => route.fulfill({ contentType: "text/html", body: "Thereish" }));
+  const opened = context.waitForEvent("page");
+  await more.getByRole("link", { name: "Thereish" }).click();
+  const tab = await opened;
+  await expect(tab).toHaveURL("https://thereish.app/game");
+  expect(await tab.evaluate(() => window.opener)).toBeNull();
+  await tab.close();
+  await expect(page).toHaveURL(origin);
 });
 
 async function openGame(page, section, { title, slug }, hasTouch) {
@@ -70,7 +133,7 @@ test("all four Round 1 links boot the game and return to the Catalog", async ({ 
   for (const game of roundOne) {
     await openGame(page, "Play now", game, hasTouch);
     await expect(page.getByRole("button", { name: "Mute", exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "All prototypes" }).click();
+    await page.getByRole("link", { name: /^(All prototypes|Back to Catalog)$/ }).click();
     await expect(page).toHaveURL(origin);
   }
 });

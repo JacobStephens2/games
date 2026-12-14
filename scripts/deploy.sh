@@ -6,13 +6,10 @@ repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 # DEPLOY_TARGET=/var/www/fun.stephens.page/ npm run deploy
 target=${DEPLOY_TARGET:-jacob@stephens.page:/var/www/fun.stephens.page/}
 
-# --delete removes anything missing from dist/, so refuse to sync a bundle that lost a live Round 1 game
-# (ADR 0001 keeps these URLs verbatim).
-for dir in sunset-claim supply-line ice-cut order-ledger shared; do
-  if [ ! -d "$repo_root/dist/$dir" ]; then
-    echo "deploy: dist/$dir is missing; refusing to delete it from $target" >&2
-    exit 1
-  fi
-done
+# --delete must keep every live URL and the harness while any page still uses it.
+if ! (cd "$repo_root" && sh scripts/check-round-one.sh); then
+  echo "deploy: incomplete bundle, refusing to sync to $target" >&2
+  exit 1
+fi
 
 exec rsync -av --delete -- "$repo_root/dist/" "$target"

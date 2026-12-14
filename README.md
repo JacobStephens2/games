@@ -6,6 +6,8 @@ Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite
 
 Vite builds each `src/**/index.html` as an independent page. A Genre Slice lives in its own directory under `src/` and is listed in `playable` in `src/games.ts`; an entry in `upcoming` shows under Coming soon on the Catalog, which hides that section while the list is empty. Keep simulation, rendering and Vitest tests in that directory. Playwright discovers browser tests under `tests/e2e/`, where the desktop and mobile projects exercise the built routes.
 
+Set `isNew: true` on a playable entry to highlight it in New. The row reads the flagged entries in reverse Catalog order, so the latest additions appear first. Each stays in Play now at its original URL. More Games lists `externalGames` with a genre, Input Profile and destination, and opens each External Game in a new tab.
+
 Deep Vein uses Three.js WebGL at `/deep-vein/?seed=quartz`. On a laptop with a mouse, choose Enter cavern to capture the pointer. Hold E by each turquoise Core Vein on the map. Switch between the Pulse Carbine and Scattergun with 1, 2 or the mouse wheel. Close kills leave shards that restore health, shield and reserve ammo. After the fourth Core Vein, hold Shift to sprint back to the amber Drop Pod within 60 seconds. Press Esc to pause, adjust mouse sensitivity or return to the Catalog. Copy the Share Card at the end of the Run to share your result and Seed.
 
 Beltline uses 2D Canvas at `/beltline/?seed=first+snow`. On a laptop with a mouse, place Extractors on Ore Veins and drag Belts into Processors and the Hub to clear three Contracts before each deadline: Iron Plates, then Copper Wire and Circuits, then Power Cores. Pick a Recipe from the left-hand toolbar or press `E` over a Processor. `Space` toggles 2× speed. An Overclock Beacon fed Coal doubles the Extractors and Processors around it. The result screen gives the Run's Scorecard, its time and the ore left in the veins, and copies a Share Card.
@@ -17,9 +19,25 @@ Import the TypeScript helpers you need from `src/kit/`.
 - `seed.ts` provides `getSeed()` for the URL Seed. A missing or empty `?seed=` uses today's local date. `freshSeed()` generates a random Seed. `createRandom(seed)` returns one Mulberry32 stream with `nextFloat()`, inclusive `nextInt(min, max)`, half-open `range(min, max)`, `pick(items)` and `shuffle(items)`. The shuffle returns a copy.
 - `timestep.ts` provides `createStepper(step)`. Pass the returned function the elapsed **seconds** each frame. It clamps each frame to 250 ms, calls `step(1 / 60)` for each whole tick and carries the remainder. `stepsPerSecond` is that tick rate, 60, for a Genre Slice that counts its own durations in ticks.
 - `canvas.ts` provides `sizeCanvas(canvas, width, height)`. Call it on resize with CSS pixel dimensions. Draw with the returned 2D context in CSS pixels.
-- The HUD mounts `audio.ts` once and exposes `hud.playTone(frequency, seconds, type, pan)` after a user gesture. The optional stereo pan runs from −1 (left) to 1 (right) and defaults to center. Pages without the HUD can call `mountAudio(container)` directly.
+- The HUD mounts `audio.ts` once. It exposes `hud.playTone(frequency, seconds, type, pan)`, `hud.playNotes([{ frequency, seconds, type, endFrequency, volume }])` for a sequence, and `hud.playPluck(frequency, seconds)` for a triangle pluck. Only frequency in hertz is required. The optional stereo pan runs from −1 (left) to 1 (right) and defaults to center. Each helper returns a promise for whether playback was scheduled. Pass `{ waitForActivation: false }` as the second argument to `playNotes` to drop cues during a pending touch. Pages without the HUD can call `mountAudio(container)` directly.
 - `share.ts` provides `formatShareCard({ title, seed, metrics, url })` for metric lines and an absolute game URL. `mountShareCard(container, card)` takes the same data and adds clipboard, manual copy and WhatsApp controls.
 - `touch.ts` provides `touchOnly()`, true on a phone or tablet with no mouse or trackpad. A Laptop + Mouse Genre Slice calls `mountLaptopNotice(container, { slug, title })` in that case to show its cover art, the laptop-required sentence and a Back to Catalog link, and hides its own game UI.
+
+### Adaptive Stems
+
+Use beat-aligned loops of the same length. Vite serves `public/audio/` at `/audio/`. Call `playMusic` once when setting up the Genre Slice. The first user gesture unlocks the shared audio output. All layers start together after decoding and keep their place while muted.
+
+```ts
+const music = hud.playMusic({
+  day: "/audio/sunset-claim/day-calm.mp3",
+  night: "/audio/sunset-claim/night-raid.mp3",
+}, "day");
+
+// At nightfall, crossfade without restarting the loop.
+music.select("night");
+```
+
+A selection made while loading sets the initial mix. `music.ready` resolves to `true` when playback is scheduled and `false` if audio is unavailable, loading fails or playback is cancelled. Use `music.stop()` to end playback. Calling `playMusic` again replaces the previous player.
 
 ### Run controls
 
@@ -62,7 +80,7 @@ The pure fixed-timestep (`1/60`) simulation is split across `rules.ts`, `map.ts`
 
 ## Round 1
 
-Vite serves the four games and `shared/` directly from `prototypes/` in development and copies those directories verbatim into `dist/` on build. To run the original zero-build site independently, run `node tests/e2e/serve-prototypes.js` and open `http://127.0.0.1:8000/`.
+To graduate a game, add `src/<slug>/index.html` and its TypeScript entry, keep the existing `playable` entry and restart Vite. That page takes over the same URL in development and production, even if the original directory still exists. Links without a trailing slash keep their Seed. Vite serves and copies only the remaining games from `prototypes/`, including `shared/` until the last graduation. To run the original zero-build site independently, run `node tests/e2e/serve-prototypes.js` and open `http://127.0.0.1:8000/`.
 
 ### Shared harness
 
@@ -78,9 +96,9 @@ The Game tests workflow runs these checks on pull requests to `main`.
 
 1. `npm test` runs the Round 1 Node tests and deploy check.
 2. `npm run test:unit` runs Vitest in `src/`.
-3. `npm run build` typechecks the workspace and builds the site. CI compares the copied Round 1 directories with their originals.
+3. `npm run build` typechecks the workspace and builds the site. CI checks every Round 1 page and compares the remaining copied directories with their originals.
 4. Run `npx playwright install chromium` once, then `npm run test:e2e` after building. Playwright checks the built Catalog and routes at 1280×800 and 390×844 with touch on mobile. It loads the Slice Kit through Vite and runs the original mobile gameplay tests against the zero-build server. Beltline is `Laptop + Mouse`, so `tests/e2e/beltline.spec.js` drives its mouse and keyboard controls at 1280×800 only.
 
 ## Deploy
 
-Run `npm run deploy` to build and mirror the contents of `dist/` to `jacob@stephens.page:/var/www/fun.stephens.page/` over SSH. This requires `rsync` and SSH access to the host. On the web host itself, which has no SSH key for its own login, run `DEPLOY_TARGET=/var/www/fun.stephens.page/ npm run deploy` to sync locally. The `--delete` flag removes files from the dedicated web root when they are absent from the bundle, so the script refuses to sync unless `dist/` contains all four Round 1 games and `shared/`.
+Run `npm run deploy` to build and mirror the contents of `dist/` to `jacob@stephens.page:/var/www/fun.stephens.page/` over SSH. This requires `rsync` and SSH access to the host. On the web host itself, which has no SSH key for its own login, run `DEPLOY_TARGET=/var/www/fun.stephens.page/ npm run deploy` to sync locally. The `--delete` flag removes files from the dedicated web root when they are absent from the bundle, so the script requires all four Round 1 pages and checks for `shared/` while any game still uses it.

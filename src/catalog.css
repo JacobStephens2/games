@@ -7,6 +7,7 @@
   background: #10101b;
   font-family: "Space Grotesk Variable", system-ui, sans-serif;
   --lime: #c7fa69;
+  --gold: #ffda77;
   --violet: #bfb3ff;
   --line: #333245;
 }
@@ -64,6 +65,11 @@ h2::before, .preview p::before {
   clip-path: polygon(6% 0,94% 0,94% 13%,81% 13%,81% 37%,68% 37%,68% 45%,56% 45%,56% 55%,68% 55%,68% 63%,81% 63%,81% 87%,94% 87%,94% 100%,6% 100%,6% 87%,19% 87%,19% 63%,32% 63%,32% 55%,44% 55%,44% 45%,32% 45%,32% 37%,19% 37%,19% 13%,6% 13%);
 }
 
+#new { color: var(--gold); }
+#new::before {
+  clip-path: polygon(40% 0,60% 0,60% 20%,70% 20%,70% 30%,100% 30%,100% 50%,85% 50%,85% 60%,75% 60%,75% 80%,85% 80%,85% 100%,65% 100%,65% 90%,55% 90%,55% 80%,45% 80%,45% 90%,35% 90%,35% 100%,15% 100%,15% 80%,25% 80%,25% 60%,15% 60%,15% 50%,0 50%,0 30%,30% 30%,30% 20%,40% 20%);
+}
+
 #live { color: var(--lime); }
 
 #live::before {
@@ -86,7 +92,7 @@ ul {
   list-style: none;
 }
 
-#playable, #upcoming { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#playable, #upcoming, #external { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 a {
   color: inherit;
@@ -149,11 +155,20 @@ li a:is(:hover, :focus-visible) { border-color: var(--violet); }
   color: #c8c8db;
 }
 
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  margin-top: auto;
+}
+
 .profile {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  margin-top: auto;
   padding: 0.27rem 0.6rem;
   color: #d6d5e9;
   background: #2e2e45;
@@ -167,6 +182,42 @@ li a:is(:hover, :focus-visible) { border-color: var(--violet); }
 #playable .title { font-size: clamp(1.05rem, 1.55vw, 1.3rem); }
 #playable .info { padding: clamp(0.75rem, 1.15vw, 1rem); }
 #playable .hook { font-size: 0.85rem; }
+
+#releases {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(11rem, 1fr);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-color: var(--gold) transparent;
+  scrollbar-width: thin;
+  margin: -0.5rem;
+  padding: 0.5rem;
+  scroll-padding: 0.5rem;
+}
+
+#releases li { scroll-snap-align: start; }
+#releases a { flex-direction: column; }
+#releases a:is(:hover, :focus-visible) { border-color: var(--gold); }
+#releases .art { width: 100%; aspect-ratio: 2.3; }
+#releases .title { font-size: 1rem; padding: 0.75rem; }
+
+#more::before {
+  clip-path: polygon(25% 0,100% 0,100% 75%,80% 75%,80% 35%,15% 100%,0 85%,65% 20%,25% 20%);
+}
+
+#external-note { margin: -0.4rem 0 1rem; font-size: 0.875rem; color: #c8c8db; }
+#external .title { font-size: 1.25rem; }
+#external .title::after { content: "↗" / ""; color: var(--violet); float: right; }
+.genre {
+  margin-bottom: 0.5rem;
+  color: var(--violet);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.host { font-size: 0.78rem; color: var(--violet); }
 
 .preview {
   width: min(26rem, 90%);
@@ -190,14 +241,17 @@ li a:is(:hover, :focus-visible) { border-color: var(--violet); }
 
 @media (max-width: 70rem) {
   #playable { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  #upcoming { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #upcoming, #external { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   header { background-size: 50% auto; }
 }
 
 @media (max-width: 43rem) {
   header { background: none; }
   header h1 { font-size: min(3.3rem, 14vw); }
-  ul, #playable, #upcoming { grid-template-columns: 1fr; }
+  /* Leave part of the next cover visible so the horizontal scroll is discoverable. */
+  #releases { grid-auto-columns: max(9.5rem, 43%); }
+  #releases .title { font-size: 0.94rem; }
+  ul, #playable, #upcoming, #external { grid-template-columns: 1fr; }
   li a { flex-direction: row; }
   li .art { width: min(28vw, 9rem); aspect-ratio: auto; }
   .hook, #playable .hook { margin: 0.2rem 0 0.6rem; font-size: 0.82rem; }

@@ -110,6 +110,79 @@ test("audio unlocks on the first gesture and remembers mute across page loads", 
   await expect(status).toHaveText("Playing");
 });
 
+test("the built site serves the Sunset Claim Adaptive Stems", async ({ request, origin }) => {
+  for (const name of ["day-calm", "night-raid"]) {
+    const response = await request.get(`${origin}audio/sunset-claim/${name}.mp3`);
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toContain("audio/mpeg");
+  }
+});
+
+test("Adaptive Stems unlock on the first gesture and follow the HUD mute toggle", async ({ page, hasTouch, activate }) => {
+  await page.evaluate(async () => {
+    // Listen to actual output samples at the destination, including the master mute.
+    window.AudioContext = class extends AudioContext {
+      constructor() {
+        super();
+        this.monitor = this.createAnalyser();
+        this.monitor.connect(super.destination);
+        window.monitor = this.monitor;
+      }
+      get destination() { return this.monitor; }
+    };
+    const { mountHud } = await import("/kit/hud.ts");
+    const play = document.createElement("button");
+    play.textContent = "Start Run";
+    play.style.cssText = "position:fixed;top:50%;left:50%";
+    document.body.replaceChildren(play);
+    const hud = mountHud(document.body, () => {});
+    window.music = hud.playMusic({
+      day: "/audio/sunset-claim/day-calm.mp3",
+      night: "/audio/sunset-claim/night-raid.mp3",
+    }, "day");
+  });
+  const audible = () => page.evaluate(() => {
+    const samples = new Float32Array(window.monitor.fftSize);
+    window.monitor.getFloatTimeDomainData(samples);
+    return samples.some(sample => Math.abs(sample) > 0.0001);
+  });
+  expect(await page.evaluate(() => Boolean(window.monitor))).toBe(false);
+  const start = page.getByRole("button", { name: "Start Run" });
+  if (hasTouch) await start.tap();
+  else await start.press("Space");
+  expect(await page.evaluate(() => window.music.ready)).toBe(true);
+  await expect.poll(audible).toBe(true);
+  await activate(page.getByRole("button", { name: "Mute", exact: true }));
+  await expect.poll(audible).toBe(false);
+  await page.evaluate(() => window.music.select("night"));
+  await activate(page.getByRole("button", { name: "Unmute" }));
+  await expect.poll(audible).toBe(true);
+  await page.evaluate(() => window.music.stop());
+  await expect.poll(audible).toBe(false);
+});
+
+test("the HUD schedules a note sequence and a pluck only after activation and while unmuted", async ({ page, activate }) => {
+  await page.evaluate(async () => {
+    const { mountHud } = await import("/kit/hud.ts");
+    const hud = mountHud(document.body, () => {});
+    const play = document.createElement("button");
+    play.textContent = "Play notes";
+    play.style.cssText = "position:fixed;top:50%;left:50%";
+    document.body.append(play);
+    window.play = () => Promise.all([
+      hud.playNotes([{ frequency: 330, endFrequency: 220, seconds: 0.08, type: "square", volume: 0.1 }, { frequency: 440 }]),
+      hud.playPluck(660),
+      hud.playNotes([]),
+    ]);
+    play.onpointerdown = () => { window.scheduled = window.play(); };
+  });
+  expect(await page.evaluate(() => window.play())).toEqual([false, false, false]);
+  await activate(page.getByRole("button", { name: "Play notes" }));
+  expect(await page.evaluate(() => window.scheduled)).toEqual([true, true, false]);
+  await activate(page.getByRole("button", { name: "Mute", exact: true }));
+  expect(await page.evaluate(() => window.play())).toEqual([false, false, false]);
+});
+
 test("a tone requested on the first pointer press plays on activation", async ({ page, context, hasTouch }) => {
   await page.evaluate(async () => {
     const { mountAudio } = await import("/kit/audio.ts");
