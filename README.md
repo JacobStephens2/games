@@ -78,6 +78,12 @@ Player and AI build options differ by design. The player uses a tight three-buil
 
 The pure fixed-timestep (`1/60`) simulation is split across `rules.ts`, `map.ts`, `ai.ts`, `shrines.ts`, `units.ts` and `simulation.ts`. Canvas drawing is orchestrated by `renderer.ts` with `camera.ts`, `render-primitives.ts`, `render-shrines.ts`, `render-buildings.ts`, `render-units.ts` and `render-overlay.ts`, paired with `input.ts`, `audio.ts` and `main.ts`. Terms are in `src/crown-and-frontier/GLOSSARY.md`.
 
+### Supply Line
+
+Supply Line uses a vertical 60Hz HiDPI 2D Canvas lane at `/supply-line/?seed=advance` (`Either`). Tap the four portrait order buttons or press `1–4` on a laptop to order **Mill** (`1`), **Skirmisher** (`2`), **Vanguard** (`3`), or **Fortify** (`4`). Contest three **Milepost Flags** to grow **Supply** income, counter the seeded **Rush**, **Boom**, or **Turtle** commander, and destroy the Enemy **Keep** before your **Base** falls.
+
+The pure fixed-timestep (`1/60`) simulation lives in `src/supply-line/simulation.ts`, paired with `renderer.ts`, `effects.ts`, `input.ts`, `audio.ts`, and `main.ts`. Terms are in `src/supply-line/GLOSSARY.md`.
+
 ## Round 1
 
 To graduate a game, add `src/<slug>/index.html` and its TypeScript entry, keep the existing `playable` entry and restart Vite. That page takes over the same URL in development and production, even if the original directory still exists. Links without a trailing slash keep their Seed. Vite serves and copies only the remaining games from `prototypes/`, including `shared/` until the last graduation. To run the original zero-build site independently, run `node tests/e2e/serve-prototypes.js` and open `http://127.0.0.1:8000/`.
