@@ -19,6 +19,7 @@ Import the TypeScript helpers you need from `src/kit/`.
 - `canvas.ts` provides `sizeCanvas(canvas, width, height)`. Call it on resize with CSS pixel dimensions. Draw with the returned 2D context in CSS pixels.
 - The HUD mounts `audio.ts` once and exposes `hud.playTone(frequency, seconds, type)` after a user gesture. Pages without the HUD can call `mountAudio(container)` directly.
 - `share.ts` provides `formatShareCard({ title, seed, metrics, url })` for metric lines and an absolute game URL. `mountShareCard(container, card)` takes the same data and adds clipboard, manual copy and WhatsApp controls.
+- `touch.ts` provides `touchOnly()`, true on a phone or tablet with no mouse or trackpad. A Laptop + Mouse Genre Slice calls `mountLaptopNotice(container, { slug, title })` in that case to show its cover art, the laptop-required sentence and a Back to Catalog link, and hides its own game UI.
 
 ### Run controls
 

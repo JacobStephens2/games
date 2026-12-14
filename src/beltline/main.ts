@@ -2,6 +2,7 @@ import { sizeCanvas } from "../kit/canvas";
 import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { createStepper, maxFrameSeconds, stepsPerSecond } from "../kit/timestep";
+import { mountLaptopNotice, touchOnly as isTouchOnly } from "../kit/touch";
 import "./beltline.css";
 import { type Brush, type Camera, draw, drawIcon, drawItemIcon, fitGrid, panBy, tileUnder, zoomAbout } from "./render";
 import {
@@ -50,9 +51,9 @@ const stallAlertGapMs = 6000;
 const fastSpeed = 2;
 
 /** A phone or tablet with no mouse or trackpad cannot build a factory: Beltline is Laptop + Mouse. */
-const touchOnly = navigator.maxTouchPoints > 0 && !matchMedia("(any-pointer: fine)").matches;
+const touchOnly = isTouchOnly();
 document.body.classList.toggle("touch-only", touchOnly);
-document.querySelector<HTMLElement>(".touch-notice")!.hidden = !touchOnly;
+if (touchOnly) mountLaptopNotice(document.body, { slug: "beltline", title: "Beltline" });
 
 const canvas = document.querySelector<HTMLCanvasElement>(".grid")!;
 const palette = document.querySelector<HTMLElement>(".palette")!;

@@ -275,7 +275,7 @@ test("Beltline opens from the Catalog and its HUD returns there", async ({ page,
   await expect(page.getByText(/requires a laptop and mouse/i)).toBeVisible({ visible: hasTouch });
   await expect(page.getByRole("toolbar", { name: "Buildings" })).toBeVisible({ visible: !hasTouch });
   if (hasTouch) {
-    const back = page.locator(".touch-notice").getByRole("link", { name: "Back to Catalog" });
+    const back = page.locator(".laptop-notice").getByRole("link", { name: "Back to Catalog" });
     expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
   }
   await activate(page.getByRole("group", { name: "Run controls" }).getByRole("link", { name: "Back to Catalog" }));
