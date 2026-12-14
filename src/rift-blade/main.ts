@@ -1,7 +1,7 @@
 import { mountHud } from "../kit/hud";
 import { createStepper } from "../kit/timestep";
 import { bindControls } from "./controls";
-import { loadout, showDraft, showScorecard } from "./dialogs";
+import { relicBadges, showDraft, showScorecard } from "./dialogs";
 import { createRenderer } from "./render";
 import {
   chooseRelic, cooldownSeconds, dashing, parrying, roundClock, rounds, startRun, step,
@@ -55,7 +55,7 @@ function beginRound(next: Run) {
     if (i < run.round) bar.className = "lit";
     return bar;
   }));
-  equipped.textContent = loadout(run).join(" · ");
+  equipped.replaceChildren(relicBadges(run) ?? "");
   showStatus();
 }
 
@@ -74,7 +74,7 @@ function showStatus() {
   if (dash.value !== charge) dash.value = charge;
   if (rivals.value !== String(run.rivals.length)) rivals.value = String(run.rivals.length);
   const hint = !playing ? "Move or throw to start." :
-    run.shields ? `Guard Shield ×${run.shields}` : "One hit is lethal.";
+    run.shields ? `Shields ×${run.shields}` : "One hit is lethal.";
   if (tip.textContent !== hint) tip.textContent = hint;
 }
 

@@ -4,6 +4,19 @@ import { pitRadius, startRun, step, type Point } from "./simulation";
 
 afterEach(() => vi.unstubAllGlobals());
 
+test("kills on opposite sides punch the arena away from the impact", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const run = startRun("impact");
+  function punchX(x: number) {
+    const animate = vi.fn();
+    createEffects({ animate }).update(run, { ...run, killPositions: [{ x, y: 240 }] });
+    const [frames] = animate.mock.calls[0];
+    return Number(frames[0].transform.match(/translate\(([-\d.]+)px/)[1]);
+  }
+  expect(punchX(10)).toBeGreaterThan(0);
+  expect(punchX(710)).toBeLessThan(0);
+});
+
 test("a simultaneous kill adds no sparks to an unrelated pit death", () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   const run = startRun("impact");
