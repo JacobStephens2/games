@@ -1,0 +1,219 @@
+import { expect, test } from "./browser.js";
+import { mockVoteApi } from "./vote-api.js";
+
+const registryOrder = [
+  "Sunset Claim", "Supply Line", "Ice Cut", "Order Ledger", "Rift Blade", "Crown & Frontier", "Deep Vein",
+  "Beltline", "Breach Line", "Wire Report", "Clowder & Crest", "Thereish", "The Channel Zero News", "Clave",
+  "Princess Rosie",
+];
+const playNow = page => page.getByRole("region", { name: "Play now" });
+const titles = page => playNow(page).getByRole("heading", { level: 3 }).allTextContents();
+const voteOn = (page, title) => page.getByRole("group", { name: `Vote on ${title}`, exact: true });
+const thumbsUp = group => group.getByRole("button", { name: /^Thumbs up/ });
+const thumbsDown = group => group.getByRole("button", { name: /^Thumbs down/ });
+
+/** Plays Rift Blade to its Defeat scorecard, the quickest Run end-screen to reach on any device. */
+async function loseRiftBlade(page, origin, hasTouch) {
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
+  await page.goto(origin + "rift-blade/?seed=starfall");
+  if (hasTouch) await page.getByRole("button", { name: "Dash" }).tap();
+  else await page.keyboard.press("Space");
+  await page.clock.runFor(4000);
+  const result = page.getByRole("dialog", { name: "Defeat" });
+  await expect(result).toBeVisible();
+  return result;
+}
+
+test("every Catalog card shows its Vote counts, and Play now ranks by net Votes beneath New", async ({ page, origin }) => {
+  await mockVoteApi(page, {
+    clave: { up: 7, down: 0 },
+    // Net 6 twice: Rift Blade has more thumbs-up.
+    beltline: { up: 6, down: 0 },
+    "rift-blade": { up: 9, down: 3 },
+    "wire-report": { up: 1, down: 1 },
+    "ice-cut": { up: 0, down: 2 },
+  });
+  await page.goto(origin);
+  await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(15);
+  for (const title of registryOrder) {
+    await expect(thumbsUp(voteOn(page, title))).toBeVisible();
+    await expect(thumbsDown(voteOn(page, title))).toBeVisible();
+  }
+  await expect(thumbsUp(voteOn(page, "Rift Blade"))).toHaveText("👍 9");
+  await expect(thumbsDown(voteOn(page, "Rift Blade"))).toHaveText("👎 3");
+  await expect(thumbsUp(voteOn(page, "Princess Rosie"))).toHaveText("👍 0");
+  await expect(thumbsUp(voteOn(page, "Rift Blade"))).toHaveAttribute("aria-pressed", "false");
+
+  expect(await titles(page)).toEqual([
+    "Clave", "Rift Blade", "Beltline", "Wire Report", "Sunset Claim", "Supply Line", "Order Ledger",
+    "Crown & Frontier", "Deep Vein", "Breach Line", "Clowder & Crest", "Thereish", "The Channel Zero News",
+    "Princess Rosie", "Ice Cut",
+  ]);
+
+  // New keeps its own order and its place above the ranked grid.
+  const band = page.getByRole("region", { name: "New", exact: true });
+  expect(await band.getByRole("heading", { level: 3 }).allTextContents())
+    .toEqual(["Breach Line", "Beltline", "Deep Vein", "Crown & Frontier", "Rift Blade"]);
+  await expect(band.getByRole("button")).toHaveCount(0);
+  const { y, height } = await band.boundingBox();
+  expect(y + height).toBeLessThanOrEqual((await playNow(page).boundingBox()).y);
+});
+
+test("a thumb casts, flips and clears the player's Vote, and the next visit keeps and ranks it", async ({ page, origin, activate }) => {
+  const puts = await mockVoteApi(page, { "supply-line": { up: 1, down: 0 } });
+  await page.goto(origin);
+  const vote = voteOn(page, "Ice Cut");
+  const status = vote.getByRole("status");
+  const loaded = ["Supply Line", "Sunset Claim", "Ice Cut", ...registryOrder.slice(3)];
+  await expect(thumbsUp(vote)).toHaveText("👍 0");
+  expect(await titles(page)).toEqual(loaded);
+
+  await activate(thumbsUp(vote));
+  await expect(thumbsUp(vote)).toHaveAttribute("aria-pressed", "true");
+  await expect(thumbsUp(vote)).toHaveText("👍 1");
+  await expect(thumbsDown(vote)).toHaveAttribute("aria-pressed", "false");
+  await expect(status).toHaveText("Vote saved.");
+  // The card stays under the pointer: the new rank shows on the next visit.
+  expect(await titles(page)).toEqual(loaded);
+  await page.reload();
+  await expect(thumbsUp(vote)).toHaveAttribute("aria-pressed", "true");
+  await expect(thumbsUp(vote)).toHaveText("👍 1");
+  expect(await titles(page)).toEqual(["Supply Line", "Ice Cut", "Sunset Claim", ...registryOrder.slice(3)]);
+
+  await activate(thumbsDown(vote));
+  await expect(thumbsDown(vote)).toHaveAttribute("aria-pressed", "true");
+  await expect(thumbsDown(vote)).toHaveText("👎 1");
+  await expect(thumbsUp(vote)).toHaveAttribute("aria-pressed", "false");
+  await expect(thumbsUp(vote)).toHaveText("👍 0");
+  await expect(status).toHaveText("Vote saved.");
+  await page.reload();
+  await expect(thumbsDown(vote)).toHaveAttribute("aria-pressed", "true");
+  expect((await titles(page)).at(-1)).toBe("Ice Cut");
+
+  await activate(thumbsDown(vote));
+  await expect(thumbsDown(vote)).toHaveAttribute("aria-pressed", "false");
+  await expect(thumbsDown(vote)).toHaveText("👎 0");
+  await expect(status).toHaveText("Vote cleared.");
+
+  expect(puts.map(put => [put.slug, put.vote])).toEqual([["ice-cut", 1], ["ice-cut", -1], ["ice-cut", 0]]);
+  // One anonymous identifier for this browser, in the form the Vote API accepts.
+  expect(puts[0].voterId).toMatch(/^[0-9a-f]{32}$/);
+  expect(new Set(puts.map(put => put.voterId)).size).toBe(1);
+});
+
+test("Feedback goes to the owner with an optional name and never shows on the Catalog", async ({ page, origin, activate }) => {
+  const puts = await mockVoteApi(page);
+  await page.goto(origin);
+  const vote = voteOn(page, "Clave");
+  const note = vote.getByRole("textbox", { name: "Feedback for the owner" });
+  await activate(thumbsUp(vote));
+  await expect(vote.getByRole("status")).toHaveText("Vote saved.");
+  await expect(note).toBeHidden();
+
+  const toggle = vote.getByRole("button", { name: "Feedback", exact: true });
+  await activate(toggle);
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(note).toBeFocused();
+  await page.keyboard.insertText("x".repeat(600));
+  await expect(note).toHaveValue("x".repeat(500));
+  await activate(toggle);
+  await expect(note).toBeHidden();
+  await activate(toggle);
+
+  await note.fill("The lead felt lost on turn two.");
+  await vote.getByRole("textbox", { name: "Name (optional)" }).fill("Sam");
+  await activate(vote.getByRole("button", { name: "Send Feedback" }));
+  await expect(vote.getByRole("status")).toHaveText("Feedback sent to the owner.");
+  await expect(note).toBeHidden();
+  await expect(vote.getByRole("button", { name: "Feedback sent" })).toHaveAttribute("aria-expanded", "false");
+  expect(puts.at(-1)).toMatchObject({ slug: "clave", vote: 1, feedback: "The lead felt lost on turn two.", authorName: "Sam" });
+  await expect(page.locator("body")).not.toContainText("lead felt lost");
+
+  await page.reload();
+  await expect(thumbsUp(vote)).toHaveAttribute("aria-pressed", "true");
+  await activate(vote.getByRole("button", { name: "Feedback sent" }));
+  await expect(note).toHaveValue("");
+  await expect(page.locator("body")).not.toContainText("lead felt lost");
+});
+
+test("a static preview shows the Catalog and a Run end-screen without Vote controls or errors", async ({ page, origin, hasTouch }) => {
+  const answered = page.waitForResponse(/\/api\/votes$/);
+  await page.goto(origin);
+  await answered;
+  await expect(playNow(page).getByRole("link")).toHaveCount(15);
+  expect(await titles(page)).toEqual(registryOrder);
+  await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(0);
+  await expect(page.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+
+  const result = await loseRiftBlade(page, origin, hasTouch);
+  await expect(result.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
+  await expect(result.getByRole("group", { name: /^Vote on / })).toHaveCount(0);
+  await expect(result.getByRole("textbox")).toHaveCount(0);
+});
+
+test("a Vote and Feedback the Vote API cannot save are undone and say so, and the next visit is static", async ({ page, origin, activate, dropVoteApi }) => {
+  await mockVoteApi(page, { clave: { up: 2, down: 0 } });
+  await page.goto(origin);
+  const vote = voteOn(page, "Clave");
+  await expect(thumbsUp(vote)).toHaveText("👍 2");
+
+  await dropVoteApi();
+  await activate(thumbsUp(vote));
+  await expect(vote.getByRole("status")).toHaveText("Vote not saved. Try again.");
+  await expect(thumbsUp(vote)).toHaveText("👍 2");
+  await expect(thumbsUp(vote)).toHaveAttribute("aria-pressed", "false");
+
+  await activate(vote.getByRole("button", { name: "Feedback", exact: true }));
+  const note = vote.getByRole("textbox", { name: "Feedback for the owner" });
+  await note.fill("Kept for another try.");
+  await activate(vote.getByRole("button", { name: "Send Feedback" }));
+  await expect(vote.getByRole("status")).toHaveText("Feedback not sent. Try again.");
+  await expect(note).toHaveValue("Kept for another try.");
+
+  await page.reload();
+  await expect(playNow(page).getByRole("link")).toHaveCount(15);
+  expect(await titles(page)).toEqual(registryOrder);
+  await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(0);
+});
+
+test("a Run end-screen takes a Vote and typed Feedback beside the Share Card", async ({ page, origin, activate, hasTouch }) => {
+  const puts = await mockVoteApi(page, { "rift-blade": { up: 4, down: 1 } });
+  const result = await loseRiftBlade(page, origin, hasTouch);
+  const vote = result.getByRole("group", { name: "Vote on Rift Blade" });
+  await expect(thumbsUp(vote)).toHaveText("👍 4");
+  await expect(vote).toBeInViewport({ ratio: 1 });
+  const share = await result.getByRole("link", { name: "Share on WhatsApp" }).boundingBox();
+  const replay = await result.getByRole("button", { name: "Replay" }).boundingBox();
+  const { y, height } = await vote.boundingBox();
+  expect(y).toBeGreaterThanOrEqual(share.y + share.height);
+  expect(y + height).toBeLessThanOrEqual(replay.y);
+
+  await activate(thumbsDown(vote));
+  await expect(thumbsDown(vote)).toHaveAttribute("aria-pressed", "true");
+  await expect(thumbsDown(vote)).toHaveText("👎 2");
+  await expect(vote.getByRole("status")).toHaveText("Vote saved.");
+
+  // Rift Blade binds W, A, S, D and Space: in the Feedback box they are only text.
+  await activate(vote.getByRole("button", { name: "Feedback", exact: true }));
+  const note = vote.getByRole("textbox", { name: "Feedback for the owner" });
+  await note.pressSequentially("Dash was a draw 2 1");
+  await expect(note).toHaveValue("Dash was a draw 2 1");
+  await activate(vote.getByRole("button", { name: "Send Feedback" }));
+  await expect(vote.getByRole("status")).toHaveText("Feedback sent to the owner.");
+  expect(puts.map(({ slug, vote, feedback, authorName }) => ({ slug, vote, feedback, authorName }))).toEqual([
+    { slug: "rift-blade", vote: -1 },
+    { slug: "rift-blade", vote: -1, feedback: "Dash was a draw 2 1", authorName: "" },
+  ]);
+  await expect(result).toBeVisible();
+
+  // The Vote belongs to the game, not the Run: it is still there after a Replay.
+  await activate(result.getByRole("button", { name: "Replay" }));
+  await expect(result).toBeHidden();
+  if (hasTouch) await page.getByRole("button", { name: "Dash" }).tap();
+  else await page.keyboard.press("Space");
+  await page.clock.runFor(4000);
+  await expect(thumbsDown(vote)).toHaveAttribute("aria-pressed", "true");
+  await expect(result.getByRole("group", { name: /^Vote on / })).toHaveCount(1);
+});

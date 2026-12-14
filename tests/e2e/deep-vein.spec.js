@@ -1,4 +1,5 @@
 import { expect, expectFreshSeed, test } from "./browser.js";
+import { mockRunEndVote } from "./vote-api.js";
 
 test("Deep Vein pans the first Runner's damage alert to the right on Seed quartz", async ({ page, hasTouch, origin }) => {
   test.skip(hasTouch, "Laptop + Mouse");
@@ -30,6 +31,7 @@ test("Deep Vein swaps weapons and exports the completed Run for its Seed", async
   test.skip(hasTouch, "Laptop + Mouse");
   test.setTimeout(120_000);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const expectRunEndVote = await mockRunEndVote(page, { title: "Deep Vein", slug: "deep-vein" });
   await page.goto(origin + "deep-vein/?seed=quartz");
   const button = name => page.getByRole("button", { name, exact: true });
   const seed = page.getByRole("status", { name: "Seed" });
@@ -66,6 +68,7 @@ test("Deep Vein swaps weapons and exports the completed Run for its Seed", async
     "Deep Vein", "Seed: quartz", "Result: Overrun", "Core Veins: 0 / 4",
     "Kills: 0", "Extraction time: —", origin + "deep-vein/?seed=quartz",
   ].join("\n"));
+  await expectRunEndVote();
   await button("Replay").click();
   await expect(seed).toHaveText("quartz");
   await expect(result).toBeHidden();

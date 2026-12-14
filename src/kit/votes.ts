@@ -1,0 +1,135 @@
+/** One game's Vote standing, with the caller's own Vote and whether they left Feedback. */
+export interface Tally {
+  up: number;
+  down: number;
+  vote: 1 | -1 | 0;
+  hasFeedback: boolean;
+}
+
+type Tallies = Record<string, Tally>;
+
+/** Highest net Votes first, then most thumbs-up. Ties, and games with no Tally, keep registry order. */
+export function rankByVotes<Game extends { slug: string }>(
+  games: readonly Game[],
+  tallyOf: (slug: string) => Tally | undefined,
+) {
+  const net = ({ slug }: Game) => (tallyOf(slug)?.up ?? 0) - (tallyOf(slug)?.down ?? 0);
+  const up = ({ slug }: Game) => tallyOf(slug)?.up ?? 0;
+  // Array.prototype.sort is stable, so equal games stay in registry order.
+  return [...games].sort((a, b) => net(b) - net(a) || up(b) - up(a));
+}
+
+/** The Tally after the player presses a thumb: pressing their own Vote again clears it. */
+export function castVote(tally: Tally, thumb: 1 | -1): Tally {
+  const vote = tally.vote === thumb ? 0 : thumb;
+  return {
+    ...tally,
+    vote,
+    up: tally.up - Number(tally.vote === 1) + Number(vote === 1),
+    down: tally.down - Number(tally.vote === -1) + Number(vote === -1),
+  };
+}
+
+const voterKey = "fun-game:voter-id";
+
+interface VoteOptions {
+  /** Where the Vote API answers. A static preview has none, and then there are no Tallies. */
+  api?: string;
+  storage?: Pick<Storage, "getItem" | "setItem">;
+}
+
+function parseTally(value: unknown): Tally | undefined {
+  if (!value || typeof value !== "object") return;
+  const { up, down, vote, hasFeedback } = value as Record<string, unknown>;
+  if (!Number.isSafeInteger(up) || !Number.isSafeInteger(down)) return;
+  return {
+    up: up as number,
+    down: down as number,
+    vote: vote === 1 || vote === -1 ? vote : 0,
+    hasFeedback: hasFeedback === true,
+  };
+}
+
+/** This browser's anonymous voter identifier, created on the first visit. */
+function voterId(storage: () => Pick<Storage, "getItem" | "setItem">) {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const fresh = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  try {
+    const saved = storage().getItem(voterKey);
+    if (saved) return saved;
+    storage().setItem(voterKey, fresh);
+  } catch {
+    // Storage is blocked: the identifier lasts for this visit only.
+  }
+  return fresh;
+}
+
+/**
+ * Loads every game's Tally for this browser and saves its Votes and Feedback. A host with no
+ * Vote API, such as a static preview, leaves `ready` false and every Tally undefined.
+ */
+export function connectVotes({ api = "/api", storage }: VoteOptions = {}) {
+  const id = voterId(() => storage ?? localStorage);
+  const shown: Tallies = {};
+  const saved: Tallies = {};
+  const latest: Record<string, number> = {};
+  let queue: Promise<unknown> = Promise.resolve();
+
+  /** The JSON body of a successful response, or undefined when the Vote API did not answer. */
+  async function request(path: string, init: RequestInit): Promise<unknown> {
+    try {
+      const response = await fetch(api + path, init);
+      return response.ok ? await response.json() : undefined;
+    } catch {
+      return;
+    }
+  }
+
+  async function load() {
+    const body = await request("/votes", { headers: { "X-Voter-Id": id } });
+    for (const [slug, value] of Object.entries(body ?? {})) {
+      const tally = parseTally(value);
+      if (tally) shown[slug] = saved[slug] = tally;
+    }
+    return Object.keys(saved).length > 0;
+  }
+
+  /** Saves one change after the changes before it, so the Vote API applies them in the order pressed. */
+  function save(slug: string, change: { vote: Tally["vote"]; feedback?: string; authorName?: string }) {
+    const turn = latest[slug] = (latest[slug] ?? 0) + 1;
+    const result = queue.then(async () => {
+      const tally = parseTally(await request(`/votes/${slug}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ voterId: id, ...change }),
+      }));
+      if (tally) saved[slug] = tally;
+      // A newer press is already showing: its own answer settles the Tally.
+      if (turn === latest[slug]) shown[slug] = saved[slug];
+      return Boolean(tally);
+    });
+    queue = result;
+    return result;
+  }
+
+  return {
+    /** Resolves true once the Tallies have loaded, or false when there is no Vote API. */
+    ready: load(),
+    tally: (slug: string): Tally | undefined => shown[slug],
+    /** Presses a thumb, which shows at once, and resolves whether the Vote API saved it. */
+    cast(slug: string, thumb: 1 | -1) {
+      const tally = shown[slug];
+      if (!tally) return Promise.resolve(false);
+      shown[slug] = castVote(tally, thumb);
+      return save(slug, { vote: shown[slug].vote });
+    },
+    /** Sends private Feedback with the player's current Vote. Only the owner export returns it. */
+    sendFeedback(slug: string, feedback: string, authorName: string) {
+      const tally = shown[slug];
+      if (!tally) return Promise.resolve(false);
+      return save(slug, { vote: tally.vote, feedback, authorName });
+    },
+  };
+}
+
+export type Votes = ReturnType<typeof connectVotes>;

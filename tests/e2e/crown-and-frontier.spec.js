@@ -1,4 +1,5 @@
 import { expect, expectFreshSeed, test } from "./browser.js";
+import { mockRunEndVote } from "./vote-api.js";
 
 test("Crown & Frontier desktop smoke: marquee box-select, suppressed right-click move, Q/W/E queueing, control groups, and attack-move", async ({ page, hasTouch, origin }) => {
   test.skip(hasTouch, "Crown & Frontier targets Laptop + Mouse desktop");
@@ -148,6 +149,7 @@ test("completed Run shows scorecard with victory type, duration, AI tendency, an
   await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
   await page.clock.pauseAt(new Date("2026-12-14T12:00:01Z"));
 
+  const expectRunEndVote = await mockRunEndVote(page, { title: "Crown & Frontier", slug: "crown-and-frontier" });
   await page.goto(`${origin}crown-and-frontier/?seed=frontier-alpha`);
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("frontier-alpha");
 
@@ -212,6 +214,9 @@ test("completed Run shows scorecard with victory type, duration, AI tendency, an
   await expect(fallback).toHaveValue(expectedText);
   await fallback.click();
   await expect(fallback).toBeFocused();
+
+  await expectRunEndVote();
+  await expect(dialog.getByRole("group", { name: "Vote on Crown & Frontier" })).toBeInViewport({ ratio: 1 });
 
   // Replay restarts cleanly under the same Seed and clears the dialog.
   await dialog.getByRole("button", { name: "Replay" }).click();

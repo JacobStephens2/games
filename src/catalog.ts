@@ -1,6 +1,8 @@
 import art from "./art.svg";
 import "./catalog.css";
 import { type CatalogEntry, type ExternalGame, externalGames, newReleases, playable, upcoming } from "./games";
+import { mountVote } from "./kit/vote-controls";
+import { connectVotes, rankByVotes } from "./kit/votes";
 
 const icons = { "Laptop + Mouse": "laptop", Phone: "phone", Either: "either" };
 
@@ -61,7 +63,15 @@ releases.addEventListener("focusin", ({ target }) => {
 });
 
 // External Games follow the Genre Slices in the one Play now grid and open in a new tab.
-document.getElementById("playable")!.innerHTML = [...playable, ...externalGames].map(gameCard).join("");
+const games = [...playable, ...externalGames];
+const grid = document.getElementById("playable")!;
+grid.innerHTML = games.map(gameCard).join("");
+const cards = new Map(games.map((game, index) => [game, grid.children[index] as HTMLElement]));
+const votes = connectVotes();
+for (const [game, card] of cards) mountVote(card, game, votes);
+// Rank once, as the Tallies arrive. A Vote cast afterwards changes its counts in place and the
+// order on the next visit, so a card never moves out from under the pointer that pressed it.
+votes.ready.then(() => grid.append(...rankByVotes(games, votes.tally).map(game => cards.get(game)!)));
 document.getElementById("upcoming")!.innerHTML = upcoming.map(gameCard).join("");
 // Once every Genre Slice is live there is nothing left to tease.
 document.getElementById("upcoming")!.closest("section")!.hidden = upcoming.length === 0;

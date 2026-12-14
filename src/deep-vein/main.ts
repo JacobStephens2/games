@@ -2,6 +2,7 @@ import { mountHud } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { createStepper, stepsPerSecond } from "../kit/timestep";
 import { laptopRequired, touchOnly } from "../kit/touch";
+import { mountVote } from "../kit/vote-controls";
 import { controls, graphicsInterrupted } from "./controls";
 import { instruments } from "./instruments";
 import { createRun, stepRun, veinCount, type Run } from "./run";
@@ -66,6 +67,8 @@ if (unsupported) {
     document.querySelector<HTMLElement>("#brief")!.hidden = false;
     view.draw(run);
   });
+
+  mountVote(document.querySelector<HTMLElement>("#vote")!, { slug: "deep-vein", title: "Deep Vein" });
 
   function tick() {
     if (run.result) return;

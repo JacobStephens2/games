@@ -1,5 +1,6 @@
 import { mountHud } from "../kit/hud";
 import { createStepper } from "../kit/timestep";
+import { mountVote } from "../kit/vote-controls";
 import { bindControls } from "./controls";
 import { relicBadges, showDraft, showScorecard } from "./dialogs";
 import { createRenderer } from "./render";
@@ -39,6 +40,7 @@ const hud = mountHud(document.querySelector("header")!, seed => {
   beginRound(startRun(seed));
 });
 hud.mountReplayControls(result.querySelector("#restart")!);
+mountVote(result.querySelector("#vote")!, { slug: "rift-blade", title: "Rift Blade" });
 for (const dialog of [draft, result]) dialog.addEventListener("cancel", event => event.preventDefault());
 
 function beginRound(next: Run) {

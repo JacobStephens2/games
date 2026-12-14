@@ -4,6 +4,7 @@ import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { createStepper } from "../kit/timestep";
 import { mountLaptopNotice, touchOnly } from "../kit/touch";
+import { mountVote } from "../kit/vote-controls";
 import { createAudioCues } from "./audio";
 import { computeViewport, createCamera, resetCamera, type ViewportTransform } from "./camera";
 import { mountInput } from "./input";
@@ -323,6 +324,7 @@ if (touchOnly()) {
   const hud = mountHud(document.body, startRun);
   audioCues = createAudioCues(hud.playTone);
   hud.mountReplayControls(resultDialog);
+  mountVote(document.getElementById("result-vote")!, { slug: "crown-and-frontier", title: "Crown & Frontier" });
 
   const observer = new ResizeObserver(resize);
   observer.observe(shell);

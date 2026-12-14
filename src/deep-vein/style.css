@@ -151,6 +151,7 @@ kbd {
 #share a { display: inline-block; padding: 0.85rem 0; color: #d6ecf3; }
 #share p { min-height: 1.5rem; color: var(--ice); }
 #share textarea { width: 100%; background: #061120; color: white; padding: 0.5rem; }
+#vote { --vote-align: start; }
 
 #instruments {
   position: fixed;

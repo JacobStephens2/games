@@ -6,6 +6,7 @@ import { createOperation, draftPerk, progress, scorecard } from "../../src/breac
 import { perkNames, perks } from "../../src/breach-line/perks.ts";
 import { planTurn } from "./breach-line-bot.js";
 import { expect, expectFreshSeed, test as base } from "./browser.js";
+import { mockRunEndVote } from "./vote-api.js";
 
 const seed = "first-snow";
 const firstEncounter = () => createOperation(seed).encounter;
@@ -398,6 +399,23 @@ test("the Share Card link keeps non-Seed URL parameters", async ({ page, origin,
   const shared = new URL(new URL(href).searchParams.get("text").split("\n").at(-1));
   expect(shared.searchParams.get("probe")).toBe("kept");
   expect(shared.searchParams.get("seed")).toBe(seed);
+});
+
+test("the Run result takes a Vote on Breach Line", async ({ page, origin, activate }) => {
+  const expectRunEndVote = await mockRunEndVote(page, { title: "Breach Line", slug: "breach-line" });
+  await page.goto(`${origin}breach-line/?seed=${seed}`);
+  let operation = createOperation(seed);
+  let turns = 0;
+  for (; !operation.outcome && !operation.offer; turns++) {
+    operation = progress(operation, endTurn(operation.encounter));
+  }
+  for (let i = 0; i < turns; i++) {
+    await activate(page.getByRole("button", { name: "End Turn" }));
+  }
+  const result = page.getByRole("dialog", { name: "Defeat" });
+  await expect(result.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
+  await expectRunEndVote(activate);
+  await expect(result.getByRole("group", { name: "Vote on Breach Line" })).toBeInViewport({ ratio: 1 });
 });
 
 test.describe("tactical cues", () => {

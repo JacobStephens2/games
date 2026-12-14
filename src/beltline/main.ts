@@ -3,6 +3,7 @@ import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { createStepper, maxFrameSeconds, stepsPerSecond } from "../kit/timestep";
 import { mountLaptopNotice, touchOnly as isTouchOnly } from "../kit/touch";
+import { mountVote } from "../kit/vote-controls";
 import "./beltline.css";
 import { type Brush, type Camera, draw, drawIcon, drawItemIcon, fitGrid, panBy, tileUnder, zoomAbout } from "./render";
 import {
@@ -354,6 +355,7 @@ const hud = mountHud(document.body, seed => {
   fitGrid(camera, run, window.innerWidth, window.innerHeight, panelMargin);
 });
 hud.mountReplayControls(result);
+if (!touchOnly) mountVote(result.querySelector<HTMLElement>(".votes")!, { slug: "beltline", title: "Beltline" });
 // The result holds the Run's only Scorecard and Share Card, so Escape must not put it away. A browser lets a
 // second Escape through without asking, so a result that closes while its Run is still over opens again.
 result.addEventListener("cancel", event => event.preventDefault());

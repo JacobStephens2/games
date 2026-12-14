@@ -1,4 +1,5 @@
 import { expect, expectFreshSeed, test } from "./browser.js";
+import { mockRunEndVote } from "./vote-api.js";
 
 test.beforeEach(async ({ page, origin }) => {
   // Every synth cue starts one oscillator, so the frequencies started are the cues heard.
@@ -543,7 +544,10 @@ test("a right-drag demolish released over the HUD opens no browser menu", async 
   expect(await page.evaluate(() => window.menusPrevented)).toEqual([true, true]);
 });
 
-test("Escape on the result screen leaves the Run summary and Share Card reachable", async ({ page, origin }) => {
+test("Escape on the result screen leaves the Run summary, Share Card and Vote reachable", async ({ page, origin }) => {
+  // Running out Contract 1 frame by frame takes most of the default 30 s on its own.
+  test.setTimeout(90_000);
+  const expectRunEndVote = await mockRunEndVote(page, { title: "Beltline", slug: "beltline" });
   await pauseClock(page, origin);
   await page.keyboard.press("Space");
   // Contract 1 allows 2:30 and nothing is built, so it falls due after 75 s at 2×.
@@ -559,6 +563,8 @@ test("Escape on the result screen leaves the Run summary and Share Card reachabl
   await page.clock.runFor(1_000);
   await expect(page.getByRole("dialog", { name: "Out of time" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
+  await expectRunEndVote();
+  await expect(page.getByRole("group", { name: "Vote on Beltline" })).toBeInViewport({ ratio: 1 });
 });
 
 test("a Belt line dragged out of an Extractor sounds the placement cue", async ({ page }) => {

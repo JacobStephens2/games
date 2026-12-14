@@ -1,4 +1,5 @@
 import { expect, expectFreshSeed, test } from "./browser.js";
+import { mockRunEndVote } from "./vote-api.js";
 
 async function canvasSignature(canvas) {
   return canvas.evaluate(element => {
@@ -337,4 +338,19 @@ test("completed Run shows scorecard with dual Copy and WhatsApp Share Card and R
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("first snow+❄");
   await expect(page.getByRole("status", { name: "Player Base health" })).toHaveText("240 HP");
+});
+
+test("the Run scorecard takes a Vote on Supply Line", async ({ page, origin, activate }) => {
+  const expectRunEndVote = await mockRunEndVote(page, { title: "Supply Line", slug: "supply-line" });
+  await page.clock.install({ time: new Date("2026-12-14T15:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-14T15:00:01Z"));
+  await page.goto(`${origin}supply-line/?seed=advance`);
+  const dialog = page.locator("#run-result");
+  for (let step = 0; step < 300; step += 1) {
+    await page.clock.fastForward(250);
+    if (await dialog.isVisible()) break;
+  }
+  await expect(dialog.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
+  await expectRunEndVote(activate);
+  await expect(dialog.getByRole("group", { name: "Vote on Supply Line" })).toBeInViewport({ ratio: 1 });
 });
