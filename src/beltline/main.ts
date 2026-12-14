@@ -80,7 +80,7 @@ paletteKinds.forEach((kind, i) => {
   button.addEventListener("click", () => select(kind));
   palette.append(button);
 });
-releasePointerFocus(toolbar);
+releasePointerFocus(palette);
 select(brush.kind);
 
 canvas.addEventListener("pointerdown", event => {

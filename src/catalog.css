@@ -86,7 +86,7 @@ ul {
   list-style: none;
 }
 
-#upcoming { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+#playable, #upcoming { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 a {
   color: inherit;
@@ -164,9 +164,9 @@ li a:is(:hover, :focus-visible) { border-color: var(--violet); }
 
 .profile svg { width: 1.2rem; fill: currentColor; }
 
-#upcoming .title { font-size: clamp(1.05rem, 1.55vw, 1.3rem); }
-#upcoming .info { padding: clamp(0.75rem, 1.15vw, 1rem); }
-#upcoming .hook { font-size: 0.85rem; }
+#playable .title { font-size: clamp(1.05rem, 1.55vw, 1.3rem); }
+#playable .info { padding: clamp(0.75rem, 1.15vw, 1rem); }
+#playable .hook { font-size: 0.85rem; }
 
 .preview {
   width: min(26rem, 90%);
@@ -189,8 +189,8 @@ li a:is(:hover, :focus-visible) { border-color: var(--violet); }
 .preview output { margin-left: auto; color: var(--lime); }
 
 @media (max-width: 70rem) {
-  ul, #upcoming { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  #playable { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #playable { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #upcoming { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   header { background-size: 50% auto; }
 }
 
@@ -200,7 +200,7 @@ li a:is(:hover, :focus-visible) { border-color: var(--violet); }
   ul, #playable, #upcoming { grid-template-columns: 1fr; }
   li a { flex-direction: row; }
   li .art { width: min(28vw, 9rem); aspect-ratio: auto; }
-  .hook, #upcoming .hook { margin: 0.2rem 0 0.6rem; font-size: 0.82rem; }
+  .hook, #playable .hook { margin: 0.2rem 0 0.6rem; font-size: 0.82rem; }
   .profile { font-size: 0.72rem; padding: 0.2rem 0.45rem; }
-  #upcoming .title { font-size: 1.2rem; }
+  #playable .title { font-size: 1.2rem; }
 }

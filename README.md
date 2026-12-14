@@ -4,7 +4,9 @@ Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite
 
 ## Genre Slices
 
-Vite builds each `src/**/index.html` as an independent page. Replace the coming-soon page in the Genre Slice's own directory when the game lands, then move its entry from `upcoming` to `playable` in `src/games.ts`. Keep simulation, rendering and Vitest unit tests in that directory, and put the Genre Slice's Playwright spec in `tests/e2e/`. Three.js is available for Deep Vein.
+Vite builds each `src/**/index.html` as an independent page. Replace the coming-soon page in the Genre Slice's own directory when the game lands, then move its entry from `upcoming` to `playable` in `src/games.ts`. Keep simulation, rendering and Vitest tests in that directory. Playwright discovers browser tests under `tests/e2e/`, where the desktop and mobile projects exercise the built routes.
+
+Deep Vein uses Three.js WebGL at `/deep-vein/?seed=quartz`. On a laptop with a mouse, choose Enter cavern to capture the pointer. Mine the four turquoise Core Veins marked on the map. The amber beacon marks the Drop Pod. Press Esc to pause, adjust mouse sensitivity or return to the Catalog.
 
 ### Slice Kit
 
