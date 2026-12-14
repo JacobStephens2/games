@@ -337,9 +337,9 @@ test("the shipped Contracts ask for Iron Plates, then Copper Wire and Circuits, 
   ]);
 });
 
-test("the shipped Contracts' deadlines add up to no more than 8:00", () => {
+test("the shipped Contracts' deadlines add up to exactly 8:00", () => {
   // A Run that uses every second of every Contract still ends inside the 5-8 minute target.
-  expect(sum(contracts.map(contract => contract.seconds))).toBeLessThanOrEqual(8 * 60);
+  expect(sum(contracts.map(contract => contract.seconds))).toBe(8 * 60);
 });
 
 // Enough of every ore, left unmined, that every shipped Contract stays within reach:
@@ -708,7 +708,7 @@ function playReferenceFactory() {
       act();
     }
   };
-  const clear = (...spots: Spot[]) => {
+  const demolishAt = (...spots: Spot[]) => {
     for (const spot of spots) {
       expect(demolish(run, tile(spot))).toBe(true);
       act();
@@ -753,14 +753,14 @@ function playReferenceFactory() {
   // Contract 3 builds a line of its own for each thing a Power Core takes, and each opens a fresh Ore Vein.
   // The Power Core Processor replaces the Copper Wire Processor under the Hub, and a new Circuit Processor
   // beside it takes over the Belt that carried Circuits in. A Belt in the Splitter's place brings it plates.
-  clear([11, 9]);
+  demolishAt([11, 9]);
   put("processor", [11, 9], "north", "power-core");
-  clear([12, 9]);
+  demolishAt([12, 9]);
   put("processor", [12, 9], "west", "circuit");
-  clear([13, 9]);
+  demolishAt([13, 9]);
   put("belt", [13, 9], "west");
   // Copper Wire: the old Circuit Processor and its wire line come out, and a new line runs in along their row.
-  clear([13, 10], [12, 10], [14, 10], [14, 11]);
+  demolishAt([13, 10], [12, 10], [14, 10], [14, 11]);
   put("extractor", [17, 13], "north");
   put("processor", [17, 12], "north", "copper-wire");
   drag([17, 11], [17, 10], [12, 10], [12, 9]);
@@ -768,7 +768,7 @@ function playReferenceFactory() {
   put("extractor", [15, 4], "east");
   drag([16, 4], [16, 8], [15, 8]);
   // Coal comes up from the south-west along the end of the Belt that brought Copper Ore to the Hub.
-  clear([11, 10], [11, 11]);
+  demolishAt([11, 10], [11, 11]);
   put("extractor", [5, 13], "north");
   drag([5, 12], [5, 10], [11, 10], [11, 9]);
   // Iron Plates for the Power Cores come in from the north-west.
