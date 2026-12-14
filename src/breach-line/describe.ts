@@ -3,7 +3,8 @@ import {
   type Encounter, type EncounterEvent, type Tile,
 } from "./encounter";
 
-const sentences = (parts: string[]) => parts.filter(Boolean).join(" ");
+/** Joins the sentences that have something to say into one status line. */
+export const sentences = (parts: string[]) => parts.filter(Boolean).join(" ");
 
 /** The status-line account of what a command did or would do. Empty when it changed nothing worth saying. */
 export function describeEvents(events: EncounterEvent[]) {
@@ -19,8 +20,11 @@ export function describeEvents(events: EncounterEvent[]) {
       return event.cause === "pit" ? `${event.unit} falls into the pit.` : `${event.unit} is neutralized.`;
     }
     if (event.type === "deploy") return "Cover goes up.";
-    // Two moves in one command are a Swap. A lone move needs no words: the board shows it.
-    return moves.length === 2 && event === moves[0] ? `${moves[0].unit} and ${moves[1].unit} trade places.` : "";
+    if (event.type === "move") {
+      // Two moves in one command are a Swap. A lone move needs no words: the board shows it.
+      return moves.length === 2 && event === moves[0] ? `${moves[0].unit} and ${moves[1].unit} trade places.` : "";
+    }
+    return event satisfies never;
   }));
 }
 
@@ -33,19 +37,20 @@ export function describeTile(encounter: Encounter, tile: Tile) {
     terrain.hazard === "pit" ? "Pit: neutralizes any unit pushed in." : "",
     terrain.hazard === "fire" ? "Fire: burns 1 when a unit lands in it." : "",
   ]);
-  if (unit?.side === "squad") {
+  if (!unit) {
+    if (terrain.relay) return "Relay Node. Every hit on it costs 1 Grid Integrity.";
+    if (terrain.cover) return sentences([`Cover, ${terrain.cover} HP. Blocks moves, pushes and shots.`, ground]);
+    return ground || "Open ground.";
+  }
+  const standing = `${nameOf(unit)}, ${unit.hp} HP.`;
+  if (unit.side === "squad") {
     const state = unit.acted ? "Has acted this turn." : unit.moved ? "Has moved and can still act." : "Ready.";
-    return sentences([`${nameOf(unit)}, ${unit.hp} HP.`, state, ground]);
+    return sentences([standing, state, ground]);
   }
-  if (unit) {
-    const intent = forecastIntents(encounter).find(intent => intent.id === unit.id);
-    const attack = `Intent: ${attacks[swarmRoles[unit.role].attack].name} ${unit.intent}.`;
-    const effect = !intent
-      ? "It is neutralized before it can attack."
-      : describeEvents(intent.events) || "It hits nothing as things stand.";
-    return sentences([`${nameOf(unit)}, ${unit.hp} HP.`, attack, effect, ground]);
-  }
-  if (terrain.relay) return "Relay Node. Every hit on it costs 1 Grid Integrity.";
-  if (terrain.cover) return sentences([`Cover, ${terrain.cover} HP. Blocks moves, pushes and shots.`, ground]);
-  return ground || "Open ground.";
+  const forecast = forecastIntents(encounter).find(each => each.id === unit.id);
+  const attack = `Intent: ${attacks[swarmRoles[unit.role].attack].name} ${unit.intent}.`;
+  const effect = !forecast
+    ? "It is neutralized before it can attack."
+    : describeEvents(forecast.events) || "It hits nothing as things stand.";
+  return sentences([standing, attack, effect, ground]);
 }

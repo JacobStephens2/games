@@ -1,15 +1,5 @@
-import { createServer, preview } from "vite";
+import { createServer } from "vite";
 import { expect, expectFreshSeed, test } from "./browser.js";
-
-let server;
-let origin;
-
-test.beforeAll(async () => {
-  server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
-  origin = server.resolvedUrls.local[0];
-});
-
-test.afterAll(async () => server?.close());
 
 const roundOne = [
   { title: "Sunset Claim", slug: "sunset-claim", profile: "Either" },
@@ -27,7 +17,7 @@ const upcoming = [
   { title: "Rift Blade", slug: "rift-blade", profile: "Either" },
 ];
 
-test("dev and preview redirect Round 1 links without a trailing slash and preserve the Seed", async ({ request }) => {
+test("dev and preview redirect Round 1 links without a trailing slash and preserve the Seed", async ({ request, origin }) => {
   const dev = await createServer({ server: { host: "127.0.0.1", port: 0, hmr: false } });
   try {
     await dev.listen();
@@ -43,7 +33,7 @@ test("dev and preview redirect Round 1 links without a trailing slash and preser
   }
 });
 
-test("the built Catalog lists all nine games with Input Profiles and hooks", async ({ page, viewport, hasTouch }) => {
+test("the built Catalog lists all nine games with Input Profiles and hooks", async ({ page, viewport, hasTouch, origin }) => {
   const response = await page.goto(origin);
   expect(response.status()).toBe(200);
   await expect(page.getByRole("heading", { name: "Game Catalog" })).toBeVisible();
@@ -58,7 +48,7 @@ test("the built Catalog lists all nine games with Input Profiles and hooks", asy
   }
 });
 
-async function openGame(page, section, { title, slug }, hasTouch) {
+async function openGame(page, origin, section, { title, slug }, hasTouch) {
   const game = page.getByRole("region", { name: section }).getByRole("link", { name: title, exact: true });
   await expect(game).toHaveAttribute("href", `/${slug}/`);
   if (hasTouch) await game.tap();
@@ -67,36 +57,36 @@ async function openGame(page, section, { title, slug }, hasTouch) {
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
 }
 
-test("all four Round 1 links boot the game and return to the Catalog", async ({ page, hasTouch }) => {
+test("all four Round 1 links boot the game and return to the Catalog", async ({ page, hasTouch, origin }) => {
   await page.goto(origin);
   for (const game of roundOne) {
-    await openGame(page, "Play now", game, hasTouch);
+    await openGame(page, origin, "Play now", game, hasTouch);
     await expect(page.getByRole("button", { name: "Mute", exact: true })).toBeVisible();
     await page.getByRole("link", { name: "All prototypes" }).click();
     await expect(page).toHaveURL(origin);
   }
 });
 
-test("each live Genre Slice opens from Play now and its HUD returns to the Catalog", async ({ page, hasTouch, activate }) => {
+test("each live Genre Slice opens from Play now and its HUD returns to the Catalog", async ({ page, hasTouch, activate, origin }) => {
   await page.goto(origin);
   for (const game of liveSlices) {
-    await openGame(page, "Play now", game, hasTouch);
+    await openGame(page, origin, "Play now", game, hasTouch);
     await activate(page.getByRole("group", { name: "Run controls" }).getByRole("link", { name: "Back to Catalog" }));
     await expect(page).toHaveURL(origin);
   }
 });
 
-test("each upcoming Genre Slice has a working coming-soon page", async ({ page, hasTouch }) => {
+test("each upcoming Genre Slice has a working coming-soon page", async ({ page, hasTouch, origin }) => {
   await page.goto(origin);
   for (const game of upcoming) {
-    await openGame(page, "Coming soon", game, hasTouch);
+    await openGame(page, origin, "Coming soon", game, hasTouch);
     await expect(page.getByText("Coming soon", { exact: true })).toBeVisible();
     await page.getByRole("link", { name: "Back to Catalog" }).click();
     await expect(page).toHaveURL(origin);
   }
 });
 
-test("the Rift Blade HUD shows the Seed, remembers mute and returns to the Catalog", async ({ page, activate }) => {
+test("the Rift Blade HUD shows the Seed, remembers mute and returns to the Catalog", async ({ page, activate, origin }) => {
   await page.goto(`${origin}rift-blade/?seed=first+snow%2B%E2%9D%84`);
   const hud = page.getByRole("group", { name: "Run controls" });
   const seed = hud.getByRole("status", { name: "Seed" });
@@ -119,7 +109,7 @@ test("the Rift Blade HUD shows the Seed, remembers mute and returns to the Catal
   await expect(page.getByRole("heading", { name: "Game Catalog" })).toBeVisible();
 });
 
-test("the Rift Blade HUD replays the daily Seed and starts a fresh shareable Run", async ({ page, activate }) => {
+test("the Rift Blade HUD replays the daily Seed and starts a fresh shareable Run", async ({ page, activate, origin }) => {
   await page.goto(`${origin}rift-blade/?mode=solo&seed=#play`);
   const seed = page.getByRole("status", { name: "Seed" });
   await expect(seed).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
@@ -143,7 +133,7 @@ test("the Rift Blade HUD replays the daily Seed and starts a fresh shareable Run
   await expect(seed).toHaveText(next);
 });
 
-test("the Rift Blade HUD keeps all tap targets in view with a long Seed", async ({ page }) => {
+test("the Rift Blade HUD keeps all tap targets in view with a long Seed", async ({ page, origin }) => {
   const longSeed = "starfall".repeat(40) + "\nstarfall".repeat(60);
   await page.goto(`${origin}rift-blade/?seed=${encodeURIComponent(longSeed)}`);
   const hud = page.getByRole("group", { name: "Run controls" });

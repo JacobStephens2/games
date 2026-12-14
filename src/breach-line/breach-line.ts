@@ -2,7 +2,7 @@ import "./breach-line.css";
 import { sizeCanvas } from "../kit/canvas";
 import { mountHud } from "../kit/hud";
 import { drawBoard, tileAtPoint } from "./board-view";
-import { describeEvents, describeTile } from "./describe";
+import { describeEvents, describeTile, sentences } from "./describe";
 import {
   abilities, abilityTargets, createEncounter, endTurn, fullGridIntegrity, moveUnit, nameOf, reachableTiles,
   sameTile, squadRoles, squadUnit, swarmOf, turnLimit, undoMove, unitAt, useAbility,
@@ -163,7 +163,7 @@ function hintText(previewed: Encounter | null) {
   const unit = selectedUnit();
   if (previewed && unit) {
     const effect = describeEvents(previewed.events);
-    if (mode === "move") return [`Move ${nameOf(unit)} here.`, effect, confirm].filter(Boolean).join(" ");
+    if (mode === "move") return sentences([`Move ${nameOf(unit)} here.`, effect, confirm]);
     return `${abilities[mode].name}: ${effect || "no effect."} ${confirm}`;
   }
   if (inspected) return describeTile(encounter, inspected);

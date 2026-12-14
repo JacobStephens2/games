@@ -1,6 +1,9 @@
 import { expect, test } from "vitest";
 import { describeEvents, describeTile } from "./describe";
-import { boardSize, createEncounter, endTurn, forecastIntents, swarmOf, type Tile } from "./encounter";
+import {
+  boardSize, endTurn, fullGridIntegrity, squadRoles, swarmRoles,
+  type Direction, type Encounter, type SquadRole, type SwarmRole, type Terrain, type Tile,
+} from "./encounter";
 
 const at = (x: number, y: number): Tile => ({ x, y });
 
@@ -32,16 +35,73 @@ test("a Swap reads as one trade, a lone move says nothing, and no events say not
   expect(describeEvents([])).toBe("");
 });
 
-test("a tile reads as what stands on it, with a swarm unit's Intent and what it will do", () => {
-  const encounter = createEncounter("first-snow");
-  const [intent] = forecastIntents(encounter);
-  const owner = swarmOf(encounter).find(unit => unit.id === intent.id)!;
-  expect(describeTile(encounter, owner)).toMatch(
-    new RegExp(`^(Skitter|Ram|Spitter), ${owner.hp} HP\\. Intent: (Strike|Slam|Spit) ${intent.direction}\\. `),
+/**
+ * One board that shows every sentence a tile can say. The Ram slams the Skitter into the pit before the
+ * Skitter's turn comes, the Spitter has the Vanguard in line, a second Ram faces a Relay Node and a second
+ * Skitter faces the board edge.
+ */
+function scene(): Encounter {
+  const board = Array.from({ length: boardSize ** 2 }, (): Terrain => (
+    { high: false, hazard: null, cover: 0, relay: false }
+  ));
+  const ground = (x: number, y: number) => board[y * boardSize + x];
+  ground(4, 2).hazard = "pit";
+  ground(5, 5).hazard = "fire";
+  ground(0, 6).relay = true;
+  ground(2, 5).cover = 2;
+  ground(4, 7).high = true;
+  const squad = (role: SquadRole, x: number, y: number, moved: boolean, acted: boolean) => (
+    { id: role, side: "squad" as const, role, x, y, hp: squadRoles[role].hp, moved, acted }
   );
-  const relay = encounter.board.findIndex(terrain => terrain.relay);
-  expect(describeTile(encounter, at(relay % boardSize, Math.floor(relay / boardSize))))
-    .toBe("Relay Node. Every hit on it costs 1 Grid Integrity.");
-  expect(describeTile(encounter, encounter.units[0])).toMatch(/^Vanguard, 5 HP\. Ready\./);
-  expect(describeTile(endTurn(encounter), at(0, 0))).not.toContain("  ");
+  const swarm = (role: SwarmRole, n: number, x: number, y: number, intent: Direction) => (
+    { id: `${role}-${n}`, side: "swarm" as const, role, x, y, hp: swarmRoles[role].hp, intent }
+  );
+  return {
+    turn: 1, gridIntegrity: fullGridIntegrity, coverCharges: 2, board, outcome: null, events: [], undo: null,
+    units: [
+      squad("vanguard", 6, 4, false, false),
+      squad("marksman", 5, 7, true, false),
+      squad("tactician", 4, 7, true, true),
+      swarm("ram", 1, 2, 2, "east"),
+      swarm("skitter", 2, 3, 2, "south"),
+      swarm("spitter", 3, 6, 0, "south"),
+      swarm("ram", 4, 0, 5, "south"),
+      swarm("skitter", 5, 7, 7, "east"),
+    ],
+  };
+}
+
+test("each swarm unit's tile says what its own Intent will do on End Turn", () => {
+  const encounter = scene();
+  expect(describeTile(encounter, at(2, 2)))
+    .toBe("Ram, 3 HP. Intent: Slam east. Skitter takes 1. Skitter is pushed. Skitter falls into the pit.");
+  expect(describeTile(encounter, at(3, 2)))
+    .toBe("Skitter, 2 HP. Intent: Strike south. It is neutralized before it can attack.");
+  expect(describeTile(encounter, at(6, 0))).toBe("Spitter, 2 HP. Intent: Spit south. Vanguard takes 2.");
+  expect(describeTile(encounter, at(0, 5)))
+    .toBe("Ram, 3 HP. Intent: Slam south. Relay Node hit, Grid Integrity −1.");
+  expect(describeTile(encounter, at(7, 7)))
+    .toBe("Skitter, 2 HP. Intent: Strike east. It hits nothing as things stand.");
+  // The tiles together say exactly what End Turn then reports.
+  expect(describeEvents(endTurn(encounter).events)).toBe(
+    "Skitter takes 1. Skitter is pushed. Skitter falls into the pit. Vanguard takes 2. "
+    + "Relay Node hit, Grid Integrity −1.",
+  );
+});
+
+test("a squad unit's tile says whether it can still move or act, then what it stands on", () => {
+  const encounter = scene();
+  expect(describeTile(encounter, at(6, 4))).toBe("Vanguard, 5 HP. Ready.");
+  expect(describeTile(encounter, at(5, 7))).toBe("Marksman, 3 HP. Has moved and can still act.");
+  expect(describeTile(encounter, at(4, 7)))
+    .toBe("Tactician, 3 HP. Has acted this turn. High ground: climbing costs 2 and pushes cannot go up it.");
+});
+
+test("an empty tile says what the ground or the thing built on it does", () => {
+  const encounter = scene();
+  expect(describeTile(encounter, at(0, 6))).toBe("Relay Node. Every hit on it costs 1 Grid Integrity.");
+  expect(describeTile(encounter, at(2, 5))).toBe("Cover, 2 HP. Blocks moves, pushes and shots.");
+  expect(describeTile(encounter, at(4, 2))).toBe("Pit: neutralizes any unit pushed in.");
+  expect(describeTile(encounter, at(5, 5))).toBe("Fire: burns 1 when a unit lands in it.");
+  expect(describeTile(encounter, at(0, 0))).toBe("Open ground.");
 });
