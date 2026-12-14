@@ -37,7 +37,7 @@ const music = hud.playMusic({
 music.select("night");
 ```
 
-A selection made while loading sets the initial mix. `music.ready` resolves to `true` when playback is scheduled and `false` if there is no audio implementation, loading fails or playback is cancelled. A refused unlock leaves it pending, and the next user gesture retries that same player. Use `music.stop()` to end playback. Calling `playMusic` again replaces the previous player.
+`music.select` crossfades the stems over about a second. A selection made while loading sets the initial mix. `music.ready` resolves to `true` when playback is scheduled and `false` if there is no audio implementation, loading fails or playback is cancelled. A refused unlock leaves it pending, and the next user gesture retries that same player. Use `music.stop()` to end playback. Calling `playMusic` again replaces the previous player.
 
 ### Run controls
 
