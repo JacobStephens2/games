@@ -156,6 +156,8 @@ test("Deep Vein launches from Play now and offers a one-tap return on touch devi
 
 test("Deep Vein mounts a seeded WebGL cavern and pauses cleanly on Esc and unlock", async ({ page, hasTouch }) => {
   test.skip(hasTouch, "Laptop + Mouse");
+  // Time flows normally for play, then the test freezes it to step through the re-lock cooldown.
+  await page.clock.install();
   await page.goto(`${origin}deep-vein/?seed=quartz`);
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("quartz");
   const canvas = page.locator("canvas");
@@ -180,14 +182,21 @@ test("Deep Vein mounts a seeded WebGL cavern and pauses cleanly on Esc and unloc
   await page.keyboard.press("r");
   await expect(page.getByText("Reloading")).toBeVisible();
 
+  // Freeze time so a slow host cannot run out the 1.5 s re-lock cooldown before the checks below.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
   await page.keyboard.press("Escape");
   await expect.poll(locked).toBe(false);
   const resume = page.getByRole("button", { name: "Resume" });
   await expect(resume).toBeDisabled();
+  await expect(page.getByText("Mouse released. Please wait a moment…")).toBeVisible();
   const slider = page.getByRole("slider", { name: "Mouse sensitivity" });
   await slider.press("ArrowRight");
   await expect(slider).toHaveValue("105");
+  await page.clock.runFor(1400);
+  await expect(resume).toBeDisabled();
+  await page.clock.runFor(200);
   await expect(resume).toBeEnabled();
+  await page.clock.resume();
   await resume.click();
   await expect.poll(locked).toBe(true);
   await expect(page.getByRole("status", { name: "Ammo" })).toHaveText("24");
