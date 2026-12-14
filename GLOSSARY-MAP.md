@@ -2,10 +2,13 @@
 
 ## Contexts
 
+- [Portfolio](./GLOSSARY.md): Shared language for the unified **Catalog**, **Genre Slices**, **Input Profiles**, **Seeds**, **Runs**, and **Share Cards**
 - [Order Ledger](./prototypes/order-ledger/GLOSSARY.md): 5x5 seasonal valley-building prototype built around shared Orders, adjacency synergies, and escalating Quotas
 
-*(Other Round 1 prototypes—Sunset Claim, Supply Line, and Ice Cut—add context glossaries lazily as their terminology crystallizes or when a prototype graduates.)*
+*(Round 1 prototypes—Sunset Claim, Supply Line, and Ice Cut—and each new **Genre Slice**—Beltline, Deep Vein, Breach Line, Crown & Frontier, and Rift Blade—add context glossaries lazily under their own directories as their in-game terminology crystallizes.)*
 
 ## Relationships
 
-- **Shared Prototype Harness → Game Contexts**: All Round 1 prototypes are independent game contexts that consume the shared zero-build prototype harness (deterministic seed, Web Audio synth, WhatsApp share helper) from Spec #1.
+- **Portfolio → Genre Slices**: Every **Genre Slice** inherits **Seed**, **Run**, **Input Profile**, and **Share Card** semantics while owning its own in-game domain language.
+- **Catalog → Round 1 Prototypes & Genre Slices**: The unified **Catalog** surfaces both the preserved Round 1 games and the new **Genre Slices** without coupling their internals.
+- **Shared Prototype Harness → Round 1 Prototypes**: The four Round 1 prototypes remain independent static games consuming the Round 1 shared zero-build harness.
