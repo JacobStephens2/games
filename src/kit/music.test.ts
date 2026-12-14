@@ -43,6 +43,7 @@ test.each(["constructor", "resume"])("a refused AudioContext %s leaves the same 
   });
   vi.stubGlobal("document", {
     body: { append() {} },
+    addEventListener() {},
     createElement() { return { style: {}, addEventListener() {} }; },
   });
   const audio = mountAudio();
@@ -64,6 +65,7 @@ test("stem readiness settles false when no AudioContext implementation exists", 
   vi.stubGlobal("window", { addEventListener() {} });
   vi.stubGlobal("document", {
     body: { append() {} },
+    addEventListener() {},
     createElement() { return { style: {}, addEventListener() {} }; },
   });
   const audio = mountAudio();

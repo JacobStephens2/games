@@ -92,6 +92,19 @@ export function mountAudio(container = document.body) {
     window.addEventListener(event, unlock, { capture: true, passive: true });
   }
 
+  // A hidden tab goes quiet and picks up where it left off when it returns.
+  let hiddenSuspend = false;
+  document.addEventListener("visibilitychange", () => {
+    if (!context) return;
+    if (document.hidden && context.state === "running") {
+      hiddenSuspend = true;
+      void context.suspend();
+    } else if (!document.hidden && hiddenSuspend) {
+      hiddenSuspend = false;
+      void context.resume();
+    }
+  });
+
   async function playNotes(notes: readonly Note[], { waitForActivation = true, pluck = false, pan = 0 } = {}) {
     if (!notes.length || muted || !ready) return false;
     if (!waitForActivation && context?.state !== "running") return false;
