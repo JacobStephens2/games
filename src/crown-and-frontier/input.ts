@@ -1,0 +1,564 @@
+import {
+  type MarqueeBox,
+  type RenderOverlay,
+  resetCamera,
+  screenToWorld,
+  type ViewportCamera,
+  type ViewportTransform,
+  zoomCameraAt,
+} from "./renderer";
+import {
+  BUILDING_STATS,
+  type BuildableKind,
+  type Building,
+  distanceBetween,
+  findBuilding,
+  MAX_QUEUE_LENGTH,
+  type ResourceNode,
+  type SkirmishState,
+  type Unit,
+  type UnitKind,
+  UNIT_STATS,
+  type Vec2,
+} from "./rules";
+import { applyCommand } from "./simulation";
+
+const DRAG_THRESHOLD_PX = 6;
+const UNIT_HIT_PADDING = 8;
+
+const UNIT_HOTKEY_CODES = new Map<string, UnitKind>(
+  Object.values(UNIT_STATS).map(stats => [`Key${stats.hotkey}`, stats.kind]),
+);
+
+const BUILD_HOTKEY_CODES = new Map<string, BuildableKind>(
+  Object.values(BUILDING_STATS)
+    .filter((stats): stats is typeof stats & { kind: BuildableKind; hotkey: "B" | "N" } => stats.hotkey !== undefined)
+    .map(stats => [`Key${stats.hotkey}`, stats.kind]),
+);
+
+export type CursorMode = "normal" | "attackMove" | "move";
+
+export interface InputController {
+  readonly overlay: RenderOverlay;
+  getStatusMessage(): string;
+  setCursorMode(mode: CursorMode): void;
+  triggerBuild(kind: BuildableKind): boolean;
+  triggerQueue(kind: UnitKind): boolean;
+  recallGroup(index: number): void;
+  assignGroup(index: number): void;
+  resetForNewRun(): void;
+  pruneDeadUnits(): void;
+  destroy(): void;
+}
+
+export function mountInput(
+  canvas: HTMLCanvasElement,
+  getState: () => SkirmishState | null,
+  getViewport: () => ViewportTransform,
+  camera: ViewportCamera,
+  onUiChange: () => void,
+): InputController {
+  const selectedUnitIds = new Set<number>();
+  const controlGroups: [Set<number>, Set<number>, Set<number>] = [new Set(), new Set(), new Set()];
+  let marquee: MarqueeBox | null = null;
+  let activePointerId: number | null = null;
+  let dragOrigin: Vec2 | null = null;
+  let hoverWorld: Vec2 | null = null;
+  let cursorMode: CursorMode = "normal";
+  let statusMessage = "Drag to box-select, right-click to move, B/N to build, Q/W/E/R to train.";
+
+  const overlay: RenderOverlay = {
+    selectedUnitIds,
+    controlGroups,
+    get marquee() {
+      return marquee;
+    },
+    get hoverWorld() {
+      return hoverWorld;
+    },
+    get cursorMode() {
+      return cursorMode;
+    },
+  };
+
+  function setStatus(message: string) {
+    statusMessage = message;
+    onUiChange();
+  }
+
+  function setCursorMode(mode: CursorMode) {
+    if (mode !== "normal" && selectedUnitIds.size === 0) {
+      setStatus("Select units first.");
+      return;
+    }
+    cursorMode = mode;
+    canvas.dataset.cursorMode = mode;
+    if (mode === "attackMove") setStatus("Attack-move: left-click target location.");
+    else if (mode === "move") setStatus("Move: left-click destination.");
+    else onUiChange();
+  }
+
+  function localScreenPoint(event: MouseEvent | PointerEvent | WheelEvent): Vec2 {
+    const rect = canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
+
+  function pickUnit(state: SkirmishState, world: Vec2, side: "player" | "rival"): Unit | undefined {
+    let best: Unit | undefined;
+    let bestDist = Infinity;
+    for (const unit of state.units) {
+      if (unit.side !== side) continue;
+      const dist = distanceBetween(unit, world);
+      if (dist <= unit.radius + UNIT_HIT_PADDING && dist < bestDist) {
+        bestDist = dist;
+        best = unit;
+      }
+    }
+    return best;
+  }
+
+  function pickBuilding(
+    state: SkirmishState,
+    world: Vec2,
+    side: "player" | "rival",
+    status?: Building["status"],
+  ): Building | undefined {
+    for (const building of state.buildings) {
+      if (building.side !== side) continue;
+      if (status && building.status !== status) continue;
+      if (!status && building.status === "footprint") continue;
+      if (distanceBetween(building, world) <= building.radius + 6) return building;
+    }
+    return undefined;
+  }
+
+  function pickNode(state: SkirmishState, world: Vec2): ResourceNode | undefined {
+    for (const node of state.nodes) {
+      if (node.amount <= 0) continue;
+      if (distanceBetween(node, world) <= node.radius + 8) return node;
+    }
+    return undefined;
+  }
+
+  function livingPlayerIdSet(state: SkirmishState): Set<number> {
+    const living = new Set<number>();
+    for (const unit of state.units) {
+      if (unit.side === "player") living.add(unit.id);
+    }
+    return living;
+  }
+
+  function pruneSet(ids: Set<number>, living: ReadonlySet<number>): boolean {
+    let changed = false;
+    for (const id of ids) {
+      if (!living.has(id)) {
+        ids.delete(id);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function livingSelectedIds(state: SkirmishState): number[] {
+    if (selectedUnitIds.size === 0) return [];
+    pruneSet(selectedUnitIds, livingPlayerIdSet(state));
+    return [...selectedUnitIds];
+  }
+
+  function assignVillagersOrRally(state: SkirmishState, ids: readonly number[], node: ResourceNode): boolean {
+    const villagerIds = ids.filter(id => state.units.some(u => u.id === id && u.kind === "villager"));
+    if (villagerIds.length > 0) {
+      if (applyCommand(state, { type: "gather", side: "player", unitIds: villagerIds, nodeId: node.id })) {
+        setStatus(`Assigned ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}.`);
+        return true;
+      }
+    } else if (ids.length === 0 && applyCommand(state, { type: "setRallyNode", side: "player", nodeId: node.id })) {
+      setStatus(`Keep rallied to ${node.kind} node.`);
+      return true;
+    }
+    return false;
+  }
+
+  function issueSmartOrder(world: Vec2, mode: "smart" | "attackMove" | "move") {
+    const state = getState();
+    if (!state) return;
+    const ids = livingSelectedIds(state);
+
+    const enemyUnit = pickUnit(state, world, "rival");
+    const enemyBuilding = pickBuilding(state, world, "rival");
+    const node = pickNode(state, world);
+
+    if (mode === "attackMove") {
+      if (ids.length === 0) {
+        setStatus("Select units first to attack-move.");
+        return;
+      }
+      if (enemyUnit || enemyBuilding) {
+        const targetId = (enemyUnit ?? enemyBuilding)!.id;
+        if (applyCommand(state, { type: "attackTarget", side: "player", unitIds: ids, targetId })) {
+          setStatus(`Attack-move focus-fire ordered for ${ids.length} ${ids.length === 1 ? "unit" : "units"}.`);
+        }
+      } else if (applyCommand(state, { type: "attackMove", side: "player", unitIds: ids, target: world })) {
+        setStatus(`Attack-move ordered for ${ids.length} ${ids.length === 1 ? "unit" : "units"}.`);
+      }
+      return;
+    }
+
+    if (mode === "smart" && (enemyUnit || enemyBuilding) && ids.length > 0) {
+      const targetId = (enemyUnit ?? enemyBuilding)!.id;
+      if (applyCommand(state, { type: "attackTarget", side: "player", unitIds: ids, targetId })) {
+        setStatus(`Focus-fire ordered for ${ids.length} ${ids.length === 1 ? "unit" : "units"}.`);
+      }
+      return;
+    }
+
+    if (mode === "smart" && node) {
+      const kindById = new Map(state.units.map(unit => [unit.id, unit.kind]));
+      const villagerIds = ids.filter(id => kindById.get(id) === "villager");
+      const combatIds = ids.filter(id => {
+        const kind = kindById.get(id);
+        return kind !== undefined && kind !== "villager";
+      });
+      if (villagerIds.length > 0 && combatIds.length > 0) {
+        const gathered = applyCommand(state, { type: "gather", side: "player", unitIds: villagerIds, nodeId: node.id });
+        const moved = applyCommand(state, { type: "move", side: "player", unitIds: combatIds, target: world });
+        if (gathered && moved) {
+          setStatus(`Assigned ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}. Move ordered for ${combatIds.length} ${combatIds.length === 1 ? "unit" : "units"}.`);
+          return;
+        }
+        if (gathered) {
+          setStatus(`Assigned ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}.`);
+          return;
+        }
+        if (moved) {
+          setStatus(`Move ordered for ${combatIds.length} ${combatIds.length === 1 ? "unit" : "units"}.`);
+          return;
+        }
+      } else if (assignVillagersOrRally(state, ids, node)) {
+        return;
+      }
+    }
+
+    if (ids.length > 0 && applyCommand(state, { type: "move", side: "player", unitIds: ids, target: world })) {
+      setStatus(`Move ordered for ${ids.length} ${ids.length === 1 ? "unit" : "units"}.`);
+    }
+  }
+
+  function triggerBuild(kind: BuildableKind): boolean {
+    const state = getState();
+    if (!state) return false;
+    const label = BUILDING_STATS[kind].label;
+    const ok = applyCommand(state, { type: "build", side: "player", kind });
+    if (ok) {
+      setStatus(`Constructing ${label}...`);
+    } else {
+      const b = findBuilding(state.buildings, "player", kind);
+      if (b?.status === "built") setStatus(`${label} already stands.`);
+      else if (b?.status === "building") setStatus(`${label} is already under construction.`);
+      else setStatus(`Need more resources to build ${label}.`);
+    }
+    return ok;
+  }
+
+  function triggerQueue(kind: UnitKind): boolean {
+    const state = getState();
+    if (!state) return false;
+    const stats = UNIT_STATS[kind];
+    const ok = applyCommand(state, { type: "queue", side: "player", kind });
+    if (ok) {
+      setStatus(`Queued ${stats.label}.`);
+    } else {
+      const building = findBuilding(state.buildings, "player", stats.trainedAt);
+      if (!building || building.status !== "built") {
+        const neededStats = BUILDING_STATS[stats.trainedAt];
+        const hotkeyHint = neededStats.hotkey ? ` [${neededStats.hotkey}]` : "";
+        setStatus(`Build ${neededStats.label}${hotkeyHint} first to train ${stats.label}.`);
+      } else if (building.queue.length >= MAX_QUEUE_LENGTH) {
+        setStatus(`${stats.label} queue is full.`);
+      } else {
+        setStatus(`Not enough resources for ${stats.label}.`);
+      }
+    }
+    return ok;
+  }
+
+  function assignGroup(index: number) {
+    const state = getState();
+    if (!state) return;
+    const ids = livingSelectedIds(state);
+    if (ids.length === 0) {
+      setStatus(`Select units to assign Group ${index + 1}.`);
+      return;
+    }
+    controlGroups[index] = new Set(ids);
+    setStatus(`Group ${index + 1} assigned (${ids.length} ${ids.length === 1 ? "unit" : "units"}).`);
+  }
+
+  function recallGroup(index: number) {
+    const state = getState();
+    if (!state) return;
+    const group = controlGroups[index];
+    if (group.size > 0) pruneSet(group, livingPlayerIdSet(state));
+    if (group.size === 0) {
+      setStatus(`Group ${index + 1} is empty.`);
+      return;
+    }
+    selectedUnitIds.clear();
+    for (const id of group) selectedUnitIds.add(id);
+    setCursorMode("normal");
+    setStatus(`Recalled Group ${index + 1} (${group.size} ${group.size === 1 ? "unit" : "units"}).`);
+  }
+
+  function onContextMenu(event: MouseEvent) {
+    event.preventDefault();
+  }
+
+  function onPointerDown(event: PointerEvent) {
+    const state = getState();
+    if (!state || state.result) return;
+    const screen = localScreenPoint(event);
+    const world = screenToWorld(getViewport(), screen);
+    hoverWorld = world;
+
+    // Right-click smart order (never requires Shift+Right-Click; contextmenu suppressed).
+    if (event.button === 2) {
+      event.preventDefault();
+      if (cursorMode !== "normal") setCursorMode("normal");
+      issueSmartOrder(world, "smart");
+      return;
+    }
+
+    if (event.button !== 0) return;
+
+    if (cursorMode === "attackMove") {
+      setCursorMode("normal");
+      issueSmartOrder(world, "attackMove");
+      return;
+    }
+
+    if (cursorMode === "move") {
+      setCursorMode("normal");
+      issueSmartOrder(world, "move");
+      return;
+    }
+
+    // Left-drag marquee box selection using setPointerCapture so dragging past the canvas edge never drops selection.
+    activePointerId = event.pointerId;
+    dragOrigin = screen;
+    marquee = null;
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Synthetic pointer events without an active browser pointer ID skip capture safely.
+    }
+  }
+
+  function onPointerMove(event: PointerEvent) {
+    const screen = localScreenPoint(event);
+    hoverWorld = screenToWorld(getViewport(), screen);
+
+    if (activePointerId !== event.pointerId || !dragOrigin) return;
+    const dist = Math.hypot(screen.x - dragOrigin.x, screen.y - dragOrigin.y);
+    if (marquee || dist >= DRAG_THRESHOLD_PX) {
+      marquee = {
+        startX: dragOrigin.x,
+        startY: dragOrigin.y,
+        endX: screen.x,
+        endY: screen.y,
+      };
+    }
+  }
+
+  function finishPointerDrag(event: PointerEvent, cancelled: boolean) {
+    if (activePointerId !== event.pointerId) return;
+    if (canvas.hasPointerCapture(event.pointerId)) {
+      canvas.releasePointerCapture(event.pointerId);
+    }
+    const box = marquee;
+    const origin = dragOrigin;
+    activePointerId = null;
+    dragOrigin = null;
+    marquee = null;
+
+    if (cancelled || !origin) return;
+
+    const state = getState();
+    if (!state) return;
+    const view = getViewport();
+    if (box) {
+      const a = screenToWorld(view, { x: box.startX, y: box.startY });
+      const b = screenToWorld(view, { x: box.endX, y: box.endY });
+      const minX = Math.min(a.x, b.x);
+      const maxX = Math.max(a.x, b.x);
+      const minY = Math.min(a.y, b.y);
+      const maxY = Math.max(a.y, b.y);
+
+      const caught = state.units.filter(
+        u => u.side === "player" && u.x >= minX && u.x <= maxX && u.y >= minY && u.y <= maxY,
+      );
+      const combatCaught = caught.filter(u => u.kind !== "villager");
+      const chosen = !event.shiftKey && combatCaught.length > 0 ? combatCaught : caught;
+
+      if (!event.shiftKey) selectedUnitIds.clear();
+      for (const unit of chosen) selectedUnitIds.add(unit.id);
+      setStatus(selectedUnitIds.size > 0
+        ? `Selected ${selectedUnitIds.size} ${selectedUnitIds.size === 1 ? "unit" : "units"}.`
+        : "Selection cleared.");
+      return;
+    }
+
+    // Plain left-click: unit select, footprint construct, or resource node click-assign.
+    const world = screenToWorld(view, localScreenPoint(event));
+    const unit = pickUnit(state, world, "player");
+    if (unit) {
+      if (event.shiftKey) {
+        if (selectedUnitIds.has(unit.id)) selectedUnitIds.delete(unit.id);
+        else selectedUnitIds.add(unit.id);
+      } else {
+        selectedUnitIds.clear();
+        selectedUnitIds.add(unit.id);
+      }
+      setStatus(`Selected ${selectedUnitIds.size} ${selectedUnitIds.size === 1 ? "unit" : "units"}.`);
+      return;
+    }
+
+    const footprint = pickBuilding(state, world, "player", "footprint");
+    if (footprint && BUILDING_STATS[footprint.kind].hotkey) {
+      triggerBuild(footprint.kind as BuildableKind);
+      return;
+    }
+
+    const node = pickNode(state, world);
+    if (node && assignVillagersOrRally(state, livingSelectedIds(state), node)) {
+      return;
+    }
+
+    if (!event.shiftKey) {
+      selectedUnitIds.clear();
+      onUiChange();
+    }
+  }
+
+  function onPointerUp(event: PointerEvent) {
+    finishPointerDrag(event, false);
+  }
+
+  function onPointerCancel(event: PointerEvent) {
+    finishPointerDrag(event, true);
+  }
+
+  function onWheel(event: WheelEvent) {
+    event.preventDefault();
+    const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+    zoomCameraAt(camera, getViewport(), localScreenPoint(event), factor);
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    const state = getState();
+    if (!state || state.result) return;
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+    // Never intercept macOS Command shortcuts (Cmd+1..9, Cmd+W, Cmd+R, Cmd+Q).
+    if (event.metaKey) return;
+
+    // Control groups 1-3: Shift+1..3 or Alt+1..3 assign; plain 1..3 recall. Ctrl+1..9 is left
+    // to the browser, where it switches tabs on Windows and Linux.
+    const groupIdx = event.code === "Digit1" ? 0 : event.code === "Digit2" ? 1 : event.code === "Digit3" ? 2 : -1;
+    if (groupIdx !== -1 && !event.ctrlKey) {
+      event.preventDefault();
+      if (event.shiftKey || event.altKey) {
+        assignGroup(groupIdx);
+      } else {
+        recallGroup(groupIdx);
+      }
+      return;
+    }
+
+    // Never intercept Ctrl+W, Ctrl+R, Alt+... browser shortcuts.
+    if (event.ctrlKey || event.altKey) return;
+
+    const unitKind = UNIT_HOTKEY_CODES.get(event.code);
+    if (unitKind) {
+      event.preventDefault();
+      triggerQueue(unitKind);
+      return;
+    }
+
+    const buildKind = BUILD_HOTKEY_CODES.get(event.code);
+    if (buildKind) {
+      event.preventDefault();
+      triggerBuild(buildKind);
+      return;
+    }
+
+    switch (event.code) {
+      case "KeyA":
+        event.preventDefault();
+        setCursorMode(cursorMode === "attackMove" ? "normal" : "attackMove");
+        break;
+      case "KeyM":
+        event.preventDefault();
+        setCursorMode(cursorMode === "move" ? "normal" : "move");
+        break;
+      case "Digit0": {
+        const view = getViewport();
+        resetCamera(camera, view.width, view.height);
+        break;
+      }
+      case "Escape":
+        if (cursorMode !== "normal") setCursorMode("normal");
+        else {
+          selectedUnitIds.clear();
+          onUiChange();
+        }
+        break;
+    }
+  }
+
+  canvas.addEventListener("contextmenu", onContextMenu);
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerup", onPointerUp);
+  canvas.addEventListener("pointercancel", onPointerCancel);
+  canvas.addEventListener("wheel", onWheel, { passive: false });
+  window.addEventListener("keydown", onKeyDown);
+
+  return {
+    overlay,
+    getStatusMessage: () => statusMessage,
+    setCursorMode,
+    triggerBuild,
+    triggerQueue,
+    recallGroup,
+    assignGroup,
+    resetForNewRun() {
+      selectedUnitIds.clear();
+      for (const group of controlGroups) group.clear();
+      marquee = null;
+      activePointerId = null;
+      dragOrigin = null;
+      cursorMode = "normal";
+      canvas.dataset.cursorMode = "normal";
+      statusMessage = "Drag to box-select, right-click to move, B/N to build, Q/W/E/R to train.";
+    },
+    pruneDeadUnits() {
+      const state = getState();
+      if (!state) return;
+      if (selectedUnitIds.size === 0 && controlGroups.every(group => group.size === 0)) return;
+      const living = livingPlayerIdSet(state);
+      let changed = pruneSet(selectedUnitIds, living);
+      for (const group of controlGroups) {
+        if (pruneSet(group, living)) changed = true;
+      }
+      if (changed) onUiChange();
+    },
+    destroy() {
+      canvas.removeEventListener("contextmenu", onContextMenu);
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("pointercancel", onPointerCancel);
+      canvas.removeEventListener("wheel", onWheel);
+      window.removeEventListener("keydown", onKeyDown);
+    },
+  };
+}

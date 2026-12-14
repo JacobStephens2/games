@@ -86,7 +86,7 @@ ul {
   list-style: none;
 }
 
-#playable { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+#playable, #upcoming { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 a {
   color: inherit;
@@ -189,7 +189,7 @@ li a:is(:hover, :focus-visible) { border-color: var(--violet); }
 .preview output { margin-left: auto; color: var(--lime); }
 
 @media (max-width: 70rem) {
-  ul, #playable { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #playable { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #upcoming { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   header { background-size: 50% auto; }
 }
