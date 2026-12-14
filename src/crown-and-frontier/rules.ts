@@ -344,7 +344,7 @@ export interface SacredShrine {
 }
 
 export interface VisualEffect {
-  kind: "move" | "attackMove" | "attackTarget" | "gather" | "slash" | "burst" | "alert";
+  kind: "move" | "attackMove" | "attackTarget" | "gather" | "slash" | "burst" | "techUpgrade" | "alert";
   x: number;
   y: number;
   age: number;

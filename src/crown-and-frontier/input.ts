@@ -6,7 +6,7 @@ import {
   type ViewportTransform,
   zoomCameraAt,
 } from "./camera";
-import { type MarqueeBox, type RenderOverlay } from "./renderer";
+import { type MarqueeBox, type RenderOverlay } from "./render-overlay";
 import {
   BUILDING_STATS,
   type BuildableKind,
