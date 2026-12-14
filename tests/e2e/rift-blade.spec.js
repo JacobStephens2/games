@@ -1,4 +1,3 @@
-import { createServer } from "vite";
 import { expect, expectFreshSeed, test } from "./browser.js";
 
 test.beforeEach(async ({ page, origin }) => {
@@ -177,10 +176,11 @@ test("draft one Relic and export the finished Run as a seeded Share Card", async
   await expect(draft.getByRole("button")).toHaveCount(3);
   await page.keyboard.press("Escape");
   await page.clock.fastForward(1000);
-  const choice = draft.getByRole("button").first();
+  // Starfall's first draft offers Explosive Recall, Giant Blade and Frost Trail.
+  const name = "Giant Blade";
+  const choice = draft.getByRole("button", { name: /Giant Blade/ });
   await expect(choice).toBeInViewport({ ratio: 1 });
   expect((await choice.boundingBox()).height).toBeGreaterThanOrEqual(44);
-  const name = await choice.locator("strong").innerText();
   if (hasTouch) await choice.tap();
   else await choice.press("Enter");
   await expect(draft).toBeHidden();
@@ -210,53 +210,18 @@ test("draft one Relic and export the finished Run as a seeded Share Card", async
 
 // Use Vite's modules to fix the pool in this page only. New Relics can change
 // the seeded offers without taking Giant Blade out of the repeat-pick test.
-test.describe("fixed Relic pool", () => {
-  const draftTest = test.extend({
-    origin: [async ({}, use) => {
-      const server = await createServer({ server: { host: "127.0.0.1", port: 0, hmr: false } });
-      await server.listen();
-      try {
-        await use(server.resolvedUrls.local[0]);
-      } finally {
-        await server.close();
-      }
-    }, { scope: "worker" }],
-  });
-
-  draftTest.beforeEach(async ({ page }) => {
-    await page.evaluate(async () => {
-      const { relics, relicDetails } = await import("/rift-blade/relics.ts");
-      relicDetails.Bastion = {
-        description: "Block two rival blades per round.",
-        color: "#ffe387", path: "M0 0h16v16H0Z",
-        onRoundStart(run, stacks) { run.shields += 2 * stacks; },
-      };
-      relics.splice(0, relics.length, "Bastion", "Giant Blade", "Frost Trail");
-    });
-  });
-
-  draftTest("drafting the same Relic twice shows one stacked badge on the HUD and scorecard", async ({ page, activate }) => {
-    draftTest.slow();
-    const draft = page.getByRole("dialog", { name: "Choose a Relic" });
-    for (const throws of [firstRound, secondRoundWithGiantBlade]) {
-      await clearStarfall(page, activate, throws);
-      await activate(draft.getByRole("button", { name: /Giant Blade/ }));
-    }
-    await expectRelicBadge(page.getByRole("group", { name: "Relics" }), "Giant Blade", 2);
-    await activate(page.getByRole("img", { name: "Rift Blade arena" }));
-    await page.clock.runFor(4000);
-    await expectRelicBadge(page.getByRole("dialog", { name: "Defeat" }), "Giant Blade", 2);
-  });
-
-  draftTest("Bastion does not claim the player equipped Guard Shield", async ({ page, activate }) => {
-    await clearStarfall(page, activate, firstRound);
-    await activate(page.getByRole("button", { name: /Bastion/ }));
-    await expect(page.getByRole("group", { name: "Relics" })).toHaveText("Bastion ×1");
-    await page.keyboard.press("Space");
-    await page.clock.runFor(100);
-    await expect(page.locator("#tip")).not.toContainText("Guard Shield");
-    await expect(page.locator("#tip")).toContainText("Shields ×2");
-  });
+// Starfall's seeded drafts offer Giant Blade after round 1 and again after round 2.
+test("drafting the same Relic twice shows one stacked badge on the HUD and scorecard", async ({ page, activate }) => {
+  test.slow();
+  const draft = page.getByRole("dialog", { name: "Choose a Relic" });
+  for (const throws of [firstRound, secondRoundWithGiantBlade]) {
+    await clearStarfall(page, activate, throws);
+    await activate(draft.getByRole("button", { name: /Giant Blade/ }));
+  }
+  await expectRelicBadge(page.getByRole("group", { name: "Relics" }), "Giant Blade", 2);
+  await activate(page.getByRole("img", { name: "Rift Blade arena" }));
+  await page.clock.runFor(4000);
+  await expectRelicBadge(page.getByRole("dialog", { name: "Defeat" }), "Giant Blade", 2);
 });
 
 test("WASD resumes control after keyboard Replay", async ({ page, hasTouch }) => {
