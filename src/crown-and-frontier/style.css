@@ -338,6 +338,10 @@ dialog#run-result[data-outcome="defeat"] h2 {
   color: var(--crimson);
 }
 
+dialog#run-result[data-outcome="draw"] h2 {
+  color: var(--gold);
+}
+
 dialog#run-result p {
   margin: 0 0 1rem;
   color: var(--muted);

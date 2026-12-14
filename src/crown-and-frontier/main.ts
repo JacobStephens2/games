@@ -7,6 +7,7 @@ import { computeViewport, createCamera, renderSkirmish, resetCamera, type Viewpo
 import {
   BUILDING_STATS,
   type BuildableKind,
+  findBuilding,
   formatCost,
   MAX_QUEUE_LENGTH,
   type SkirmishState,
@@ -36,16 +37,21 @@ const moveBtn = document.getElementById("btn-move") as HTMLButtonElement;
 
 const buildButtons = new Map<BuildableKind, { button: HTMLButtonElement; status: HTMLElement }>();
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-build]")) {
-  const kind = button.dataset.build as BuildableKind;
+  const rawKind = button.dataset.build;
+  if (rawKind !== "barracks" && rawKind !== "rangeStable") continue;
+  const kind: BuildableKind = rawKind;
   const status = button.querySelector<HTMLElement>("[data-build-status]")!;
   buildButtons.set(kind, { button, status });
 }
 
-const queueButtons = new Map<UnitKind, { button: HTMLButtonElement; badge: HTMLElement }>();
+const queueButtons = new Map<UnitKind, { button: HTMLButtonElement; badge: HTMLElement; cost: HTMLElement }>();
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-queue]")) {
-  const kind = button.dataset.queue as UnitKind;
+  const rawKind = button.dataset.queue;
+  if (rawKind === undefined || !(rawKind in UNIT_STATS)) continue;
+  const kind = rawKind as UnitKind;
   const badge = button.querySelector<HTMLElement>("[data-queue-badge]")!;
-  queueButtons.set(kind, { button, badge });
+  const cost = button.querySelector<HTMLElement>("[data-queue-cost]")!;
+  queueButtons.set(kind, { button, badge, cost });
 }
 
 const groupButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-group]")).map(button => ({
@@ -131,8 +137,8 @@ function syncHud(): void {
   const playerUnits = state.units.filter(u => u.side === "player");
   unitsOut.value = String(playerUnits.length);
 
-  const playerKeep = state.buildings.find(b => b.side === "player" && b.kind === "keep");
-  const rivalKeep = state.buildings.find(b => b.side === "rival" && b.kind === "keep");
+  const playerKeep = findBuilding(state.buildings, "player", "keep");
+  const rivalKeep = findBuilding(state.buildings, "rival", "keep");
   playerKeepHpOut.value = String(Math.ceil(playerKeep?.hp ?? 0));
   rivalKeepHpOut.value = String(Math.ceil(rivalKeep?.hp ?? 0));
   clockOut.value = formatClock(state.elapsed);
@@ -145,7 +151,7 @@ function syncHud(): void {
   moveBtn.setAttribute("aria-pressed", String(input.overlay.cursorMode === "move"));
 
   for (const [kind, { button, status }] of buildButtons) {
-    const building = state.buildings.find(b => b.side === "player" && b.kind === kind);
+    const building = findBuilding(state.buildings, "player", kind);
     const stats = BUILDING_STATS[kind];
     const costText = formatCost(stats.cost);
     if (building?.status === "built") {
@@ -162,9 +168,10 @@ function syncHud(): void {
     }
   }
 
-  for (const [kind, { button, badge }] of queueButtons) {
+  for (const [kind, { button, badge, cost }] of queueButtons) {
     const stats = UNIT_STATS[kind];
-    const building = state.buildings.find(b => b.side === "player" && b.kind === stats.trainedAt);
+    cost.textContent = formatCost(stats.cost);
+    const building = findBuilding(state.buildings, "player", stats.trainedAt);
     const countInQueue = building?.queue.filter(item => item.kind === kind).length ?? 0;
     badge.textContent = countInQueue > 0 ? String(countInQueue) : "";
     const ready = building?.status === "built" && building.queue.length < MAX_QUEUE_LENGTH;
@@ -181,10 +188,12 @@ function syncHud(): void {
   if (state.result && !resultShown) {
     resultShown = true;
     resultDialog.dataset.outcome = state.result;
-    resultHeading.textContent = state.result === "victory" ? "Victory" : "Defeat";
+    resultHeading.textContent = state.result === "victory" ? "Victory" : state.result === "draw" ? "Draw" : "Defeat";
     resultSummary.textContent = state.result === "victory"
       ? "The rival Keep has been razed."
-      : "Your Keep has fallen.";
+      : state.result === "draw"
+        ? "Both Keeps have fallen."
+        : "Your Keep has fallen.";
     resultTime.textContent = formatClock(state.elapsed);
     resultTrained.textContent = String(state.sides.player.unitsTrained);
     if (!resultDialog.open) resultDialog.showModal();

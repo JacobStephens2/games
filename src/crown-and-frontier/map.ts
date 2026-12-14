@@ -134,7 +134,6 @@ export function generateMap(seed: string): GeneratedMap {
     kind: ResourceNode["kind"],
     pos: Vec2,
     amount: number,
-    neutral: boolean,
   ) => {
     const mirror = mirrorPoint(pos);
     nodes.push(
@@ -146,7 +145,6 @@ export function generateMap(seed: string): GeneratedMap {
         radius: 21,
         amount,
         maxAmount: amount,
-        ownerHint: neutral ? "neutral" : "player",
       },
       {
         id: allocId(),
@@ -156,15 +154,14 @@ export function generateMap(seed: string): GeneratedMap {
         radius: 21,
         amount,
         maxAmount: amount,
-        ownerHint: neutral ? "neutral" : "rival",
       },
     );
   };
 
-  addNodePair("food", homeFoodPos, 900, false);
-  addNodePair("gold", homeGoldPos, 700, false);
-  addNodePair("food", flankFoodPos, 750, false);
-  addNodePair("gold", midGoldPos, 900, true);
+  addNodePair("food", homeFoodPos, 900);
+  addNodePair("gold", homeGoldPos, 700);
+  addNodePair("food", flankFoodPos, 750);
+  addNodePair("gold", midGoldPos, 900);
 
   // Set default Keep rally nodes to each side's home Food node.
   buildings[0].rallyNodeId = nodes[0].id;
@@ -179,10 +176,11 @@ export function generateMap(seed: string): GeneratedMap {
   const northRampY = centerRampY - flankOffset;
   const southRampY = centerRampY + flankOffset;
 
+  const northRampX = Math.round(ridgeXAt(northRampY));
   const ramps: ChokeRamp[] = [
     { id: allocId(), x: Math.round(ridgeXAt(centerRampY)), y: centerRampY, width: 102, height: 54, angle: rampAngle },
-    { id: allocId(), x: Math.round(ridgeXAt(northRampY)), y: northRampY, width: 92, height: 52, angle: rampAngle },
-    { id: allocId(), x: Math.round(ridgeXAt(southRampY)), y: southRampY, width: 92, height: 52, angle: rampAngle },
+    { id: allocId(), x: northRampX, y: northRampY, width: 92, height: 52, angle: rampAngle },
+    { id: allocId(), x: WORLD_WIDTH - northRampX, y: southRampY, width: 92, height: 52, angle: rampAngle },
   ];
 
   const clearSites: Vec2[] = [
@@ -212,11 +210,12 @@ export function generateMap(seed: string): GeneratedMap {
 
   const obstacles: Obstacle[] = [];
   const addObstaclePair = (kind: Obstacle["kind"], pos: Vec2, radius: number) => {
-    const mirror = mirrorPoint(pos);
-    if (!isClearOfSitesAndRamps(pos, radius, kind) || !isClearOfSitesAndRamps(mirror, radius, kind)) return;
+    const rounded: Vec2 = { x: Math.round(pos.x), y: Math.round(pos.y) };
+    const mirror = mirrorPoint(rounded);
+    if (!isClearOfSitesAndRamps(rounded, radius, kind) || !isClearOfSitesAndRamps(mirror, radius, kind)) return;
     obstacles.push(
-      { id: allocId(), kind, x: Math.round(pos.x), y: Math.round(pos.y), radius },
-      { id: allocId(), kind, x: Math.round(mirror.x), y: Math.round(mirror.y), radius },
+      { id: allocId(), kind, x: rounded.x, y: rounded.y, radius },
+      { id: allocId(), kind, x: mirror.x, y: mirror.y, radius },
     );
   };
 

@@ -10,7 +10,7 @@ export type CombatUnitKind = Exclude<UnitKind, "villager">;
 export type BuildingKind = "keep" | "barracks" | "rangeStable";
 export type BuildableKind = Exclude<BuildingKind, "keep">;
 export type BuildingStatus = "footprint" | "building" | "built";
-export type RunResult = "victory" | "defeat";
+export type RunResult = "victory" | "defeat" | "draw";
 
 export interface Vec2 {
   x: number;
@@ -213,7 +213,6 @@ export interface ResourceNode {
   radius: number;
   amount: number;
   maxAmount: number;
-  ownerHint: Side | "neutral";
 }
 
 export interface Obstacle {
@@ -319,6 +318,17 @@ export type Command =
 
 export function opponentOf(side: Side): Side {
   return side === "player" ? "rival" : "player";
+}
+
+export function findBuilding(
+  buildings: readonly Building[],
+  side: Side,
+  kind: BuildingKind,
+  status?: BuildingStatus,
+): Building | undefined {
+  return buildings.find(
+    building => building.side === side && building.kind === kind && (status === undefined || building.status === status),
+  );
 }
 
 export function distanceBetween(a: Vec2, b: Vec2): number {

@@ -13,6 +13,7 @@ import {
   type Command,
   damageForMatchup,
   distanceBetween,
+  findBuilding,
   FIXED_DT,
   MAX_QUEUE_LENGTH,
   opponentOf,
@@ -58,7 +59,7 @@ function findNearestNode(
 }
 
 function getKeep(state: SkirmishState, side: Side): Building | undefined {
-  return state.buildings.find(b => b.side === side && b.kind === "keep" && b.status === "built");
+  return findBuilding(state.buildings, side, "keep", "built");
 }
 
 function createUnit(
@@ -92,8 +93,8 @@ export function createSkirmish(seed: string): SkirmishState {
   let nextId = generated.nextEntityId;
   const allocId = () => nextId++;
 
-  const playerKeep = generated.buildings.find(b => b.side === "player" && b.kind === "keep")!;
-  const rivalKeep = generated.buildings.find(b => b.side === "rival" && b.kind === "keep")!;
+  const playerKeep = findBuilding(generated.buildings, "player", "keep")!;
+  const rivalKeep = findBuilding(generated.buildings, "rival", "keep")!;
   const units: Unit[] = [];
 
   const spawnStartingSide = (side: Side, keep: Building) => {
@@ -551,18 +552,28 @@ function cleanupAndCheckOutcome(state: SkirmishState): void {
       building.hp = 0;
       continue;
     }
-    // Non-Keep buildings raze back to rebuildable footprints.
+    // Non-Keep buildings raze back to rebuildable footprints, refunding queued units.
+    const resources = state.sides[building.side].resources;
+    for (const item of building.queue) {
+      const cost = UNIT_STATS[item.kind].cost;
+      resources.food += cost.food;
+      resources.gold += cost.gold;
+    }
     building.status = "footprint";
     building.buildProgress = 0;
     building.hp = 0;
     building.queue = [];
   }
 
-  const playerKeep = state.buildings.find(b => b.side === "player" && b.kind === "keep");
-  const rivalKeep = state.buildings.find(b => b.side === "rival" && b.kind === "keep");
-  if (playerKeep && playerKeep.hp <= 0) {
+  const playerKeep = findBuilding(state.buildings, "player", "keep");
+  const rivalKeep = findBuilding(state.buildings, "rival", "keep");
+  const playerKeepDown = playerKeep !== undefined && playerKeep.hp <= 0;
+  const rivalKeepDown = rivalKeep !== undefined && rivalKeep.hp <= 0;
+  if (playerKeepDown && rivalKeepDown) {
+    state.result = "draw";
+  } else if (playerKeepDown) {
     state.result = "defeat";
-  } else if (rivalKeep && rivalKeep.hp <= 0) {
+  } else if (rivalKeepDown) {
     state.result = "victory";
   }
 }
@@ -572,7 +583,7 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
 
   switch (command.type) {
     case "build": {
-      const building = state.buildings.find(b => b.side === command.side && b.kind === command.kind);
+      const building = findBuilding(state.buildings, command.side, command.kind);
       if (!building || building.status !== "footprint") return false;
       const stats = BUILDING_STATS[command.kind];
       const resources = state.sides[command.side].resources;
@@ -586,9 +597,7 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
 
     case "queue": {
       const stats = UNIT_STATS[command.kind];
-      const building = state.buildings.find(
-        b => b.side === command.side && b.kind === stats.trainedAt && b.status === "built",
-      );
+      const building = findBuilding(state.buildings, command.side, stats.trainedAt, "built");
       if (!building || building.queue.length >= MAX_QUEUE_LENGTH) return false;
       const resources = state.sides[command.side].resources;
       if (!canAfford(resources, stats.cost)) return false;
@@ -672,7 +681,17 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
 }
 
 export function stepSkirmish(state: SkirmishState, dt = FIXED_DT): void {
+  if (state.result || !(dt > 0)) return;
+  const ticks = Math.max(1, Math.round(dt / FIXED_DT));
+  for (let i = 0; i < ticks; i++) {
+    stepFixedTick(state);
+    if (state.result) break;
+  }
+}
+
+function stepFixedTick(state: SkirmishState): void {
   if (state.result) return;
+  const dt = FIXED_DT;
   state.tick += 1;
   state.elapsed = state.tick * FIXED_DT;
 

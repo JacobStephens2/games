@@ -2,6 +2,7 @@ import {
   BUILDING_STATS,
   type Building,
   type ChokeRamp,
+  findBuilding,
   formatCost,
   type Obstacle,
   type Side,
@@ -243,7 +244,7 @@ function drawRamps(ctx: CanvasRenderingContext2D, ramps: readonly ChokeRamp[]): 
 }
 
 function drawRallyLines(ctx: CanvasRenderingContext2D, state: SkirmishState): void {
-  const keep = state.buildings.find(b => b.side === "player" && b.kind === "keep" && b.status === "built");
+  const keep = findBuilding(state.buildings, "player", "keep", "built");
   if (!keep || keep.rallyNodeId === null) return;
   const rallyNode = state.nodes.find(n => n.id === keep.rallyNodeId && n.amount > 0);
   if (!rallyNode) return;
@@ -260,7 +261,7 @@ function drawRallyLines(ctx: CanvasRenderingContext2D, state: SkirmishState): vo
 }
 
 function drawNodes(ctx: CanvasRenderingContext2D, state: SkirmishState): void {
-  const playerKeep = state.buildings.find(b => b.side === "player" && b.kind === "keep");
+  const playerKeep = findBuilding(state.buildings, "player", "keep");
 
   for (const node of state.nodes) {
     if (node.amount <= 0) continue;

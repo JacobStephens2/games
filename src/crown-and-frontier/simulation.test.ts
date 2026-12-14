@@ -92,7 +92,10 @@ test("auto-rallying Villagers gather Food and Gold symmetrically, respond to gat
 
   // Reassign all player villagers to the home Gold node and verify Gold rises faster than Food.
   const playerVillagers = state.units.filter(u => u.side === "player" && u.kind === "villager");
-  const homeGold = state.nodes.find(n => n.kind === "gold" && n.ownerHint === "player")!;
+  const playerKeep = state.buildings.find(b => b.side === "player" && b.kind === "keep")!;
+  const homeGold = state.nodes
+    .filter(n => n.kind === "gold")
+    .sort((a, b) => distanceBetween(playerKeep, a) - distanceBetween(playerKeep, b))[0];
   expect(applyCommand(state, {
     type: "gather",
     side: "player",
@@ -124,7 +127,9 @@ test("builds Barracks and Range-Stable on footprints, runs unit production queue
   expect(state.sides.player.resources).toEqual(STARTING_RESOURCES);
 
   // Set Keep rally to home Gold node and queue a Villager.
-  const homeGold = state.nodes.find(n => n.kind === "gold" && n.ownerHint === "player")!;
+  const homeGold = state.nodes
+    .filter(n => n.kind === "gold")
+    .sort((a, b) => distanceBetween(keep, a) - distanceBetween(keep, b))[0];
   expect(applyCommand(state, { type: "setRallyNode", side: "player", nodeId: homeGold.id })).toBe(true);
   expect(applyCommand(state, { type: "queue", side: "player", kind: "villager" })).toBe(true);
   expect(state.sides.player.resources.food).toBe(STARTING_RESOURCES.food - UNIT_STATS.villager.cost.food);
@@ -426,6 +431,60 @@ test("starting units never overlap seeded woodlines or ridges across Seeds", () 
         expect(distanceBetween(unit, obs), `${seed} ${unit.side} ${unit.kind} vs ${obs.kind}`)
           .toBeGreaterThanOrEqual(obs.radius + unit.radius);
       }
+    }
+  }
+});
+
+test("variable dt desyncs elapsed clock from movement", () => {
+  const state = createSkirmish("frontier-alpha");
+  stepSkirmish(state, 1);
+  expect(state.elapsed).toBeCloseTo(1, 5);
+});
+
+test("razing a production building refunds its queued units", () => {
+  const state = createSkirmish("probe-raze");
+  expect(applyCommand(state, { type: "build", side: "player", kind: "barracks" })).toBe(true);
+  advanceSeconds(state, 3);
+  const barracks = state.buildings.find(b => b.side === "player" && b.kind === "barracks")!;
+  expect(barracks.status).toBe("built");
+  state.sides.player.resources = { food: 500, gold: 300 };
+  for (let i = 0; i < 3; i++) expect(applyCommand(state, { type: "queue", side: "player", kind: "spearman" })).toBe(true);
+  const afterQueue = { ...state.sides.player.resources };
+  barracks.hp = 5;
+  const rider = state.units.find(u => u.side === "rival" && u.kind === "rider")!;
+  rider.x = barracks.x - (barracks.radius + 10); rider.y = barracks.y; rider.cooldown = 0;
+  state.units = [rider];
+  expect(applyCommand(state, { type: "attackTarget", side: "rival", unitIds: [rider.id], targetId: barracks.id })).toBe(true);
+  advanceSeconds(state, 3);
+  expect(barracks.status).toBe("footprint");
+  expect(state.sides.player.resources).toEqual({ food: afterQueue.food + 150, gold: afterQueue.gold + 45 });
+});
+
+test("mutual Keep raze in one tick is not scored as a plain defeat", () => {
+  const state = createSkirmish("probe-mutual");
+  const pk = state.buildings.find(b => b.side === "player" && b.kind === "keep")!;
+  const rk = state.buildings.find(b => b.side === "rival" && b.kind === "keep")!;
+  pk.hp = 10; rk.hp = 10;
+  const pAtk = state.units.find(u => u.side === "player" && u.kind === "rider")!;
+  const rAtk = state.units.find(u => u.side === "rival" && u.kind === "rider")!;
+  pAtk.x = rk.x - (rk.radius + 10); pAtk.y = rk.y; pAtk.cooldown = 0;
+  rAtk.x = pk.x + (pk.radius + 10); rAtk.y = pk.y; rAtk.cooldown = 0;
+  state.units = [pAtk, rAtk];
+  applyCommand(state, { type: "attackTarget", side: "player", unitIds: [pAtk.id], targetId: rk.id });
+  applyCommand(state, { type: "attackTarget", side: "rival", unitIds: [rAtk.id], targetId: pk.id });
+  advanceSeconds(state, 2);
+  expect(pk.hp).toBe(0);
+  expect(rk.hp).toBe(0);
+  expect(state.result as string).toBe("draw");
+});
+
+test("every obstacle has an exactly mirrored partner across Seeds", () => {
+  for (let s = 0; s < 300; s++) {
+    const state = createSkirmish(`probe-${s}`);
+    const keys = new Set(state.map.obstacles.map(o => `${o.kind}:${o.x},${o.y},${o.radius}`));
+    for (const o of state.map.obstacles) {
+      expect(keys.has(`${o.kind}:${WORLD_WIDTH - o.x},${WORLD_HEIGHT - o.y},${o.radius}`),
+        `probe-${s} ${o.kind}@${o.x},${o.y}`).toBe(true);
     }
   }
 });

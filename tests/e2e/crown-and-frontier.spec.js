@@ -128,3 +128,26 @@ test("explicit Move mode (M) on a resource node moves selected Villagers instead
 
   await expect(page.getByRole("status", { name: "Order status" })).toHaveText(/^Move ordered for /);
 });
+
+test("mixed selection right-clicking a node also moves its combat units", async ({ page, hasTouch }) => {
+  test.skip(hasTouch, "Crown & Frontier targets Laptop + Mouse desktop");
+  await page.goto(`${origin}crown-and-frontier/?seed=frontier-alpha`);
+  const canvas = page.getByRole("img", { name: "Crown & Frontier battlefield" });
+  const box = await canvas.boundingBox();
+  const scale = Math.min(box.width / 1200, box.height / 720);
+  const toScreen = (wx, wy) => ({
+    x: box.x + (box.width - 1200 * scale) / 2 + wx * scale,
+    y: box.y + (box.height - 720 * scale) / 2 + wy * scale,
+  });
+  await page.keyboard.down("Shift");
+  const a = toScreen(60, 300), b = toScreen(420, 620);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down({ button: "left" });
+  await page.mouse.move(b.x, b.y, { steps: 10 });
+  await page.mouse.up({ button: "left" });
+  await page.keyboard.up("Shift");
+  await expect(page.getByRole("status", { name: "Selection" })).not.toHaveText(/^[0-4] selected$/);
+  const nodePos = toScreen(127, 372);
+  await page.mouse.click(nodePos.x, nodePos.y, { button: "right" });
+  await expect(page.getByRole("status", { name: "Order status" })).toHaveText(/Move ordered/);
+});

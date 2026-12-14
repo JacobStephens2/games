@@ -12,6 +12,7 @@ import {
   type BuildableKind,
   type Building,
   distanceBetween,
+  findBuilding,
   MAX_QUEUE_LENGTH,
   type ResourceNode,
   type SkirmishState,
@@ -211,8 +212,31 @@ export function mountInput(
       return;
     }
 
-    if (mode === "smart" && node && assignVillagersOrRally(state, ids, node)) {
-      return;
+    if (mode === "smart" && node) {
+      const kindById = new Map(state.units.map(unit => [unit.id, unit.kind]));
+      const villagerIds = ids.filter(id => kindById.get(id) === "villager");
+      const combatIds = ids.filter(id => {
+        const kind = kindById.get(id);
+        return kind !== undefined && kind !== "villager";
+      });
+      if (villagerIds.length > 0 && combatIds.length > 0) {
+        const gathered = applyCommand(state, { type: "gather", side: "player", unitIds: villagerIds, nodeId: node.id });
+        const moved = applyCommand(state, { type: "move", side: "player", unitIds: combatIds, target: world });
+        if (gathered && moved) {
+          setStatus(`Assigned ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}. Move ordered for ${combatIds.length} ${combatIds.length === 1 ? "unit" : "units"}.`);
+          return;
+        }
+        if (gathered) {
+          setStatus(`Assigned ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}.`);
+          return;
+        }
+        if (moved) {
+          setStatus(`Move ordered for ${combatIds.length} ${combatIds.length === 1 ? "unit" : "units"}.`);
+          return;
+        }
+      } else if (assignVillagersOrRally(state, ids, node)) {
+        return;
+      }
     }
 
     if (ids.length > 0 && applyCommand(state, { type: "move", side: "player", unitIds: ids, target: world })) {
@@ -228,7 +252,7 @@ export function mountInput(
     if (ok) {
       setStatus(`Constructing ${label}...`);
     } else {
-      const b = state.buildings.find(entry => entry.side === "player" && entry.kind === kind);
+      const b = findBuilding(state.buildings, "player", kind);
       if (b?.status === "built") setStatus(`${label} already stands.`);
       else if (b?.status === "building") setStatus(`${label} is already under construction.`);
       else setStatus(`Need more resources to build ${label}.`);
@@ -244,7 +268,7 @@ export function mountInput(
     if (ok) {
       setStatus(`Queued ${stats.label}.`);
     } else {
-      const building = state.buildings.find(b => b.side === "player" && b.kind === stats.trainedAt);
+      const building = findBuilding(state.buildings, "player", stats.trainedAt);
       if (!building || building.status !== "built") {
         const neededStats = BUILDING_STATS[stats.trainedAt];
         const hotkeyHint = neededStats.hotkey ? ` [${neededStats.hotkey}]` : "";
