@@ -33,6 +33,24 @@ function readouts(page) {
   };
 }
 
+// Picks a building by hotkey, turns the next one clockwise `turns` times and places it on each tile.
+async function build(page, hotkey, turns, tiles) {
+  await page.keyboard.press(hotkey);
+  // Turn over open ground, where R cannot reach a placed building.
+  await page.mouse.move(...center(8, 11));
+  for (let i = 0; i < turns; i++) await page.keyboard.press("r");
+  for (const [x, y] of tiles) await page.mouse.click(...center(x, y));
+}
+
+// Drags the Belt from the first tile through each corner in one press.
+async function paint(page, ...corners) {
+  await page.keyboard.press("2");
+  await page.mouse.move(...center(...corners[0]));
+  await page.mouse.down();
+  for (const corner of corners.slice(1)) await page.mouse.move(...center(...corner), { steps: 6 });
+  await page.mouse.up();
+}
+
 test("the Seed lays out the same grid around the central Hub on every load", async ({ page }) => {
   const { at } = readouts(page);
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("first snow");
@@ -77,26 +95,13 @@ test("an Extractor, a drag-painted Belt line and a Processor deliver Iron Plates
   await expect(progress).toHaveText("0 / 24 Iron Plates");
 
   // R turns the next building: the Extractor faces south, then the Processor faces west into the Hub.
-  await at(...ironVein);
-  await page.keyboard.press("r");
-  await page.mouse.down();
-  await page.mouse.up();
+  await build(page, "1", 1, [ironVein]);
   await expect(await at(...ironVein)).toHaveText("Extractor facing south on Iron Ore Vein, 36 left");
-
-  await page.keyboard.press("4");
-  await at(13, 7);
-  await page.keyboard.press("r");
-  await page.mouse.down();
-  await page.mouse.up();
+  await build(page, "4", 1, [[13, 7]]);
   await expect(await at(13, 7)).toHaveText("Processor facing west");
 
   // One drag down from under the Extractor and round the corner into the Processor.
-  await page.keyboard.press("2");
-  await at(14, 6);
-  await page.mouse.down();
-  await page.mouse.move(...center(14, 7), { steps: 4 });
-  await page.mouse.move(...center(13, 7), { steps: 4 });
-  await page.mouse.up();
+  await paint(page, [14, 6], [14, 7], [13, 7]);
   await expect(await at(14, 6)).toHaveText("Belt facing south");
   await expect(await at(14, 7)).toHaveText("Belt facing west");
   await expect(await at(13, 7)).toHaveText("Processor facing west");
@@ -108,28 +113,13 @@ test("an Extractor, a drag-painted Belt line and a Processor deliver Iron Plates
 test("delivering the Contract 1 quota ends the Run with a result that replays the same Seed", async ({ page }) => {
   test.setTimeout(60_000);
   const { at, progress } = readouts(page);
-  async function build(hotkey, turns, tiles) {
-    await page.keyboard.press(hotkey);
-    // Turn the next building over open ground, where R cannot reach a placed one.
-    await at(8, 11);
-    for (let i = 0; i < turns; i++) await page.keyboard.press("r");
-    for (const [x, y] of tiles) await page.mouse.click(...center(x, y));
-  }
-  async function paint(...corners) {
-    await at(...corners[0]);
-    await page.mouse.down();
-    for (const corner of corners.slice(1)) await page.mouse.move(...center(...corner), { steps: 6 });
-    await page.mouse.up();
-  }
-
   // Three Iron Ore Veins, each feeding its own Processor on a face of the Hub.
-  await build("1", 1, [[14, 5], [15, 5], [3, 5]]);
-  await build("4", 1, [[13, 7], [13, 8]]);
-  await build("4", 2, [[10, 7]]);
-  await page.keyboard.press("2");
-  await paint([14, 6], [14, 7], [13, 7]);
-  await paint([15, 6], [15, 8], [13, 8]);
-  await paint([3, 6], [3, 7], [10, 7]);
+  await build(page, "1", 1, [ironVein, [15, 5], [3, 5]]);
+  await build(page, "4", 1, [[13, 7], [13, 8]]);
+  await build(page, "4", 2, [[10, 7]]);
+  await paint(page, [14, 6], [14, 7], [13, 7]);
+  await paint(page, [15, 6], [15, 8], [13, 8]);
+  await paint(page, [3, 6], [3, 7], [10, 7]);
 
   const result = page.getByRole("dialog", { name: "Contract 1 complete" });
   await expect(result).toBeVisible({ timeout: 40_000 });
@@ -172,11 +162,7 @@ test("R rotates a placed building and right-click demolishes without opening the
     window.addEventListener("contextmenu", event => window.menusPrevented.push(event.defaultPrevented));
   });
 
-  await page.keyboard.press("2");
-  await at(6, 8);
-  await page.mouse.down();
-  await page.mouse.move(...center(8, 8), { steps: 4 });
-  await page.mouse.up();
+  await paint(page, [6, 8], [8, 8]);
   for (const x of [6, 7, 8]) await expect(await at(x, 8)).toHaveText("Belt facing east");
 
   await at(7, 8);

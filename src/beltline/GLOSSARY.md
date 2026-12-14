@@ -4,8 +4,16 @@ A 2D factory-throughput **Genre Slice** where a **Run** routes finite ore from *
 
 ## Language
 
+**Item**:
+One unit carried between buildings: an ore mined from an **Ore Vein**, or something a **Processor** crafted from ore, such as an Iron Plate.
+_Avoid_: Resource, good, unit, product
+
+**Recipe**:
+The inputs a **Processor** consumes, the **Item** it crafts from them and how long the craft takes.
+_Avoid_: Blueprint, formula, conversion
+
 **Hub**:
-The 2×2 building at the centre of the grid that takes every item delivered to it and counts those the current **Contract** asks for. This is the Beltline building only; the Portfolio's landing page is the **Catalog**.
+The 2×2 building at the centre of the grid that takes every **Item** delivered to it and counts those the current **Contract** asks for. This is the Beltline building only; the Portfolio's landing page is the **Catalog**.
 _Avoid_: Base, core, depot, sink
 
 **Ore Vein**:
@@ -17,15 +25,15 @@ A building placed on an **Ore Vein** that mines one ore at a time and pushes it 
 _Avoid_: Miner, drill, harvester
 
 **Belt**:
-A building that carries one item across its tile toward the side it faces. Drag-painting a line of Belts turns each corner toward the next tile.
+A building that carries one **Item** across its tile toward the side it faces. Drag-painting a line of Belts turns each corner toward the next tile.
 _Avoid_: Conveyor, track, pipe
 
 **Splitter**:
-A building that takes items through its back and hands them in turn to each connected side: left, front, right.
+A building that takes **Items** through its back and hands them in turn to each connected side: left, front, right.
 _Avoid_: Sorter, junction, balancer
 
 **Processor**:
-A building that consumes a recipe's inputs and pushes the crafted item out of the side it faces.
+A building that consumes its **Recipe**'s inputs and pushes the crafted **Item** out of the side it faces.
 _Avoid_: Smelter, furnace, assembler, factory
 
 **Overclock Beacon**:
@@ -33,5 +41,5 @@ A building that boosts the **Extractors** and **Processors** beside it.
 _Avoid_: Booster, accelerator, tower
 
 **Contract**:
-A quota of one crafted item that the **Hub** must receive. Clearing the last Contract completes the **Run**.
+A quota of crafted **Items** that the **Hub** must receive. Clearing the last Contract completes the **Run**.
 _Avoid_: Order, quest, objective, level

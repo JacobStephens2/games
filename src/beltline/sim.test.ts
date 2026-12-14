@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
-  buildingAt, createRun, demolish, dirs, type GameMap, generateMap, paintBelt, place, rotate, type Run, step, type Vein, veinAt,
+  buildingAt, createRun, demolish, dirs, type GameMap, generateMap, paintBelt, place, rotate, type Run, step,
+  ticksPerSecond, type Vein, veinAt,
 } from "./sim";
 
 // A hand-laid strip: the Hub's west face is at x = 8 on rows 1 and 2.
@@ -9,7 +10,7 @@ function mapWith(veins: Vein[]): GameMap {
 }
 
 function advance(run: Run, seconds: number) {
-  for (let i = 0; i < seconds * 60; i++) step(run);
+  for (let i = 0; i < seconds * ticksPerSecond; i++) step(run);
 }
 
 test.each(["first snow", "2026-12-14", "ember"])("the Seed %j fixes a 24×16 map of finite veins around a central Hub", seed => {
@@ -71,7 +72,7 @@ function splitFactory() {
   return run;
 }
 
-test("a Splitter alternates ore between a Processor that smelts Iron Plates and a Belt, and both reach the Hub", () => {
+test("a Splitter alternates ore between a Processor that crafts Iron Plates and a Belt, and both reach the Hub", () => {
   const run = splitFactory();
   advance(run, 60);
   expect(veinAt(run, { x: 0, y: 1 })?.amount).toBe(0);
@@ -176,7 +177,7 @@ test("delivering 24 Iron Plates completes Contract 1 and stops the Run's clock",
   place(run, "processor", { x: 1, y: 1 }, "east");
   for (let x = 2; x < 8; x++) place(run, "belt", { x, y: 1 }, "east");
 
-  // One Processor smelts a plate every 1.5 s, so 24 plates take a little over 36 s.
+  // One Processor crafts a plate every 1.5 s, so 24 plates take a little over 36 s.
   advance(run, 30);
   expect(run.status).toBe("running");
   expect(run.delivered["iron-plate"]).toBeLessThan(24);
@@ -184,8 +185,8 @@ test("delivering 24 Iron Plates completes Contract 1 and stops the Run's clock",
   advance(run, 30);
   expect(run.status).toBe("complete");
   expect(run.delivered).toEqual({ "iron-plate": 24 });
-  expect(run.tick / 60).toBeGreaterThan(36);
-  expect(run.tick / 60).toBeLessThan(42);
+  expect(run.tick / ticksPerSecond).toBeGreaterThan(36);
+  expect(run.tick / ticksPerSecond).toBeLessThan(42);
 
   const { tick } = run;
   const left = veinAt(run, { x: 0, y: 1 })?.amount;

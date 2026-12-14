@@ -1,16 +1,53 @@
 import {
-  beltTicks, type Building, type BuildingKind, buildingAt, canPlace, contract, type Dir, dirs, extractTicks,
-  hubSize, type Item, outputs, recipes, type Run, type Tile, vectors,
+  beltTicks, type Building, type BuildingKind, buildingAt, canPlace, contract, contractProgress, type Dir, dirs,
+  extractTicks, hubSize, inBounds, type Item, opposite, outputs, recipes, type Run, type Tile, tileAt, vectors,
 } from "./sim";
 
 /** World pixels per tile at zoom 1. */
 export const tileSize = 40;
+
+/** A position in pixels: on the canvas, or in the world the camera looks at. */
+export interface Point { x: number; y: number }
 
 export interface Camera {
   /** World point at the canvas's top-left corner. */
   x: number;
   y: number;
   zoom: number;
+}
+
+const minZoom = 0.4;
+const maxZoom = 3;
+
+/** The tile under a canvas point. It may lie outside the grid. */
+export function tileUnder(camera: Camera, canvasX: number, canvasY: number): Tile {
+  return {
+    x: Math.floor((camera.x + canvasX / camera.zoom) / tileSize),
+    y: Math.floor((camera.y + canvasY / camera.zoom) / tileSize),
+  };
+}
+
+/** Slides the view by a distance in canvas pixels. */
+export function panBy(camera: Camera, dx: number, dy: number) {
+  camera.x += dx / camera.zoom;
+  camera.y += dy / camera.zoom;
+}
+
+/** Scales the zoom while the world point under the canvas point stays where it is. */
+export function zoomAbout(camera: Camera, canvasX: number, canvasY: number, factor: number) {
+  const zoom = Math.min(maxZoom, Math.max(minZoom, camera.zoom * factor));
+  camera.x += canvasX / camera.zoom - canvasX / zoom;
+  camera.y += canvasY / camera.zoom - canvasY / zoom;
+  camera.zoom = zoom;
+}
+
+/** Centres the whole grid in the canvas, scaled to leave `margin` pixels clear above and below it. */
+export function fitGrid(camera: Camera, run: Run, width: number, height: number, margin: number) {
+  const gridWidth = run.width * tileSize;
+  const gridHeight = run.height * tileSize;
+  camera.zoom = Math.min(width / gridWidth, (height - margin * 2) / gridHeight);
+  camera.x = (gridWidth - width / camera.zoom) / 2;
+  camera.y = (gridHeight - height / camera.zoom) / 2;
 }
 
 export interface Brush { kind: BuildingKind; dir: Dir }
@@ -31,13 +68,14 @@ const itemColors: Record<Item, string> = {
   "iron-plate": "#e6ecf5",
 };
 
+const outline = "#16121c";
 const half = tileSize / 2;
 const angle = (dir: Dir) => (dirs.indexOf(dir) - 1) * Math.PI / 2;
-const center = ({ x, y }: Tile) => ({ x: x * tileSize + half, y: y * tileSize + half });
+const center = ({ x, y }: Tile): Point => ({ x: x * tileSize + half, y: y * tileSize + half });
 
 function drawItem(context: CanvasRenderingContext2D, item: Item, x: number, y: number) {
   context.fillStyle = itemColors[item];
-  context.strokeStyle = "#16121c";
+  context.strokeStyle = outline;
   context.lineWidth = 1.5;
   context.beginPath();
   if (item === "iron-plate") context.roundRect(x - 7, y - 5.5, 14, 11, 2);
@@ -85,7 +123,7 @@ function drawVeinCounts(context: CanvasRenderingContext2D, run: Run) {
   context.textAlign = "right";
   context.textBaseline = "alphabetic";
   context.lineWidth = 3;
-  context.strokeStyle = "#16121c";
+  context.strokeStyle = outline;
   context.fillStyle = "#faf8ff";
   for (const vein of run.veins) {
     if (!vein) continue;
@@ -100,7 +138,7 @@ function drawHub(context: CanvasRenderingContext2D, run: Run) {
   const size = hubSize * tileSize;
   const left = run.hub.x * tileSize;
   const top = run.hub.y * tileSize;
-  context.fillStyle = "#16121c";
+  context.fillStyle = outline;
   context.strokeStyle = "#c7fa69";
   context.lineWidth = 3;
   context.beginPath();
@@ -114,13 +152,13 @@ function drawHub(context: CanvasRenderingContext2D, run: Run) {
   context.fillText("HUB", left + size / 2, top + size / 2 - 11);
   context.fillStyle = "#faf8ff";
   context.font = "700 17px ui-monospace, monospace";
-  context.fillText(`${run.delivered[contract.item] ?? 0}/${contract.quota}`, left + size / 2, top + size / 2 + 9);
+  context.fillText(`${contractProgress(run)}/${contract.quota}`, left + size / 2, top + size / 2 + 9);
 }
 
 /** The directions items travel as they come onto a Belt, read from the neighbours that push into it. */
 function feeds(run: Run, tile: Tile, beltDir: Dir) {
   const entering = dirs.filter(dir => {
-    if (dir === dirs[(dirs.indexOf(beltDir) + 2) % 4]) return false;
+    if (dir === opposite(beltDir)) return false;
     const source = buildingAt(run, { x: tile.x - vectors[dir].x, y: tile.y - vectors[dir].y });
     return source !== null && outputs(source).includes(dir);
   });
@@ -128,7 +166,7 @@ function feeds(run: Run, tile: Tile, beltDir: Dir) {
 }
 
 /** Draws a Belt centred on `at`, bending from each side in `entering` toward `beltDir`. */
-function drawBelt(context: CanvasRenderingContext2D, { x, y }: Tile, beltDir: Dir, entering: Dir[], tick: number) {
+function drawBelt(context: CanvasRenderingContext2D, { x, y }: Point, beltDir: Dir, entering: Dir[], tick: number) {
   const out = vectors[beltDir];
   for (const [color, width] of [["#6b5a75", 28], ["#3d3346", 22]] as const) {
     context.strokeStyle = color;
@@ -158,29 +196,38 @@ function drawBelt(context: CanvasRenderingContext2D, { x, y }: Tile, beltDir: Di
   context.restore();
 }
 
-/** Draws a building centred on the origin and facing east. The caller rotates it into place. */
-function drawMachine(context: CanvasRenderingContext2D, kind: Exclude<BuildingKind, "belt">, progress: number) {
-  const bodies = { extractor: "#ffcf55", splitter: "#8f7fe0", processor: "#bd6033", beacon: "#2d2634" };
-  context.fillStyle = bodies[kind];
-  context.strokeStyle = "#16121c";
+type MachineKind = Exclude<BuildingKind, "belt">;
+
+/** Fills and outlines the path that `trace` lays down. */
+function drawBody(context: CanvasRenderingContext2D, color: string, trace: () => void) {
+  context.fillStyle = color;
+  context.strokeStyle = outline;
   context.lineWidth = 2;
   context.beginPath();
-  if (kind === "splitter") {
-    context.moveTo(-15, 0);
-    context.lineTo(0, -15);
-    context.lineTo(15, 0);
-    context.lineTo(0, 15);
-    context.closePath();
-  } else if (kind === "beacon") {
-    context.arc(0, 0, 13, 0, Math.PI * 2);
-  } else {
-    context.roundRect(-15, -15, 30, 30, 5);
-  }
+  trace();
   context.fill();
   context.stroke();
+}
 
-  context.fillStyle = "#16121c";
-  if (kind === "extractor") {
+/** The arrow on a side that pushes items out, `quarterTurns` clockwise from the front. */
+function drawOutput(context: CanvasRenderingContext2D, quarterTurns = 0) {
+  context.save();
+  context.rotate(quarterTurns * Math.PI / 2);
+  context.fillStyle = outline;
+  context.beginPath();
+  context.moveTo(8, -5);
+  context.lineTo(14, 0);
+  context.lineTo(8, 5);
+  context.closePath();
+  context.fill();
+  context.restore();
+}
+
+/** Each machine, centred on the origin and facing east. `progress` runs from 0 to 1. */
+const machines: Record<MachineKind, (context: CanvasRenderingContext2D, progress: number) => void> = {
+  extractor(context, progress) {
+    drawBody(context, "#ffcf55", () => context.roundRect(-15, -15, 30, 30, 5));
+    context.fillStyle = outline;
     context.beginPath();
     context.arc(-2, 0, 8, 0, Math.PI * 2);
     context.fill();
@@ -189,31 +236,42 @@ function drawMachine(context: CanvasRenderingContext2D, kind: Exclude<BuildingKi
     context.arc(-2, 0, 8, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
     context.lineTo(-2, 0);
     context.fill();
-  } else if (kind === "processor") {
+    drawOutput(context);
+  },
+  splitter(context) {
+    drawBody(context, "#8f7fe0", () => {
+      context.moveTo(-15, 0);
+      context.lineTo(0, -15);
+      context.lineTo(15, 0);
+      context.lineTo(0, 15);
+      context.closePath();
+    });
+    for (const side of [-1, 0, 1]) drawOutput(context, side);
+  },
+  processor(context, progress) {
+    drawBody(context, "#bd6033", () => context.roundRect(-15, -15, 30, 30, 5));
+    context.fillStyle = outline;
     context.fillRect(-10, -9, 16, 18);
     context.fillStyle = "#ffcf55";
     context.fillRect(-8, 7 - 14 * progress, 12, 14 * progress);
-  } else if (kind === "beacon") {
+    drawOutput(context);
+  },
+  beacon(context) {
+    drawBody(context, "#2d2634", () => context.arc(0, 0, 13, 0, Math.PI * 2));
     context.strokeStyle = "#c7fa69";
     context.lineWidth = 3;
     context.beginPath();
     context.arc(0, 0, 7, 0, Math.PI * 2);
     context.stroke();
-    return;
-  }
-  // The output arrow. A Splitter also pushes out of both sides.
-  context.fillStyle = "#16121c";
-  for (const turn of kind === "splitter" ? [-1, 0, 1] : [0]) {
-    context.save();
-    context.rotate(turn * Math.PI / 2);
-    context.beginPath();
-    context.moveTo(8, -5);
-    context.lineTo(14, 0);
-    context.lineTo(8, 5);
-    context.closePath();
-    context.fill();
-    context.restore();
-  }
+  },
+};
+
+function drawMachine(context: CanvasRenderingContext2D, at: Point, kind: MachineKind, dir: Dir, progress: number) {
+  context.save();
+  context.translate(at.x, at.y);
+  context.rotate(angle(dir));
+  machines[kind](context, progress);
+  context.restore();
 }
 
 function machineProgress(building: Building) {
@@ -222,25 +280,14 @@ function machineProgress(building: Building) {
   return 0;
 }
 
-/** Draws a Belt or a machine on its tile. A Belt bends from the sides in `entering`. */
-function drawOnTile(context: CanvasRenderingContext2D, tile: Tile, { kind, dir }: Brush, entering: Dir[], run: Run, progress = 0) {
-  const at = center(tile);
-  if (kind === "belt") return drawBelt(context, at, dir, entering, run.tick);
-  context.save();
-  context.translate(at.x, at.y);
-  context.rotate(angle(dir));
-  drawMachine(context, kind, progress);
-  context.restore();
-}
-
 function drawBuildings(context: CanvasRenderingContext2D, run: Run) {
   const placed: [Tile, Building][] = [];
   run.buildings.forEach((building, index) => {
-    if (building) placed.push([{ x: index % run.width, y: Math.floor(index / run.width) }, building]);
+    if (building) placed.push([tileAt(run, index), building]);
   });
   // Belts go down first so the items and machines beside them are never covered.
   for (const [tile, building] of placed) {
-    if (building.kind === "belt") drawOnTile(context, tile, building, feeds(run, tile, building.dir), run);
+    if (building.kind === "belt") drawBelt(context, center(tile), building.dir, feeds(run, tile, building.dir), run.tick);
   }
   for (const [tile, building] of placed) {
     const { x, y } = center(tile);
@@ -251,21 +298,22 @@ function drawBuildings(context: CanvasRenderingContext2D, run: Run) {
       const lane = vectors[along < 0 ? building.entered : building.dir];
       drawItem(context, building.item, x + lane.x * along * half, y + lane.y * along * half);
     } else {
-      drawOnTile(context, tile, building, [], run, machineProgress(building));
+      drawMachine(context, { x, y }, building.kind, building.dir, machineProgress(building));
       if (building.kind === "splitter" && building.item) drawItem(context, building.item, x, y);
     }
   }
 }
 
 function drawBrush(context: CanvasRenderingContext2D, { run, hover, brush }: Scene) {
-  if (!hover || hover.x < 0 || hover.y < 0 || hover.x >= run.width || hover.y >= run.height) return;
+  if (!hover || !inBounds(run, hover)) return;
   const free = canPlace(run, brush.kind, hover);
   context.strokeStyle = free ? "#c7fa69" : "#faf8ff66";
   context.lineWidth = 2;
   context.strokeRect(hover.x * tileSize + 1, hover.y * tileSize + 1, tileSize - 2, tileSize - 2);
   if (!free) return;
   context.globalAlpha = 0.55;
-  drawOnTile(context, hover, brush, [brush.dir], run);
+  if (brush.kind === "belt") drawBelt(context, center(hover), brush.dir, [brush.dir], run.tick);
+  else drawMachine(context, center(hover), brush.kind, brush.dir, 0);
   context.globalAlpha = 1;
 }
 
@@ -290,6 +338,6 @@ export function drawIcon(context: CanvasRenderingContext2D, kind: BuildingKind, 
   context.scale(size / tileSize, size / tileSize);
   context.translate(half, half);
   if (kind === "belt") drawBelt(context, { x: 0, y: 0 }, "east", ["east"], beltTicks);
-  else drawMachine(context, kind, 0.7);
+  else drawMachine(context, { x: 0, y: 0 }, kind, "east", 0.7);
   context.restore();
 }

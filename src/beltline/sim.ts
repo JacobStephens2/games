@@ -4,7 +4,10 @@ export type Ore = "iron-ore" | "copper-ore" | "coal";
 export type Item = Ore | "iron-plate";
 export type Dir = "north" | "east" | "south" | "west";
 
+/** A grid position, counted in tiles from the top-left corner. */
 export interface Tile { x: number; y: number }
+/** A step between tiles. */
+export interface Vector { x: number; y: number }
 export interface Vein extends Tile { ore: Ore; amount: number }
 
 export interface GameMap {
@@ -16,7 +19,7 @@ export interface GameMap {
 }
 
 export const dirs: readonly Dir[] = ["north", "east", "south", "west"];
-export const vectors: Record<Dir, Tile> = {
+export const vectors: Record<Dir, Vector> = {
   north: { x: 0, y: -1 },
   east: { x: 1, y: 0 },
   south: { x: 0, y: 1 },
@@ -24,6 +27,11 @@ export const vectors: Record<Dir, Tile> = {
 };
 
 export const hubSize = 2;
+export const ticksPerSecond = 60;
+
+export function inBounds(grid: { width: number; height: number }, { x, y }: Tile) {
+  return x >= 0 && x < grid.width && y >= 0 && y < grid.height;
+}
 
 /** One Ore Vein cluster grows in each quadrant, so every Seed surrounds the Hub. */
 const clusterOres: readonly Ore[] = ["iron-ore", "iron-ore", "copper-ore", "coal"];
@@ -53,8 +61,7 @@ export function generateMap(seed: string): GameMap {
       const step = vectors[random.pick(dirs)];
       const next = { x: from.x + step.x, y: from.y + step.y };
       const index = next.y * width + next.x;
-      const inside = next.x >= 0 && next.x < width && next.y >= 0 && next.y < height;
-      if (!inside || taken.has(index) || nearHub(next)) continue;
+      if (!inBounds({ width, height }, next) || taken.has(index) || nearHub(next)) continue;
       taken.add(index);
       cluster.push(next);
     }
@@ -94,11 +101,11 @@ export interface Run {
   /** Fixed 1/60 s steps simulated so far. The clock stops when the Run completes. */
   tick: number;
   status: "running" | "complete";
-  /** Tile indices in step order. Cleared whenever the layout changes. */
-  order: number[] | null;
+  /** Tile indices in the sequence buildings step. Cleared whenever the layout changes. */
+  stepOrder: number[] | null;
 }
 
-export const extractTicks = 60;
+export const extractTicks = ticksPerSecond;
 export const beltTicks = 15;
 
 interface Recipe { inputs: Partial<Record<Item, number>>; output: Item; ticks: number }
@@ -111,6 +118,9 @@ export const contract: { title: string; item: Item; quota: number } = {
   item: "iron-plate",
   quota: 24,
 };
+
+/** How many of the Contract's item the Hub has taken so far. */
+export const contractProgress = (run: Run) => run.delivered[contract.item] ?? 0;
 
 /** A Processor holds this many crafts' worth of each input before it turns more away. */
 const stockedCrafts = 2;
@@ -128,15 +138,16 @@ export function createRun(map: GameMap): Run {
     delivered: {},
     tick: 0,
     status: "running",
-    order: null,
+    stepOrder: null,
   };
 }
 
-function indexOf(run: Run, { x, y }: Tile) {
-  return x >= 0 && x < run.width && y >= 0 && y < run.height ? y * run.width + x : -1;
+function indexOf(run: Run, tile: Tile) {
+  return inBounds(run, tile) ? tile.y * run.width + tile.x : -1;
 }
 
-const tileAt = (run: Run, index: number) => ({ x: index % run.width, y: Math.floor(index / run.width) });
+/** The tile at an index into `run.buildings` or `run.veins`. */
+export const tileAt = (run: Run, index: number): Tile => ({ x: index % run.width, y: Math.floor(index / run.width) });
 
 function neighbor(run: Run, index: number, dir: Dir) {
   const { x, y } = tileAt(run, index);
@@ -150,8 +161,9 @@ export function onHub(run: Run, { x, y }: Tile) {
   return x >= run.hub.x && x < run.hub.x + hubSize && y >= run.hub.y && y < run.hub.y + hubSize;
 }
 
-const turned = (dir: Dir, quarterTurns: number) => dirs[(dirs.indexOf(dir) + quarterTurns) % 4];
-const opposite = (dir: Dir) => turned(dir, 2);
+/** `dir` after a number of clockwise quarter turns. */
+export const turned = (dir: Dir, quarterTurns: number) => dirs[(dirs.indexOf(dir) + quarterTurns) % 4];
+export const opposite = (dir: Dir) => turned(dir, 2);
 
 const create: { [Kind in BuildingKind]: (dir: Dir) => Extract<Building, { kind: Kind }> } = {
   extractor: dir => ({ kind: "extractor", dir, progress: 0, output: null }),
@@ -170,7 +182,7 @@ export function canPlace(run: Run, kind: BuildingKind, tile: Tile) {
 export function place(run: Run, kind: BuildingKind, tile: Tile, dir: Dir) {
   if (!canPlace(run, kind, tile)) return false;
   run.buildings[indexOf(run, tile)] = create[kind](dir);
-  run.order = null;
+  run.stepOrder = null;
   return true;
 }
 
@@ -178,7 +190,7 @@ export function rotate(run: Run, tile: Tile) {
   const building = buildingAt(run, tile);
   if (!building) return false;
   building.dir = turned(building.dir, 1);
-  run.order = null;
+  run.stepOrder = null;
   return true;
 }
 
@@ -186,7 +198,7 @@ export function demolish(run: Run, tile: Tile) {
   const index = indexOf(run, tile);
   if (!run.buildings[index]) return false;
   run.buildings[index] = null;
-  run.order = null;
+  run.stepOrder = null;
   return true;
 }
 
@@ -206,7 +218,7 @@ export function paintBelt(run: Run, from: Tile, to: Tile) {
     }
     tile = next;
   }
-  run.order = null;
+  run.stepOrder = null;
 }
 
 /** The sides a building pushes items out of. A Splitter lists them clockwise from its left. */
@@ -216,7 +228,7 @@ export function outputs(building: Building) {
 }
 
 /** Downstream buildings step first, so a full run of Belts advances together like a train. */
-function stepOrder(run: Run) {
+function computeStepOrder(run: Run) {
   const order: number[] = [];
   const seen = new Set<number>();
   function visit(index: number) {
@@ -283,8 +295,8 @@ function stepProcessor(run: Run, index: number, processor: Processor) {
 export function step(run: Run) {
   if (run.status !== "running") return;
   run.tick++;
-  run.order ??= stepOrder(run);
-  for (const index of run.order) {
+  run.stepOrder ??= computeStepOrder(run);
+  for (const index of run.stepOrder) {
     if (run.status !== "running") return;
     const building = run.buildings[index]!;
     switch (building.kind) {

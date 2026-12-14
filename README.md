@@ -4,7 +4,7 @@ Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite
 
 ## Genre Slices
 
-Vite builds each `src/**/index.html` as an independent page. Replace the coming-soon page in the Genre Slice's own directory when the game lands, then move its entry from `upcoming` to `playable` in `src/games.ts`. Keep simulation, rendering and tests in that directory. Three.js is available for Deep Vein.
+Vite builds each `src/**/index.html` as an independent page. Replace the coming-soon page in the Genre Slice's own directory when the game lands, then move its entry from `upcoming` to `playable` in `src/games.ts`. Keep simulation, rendering and Vitest unit tests in that directory, and put the Genre Slice's Playwright spec in `tests/e2e/`. Three.js is available for Deep Vein.
 
 ### Slice Kit
 

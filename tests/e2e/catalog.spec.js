@@ -17,7 +17,9 @@ const roundOne = [
   { title: "Ice Cut", slug: "ice-cut", profile: "Phone" },
   { title: "Order Ledger", slug: "order-ledger", profile: "Either" },
 ];
-const beltline = { title: "Beltline", slug: "beltline", profile: "Laptop + Mouse" };
+const playableSlices = [
+  { title: "Beltline", slug: "beltline", profile: "Laptop + Mouse" },
+];
 const upcoming = [
   { title: "Deep Vein", slug: "deep-vein", profile: "Laptop + Mouse" },
   { title: "Breach Line", slug: "breach-line", profile: "Either" },
@@ -49,7 +51,7 @@ test("the built Catalog lists all nine games with Input Profiles and hooks", asy
   expect(await page.evaluate(() => navigator.maxTouchPoints > 0)).toBe(hasTouch);
 
   await expect(page.getByRole("link")).toHaveCount(9);
-  for (const { title, profile } of [...roundOne, beltline, ...upcoming]) {
+  for (const { title, profile } of [...roundOne, ...playableSlices, ...upcoming]) {
     const game = page.getByRole("link", { name: title, exact: true });
     await expect(game.getByText(profile, { exact: true })).toBeVisible();
     await expect(game).toHaveAccessibleDescription(/^.+\. (Laptop \+ Mouse|Phone|Either)$/);
@@ -75,13 +77,14 @@ test("all four Round 1 links boot the game and return to the Catalog", async ({ 
   }
 });
 
-test("Beltline opens from the Catalog as a playable Genre Slice and its HUD returns there", async ({ page, hasTouch, activate }) => {
+test("each playable Genre Slice opens from the Catalog and its HUD returns there", async ({ page, hasTouch, activate }) => {
   await page.goto(origin);
-  await openGame(page, "Play now", beltline, hasTouch);
-  await expect(page.getByRole("status", { name: "Contract progress" })).toHaveText("0 / 24 Iron Plates");
-  await expect(page.getByRole("toolbar", { name: "Buildings" }).getByRole("button")).toHaveCount(5);
-  await activate(page.getByRole("link", { name: "Back to Catalog" }));
-  await expect(page).toHaveURL(origin);
+  for (const game of playableSlices) {
+    await openGame(page, "Play now", game, hasTouch);
+    await expect(page.getByRole("status", { name: "Seed" })).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
+    await activate(page.getByRole("link", { name: "Back to Catalog" }));
+    await expect(page).toHaveURL(origin);
+  }
 });
 
 test("each upcoming Genre Slice has a working coming-soon page", async ({ page, hasTouch }) => {
