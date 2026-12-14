@@ -30,6 +30,12 @@ function readouts(page) {
       await page.mouse.move(...center(x, y));
       return tile;
     },
+    // The same on a paused clock, where the readout waits for the next frame to catch up with the pointer.
+    async inspect(x, y) {
+      await page.mouse.move(...center(x, y));
+      await stepFrames(page, 1);
+      return tile;
+    },
   };
 }
 
@@ -71,6 +77,9 @@ async function pauseClock(page, origin) {
   await page.goto(`${origin}beltline/?seed=first+snow`);
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
 }
+
+// Moves a paused clock on by whole frames. Playwright's clock runs one frame every 16 ms.
+const stepFrames = (page, count) => page.clock.runFor(count * 16);
 
 // The time left on the current Contract, in seconds.
 async function secondsLeft(page) {
@@ -301,19 +310,13 @@ test("a factory rebuilt for each Contract wins the Run, and its result shares an
   // This is the reference factory of src/beltline/sim.test.ts, built through the UI. The clock stands
   // still while each Contract's factory goes up, so the Run lasts as long as its production.
   await pauseClock(page, origin);
-  const { at, progress } = readouts(page);
+  const { at, inspect, progress } = readouts(page);
   const title = page.locator(".contract-title");
   const recipes = page.getByRole("toolbar", { name: "Recipes" });
   const recipe = name => recipes.getByRole("button", { name: new RegExp(`^${name}`) });
   const speed = page.getByRole("button", { name: "2× speed" });
   const result = page.getByRole("dialog", { name: "Victory" });
   const place = brush(page);
-  // The readout under the pointer catches up on the next frame, so a paused clock has to move for it.
-  const inspect = async (x, y) => {
-    const tile = await at(x, y);
-    await page.clock.runFor(100);
-    return tile;
-  };
   // Runs the factory a simulated second at a time until the Contract is cleared, for as long as its deadline allows.
   const produce = async cleared => {
     for (let left = await secondsLeft(page); left >= 0 && !await cleared(); left--) await page.clock.runFor(1000);
@@ -476,39 +479,32 @@ test("R rotates a placed building and right-click demolishes without opening the
 });
 
 test("the wheel zooms about the pointer, and keys or a middle-drag pan the grid", async ({ page, origin }) => {
-  // The keyboard pan covers 700 px a second with no clamp, so the test steps it a frame at a time.
+  // The keyboard pan covers 700 px a second and nothing stops the camera, so the 80 px Hub passes under
+  // the pointer in about 115 ms. The clock stands still and the test steps the pan a frame at a time.
   await pauseClock(page, origin);
-  const { at, tile } = readouts(page);
-  // The paused clock runs one frame every 16 ms, and the readout under the pointer catches up on the next one.
-  const frames = count => page.clock.runFor(count * 16);
-  // One tile left of the Hub's centre line. Zooming in on the Hub's centre grows the Hub over it.
-  const beside = center(10, 7);
+  const { inspect, tile } = readouts(page);
+  // Tile (10, 7) is one tile left of the Hub's centre line. Zooming in on the Hub's centre grows the Hub over it.
   await page.mouse.move(640, 400);
-  await frames(1);
+  await stepFrames(page, 1);
   await expect(tile).toHaveText("Hub");
   await page.mouse.wheel(0, -400);
-  await page.mouse.move(...beside);
-  await frames(1);
-  await expect(tile).toHaveText("Hub");
+  await expect(await inspect(10, 7)).toHaveText("Hub");
   await page.mouse.move(640, 400);
   await page.mouse.wheel(0, 400);
-  await at(10, 7);
-  await frames(1);
-  await expect(tile).toHaveText("Open ground");
+  await expect(await inspect(10, 7)).toHaveText("Open ground");
 
-  // Panning right slides the Hub left, under the resting pointer. The Hub is 80 px wide and starts
-  // 20 px right of the pointer. Five frames of D slide it 56 px, which leaves the pointer mid-Hub.
+  // Panning right slides the Hub left, under the resting pointer. The Hub starts 20 px right of the
+  // pointer. Five frames of D slide it 56 px, which leaves the pointer mid-Hub.
   await page.keyboard.down("d");
-  await frames(5);
+  await stepFrames(page, 5);
   await expect(tile).toHaveText("Hub");
   await page.keyboard.up("d");
 
+  const beside = center(10, 7);
   await page.mouse.down({ button: "middle" });
   await page.mouse.move(beside[0] - 200, beside[1], { steps: 4 });
   await page.mouse.up({ button: "middle" });
-  await page.mouse.move(...beside);
-  await frames(1);
-  await expect(tile).toHaveText("Open ground");
+  await expect(await inspect(10, 7)).toHaveText("Open ground");
 });
 
 test("a long frame does not fling the pan camera off the grid", async ({ page }) => {
