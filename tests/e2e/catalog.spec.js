@@ -11,11 +11,11 @@ const riftBlade = { title: "Rift Blade", slug: "rift-blade", profile: "Either" }
 const liveSlices = [
   { title: "Breach Line", slug: "breach-line", profile: "Either" },
   riftBlade,
+  { title: "Crown & Frontier", slug: "crown-and-frontier", profile: "Laptop + Mouse" },
 ];
 const upcoming = [
   { title: "Beltline", slug: "beltline", profile: "Laptop + Mouse" },
   { title: "Deep Vein", slug: "deep-vein", profile: "Laptop + Mouse" },
-  { title: "Crown & Frontier", slug: "crown-and-frontier", profile: "Laptop + Mouse" },
 ];
 
 test("dev and preview redirect Round 1 links without a trailing slash and preserve the Seed", async ({ request, origin }) => {
@@ -72,6 +72,7 @@ test("each live Genre Slice opens from Play now and its HUD returns to the Catal
   await page.goto(origin);
   for (const game of liveSlices) {
     await openGame(page, origin, "Play now", game, hasTouch);
+    await expect(page.locator("canvas")).toBeVisible();
     await activate(page.getByRole("group", { name: "Run controls" }).getByRole("link", { name: "Back to Catalog" }));
     await expect(page).toHaveURL(origin);
   }

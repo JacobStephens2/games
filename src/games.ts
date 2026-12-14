@@ -17,12 +17,12 @@ export const playable: CatalogEntry[] = [
   { slug: "order-ledger", title: "Order Ledger", hook: "Build for the Harvest.", profile: "Either" },
   { slug: "breach-line", title: "Breach Line", hook: "Outflank the swarm.", profile: "Either" },
   { slug: "rift-blade", title: "Rift Blade", hook: "Dash, throw and catch.", profile: "Either" },
+  { slug: "crown-and-frontier", title: "Crown & Frontier", hook: "Seize the rival keep.", profile: "Laptop + Mouse" },
 ];
 
 export const upcoming: CatalogEntry[] = [
   { slug: "beltline", title: "Beltline", hook: "Race to route the ore.", profile: "Laptop + Mouse" },
   { slug: "deep-vein", title: "Deep Vein", hook: "Mine deep. Get out.", profile: "Laptop + Mouse" },
-  { slug: "crown-and-frontier", title: "Crown & Frontier", hook: "Seize the rival keep.", profile: "Laptop + Mouse" },
 ];
 
 export function gameInfo({ slug, title, hook, profile }: CatalogEntry, heading: "h1" | "h3") {
