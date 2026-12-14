@@ -17,7 +17,10 @@ function fakeRepo(t, distDirs) {
   mkdirSync(join(root, "bin"));
   const script = join(root, "scripts", "deploy.sh");
   copyFileSync(fileURLToPath(new URL("../scripts/deploy.sh", import.meta.url)), script);
-  for (const dir of distDirs) mkdirSync(join(root, "dist", dir), { recursive: true });
+  for (const dir of distDirs) {
+    mkdirSync(join(root, "dist", dir), { recursive: true });
+    if (dir !== "shared") writeFileSync(join(root, "dist", dir, "index.html"), dir);
+  }
   writeFileSync(join(root, "bin", "rsync"), '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o700 });
   // An empty DEPLOY_TARGET falls back to the SSH default, like an unset one.
   const run = (env = {}) => spawnSync("sh", [script], {
@@ -42,6 +45,17 @@ test("DEPLOY_TARGET syncs to a local web root on the host itself", (t) => {
   const result = run({ DEPLOY_TARGET: "/var/www/fun.stephens.page/" });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.stdout.trimEnd().split("\n").slice(-2), [`${join(root, "dist")}/`, "/var/www/fun.stephens.page/"]);
+});
+
+test("deploy requires shared until the last Round 1 game graduates", t => {
+  const games = roundOne.filter(dir => dir !== "shared");
+  const { root, run } = fakeRepo(t, games);
+  for (const game of games) {
+    assert.match(run().stderr, /dist\/shared is missing/);
+    mkdirSync(join(root, "src", game), { recursive: true });
+    writeFileSync(join(root, "src", game, "index.html"), game);
+  }
+  assert.equal(run().status, 0);
 });
 
 for (const missing of roundOne) {

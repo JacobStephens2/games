@@ -23,10 +23,16 @@ jobs:
         env:
           TZ: America/New_York
       - run: npm run build
-      - name: Compare Round 1 routes with the original files
+      - name: Verify Round 1 pages and compare remaining copies
         run: |
-          for route in sunset-claim supply-line ice-cut order-ledger shared; do
-            diff -qr "prototypes/$route" "dist/$route"
+          legacy=false
+          for route in sunset-claim supply-line ice-cut order-ledger; do
+            test -f "dist/$route/index.html"
+            if [ ! -f "src/$route/index.html" ]; then
+              diff -qr "prototypes/$route" "dist/$route"
+              legacy=true
+            fi
           done
+          if [ "$legacy" = true ]; then diff -qr prototypes/shared dist/shared; fi
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e

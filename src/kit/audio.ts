@@ -1,5 +1,15 @@
+import { createStemPlayer } from "./music";
+
 // Shared with the Round 1 harness so one mute choice covers the whole Catalog origin.
 const muteKey = "fun-prototypes:muted";
+
+export interface Note {
+  frequency: number;
+  seconds?: number;
+  type?: OscillatorType;
+  endFrequency?: number;
+  volume?: number;
+}
 
 export function mountAudio(container = document.body) {
   const AudioCtor = window.AudioContext
@@ -13,6 +23,12 @@ export function mountAudio(container = document.body) {
 
   let context: AudioContext | undefined;
   let output: GainNode | undefined;
+  let unlockOutput!: (output: GainNode | undefined) => void;
+  const unlocked = new Promise<GainNode | undefined>(resolve => {
+    unlockOutput = resolve;
+    if (!AudioCtor) resolve(undefined);
+  });
+  let stopMusic: (() => void) | undefined;
   let ready: Promise<boolean> | undefined;
   let finishTouch: ((result: boolean | Promise<boolean>) => void) | undefined;
   const toggle = document.createElement("button");
@@ -24,7 +40,7 @@ export function mountAudio(container = document.body) {
 
   function applyMute() {
     toggle.textContent = muted ? "Unmute" : "Mute";
-    if (output) output.gain.value = muted ? 0 : 1;
+    if (output) output.gain.setTargetAtTime(muted ? 0 : 1, output.context.currentTime, 0.005);
   }
   applyMute();
   toggle.addEventListener("click", () => {
@@ -53,13 +69,21 @@ export function mountAudio(container = document.body) {
         return;
       }
     }
-    if (!context) {
-      context = new AudioCtor();
-      output = context.createGain();
-      output.connect(context.destination);
-      applyMute();
+    try {
+      if (!context) {
+        context = new AudioCtor();
+        output = context.createGain();
+        output.gain.value = muted ? 0 : 1;
+        output.connect(context.destination);
+      }
+      ready = context.resume().then(() => {
+        unlockOutput(output);
+        return true;
+      }, () => false);
+    } catch {
+      // Some browsers refuse audio creation. Leave the next gesture free to retry.
+      ready = Promise.resolve(false);
     }
-    ready = context.resume().then(() => true, () => false);
     finishTouch?.(ready);
     finishTouch = undefined;
   }
@@ -67,23 +91,50 @@ export function mountAudio(container = document.body) {
     window.addEventListener(event, unlock, { capture: true, passive: true });
   }
 
-  async function playTone(frequency: number, seconds = 0.12, type: OscillatorType = "sine") {
-    if (muted || !ready) return false;
+  async function playNotes(notes: readonly Note[], { waitForActivation = true, pluck = false } = {}) {
+    if (!notes.length || muted || !ready) return false;
+    if (!waitForActivation && context?.state !== "running") return false;
     if (!(await ready) || muted || context?.state !== "running" || !output) return false;
 
-    const start = context.currentTime;
-    const voice = context.createOscillator();
-    voice.type = type;
-    voice.frequency.value = frequency;
-    const envelope = context.createGain();
-    envelope.gain.setValueAtTime(0, start);
-    envelope.gain.linearRampToValueAtTime(0.18, start + Math.min(0.01, seconds / 2));
-    envelope.gain.linearRampToValueAtTime(0, start + seconds);
-    voice.connect(envelope).connect(output);
-    voice.start(start);
-    voice.stop(start + seconds);
+    let start = context.currentTime;
+    for (const { frequency, seconds = 0.12, type = "sine", endFrequency, volume = 0.18 } of notes) {
+      const end = start + seconds;
+      const voice = context.createOscillator();
+      voice.type = pluck ? "triangle" : type;
+      voice.frequency.setValueAtTime(frequency, start);
+      if (endFrequency !== undefined) voice.frequency.exponentialRampToValueAtTime(endFrequency, end);
+      const envelope = context.createGain();
+      const gain = envelope.gain;
+      gain.setValueAtTime(0, start);
+      if (pluck) {
+        gain.linearRampToValueAtTime(0.21, start + Math.min(0.006, seconds / 2));
+        gain.exponentialRampToValueAtTime(0.001, end);
+      } else {
+        gain.linearRampToValueAtTime(volume, start + Math.min(0.01, seconds / 2));
+        gain.linearRampToValueAtTime(0, end);
+      }
+      voice.connect(envelope).connect(output);
+      voice.start(start);
+      voice.stop(end);
+      start = end;
+    }
     return true;
   }
 
-  return { playTone };
+  function playTone(frequency: number, seconds?: number, type?: OscillatorType) {
+    return playNotes([{ frequency, seconds, type }]);
+  }
+
+  function playPluck(frequency: number, seconds = 0.22) {
+    return playNotes([{ frequency, seconds }], { pluck: true });
+  }
+
+  function playMusic<Stem extends string>(urls: Record<Stem, string>, initial: NoInfer<Stem>) {
+    stopMusic?.();
+    const music = createStemPlayer(unlocked, urls, initial);
+    stopMusic = music.stop;
+    return music;
+  }
+
+  return { playTone, playNotes, playPluck, playMusic };
 }
