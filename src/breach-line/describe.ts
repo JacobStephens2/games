@@ -1,5 +1,5 @@
 import {
-  attacks, forecastIntents, nameOf, swarmRoles, terrainAt, unitAt,
+  attackOf, forecastIntents, nameOf, terrainAt, unitAt,
   type Encounter, type EncounterEvent, type Tile,
 } from "./encounter";
 
@@ -48,7 +48,7 @@ export function describeTile(encounter: Encounter, tile: Tile) {
     return sentences([standing, state, ground]);
   }
   const forecast = forecastIntents(encounter).find(each => each.id === unit.id);
-  const attack = `Intent: ${attacks[swarmRoles[unit.role].attack].name} ${unit.intent}.`;
+  const attack = `Intent: ${attackOf(unit).name} ${unit.intent}.`;
   const effect = !forecast
     ? "It is neutralized before it can attack."
     : describeEvents(forecast.events) || "It hits nothing as things stand.";

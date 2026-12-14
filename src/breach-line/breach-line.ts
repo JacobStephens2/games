@@ -1,6 +1,6 @@
 import "./breach-line.css";
 import { sizeCanvas } from "../kit/canvas";
-import { mountHud } from "../kit/hud";
+import { mountHud, releasePointerFocus } from "../kit/hud";
 import { drawBoard, tileAtPoint } from "./board-view";
 import { describeEvents, describeTile, sentences } from "./describe";
 import {
@@ -247,10 +247,7 @@ hud.mountReplayControls(result);
 
 // As in the Run HUD: a button pressed with a mouse or finger gives focus back, so Space still ends
 // the turn. Keyboard activation (detail 0) keeps focus.
-command.addEventListener("click", event => {
-  const active = document.activeElement;
-  if (event.detail > 0 && active instanceof HTMLElement && command.contains(active)) active.blur();
-});
+releasePointerFocus(command);
 
 canvas.addEventListener("pointerdown", event => { finger = event.pointerType !== "mouse"; });
 canvas.addEventListener("pointermove", event => {

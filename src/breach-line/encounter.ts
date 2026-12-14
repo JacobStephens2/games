@@ -333,6 +333,9 @@ export const attacks: Record<AttackId, Attack> = {
   },
 };
 
+/** The attack a swarm unit's Intent will resolve. */
+export const attackOf = (unit: SwarmUnit) => attacks[swarmRoles[unit.role].attack];
+
 export interface IntentForecast {
   id: string;
   from: Tile;
@@ -350,7 +353,7 @@ function resolveIntents(draft: Encounter, due: (owner: SwarmUnit) => boolean = (
   // Check each owner as its turn comes, not up front: an earlier Intent may have neutralized it.
   return swarmOf(draft).flatMap(owner => {
     if (!owner.hp || !due(owner)) return [];
-    const attack = attacks[swarmRoles[owner.role].attack];
+    const attack = attackOf(owner);
     const from = tileOf(owner);
     const path = attack.path(draft, from, owner.intent);
     const before = draft.events.length;
