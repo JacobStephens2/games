@@ -4,7 +4,9 @@ Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite
 
 ## Genre Slices
 
-Vite builds each `src/**/index.html` as an independent page. Replace the coming-soon page in the Genre Slice's own directory when the game lands, then move its entry from `upcoming` to `playable` in `src/games.ts`. Keep simulation, rendering and tests in that directory. Three.js is available for Deep Vein.
+Vite builds each `src/**/index.html` as an independent page. Replace the coming-soon page in the Genre Slice's own directory when the game lands, then move its entry from `upcoming` to `playable` in `src/games.ts`. Keep simulation, rendering and Vitest tests in that directory. Playwright discovers browser tests under `tests/e2e/`, where the desktop and mobile projects exercise the built routes.
+
+Deep Vein uses Three.js WebGL at `/deep-vein/?seed=quartz`. On a laptop with a mouse, choose Enter cavern to capture the pointer. Mine the four turquoise Core Veins marked on the map. The amber beacon marks the Drop Pod. Press Esc to pause, adjust mouse sensitivity or return to the Catalog.
 
 ### Slice Kit
 
@@ -58,7 +60,7 @@ The Game tests workflow runs these checks on pull requests to `main`.
 1. `npm test` runs the Round 1 Node tests and deploy check.
 2. `npm run test:unit` runs Vitest in `src/`.
 3. `npm run build` typechecks the workspace and builds the site. CI compares the copied Round 1 directories with their originals.
-4. Run `npx playwright install chromium` once, then `npm run test:e2e` after building. Playwright checks the built Catalog and routes at 1280×800 and 390×844 with touch on mobile. It loads the Slice Kit through Vite and runs the original mobile gameplay tests against the zero-build server.
+4. Run `npx playwright install chromium` once, then `npm run test:e2e` after building. Playwright checks the built Catalog and routes at 1280×800 and 390×844 with touch on mobile. It loads the Slice Kit through Vite and runs the original mobile gameplay tests against the zero-build server. Beltline is `Laptop + Mouse`, so `tests/e2e/beltline.spec.js` drives its mouse and keyboard controls at 1280×800 only.
 
 ## Deploy
 
