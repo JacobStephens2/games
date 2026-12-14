@@ -1,11 +1,11 @@
 import { mountHud } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
-import { createStepper } from "../kit/timestep";
+import { createStepper, stepsPerSecond } from "../kit/timestep";
 import { laptopRequired, touchOnly } from "../kit/touch";
 import { controls, graphicsInterrupted } from "./controls";
 import { instruments } from "./instruments";
 import { createRun, stepRun, veinCount, type Run } from "./run";
-import { extractionTicks, ticksPerSecond, urgentTicks } from "./rules";
+import { extractionTicks, urgentTicks, weapons } from "./rules";
 import "./style.css";
 
 const menu = document.querySelector<HTMLElement>("#menu")!;
@@ -68,18 +68,19 @@ if (unsupported) {
   });
 
   function tick() {
+    if (run.result) return;
     const next = stepRun(run, input.read());
     if (next.weapons[next.weapon].ammo < run.weapons[next.weapon].ammo) {
-      const scatter = next.weapon === "scattergun";
-      hud.playTone(scatter ? 75 : 145, scatter ? 0.18 : 0.09, "sawtooth");
-      hud.playTone(scatter ? 190 : 610, 0.045, "square");
+      const { frequency, seconds, accentFrequency } = weapons[next.weapon].sound;
+      hud.playTone(frequency, seconds, "sawtooth");
+      hud.playTone(accentFrequency, 0.045, "square");
     }
-    if (next.hitstop > run.hitstop) hud.playTone(next.kills > run.kills ? 940 : 350, 0.07, "triangle");
-    if (next.damageFlash > run.damageFlash) hud.playTone(93, 0.15, "square");
+    if (next.hitMarker > run.hitMarker) hud.playTone(next.kills > run.kills ? 940 : 350, 0.07, "triangle");
+    for (const pan of next.damagePans) hud.playTone(93, 0.15, "square", pan);
     if (next.pickup > run.pickup) hud.playTone(730, 0.15);
     if (next.extraction !== null && next.extraction !== run.extraction) {
       const interval = next.extraction <= urgentTicks ? 1 : 5;
-      if (next.extraction % (interval * ticksPerSecond) === 0) hud.playTone(560, 0.22, "square");
+      if (next.extraction % (interval * stepsPerSecond) === 0) hud.playTone(560, 0.22, "square");
     }
     if (next.recharge > run.recharge) hud.playTone(480, 0.16, "triangle");
     const mined = next.progress.findIndex((value, i) => value !== run.progress[i]);
@@ -97,7 +98,7 @@ if (unsupported) {
     document.querySelector<HTMLElement>("#controls")!.hidden = true;
     complete.hidden = false;
     complete.querySelector("h2")!.textContent = result;
-    const time = run.extraction === null ? "—" : `${((extractionTicks - run.extraction) / ticksPerSecond).toFixed(1)}s`;
+    const time = run.extraction === null ? "—" : `${((extractionTicks - run.extraction) / stepsPerSecond).toFixed(1)}s`;
     const stats = [
       ["Core Veins", veinCount(run)],
       ["Kills", String(run.kills)],

@@ -1,13 +1,21 @@
 import { clear, clearPath, distance, type Position } from "./cavern";
-import { bodies, eyeHeight, maxShield, reloadTicks, ticksPerSecond, weapons, type Weapon } from "./rules";
+import { stepsPerSecond } from "../kit/timestep";
+import {
+  bodies, eyeHeight, maxHealth, maxShield, reloadTicks, weaponOrder, weapons, type Weapon,
+} from "./rules";
 import type { Input, Run } from "./run";
 
+function mapWeapons<T>(build: (weapon: Weapon) => T) {
+  const result = {} as Record<Weapon, T>;
+  for (const weapon of weaponOrder) result[weapon] = build(weapon);
+  return result;
+}
+
 export function loadout() {
-  function load(weapon: Weapon) {
+  return mapWeapons(weapon => {
     const ammo = weapons[weapon].capacity;
     return { ammo, reserve: 3 * ammo, cooldown: 0 };
-  }
-  return { carbine: load("carbine"), scattergun: load("scattergun") };
+  });
 }
 
 export function aim({ yaw, pitch }: { yaw: number; pitch: number }) {
@@ -30,11 +38,11 @@ function trace(run: Run, direction: Position): Position {
       if ((enemy.x - run.player.x) * direction.x + (enemy.z - run.player.z) * direction.z <= 0) continue;
       enemy.health -= weapons[run.weapon].damage * (1 - body.armor);
       enemy.flash = 8;
-      run.hitstop = 3;
+      enemy.hitstop = run.hitMarker = 3;
       if (enemy.health <= 0) {
         run.kills++;
         if (distance(enemy, run.player) <= 5) {
-          run.shards.push({ x: enemy.x, z: enemy.z, life: 12 * ticksPerSecond });
+          run.shards.push({ x: enemy.x, z: enemy.z, life: 12 * stepsPerSecond });
         }
       }
       return { x, y, z };
@@ -50,26 +58,29 @@ export function collectShards(run: Run) {
   if (run.pickup) run.pickup--;
   run.shards = run.shards.filter(shard => {
     if (distance(shard, run.player) > 1.5 || !clearPath(run, shard, run.player, 0)) return true;
+    run.player.health = Math.min(maxHealth, run.player.health + 15);
     run.player.shield = Math.min(maxShield, run.player.shield + 15);
-    run.weapons.carbine.reserve += 8;
-    run.weapons.scattergun.reserve += 2;
-    run.pickup = ticksPerSecond;
+    for (const weapon of weaponOrder) run.weapons[weapon].reserve += weapons[weapon].reservePickup;
+    run.pickup = stepsPerSecond;
     return false;
   });
 }
 
 export function updateWeapon(run: Run, input: Input) {
-  const requested = input.weapon ?? (input.swapWeapon ? (run.weapon === "carbine" ? "scattergun" : "carbine") : undefined);
+  let requested = input.weapon;
+  if (!requested && input.swapWeapon) {
+    requested = weaponOrder[(weaponOrder.indexOf(run.weapon) + 1) % weaponOrder.length];
+  }
   if (requested && requested !== run.weapon) {
     run.weapon = requested;
     run.reload = run.flash = 0;
   }
   if (run.flash) run.flash--;
   if (!run.flash) run.impacts = [];
-  run.weapons = { carbine: { ...run.weapons.carbine }, scattergun: { ...run.weapons.scattergun } };
-  for (const gun of Object.values(run.weapons)) {
-    if (gun.cooldown) gun.cooldown--;
-  }
+  run.weapons = mapWeapons(weapon => {
+    const gun = run.weapons[weapon];
+    return { ...gun, cooldown: Math.max(0, gun.cooldown - 1) };
+  });
 
   const gun = run.weapons[run.weapon];
   const { capacity, cooldown, pellets, spreadYaw, spreadPitch } = weapons[run.weapon];

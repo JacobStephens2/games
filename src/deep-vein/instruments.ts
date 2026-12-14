@@ -1,6 +1,7 @@
 import { fullStamina, nearbyVein, veinCount, type Run } from "./run";
+import { stepsPerSecond } from "../kit/timestep";
 import { distance } from "./cavern";
-import { maxShield, ticksPerSecond, urgentTicks, weapons } from "./rules";
+import { maxHealth, maxShield, urgentTicks, weapons } from "./rules";
 
 export function instruments() {
   const map = document.querySelector("#map")!;
@@ -9,6 +10,7 @@ export function instruments() {
   const [health, shield] = document.querySelectorAll<HTMLProgressElement>("#suit label progress");
   const [healthValue, shieldValue] = document.querySelectorAll<HTMLOutputElement>("#suit output");
   stamina.max = fullStamina;
+  health.max = maxHealth;
   shield.max = maxShield;
   const count = document.querySelector("#count")!;
   const kills = document.querySelector("#kills")!;
@@ -55,7 +57,7 @@ export function instruments() {
       const angle = Math.atan2(pod.x - player.x, player.z - pod.z) - player.yaw;
       bearing.style.transform = `rotate(${angle}rad)`;
       range.textContent = `${Math.ceil(distance(player, pod))} m`;
-      countdown.value = `${Math.ceil(extraction / ticksPerSecond)}s`;
+      countdown.value = `${Math.ceil(extraction / stepsPerSecond)}s`;
       escape.classList.toggle("urgent", extraction <= urgentTicks);
     }
     const index = nearbyVein(run);
@@ -63,7 +65,7 @@ export function instruments() {
     if (index >= 0) mining.querySelector("progress")!.value = progress[index];
     count.textContent = veinCount(run);
     kills.textContent = `${run.kills} ${run.kills === 1 ? "kill" : "kills"}`;
-    flare.textContent = recharge ? `Flare · ${Math.ceil(recharge / ticksPerSecond)}s` : "F · Flare ready";
+    flare.textContent = recharge ? `Flare · ${Math.ceil(recharge / stepsPerSecond)}s` : "F · Flare ready";
     health.value = player.health;
     shield.value = player.shield;
     healthValue.value = String(player.health);
@@ -71,8 +73,8 @@ export function instruments() {
     stamina.value = player.stamina;
     pickup.hidden = !run.pickup;
     display.classList.toggle("hurt", run.damageFlash > 0);
-    display.classList.toggle("hit", run.hitstop > 0);
-    display.classList.toggle("spread", run.weapon === "scattergun");
+    display.classList.toggle("hit", run.hitMarker > 0);
+    display.classList.toggle("spread", weapons[run.weapon].pellets > 1);
     const active = run.weapons[run.weapon];
     weapon.textContent = weapons[run.weapon].name;
     ammo.value = String(active.ammo);

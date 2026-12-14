@@ -1,19 +1,17 @@
 import * as THREE from "three";
 import { distance } from "./cavern";
-import type { Archetype } from "./director";
 import { glowSprite } from "./effects";
 import { Facets } from "./geometry";
-import { bodies } from "./rules";
+import { bodies, type Body } from "./rules";
 import type { Run } from "./run";
 
 type Vertex = [number, number, number];
 
 // Each creature faces +Z. Model in units of its hit radius and height.
 // Each tapered limb or plate shares the same flat-shaded body mesh.
-function creature(kind: Archetype) {
+function creature({ height, radius }: Body, accent: number, shape: "claws" | "sacs" | "armor") {
   const facets = new Facets();
   const shell = 0x352143;
-  const accent = { Runner: 0xff4734, Spitter: 0x9aff36, Charger: 0xb682ff }[kind];
   function plate([x, y, z]: Vertex, w: number, h: number, d: number, color: number, lean = 0) {
     const top: Vertex = [x + lean, y + h, z];
     const bottom: Vertex = [x - lean, y - h, z];
@@ -25,9 +23,9 @@ function creature(kind: Archetype) {
     });
   }
 
-  const armored = kind === "Charger";
-  const spitter = kind === "Spitter";
-  const face = spitter ? 0.66 : 0.58;
+  const armored = shape === "armor";
+  const sacs = shape === "sacs";
+  const face = sacs ? 0.66 : 0.58;
   plate([0, 0.48, 0], 1, 0.4, 1, shell);
   plate([0, face, 0.52], 0.95, 0.26, 0.66, accent);
   for (const s of [-1, 1]) {
@@ -41,22 +39,25 @@ function creature(kind: Archetype) {
     if (armored) {
       plate([s * 0.86, 0.62, 0], 0.76, 0.36, 0.84, 0x8751ea, s * 0.28);
       plate([s * 0.79, 0.66, 0.73], 0.23, 0.34, 0.28, 0xffd084, s * 0.37);
-    } else if (spitter) {
+    } else if (sacs) {
       plate([s * 0.56, 0.8, -0.24], 0.44, 0.22, 0.52, accent, s * 0.18);
     } else {
       plate([s * 0.57, 0.78, 0], 0.24, 0.23, 0.55, accent, s * 0.27);
       plate([s * 0.53, 0.42, 0.92], 0.17, 0.16, 0.24, 0xffcc82, s * 0.18);
     }
   }
-  if (spitter) plate([0, 0.42, 0.9], 0.57, 0.2, 0.52, accent);
+  if (sacs) plate([0, 0.42, 0.9], 0.57, 0.2, 0.52, accent);
   const mesh = facets.mesh(true);
-  const { height, radius } = bodies[kind];
   mesh.geometry.scale(radius, height, radius);
   return mesh;
 }
 
 export function swarmView(scene: THREE.Scene, glow: THREE.Texture) {
-  const models = { Runner: creature("Runner"), Spitter: creature("Spitter"), Charger: creature("Charger") };
+  const models = {
+    Runner: { mesh: creature(bodies.Runner, 0xff4734, "claws"), swayRate: 0.31 },
+    Spitter: { mesh: creature(bodies.Spitter, 0x9aff36, "sacs"), swayRate: 0.13 },
+    Charger: { mesh: creature(bodies.Charger, 0xb682ff, "armor"), swayRate: 0.13 },
+  };
   const flash = new THREE.MeshBasicMaterial({ color: 0xfff7dc });
   const warning = new THREE.MeshBasicMaterial({ color: 0xff7140 });
   const acid = new THREE.Mesh(new THREE.IcosahedronGeometry(0.18), new THREE.MeshBasicMaterial({ color: 0xecff85 }));
@@ -87,15 +88,15 @@ export function swarmView(scene: THREE.Scene, glow: THREE.Texture) {
   return (run: Run, playing: boolean) => {
     for (const pool of [actors, shots, drops]) for (const item of pool) item.visible = false;
     run.enemies.forEach((enemy, i) => {
-      const model = models[enemy.kind];
-      const actor = reuse(actors, i, model);
+      const { mesh, swayRate } = models[enemy.kind];
+      const actor = reuse(actors, i, mesh);
       actor.visible = playing || distance(enemy, run.player) > 3;
-      actor.geometry = model.geometry;
-      actor.material = enemy.flash ? flash : enemy.charge && enemy.cooldown % 12 < 6 ? warning : model.material;
-      const target = enemy.charge ?? enemy.path[0] ?? run.player;
-      const stride = Math.sin(run.ticks * (enemy.kind === "Runner" ? 0.31 : 0.13) + i);
-      actor.position.set(enemy.x, 0.06 * Math.abs(stride), enemy.z);
-      actor.rotation.set(enemy.charge ? 0.2 : 0, Math.atan2(target.x - enemy.x, target.z - enemy.z), stride * 0.05, "YXZ");
+      actor.geometry = mesh.geometry;
+      actor.material = enemy.flash ? flash : enemy.chargeTarget && enemy.cooldown % 12 < 6 ? warning : mesh.material;
+      const target = enemy.chargeTarget ?? enemy.path[0] ?? run.player;
+      const sway = Math.sin(run.ticks * swayRate + i);
+      actor.position.set(enemy.x, 0.06 * Math.abs(sway), enemy.z);
+      actor.rotation.set(enemy.chargeTarget ? 0.2 : 0, Math.atan2(target.x - enemy.x, target.z - enemy.z), sway * 0.05, "YXZ");
     });
     run.acid.forEach(({ x, z }, i) => reuse(shots, i, acid).position.set(x, 1.4, z));
     run.shards.forEach(({ x, z }, i) => {
