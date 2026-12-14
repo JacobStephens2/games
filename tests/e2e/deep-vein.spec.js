@@ -1,16 +1,8 @@
-import { preview } from "vite";
 import { expect, expectFreshSeed, test } from "./browser.js";
 
-let server;
-test.beforeAll(async () => {
-  server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
-});
-test.afterAll(async () => server?.close());
-
-test("Deep Vein swaps weapons and exports the completed Run for its Seed", async ({ page, hasTouch, context }) => {
+test("Deep Vein swaps weapons and exports the completed Run for its Seed", async ({ page, hasTouch, context, origin }) => {
   test.skip(hasTouch, "Laptop + Mouse");
   test.setTimeout(120_000);
-  const origin = server.resolvedUrls.local[0];
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(origin + "deep-vein/?seed=quartz");
   const button = name => page.getByRole("button", { name, exact: true });
