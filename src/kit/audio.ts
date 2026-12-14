@@ -23,11 +23,7 @@ export function mountAudio(container = document.body) {
 
   let context: AudioContext | undefined;
   let output: GainNode | undefined;
-  let unlockOutput!: (output: GainNode | undefined) => void;
-  const unlocked = new Promise<GainNode | undefined>(resolve => {
-    unlockOutput = resolve;
-    if (!AudioCtor) resolve(undefined);
-  });
+  let unlockMusic: ((output: GainNode | undefined) => void) | undefined;
   let stopMusic: (() => void) | undefined;
   let ready: Promise<boolean> | undefined;
   let finishTouch: ((result: boolean | Promise<boolean>) => void) | undefined;
@@ -76,14 +72,15 @@ export function mountAudio(container = document.body) {
         output.gain.value = muted ? 0 : 1;
         output.connect(context.destination);
       }
-      ready = context.resume().then(() => {
-        unlockOutput(output);
-        return true;
-      }, () => false);
+      ready = context.resume().then(() => true, () => false);
     } catch {
       // Some browsers refuse audio creation. Leave the next gesture free to retry.
       ready = Promise.resolve(false);
     }
+    ready.then(ok => {
+      unlockMusic?.(ok ? output : undefined);
+      unlockMusic = undefined;
+    });
     finishTouch?.(ready);
     finishTouch = undefined;
   }
@@ -131,6 +128,10 @@ export function mountAudio(container = document.body) {
 
   function playMusic<Stem extends string>(urls: Record<Stem, string>, initial: NoInfer<Stem>) {
     stopMusic?.();
+    const unlocked = new Promise<GainNode | undefined>(resolve => {
+      if (!AudioCtor || context?.state === "running") resolve(output);
+      else unlockMusic = resolve;
+    });
     const music = createStemPlayer(unlocked, urls, initial);
     stopMusic = music.stop;
     return music;

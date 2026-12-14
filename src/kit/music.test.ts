@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { mountAudio } from "./audio";
 import { createStemPlayer } from "./music";
 
 const stems = { day: "/day.mp3", night: "/night.mp3" };
@@ -22,6 +23,40 @@ function audioBus() {
     gains: () => context.createGain.mock.results.map(result => result.value.gain),
   };
 }
+
+test.each(["constructor", "resume"])("a refused AudioContext %s settles readiness and allows a retry", async failure => {
+  const bus = audioBus();
+  let unavailable = true;
+  const listeners: Record<string, (event: { isTrusted: boolean }) => void> = {};
+  vi.stubGlobal("PointerEvent", class {});
+  vi.stubGlobal("window", {
+    addEventListener(name: string, handler: typeof listeners[string]) { listeners[name] = handler; },
+    AudioContext: class {
+      constructor() {
+        if (unavailable && failure === "constructor") throw new Error("Audio unavailable");
+      }
+      createGain() { return { ...bus.output, gain: {}, connect() {} }; }
+      async resume() {
+        if (unavailable) throw new Error("Resume refused");
+      }
+    },
+  });
+  vi.stubGlobal("document", {
+    body: { append() {} },
+    createElement() { return { style: {}, addEventListener() {} }; },
+  });
+  const audio = mountAudio();
+  const music = audio.playMusic(stems, "day");
+  listeners.keydown({ isTrusted: true });
+  const timeout = new Promise(resolve => setTimeout(() => resolve("pending"), 100));
+  expect(await Promise.race([music.ready, timeout])).toBe(false);
+  expect(bus.sources()).toHaveLength(0);
+
+  unavailable = false;
+  const retry = audio.playMusic(stems, "night");
+  listeners.keydown({ isTrusted: true });
+  expect(await retry.ready).toBe(true);
+});
 
 test("Adaptive Stems wait for unlock, then loop from a shared beat with the latest selection", async () => {
   const bus = audioBus();

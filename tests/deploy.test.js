@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const roundOne = ["sunset-claim", "supply-line", "ice-cut", "order-ledger", "shared"];
 
-// A throwaway repo holding a copy of deploy.sh, a dist/ with the given directories, and an
+// A throwaway repo holding the deploy scripts, a dist/ with the given directories, and an
 // rsync stub that prints its arguments, so no test touches the real bundle or the network.
 function fakeRepo(t, distDirs) {
   const root = mkdtempSync(join(tmpdir(), "prototype-deploy-"));
@@ -16,7 +16,9 @@ function fakeRepo(t, distDirs) {
   mkdirSync(join(root, "scripts"));
   mkdirSync(join(root, "bin"));
   const script = join(root, "scripts", "deploy.sh");
-  copyFileSync(fileURLToPath(new URL("../scripts/deploy.sh", import.meta.url)), script);
+  for (const name of ["deploy.sh", "check-round-one.sh"]) {
+    copyFileSync(fileURLToPath(new URL(`../scripts/${name}`, import.meta.url)), join(root, "scripts", name));
+  }
   for (const dir of distDirs) {
     mkdirSync(join(root, "dist", dir), { recursive: true });
     if (dir !== "shared") writeFileSync(join(root, "dist", dir, "index.html"), dir);

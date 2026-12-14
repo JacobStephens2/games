@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -7,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { build, createServer } from "vite";
 
 const config = { configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)), logLevel: "error" };
+const check = fileURLToPath(new URL("../scripts/check-round-one.sh", import.meta.url));
 const games = ["sunset-claim", "supply-line", "ice-cut", "order-ledger"];
 
 function write(path, content) {
@@ -35,6 +37,7 @@ test("a graduated Round 1 page takes precedence in dev and dist alongside both g
   write("src/ice-cut/index.html", "Graduated");
 
   await build(config);
+  execFileSync("sh", [check, "--compare"]);
   assert.equal(existsSync("dist/ice-cut/old.js"), false);
   const dev = await createServer({ ...config, server: { host: "127.0.0.1", port: 0, hmr: false } });
   try {
@@ -56,6 +59,7 @@ test("all four games build without the retired shared harness", async t => {
   site(t);
   for (const slug of games) write(`src/${slug}/index.html`, slug);
   await build(config);
+  execFileSync("sh", [check, "--compare"]);
   for (const slug of games) assert.ok(existsSync(`dist/${slug}/index.html`));
   assert.equal(existsSync("dist/shared"), false);
 });
