@@ -3,6 +3,7 @@ import { sizeCanvas } from "../kit/canvas";
 import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { createStepper } from "../kit/timestep";
+import { mountLaptopNotice, touchOnly } from "../kit/touch";
 import { AI_PROFILES } from "./ai";
 import { createAudioCues } from "./audio";
 import { computeViewport, createCamera, resetCamera, type ViewportTransform } from "./camera";
@@ -30,8 +31,6 @@ import {
 import { createSkirmish, stepSkirmish } from "./simulation";
 
 const appShell = document.querySelector<HTMLElement>(".app-shell")!;
-const touchNotice = document.getElementById("touch-notice")!;
-const touchOnly = navigator.maxTouchPoints > 0 && !matchMedia("(any-pointer: fine)").matches;
 
 function formatClock(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds));
@@ -70,9 +69,9 @@ function resultSummaryText(state: SkirmishState): string {
   return "Your Keep has fallen.";
 }
 
-if (touchOnly) {
+if (touchOnly()) {
   appShell.hidden = true;
-  touchNotice.hidden = false;
+  mountLaptopNotice(document.body, { slug: "crown-and-frontier", title: "Crown & Frontier" });
 } else {
   const canvas = document.getElementById("battlefield") as HTMLCanvasElement;
   const shell = canvas.parentElement as HTMLElement;

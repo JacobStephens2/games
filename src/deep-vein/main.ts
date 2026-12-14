@@ -1,6 +1,7 @@
 import { mountHud } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { createStepper } from "../kit/timestep";
+import { laptopRequired, touchOnly } from "../kit/touch";
 import { controls, graphicsInterrupted } from "./controls";
 import { instruments } from "./instruments";
 import { createRun, stepRun, veinCount, type Run } from "./run";
@@ -9,7 +10,6 @@ import "./style.css";
 
 const menu = document.querySelector<HTMLElement>("#menu")!;
 const canvas = document.createElement("canvas");
-const touchOnly = navigator.maxTouchPoints > 0 && !matchMedia("(any-pointer: fine)").matches;
 
 function notice(text: string) {
   menu.className = "notice";
@@ -19,10 +19,10 @@ function notice(text: string) {
   document.querySelector<SVGElement>("#cover")!.removeAttribute("hidden");
 }
 
-const unsupported = touchOnly || !canvas.requestPointerLock;
+const unsupported = touchOnly() || !canvas.requestPointerLock;
 const gl = unsupported ? null : canvas.getContext("webgl2");
 if (unsupported) {
-  notice("Deep Vein requires a laptop and mouse. Visit the Catalog to find games you can play on your phone.");
+  notice(laptopRequired("Deep Vein"));
 } else if (!gl) {
   notice("Deep Vein needs WebGL 2. Please try another device or explore more games in the Catalog.");
 } else {

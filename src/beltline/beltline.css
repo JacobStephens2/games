@@ -255,22 +255,3 @@ dialog .run-actions { justify-content: center; }
 
 /* Laptop + Mouse only: a touch-only device sees the notice and the HUD, not the factory. */
 .touch-only :is(.grid, .contract, .help, .palette, .recipes, .inspector, .speed) { display: none; }
-.touch-notice {
-  box-sizing: border-box;
-  max-width: 32rem;
-  margin: 0 auto;
-  padding: 6rem 1.5rem 2rem;
-}
-.touch-notice h1 { font-family: "Jersey 10", system-ui, sans-serif; font-size: clamp(3.2rem, 18vw, 6rem); margin: 0; }
-.touch-notice p { font-size: 1.15rem; line-height: 1.5; }
-.touch-notice a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 48px;
-  padding-inline: 1.25rem;
-  border-radius: 0.9rem;
-  background: #ffc24b;
-  color: #10101b;
-  font-weight: 700;
-  text-decoration: none;
-}
