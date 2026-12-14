@@ -1,5 +1,6 @@
 import { type Note } from "../kit/audio";
 import { type Island } from "./island";
+import { structures } from "./rules";
 
 /** A cue for the Slice Kit: a `playNotes` sequence, or one `playPluck` frequency in hertz. */
 export type Cue = { notes: readonly Note[] } | { pluck: number };
@@ -43,7 +44,8 @@ export function cueFor({ events }: Island): Cue | null {
   switch (first?.type) {
     case "explore": return cues.explore;
     case "harvest": return harvestCues[first.resource];
-    case "build": return first.structure === "Brazier" ? cues.brazier : cues.build;
+    // A structure that sheds light catches with the Brazier's cue.
+    case "build": return structures[first.structure].aura ? cues.brazier : cues.build;
     case "nightfall": return cues.nightfall;
     case "dawn": return cues.dawn;
     default: return null;
