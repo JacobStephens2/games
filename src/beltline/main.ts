@@ -1,5 +1,5 @@
 import { sizeCanvas } from "../kit/canvas";
-import { mountHud } from "../kit/hud";
+import { mountHud, releasePointerFocus } from "../kit/hud";
 import { createStepper } from "../kit/timestep";
 import "./beltline.css";
 import { type Brush, type Camera, draw, drawIcon, fitGrid, panBy, tileUnder, zoomAbout } from "./render";
@@ -78,6 +78,7 @@ palette.forEach((kind, i) => {
   button.addEventListener("click", () => select(kind));
   toolbar.append(button);
 });
+releasePointerFocus(toolbar);
 select(brush.kind);
 
 canvas.addEventListener("pointerdown", event => {

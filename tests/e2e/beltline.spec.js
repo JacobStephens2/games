@@ -85,8 +85,11 @@ test("hotkeys 1 to 5 and the palette each pick one of the five buildings", async
     await expect(pressed()).toHaveAccessibleName(name);
   }
   for (const name of names) {
-    await palette.getByRole("button", { name, exact: true }).click();
+    const button = palette.getByRole("button", { name, exact: true });
+    await button.click();
     await expect(pressed()).toHaveAccessibleName(name);
+    // A mouse click must not leave focus on the button, or Space and Enter would press it again.
+    await expect(button).not.toBeFocused();
   }
 });
 
