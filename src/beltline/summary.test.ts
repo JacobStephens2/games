@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { stepsPerSecond } from "../kit/timestep";
 import { type Contract, createRun, type Run } from "./sim";
 import { formatClock, summarize } from "./summary";
 
@@ -13,7 +14,7 @@ function ended(status: Run["status"], contractIndex: number, seconds: number, or
   const veins = [{ x: 0, y: 0, ore: "iron-ore" as const, amount: 200 }];
   const run = createRun({ width: 6, height: 4, hub: { x: 2, y: 1 }, veins, obstacles: [] }, threeContracts);
   run.veins[0]!.amount = oreLeft;
-  return Object.assign(run, { status, contractIndex, tick: seconds * 60 });
+  return Object.assign(run, { status, contractIndex, tick: seconds * stepsPerSecond });
 }
 
 test("the clock reads whole minutes and seconds", () => {
