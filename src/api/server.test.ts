@@ -1,0 +1,258 @@
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, expect, test, vi } from "vitest";
+import { createVoteServer, type VoteServerOptions } from "./server";
+
+const directory = mkdtempSync(join(tmpdir(), "catalog-votes-"));
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+const databasePath = join(directory, "votes.sqlite");
+let server: ReturnType<typeof createVoteServer>;
+
+async function start(options: Omit<VoteServerOptions, "databasePath"> = {}) {
+  server = createVoteServer({ databasePath, ...options });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected a TCP port");
+  return `http://127.0.0.1:${address.port}/api`;
+}
+
+afterEach(async () => {
+  vi.useRealTimers();
+  await server[Symbol.asyncDispose]();
+  rmSync(databasePath, { force: true });
+});
+
+async function summaries(api: string, voterId?: string) {
+  const query = voterId ? `?voterId=${voterId}` : "";
+  const response = await fetch(`${api}/votes${query}`);
+  expect(response.status).toBe(200);
+  return response.json();
+}
+
+function put(api: string, slug: string, body: unknown, headers: Record<string, string> = {}) {
+  return fetch(`${api}/votes/${slug}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
+function feedback(api: string, token: string) {
+  return fetch(`${api}/feedback`, { headers: { Authorization: `Bearer ${token}` } });
+}
+
+async function ownerNotes(api: string) {
+  const response = await feedback(api, "owner");
+  expect(response.status).toBe(200);
+  return response.json();
+}
+
+test("health reports that the Vote API is up", async () => {
+  const api = await start();
+  const response = await fetch(`${api}/health`);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ ok: true });
+});
+
+test("an empty Catalog reports zero totals for all nine Genre Slices and six External Games", async () => {
+  const api = await start();
+  const totals = await summaries(api);
+  expect(Object.keys(totals).sort()).toEqual([
+    "beltline", "breach-line", "channel-zero-news", "clave", "clowder-and-crest",
+    "crown-and-frontier", "deep-vein", "ice-cut", "order-ledger", "princess-rosie",
+    "rift-blade", "sunset-claim", "supply-line", "thereish", "wire-report",
+  ]);
+  for (const summary of Object.values(totals)) {
+    expect(summary).toEqual({ up: 0, down: 0, net: 0 });
+  }
+});
+
+test("a repeated Vote counts once per game and voter across a restart", async () => {
+  const api = await start();
+  for (const slug of ["beltline", "beltline", "wire-report"]) {
+    const response = await put(api, slug, { voterId: "lou", vote: 1 });
+    expect(response.status).toBe(200);
+  }
+  expect((await put(api, "beltline", { voterId: "kit", vote: -1 })).status).toBe(200);
+  await server[Symbol.asyncDispose]();
+  const reopened = await start();
+  const totals = await summaries(reopened);
+  expect(totals.beltline).toEqual({ up: 1, down: 1, net: 0 });
+  expect(totals["wire-report"]).toEqual({ up: 1, down: 0, net: 1 });
+});
+
+test("flipping a Vote changes only the caller’s direction, and clearing twice leaves no Vote", async () => {
+  const api = await start();
+  await put(api, "beltline", { voterId: "kit", vote: -1 });
+  await put(api, "beltline", { voterId: "lou", vote: 1 });
+  const flipped = await put(api, "beltline", { voterId: "lou", vote: -1 });
+  expect(await flipped.json()).toEqual({ up: 0, down: 2, net: -2, vote: -1, hasFeedback: false });
+  for (let i = 0; i < 2; i++) {
+    const cleared = await put(api, "beltline", { voterId: "lou", vote: 0 });
+    expect(await cleared.json()).toEqual({ up: 0, down: 1, net: -1, vote: 0, hasFeedback: false });
+  }
+  const lou = await summaries(api, "lou");
+  expect(lou.beltline).toEqual({ up: 0, down: 1, net: -1, vote: 0, hasFeedback: false });
+  const kit = await summaries(api, "kit");
+  expect(kit.beltline).toEqual({ up: 0, down: 1, net: -1, vote: -1, hasFeedback: false });
+});
+
+test("only registered slugs and well-formed Votes are accepted", async () => {
+  const api = await start();
+  const valid = { voterId: "lou", vote: 1 };
+  for (const slug of ["not-a-game", "Beltline", "constructor", "beltline/extra"]) {
+    expect((await put(api, slug, valid)).status).toBe(404);
+  }
+  for (const invalid of [
+    { ...valid, vote: "1" }, { ...valid, vote: 2 }, { ...valid, vote: false },
+    { vote: 1 }, { ...valid, voterId: " " }, { ...valid, voterId: 42 },
+    { ...valid, feedback: [] }, { ...valid, authorName: null }, null,
+  ]) {
+    expect((await put(api, "beltline", invalid)).status).toBe(400);
+  }
+  const malformed = await fetch(`${api}/votes/beltline`, { method: "PUT", body: "{" });
+  expect(malformed.status).toBe(400);
+  const totals = await summaries(api);
+  expect(totals.beltline).toEqual({ up: 0, down: 0, net: 0 });
+});
+
+test("only the owner bearer token grants access to Feedback", async () => {
+  const api = await start({ feedbackToken: "owner" });
+  const missing = await fetch(`${api}/feedback`);
+  expect(missing.status).toBe(401);
+  expect(missing.headers.get("www-authenticate")).toBe("Bearer");
+  expect((await feedback(api, "other")).status).toBe(403);
+  expect((await feedback(api, "owner-plus")).status).toBe(403);
+  const allowed = await feedback(api, "owner");
+  expect(allowed.status).toBe(200);
+  expect(allowed.headers.get("cache-control")).toBe("no-store");
+  expect(await allowed.json()).toEqual([]);
+  await server[Symbol.asyncDispose]();
+  const unconfigured = await start();
+  expect((await feedback(unconfigured, "undefined")).status).toBe(403);
+});
+
+test("only the owner sees Feedback and names, newest first, even after a restart", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime("2026-01-01T10:00:00Z");
+  const api = await start();
+  const posted = await put(api, "clave", {
+    voterId: "kit", vote: -1, feedback: "Too fast", authorName: "Kit",
+  });
+  const own = { up: 0, down: 1, net: -1, vote: -1, hasFeedback: true };
+  expect(await posted.json()).toEqual(own);
+  await put(api, "beltline", { voterId: "kit", vote: 1 });
+  vi.setSystemTime("2026-01-01T10:01:00Z");
+  await put(api, "beltline", { voterId: "lou", vote: 1, feedback: "Great!" });
+  await server[Symbol.asyncDispose]();
+  const reopened = await start({ feedbackToken: "owner" });
+
+  const anonymous = await summaries(reopened);
+  expect(anonymous.clave).toEqual({ up: 0, down: 1, net: -1 });
+  const kit = await summaries(reopened, "kit");
+  expect(kit.clave).toEqual(own);
+  expect(kit.beltline).toEqual({ up: 2, down: 0, net: 2, vote: 1, hasFeedback: false });
+  expect(await ownerNotes(reopened)).toEqual([
+    { slug: "beltline", vote: 1, feedback: "Great!", authorName: null, timestamp: "2026-01-01T10:01:00.000Z" },
+    { slug: "clave", vote: -1, feedback: "Too fast", authorName: "Kit", timestamp: "2026-01-01T10:00:00.000Z" },
+  ]);
+});
+
+test("Feedback keeps at most 500 Unicode characters, including a final emoji", async () => {
+  const api = await start({ feedbackToken: "owner" });
+  const limit = "a".repeat(499) + "🎮";
+  await put(api, "beltline", { voterId: "kit", vote: 1, feedback: limit + "extra" });
+  const notes = await ownerNotes(api);
+  expect(notes[0].feedback).toHaveLength(limit.length);
+  expect(notes[0].feedback).toBe(limit);
+});
+
+test("retries and flips preserve the note and submission time, edits replace it and clearing withdraws it", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime("2026-01-01T10:00:00Z");
+  const api = await start({ feedbackToken: "owner" });
+  const original = { voterId: "lou", vote: -1, feedback: "Hard", authorName: "Lou" };
+  expect((await put(api, "clave", original)).status).toBe(200);
+  vi.setSystemTime("2026-01-01T10:05:00Z");
+  expect((await put(api, "clave", original)).status).toBe(200);
+  await put(api, "clave", { voterId: "lou", vote: 1 });
+  expect(await ownerNotes(api)).toEqual([
+    { slug: "clave", vote: 1, feedback: "Hard", authorName: "Lou", timestamp: "2026-01-01T10:00:00.000Z" },
+  ]);
+
+  await put(api, "clave", { voterId: "lou", vote: 1, feedback: "Good", authorName: "" });
+  expect(await ownerNotes(api)).toEqual([
+    { slug: "clave", vote: 1, feedback: "Good", authorName: null, timestamp: "2026-01-01T10:05:00.000Z" },
+  ]);
+  await put(api, "clave", { voterId: "lou", vote: 0 });
+  expect(await ownerNotes(api)).toEqual([]);
+});
+
+test("the per-IP limit slides over the last minute across voters and games", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(0);
+  const api = await start();
+  const vote = { voterId: "lou", vote: 1 };
+  await put(api, "clave", vote);
+  vi.setSystemTime(30_000);
+  for (let i = 1; i < 30; i++) {
+    expect((await put(api, "clave", vote)).status).toBe(200);
+  }
+  vi.setSystemTime(45_000);
+  const blocked = await put(api, "beltline", { voterId: "kit", vote: -1 }, { "X-Forwarded-For": "192.0.2.1" });
+  expect(blocked.status).toBe(429);
+  expect(blocked.headers.get("retry-after")).toBe("15");
+  const totals = await summaries(api);
+  expect(totals.beltline.down).toBe(0);
+
+  vi.setSystemTime(60_000);
+  expect((await put(api, "clave", vote)).status).toBe(200);
+  expect((await put(api, "clave", vote)).status).toBe(429);
+});
+
+test("behind the local proxy only the address it appends gets a separate allowance", async () => {
+  const api = await start({ trustProxy: true });
+  const voteFrom = (chain: string) => put(api, "clave", { voterId: "lou", vote: 1 }, {
+    "X-Forwarded-For": chain,
+  });
+  for (let i = 0; i < 30; i++) {
+    expect((await voteFrom("192.0.2.1")).status).toBe(200);
+  }
+  expect((await voteFrom("192.0.2.2, 192.0.2.1")).status).toBe(429);
+  expect((await voteFrom("192.0.2.2")).status).toBe(200);
+});
+
+test("oversized requests are rejected before a Vote is written", async () => {
+  const api = await start();
+  const response = await put(api, "clave", { voterId: "kit", vote: 1, feedback: "🍎".repeat(5000) });
+  expect(response.status).toBe(413);
+  const totals = await summaries(api);
+  expect(totals.clave).toEqual({ up: 0, down: 0, net: 0 });
+});
+
+test("an interrupted PUT leaves the API and the previous Vote intact", async () => {
+  const api = await start();
+  await put(api, "clave", { voterId: "kit", vote: 1 });
+  const pending = request(`${api}/votes/clave`, {
+    method: "PUT", headers: { Expect: "100-continue" },
+  });
+  pending.on("error", () => {}); // The client deliberately cancels its upload.
+  await once(pending, "continue");
+  pending.destroy();
+
+  const totals = await summaries(api);
+  expect(totals.clave).toEqual({ up: 1, down: 0, net: 1 });
+});
+
+test("a voter can request their state without putting their identifier in the URL", async () => {
+  const api = await start();
+  await put(api, "clave", { voterId: "lou", vote: 1, feedback: "Fast" });
+  const response = await fetch(`${api}/votes`, { headers: { "X-Voter-Id": "lou" } });
+  const totals = await response.json();
+  expect(totals.clave).toEqual({ up: 1, down: 0, net: 1, vote: 1, hasFeedback: true });
+  expect(totals.beltline).toEqual({ up: 0, down: 0, net: 0, vote: 0, hasFeedback: false });
+});

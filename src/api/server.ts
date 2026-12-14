@@ -1,0 +1,127 @@
+import { timingSafeEqual } from "node:crypto";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { isIP } from "node:net";
+import { externalGames, playable } from "../games.ts";
+import { createVoteLimiter } from "./rate-limit.ts";
+import { openVotes, type Vote } from "./votes.ts";
+
+const slugs = new Set([...playable, ...externalGames].map(game => game.slug));
+const feedbackLimit = 500;
+const maxBodyBytes = 16 * 1024;
+
+export interface VoteServerOptions {
+  databasePath: string;
+  feedbackToken?: string;
+  trustProxy?: boolean;
+}
+
+async function readBody(request: IncomingMessage) {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  // Leave the socket open on early return so we can send a 413.
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > maxBodyBytes) return;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function validVoterId(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_.-]{1,128}$/.test(value);
+}
+
+function optionalText(value: unknown): value is string | undefined {
+  return value === undefined || (typeof value === "string" && !value.includes("\0"));
+}
+
+function parseVote(body: string): Vote | undefined {
+  let data: Record<string, unknown> | null;
+  try {
+    data = JSON.parse(body);
+  } catch {
+    return;
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return;
+  const { voterId, vote, feedback, authorName } = data;
+  if (!validVoterId(voterId) || (vote !== 1 && vote !== -1 && vote !== 0)) return;
+  if (!optionalText(feedback) || !optionalText(authorName)) return;
+  return {
+    voterId, vote, authorName,
+    feedback: feedback === undefined ? undefined : [...feedback].slice(0, feedbackLimit).join(""),
+  };
+}
+
+function matchesBearer(authorization: string, secret?: string) {
+  const token = /^Bearer +(\S+)$/i.exec(authorization)?.[1];
+  if (!token || !secret) return false;
+  const supplied = Buffer.from(token);
+  const expected = Buffer.from(secret);
+  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+}
+
+function clientIp(request: IncomingMessage, trustProxy = false) {
+  const peer = request.socket.remoteAddress ?? "unknown";
+  if (!trustProxy || peer !== "127.0.0.1") return peer;
+  // Apache appends the direct client to any existing chain.
+  const chain = request.headers["x-forwarded-for"];
+  const client = typeof chain === "string" && chain.split(",").at(-1)?.trim();
+  return client && isIP(client) ? client : peer;
+}
+
+export function createVoteServer(options: VoteServerOptions) {
+  const votes = openVotes(options.databasePath);
+  const retryAfterSeconds = createVoteLimiter();
+  const server = createServer((request, response) => {
+    response.setHeader("Content-Type", "application/json");
+    response.setHeader("Cache-Control", "no-store");
+    handle(request, response).catch(() => {
+      if (response.destroyed) return;
+      response.writeHead(500).end(JSON.stringify({ error: "Vote API unavailable" }));
+    });
+  });
+  server.on("close", votes.close);
+  return server;
+
+  async function handle(request: IncomingMessage, response: ServerResponse) {
+    function send(status: number, body: unknown) {
+      response.writeHead(status).end(JSON.stringify(body));
+    }
+    const [path, query] = (request.url ?? "").split("?", 2);
+    if (request.method === "GET" && path === "/api/health") {
+      return send(200, { ok: true });
+    }
+    if (request.method === "GET" && path === "/api/feedback") {
+      const authorization = request.headers.authorization;
+      if (!authorization) {
+        response.setHeader("WWW-Authenticate", "Bearer");
+        return send(401, { error: "Bearer token required" });
+      }
+      if (!matchesBearer(authorization, options.feedbackToken)) {
+        return send(403, { error: "Forbidden" });
+      }
+      return send(200, votes.feedback());
+    }
+    if (request.method === "GET" && path === "/api/votes") {
+      const voterId = request.headers["x-voter-id"] ?? new URLSearchParams(query).get("voterId") ?? undefined;
+      if (voterId !== undefined && !validVoterId(voterId)) return send(400, { error: "Invalid voterId" });
+      return send(200, Object.fromEntries([...slugs].map(slug => [slug, votes.summary(slug, voterId)])));
+    }
+    const slug = path.match(/^\/api\/votes\/([^/]+)$/)?.[1];
+    if (request.method === "PUT" && slug) {
+      const wait = retryAfterSeconds(clientIp(request, options.trustProxy));
+      if (wait) {
+        response.setHeader("Retry-After", wait);
+        return send(429, { error: "Too many Vote attempts" });
+      }
+      if (!slugs.has(slug)) return send(404, { error: "Unknown game" });
+      const body = await readBody(request);
+      if (body === undefined) return send(413, { error: "Request too large" });
+      const vote = parseVote(body);
+      if (!vote) return send(400, { error: "Invalid Vote" });
+      votes.cast(slug, vote);
+      return send(200, votes.summary(slug, vote.voterId));
+    }
+    send(404, { error: "Not found" });
+  }
+}
