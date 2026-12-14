@@ -72,7 +72,7 @@ export function generateMap(seed: string): GameMap {
       taken.add(index);
       cluster.push(next);
     }
-    for (const tile of cluster) veins.push({ ...tile, ore, amount: random.nextInt(24, 40) });
+    for (const tile of cluster) veins.push({ ...tile, ore, amount: random.nextInt(48, 80) });
   });
 
   // Lone Obstacles, off the grid's edge and never touching each other, cannot close a vein off.
@@ -154,9 +154,9 @@ export const recipeIds = Object.keys(recipes) as RecipeId[];
 /** `seconds` is how long the Hub has to fill every quota, counted from when the Contract begins. */
 export interface Contract { title: string; quotas: ItemCounts; seconds: number }
 export const contracts: readonly Contract[] = [
-  { title: "Contract 1", quotas: { "iron-plate": 24 }, seconds: 150 },
-  { title: "Contract 2", quotas: { "copper-wire": 12, circuit: 6 }, seconds: 210 },
-  { title: "Contract 3", quotas: { "power-core": 6 }, seconds: 240 },
+  { title: "Contract 1", quotas: { "iron-plate": 72 }, seconds: 150 },
+  { title: "Contract 2", quotas: { "copper-wire": 36, circuit: 18 }, seconds: 165 },
+  { title: "Contract 3", quotas: { "power-core": 18 }, seconds: 165 },
 ];
 
 export const currentContract = (run: Run) => run.contracts[run.contractIndex];

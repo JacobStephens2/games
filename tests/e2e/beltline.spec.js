@@ -48,6 +48,30 @@ async function turn(page, [x, y], turns) {
   for (let i = 0; i < turns; i++) await page.keyboard.press("r");
 }
 
+// The brush faces east on load and R turns it clockwise. This remembers where it faces, so a
+// build can name the side its buildings face instead of counting turns.
+function brush(page) {
+  const facings = ["north", "east", "south", "west"];
+  let facing = "east";
+  return async (hotkey, dir, tiles) => {
+    const turns = (facings.indexOf(dir) - facings.indexOf(facing) + 4) % 4;
+    facing = dir;
+    await build(page, hotkey, turns, tiles);
+  };
+}
+
+async function demolish(page, tiles) {
+  for (const [x, y] of tiles) await page.mouse.click(...center(x, y), { button: "right" });
+}
+
+// Starts the page over on a clock the test steps by hand: each simulated second is exactly sixty
+// ticks at 1× speed, and nothing moves between steps.
+async function pauseClock(page, origin) {
+  await page.clock.install();
+  await page.goto(`${origin}beltline/?seed=first+snow`);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+}
+
 // The time left on the current Contract, in seconds.
 async function secondsLeft(page) {
   const [minutes, seconds] = (await page.getByRole("status", { name: "Time left" }).textContent()).split(":");
@@ -68,10 +92,10 @@ test("the Seed lays out the same grid around the central Hub on every load", asy
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("first snow");
   for (const [x, y] of [[11, 7], [12, 7], [11, 8], [12, 8]]) await expect(await at(x, y)).toHaveText("Hub");
   for (const [x, y] of [[10, 7], [13, 8], [11, 6], [12, 9]]) await expect(await at(x, y)).toHaveText("Open ground");
-  await expect(await at(...ironVein)).toHaveText("Iron Ore Vein, 36 left");
+  await expect(await at(...ironVein)).toHaveText("Iron Ore Vein, 71 left");
 
   await page.reload();
-  await expect(await at(...ironVein)).toHaveText("Iron Ore Vein, 36 left");
+  await expect(await at(...ironVein)).toHaveText("Iron Ore Vein, 71 left");
 });
 
 test("nothing can be built on an Obstacle", async ({ page }) => {
@@ -115,11 +139,11 @@ test("hotkeys 1 to 5 and the palette each pick one of the five buildings", async
 
 test("an Extractor, a drag-painted Belt line and a Processor deliver Iron Plates to the Hub", async ({ page }) => {
   const { at, progress } = readouts(page);
-  await expect(progress).toHaveText("0 / 24 Iron Plates");
+  await expect(progress).toHaveText("0 / 72 Iron Plates");
 
   // R turns the next building: the Extractor faces south, then the Processor faces west into the Hub.
   await build(page, "1", 1, [ironVein]);
-  await expect(await at(...ironVein)).toHaveText("Extractor facing south on Iron Ore Vein, 36 left");
+  await expect(await at(...ironVein)).toHaveText("Extractor facing south on Iron Ore Vein, 71 left");
   await build(page, "4", 1, [[13, 7]]);
   await expect(await at(13, 7)).toHaveText("Iron Plate Processor facing west");
 
@@ -129,10 +153,10 @@ test("an Extractor, a drag-painted Belt line and a Processor deliver Iron Plates
   await expect(await at(14, 7)).toHaveText("Belt facing west");
   await expect(await at(13, 7)).toHaveText("Iron Plate Processor facing west");
 
-  await expect(progress).toHaveText("1 / 24 Iron Plates", { timeout: 10_000 });
+  await expect(progress).toHaveText("1 / 72 Iron Plates", { timeout: 10_000 });
   // The Extractor outpaces the Processor, so it may be waiting on the Belt when the pointer reads it.
   await expect(await at(...ironVein)).toHaveText(
-    /^Extractor facing south(, congested)? on Iron Ore Vein, (\d|[12]\d|3[0-4]) left$/,
+    /^Extractor facing south(, congested)? on Iron Ore Vein, (\d|[1-6]\d) left$/,
   );
 });
 
@@ -182,10 +206,7 @@ test("the Recipes toolbar and E switch what a Processor crafts", async ({ page }
 
 test("Space and the speed toggle double the simulation, and an unfilled Contract 1 ends the Run out of time", async ({ page, origin }) => {
   test.setTimeout(90_000);
-  // A clock the test steps by hand: each simulated second is exactly sixty ticks at 1× speed.
-  await page.clock.install();
-  await page.goto(`${origin}beltline/?seed=first+snow`);
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await pauseClock(page, origin);
   const speed = page.getByRole("button", { name: "2× speed" });
   await expect(speed).toHaveAttribute("aria-pressed", "false");
 
@@ -250,7 +271,7 @@ test("placing, a stalled Extractor and the Mute toggle are heard through the Sli
   await build(page, "1", 0, [ironVein]);
   await page.keyboard.press("Space");
   await expect(await readouts(page).at(...ironVein)).toHaveText(
-    "Extractor facing east, stalled on Iron Ore Vein, 35 left", { timeout: 10_000 },
+    "Extractor facing east, stalled on Iron Ore Vein, 70 left", { timeout: 10_000 },
   );
   await expect.poll(() => tones(page)).toEqual([520, 520, 520, 233]);
 
@@ -260,78 +281,124 @@ test("placing, a stalled Extractor and the Mute toggle are heard through the Sli
   await expect(unmute).toBeVisible();
 });
 
+test("an Overclock Beacon fed Coal lights up and boosts the Extractor beside it", async ({ page }) => {
+  const { at } = readouts(page);
+  // On the Seed "first snow", (4, 13) and (5, 13) are Coal Veins. The Beacon goes under the first,
+  // which puts the second one tile away on the diagonal.
+  await build(page, "5", 0, [[4, 14]]);
+  await expect(await at(4, 14)).toHaveText("Overclock Beacon, unlit, 0 of 3 Coal in its tank");
+  await expect(await at(5, 13)).toHaveText("Coal Vein, 77 left");
+
+  // One Extractor faces south into the Beacon and fuels it. The other has nowhere to push its Coal.
+  await build(page, "1", 1, [[4, 13], [5, 13]]);
+  await expect(await at(4, 14)).toHaveText(/^Overclock Beacon, lit, [0-3] of 3 Coal in its tank$/, { timeout: 10_000 });
+  await expect(await at(5, 13)).toHaveText(/^Extractor facing south, boosted(, congested|, stalled)? on Coal Vein, \d+ left$/);
+});
+
 test("a factory rebuilt for each Contract wins the Run, and its result shares and replays the Seed", async ({ page, context, origin }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(120_000);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // This is the reference factory of src/beltline/sim.test.ts, built through the UI. The clock stands
+  // still while each Contract's factory goes up, so the Run lasts as long as its production.
+  await pauseClock(page, origin);
   const { at, progress } = readouts(page);
   const title = page.locator(".contract-title");
   const recipes = page.getByRole("toolbar", { name: "Recipes" });
   const recipe = name => recipes.getByRole("button", { name: new RegExp(`^${name}`) });
   const speed = page.getByRole("button", { name: "2× speed" });
+  const result = page.getByRole("dialog", { name: "Victory" });
+  const place = brush(page);
+  // The readout under the pointer catches up on the next frame, so a paused clock has to move for it.
+  const inspect = async (x, y) => {
+    const tile = await at(x, y);
+    await page.clock.runFor(100);
+    return tile;
+  };
+  // Runs the factory a simulated second at a time until the Contract is cleared, for as long as its deadline allows.
+  const produce = async cleared => {
+    for (let left = await secondsLeft(page); left >= 0 && !await cleared(); left--) await page.clock.runFor(1000);
+    expect(await cleared()).toBe(true);
+  };
+  const begun = contract => async () => await title.textContent() === contract;
 
   // Contract 1: two Iron Ore lines, each through its own Iron Plate Processor on the Hub's east face.
   await expect(title).toHaveText("Contract 1");
-  await build(page, "1", 1, [ironVein, [15, 5]]);
-  await build(page, "4", 1, [[13, 7], [13, 8]]);
+  await place("1", "south", [ironVein, [15, 5]]);
+  await place("4", "west", [[13, 7], [13, 8]]);
   await paint(page, [14, 6], [14, 7], [13, 7]);
   await paint(page, [15, 6], [15, 8], [13, 8]);
-  await page.keyboard.press("Space");
-  await expect(title).toHaveText("Contract 2", { timeout: 30_000 });
-  await expect(progress).toHaveText("0 / 12 Copper Wire · 0 / 6 Circuits");
+  await produce(begun("Contract 2"));
+  await expect(progress).toHaveText("0 / 36 Copper Wire · 0 / 18 Circuits");
   // The delivery chime is 880 Hz. Clearing a Contract adds a 660 Hz and 990 Hz pair.
   expect(await tones(page)).toEqual(expect.arrayContaining([880, 990]));
 
   // Contract 2: both ore lines now feed the lower Processor, which turns south into a Splitter.
-  // The Splitter hands plates to a Circuit Processor and to the Belt under the Hub. That Belt also
-  // carries the Circuits and a second Copper Wire line in.
-  await page.keyboard.press("Space");
+  // The Splitter hands plates to a Circuit Processor and to the Belt under the Hub, which also carries
+  // the Circuits in. One Copper Wire line feeds the Circuit Processor and a second runs straight into the Hub.
   await turn(page, [14, 7], 3);
   await turn(page, [13, 8], 3);
-  await build(page, "3", 3, [[13, 9]]);
+  await place("3", "south", [[13, 9]]);
   await recipe("Circuit").click();
-  await build(page, "4", 1, [[13, 10], [14, 10]]);
-  await recipe("Copper Wire").click();
-  await page.mouse.click(...center(14, 10));
-  await expect(await at(14, 10)).toHaveText("Copper Wire Processor facing west");
-  await expect(await at(13, 10)).toHaveText("Circuit Processor facing west");
+  await place("4", "west", [[13, 10]]);
   await paint(page, [12, 10], [12, 8]);
-  await build(page, "1", 1, [[14, 13]]);
+  await recipe("Copper Wire").click();
+  await place("4", "west", [[14, 10]]);
+  await place("1", "north", [[14, 13]]);
   await paint(page, [14, 12], [14, 10]);
-  await build(page, "4", 1, [[11, 9]]);
-  await build(page, "1", 1, [[15, 13]]);
+  await place("4", "north", [[11, 9]]);
+  await place("1", "south", [[15, 13]]);
   await paint(page, [15, 14], [11, 14], [11, 9]);
-  await speed.click();
-  await expect(title).toHaveText("Contract 3", { timeout: 60_000 });
-  await expect(progress).toHaveText("0 / 6 Power Cores");
+  await expect(await inspect(13, 9)).toHaveText("Splitter facing south");
+  await expect(await inspect(13, 10)).toHaveText("Circuit Processor facing west");
+  await expect(await inspect(14, 10)).toHaveText("Copper Wire Processor facing west");
+  await expect(await inspect(11, 9)).toHaveText("Copper Wire Processor facing north");
+  await produce(begun("Contract 3"));
+  await expect(progress).toHaveText("0 / 18 Power Cores");
 
-  // Contract 3: a Power Core Processor replaces the Belt under the Hub. It keeps the Circuits and
-  // plates that Belt was carrying, and Coal takes over the side the second wire line came in by.
-  await page.keyboard.press("Space");
-  await at(11, 9);
-  await page.mouse.down({ button: "right" });
-  await page.mouse.move(...center(11, 14), { steps: 10 });
-  await page.mouse.move(...center(15, 14), { steps: 10 });
-  await page.mouse.move(...center(15, 13), { steps: 3 });
-  await page.mouse.up({ button: "right" });
-  await page.mouse.click(...center(12, 9), { button: "right" });
+  // Contract 3 builds a line of its own for each thing a Power Core takes, and each opens a fresh Ore Vein.
+  // The Power Core Processor replaces the Copper Wire Processor under the Hub, and a new Circuit Processor
+  // beside it takes over the Belt that carried Circuits in. A Belt in the Splitter's place brings it plates.
+  await demolish(page, [[11, 9]]);
   await recipe("Power Core").click();
-  await build(page, "4", 2, [[12, 9]]);
-  await expect(await at(12, 9)).toHaveText("Power Core Processor facing north");
-  await build(page, "1", 0, [[5, 13]]);
-  await paint(page, [5, 12], [5, 9], [12, 9]);
-  // A second Coal Extractor fuels an Overclock Beacon, which doubles the first one's pace.
-  await build(page, "5", 0, [[4, 14]]);
-  await build(page, "1", 2, [[4, 13]]);
-  await expect(await at(4, 14)).toHaveText(/^Overclock Beacon, lit, [0-3] of 3 Coal in its tank$/, { timeout: 10_000 });
-  await expect(await at(5, 13)).toHaveText(/^Extractor facing north, boosted(, congested)? on Coal Vein, \d+ left$/);
-  await page.keyboard.press("Space");
+  await place("4", "north", [[11, 9]]);
+  await demolish(page, [[12, 9]]);
+  await recipe("Circuit").click();
+  await place("4", "west", [[12, 9]]);
+  await demolish(page, [[13, 9]]);
+  await place("2", "west", [[13, 9]]);
+  // Copper Wire: the old Circuit Processor and its wire line come out, and a new line runs in along their row.
+  await demolish(page, [[13, 10], [12, 10], [14, 10], [14, 11]]);
+  await place("1", "north", [[17, 13]]);
+  await recipe("Copper Wire").click();
+  await place("4", "north", [[17, 12]]);
+  await paint(page, [17, 11], [17, 10], [12, 10], [12, 9]);
+  // Iron Ore for the Circuits' plates joins the Belt the first two veins feed, which are all but spent.
+  await place("1", "east", [[15, 4]]);
+  await paint(page, [16, 4], [16, 8], [15, 8]);
+  // Coal comes up from the south-west along the end of the Belt that brought Copper Ore to the Hub.
+  await demolish(page, [[11, 10], [11, 11]]);
+  await place("1", "north", [[5, 13]]);
+  await paint(page, [5, 12], [5, 10], [11, 10], [11, 9]);
+  // Iron Plates for the Power Cores come in from the north-west.
+  await place("1", "south", [[3, 5]]);
+  await recipe("Iron Plate").click();
+  await place("4", "south", [[3, 6]]);
+  await paint(page, [3, 7], [3, 9], [11, 9]);
+  await expect(await inspect(11, 9)).toHaveText("Power Core Processor facing north");
+  await expect(await inspect(12, 9)).toHaveText("Circuit Processor facing west");
+  await expect(await inspect(13, 9)).toHaveText("Belt facing west");
+  await expect(await inspect(14, 11)).toHaveText("Open ground");
+  await expect(await inspect(17, 12)).toHaveText("Copper Wire Processor facing north");
+  await expect(await inspect(3, 6)).toHaveText("Iron Plate Processor facing south");
+  await produce(() => result.isVisible());
 
-  const result = page.getByRole("dialog", { name: "Victory" });
-  await expect(result).toBeVisible({ timeout: 60_000 });
-  await expect(progress).toHaveText("6 / 6 Power Cores");
+  await page.clock.resume();
+  await expect(progress).toHaveText("18 / 18 Power Cores");
   expect(await tones(page)).toContain(1320);
   const detail = await result.locator(".detail").textContent();
-  const [, time, ore] = detail.match(/^All 3 Contracts cleared in ([1-4]:[0-5]\d) with ([5-9]\d)% of the ore still in the veins\.$/);
+  // The sim's reference factory takes 2:52 with its builds landing in no time. Here the Run's clock is
+  // already moving when the test pauses it, and each build waits for the next whole second.
+  const [, time, ore] = detail.match(/^All 3 Contracts cleared in (2:5[0-6]) with (7\d)% of the ore still in the veins\.$/);
 
   // The Share Card carries the scorecard and a link that opens the same Seed.
   const card = [
@@ -348,15 +415,15 @@ test("a factory rebuilt for each Contract wins the Run, and its result shares an
   await result.getByRole("button", { name: "Replay" }).click();
   await expect(result).toBeHidden();
   await expect(title).toHaveText("Contract 1");
-  await expect(progress).toHaveText("0 / 24 Iron Plates");
+  await expect(progress).toHaveText("0 / 72 Iron Plates");
   await expect(speed).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("first snow");
   await expect(await at(14, 6)).toHaveText("Open ground");
-  await expect(await at(...ironVein)).toHaveText("Iron Ore Vein, 36 left");
+  await expect(await at(...ironVein)).toHaveText("Iron Ore Vein, 71 left");
 
   await page.getByRole("group", { name: "Run controls" }).getByRole("button", { name: "New Seed" }).click();
   await expectFreshSeed(page, "first snow");
-  await expect(await at(...ironVein)).not.toHaveText("Iron Ore Vein, 36 left");
+  await expect(await at(...ironVein)).not.toHaveText("Iron Ore Vein, 71 left");
 });
 
 test("a Belt drag released over the HUD still reaches the pointer and then stops painting", async ({ page }) => {
@@ -470,9 +537,7 @@ test("a right-drag demolish released over the HUD opens no browser menu", async 
 });
 
 test("Escape on the result screen leaves the Run summary and Share Card reachable", async ({ page, origin }) => {
-  await page.clock.install();
-  await page.goto(`${origin}beltline/?seed=first+snow`);
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await pauseClock(page, origin);
   await page.keyboard.press("Space");
   // Contract 1 allows 2:30 and nothing is built, so it falls due after 75 s at 2×.
   await page.clock.runFor(80_000);
