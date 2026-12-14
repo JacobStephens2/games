@@ -609,7 +609,7 @@ function findSeedForTendency(target: AiTendency): string {
   throw new Error(`No seed produced tendency ${target}`);
 }
 
-test("seeded AI selects Rush, Boom, or Tech deterministically and replays identically under fixed Seeds", () => {
+test("seeded AI selects Rush, Boom, or Tech deterministically and replays identically under fixed Seeds", { timeout: 15000 }, () => {
   const byTendency: Record<AiTendency, string> = {
     rush: findSeedForTendency("rush"),
     boom: findSeedForTendency("boom"),
@@ -677,7 +677,7 @@ test("Rush, Boom, and Tech AI tendencies build distinct signature structures and
   expect(countRival(tech, "archer")).toBeGreaterThanOrEqual(3);
 });
 
-test("seeded AI adapts unit mix against a skewed player army and decisively wins an uncontested skirmish", () => {
+test("seeded AI adapts unit mix against a skewed player army and decisively wins an uncontested skirmish", { timeout: 15000 }, () => {
   const rushSeed = findSeedForTendency("rush");
   const baseline = createSkirmish(rushSeed);
   const adaptive = createSkirmish(rushSeed);

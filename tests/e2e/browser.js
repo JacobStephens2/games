@@ -1,4 +1,5 @@
 import { expect, test as base } from "@playwright/test";
+import { preview } from "vite";
 export { expect };
 
 export async function expectFreshSeed(page, previousSeed) {
@@ -10,6 +11,12 @@ export async function expectFreshSeed(page, previousSeed) {
 }
 
 export const test = base.extend({
+  // The built site on a free port, one server per worker. Run `npm run build` first.
+  origin: [async ({}, use) => {
+    const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+    await use(server.resolvedUrls.local[0]);
+    await server.close();
+  }, { scope: "worker" }],
   activate: async ({ hasTouch }, use) => {
     await use((control, options) => hasTouch ? control.tap(options) : control.click(options));
   },
