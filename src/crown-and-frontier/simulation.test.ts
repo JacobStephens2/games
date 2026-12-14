@@ -492,8 +492,10 @@ test("mutual Keep raze in one tick is not scored as a plain defeat", () => {
   expect(state.victoryReason).toBe("mutualKeepRaze");
 });
 
-test("every obstacle has an exactly mirrored partner across Seeds", () => {
-  for (let s = 0; s < 300; s++) {
+// 300 Seeds in batches of 30, so no single test nears the 5 s timeout on a loaded host.
+const mirrorBatches = Array.from({ length: 10 }, (_, batch) => batch * 30);
+test.each(mirrorBatches)("every obstacle has an exactly mirrored partner for Seeds probe-%i onward", first => {
+  for (let s = first; s < first + 30; s++) {
     const state = createSkirmish(`probe-${s}`);
     const keys = new Set(state.map.obstacles.map(o => `${o.kind}:${o.x},${o.y},${o.radius}`));
     for (const o of state.map.obstacles) {
