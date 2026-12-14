@@ -326,6 +326,21 @@ test("fatal pits take either fighter without awarding a kill", () => {
   expect(fallen.kills).toBe(0);
 });
 
+test("a Dash-Slice crosses a pit, but a dash that ends in one still falls", () => {
+  const run = startRun("leap");
+  const clear: Run = { ...run, pillars: [], ice: [], rivals: [{ ...run.rivals[0], x: 360, y: 120, fireIn: 600 }] };
+  const dashFrom = (x: number, pit: number) => {
+    let next = step({ ...clear, player: { x, y: 240 }, pits: [{ x: pit, y: 240 }] }, { dash: true, move: { x: 1, y: 0 } });
+    for (let i = 0; i < 20 && !next.outcome; i++) next = step(next, {});
+    return next;
+  };
+  const crossed = dashFrom(280, 340);
+  expect(crossed.outcome).toBeNull();
+  expect(crossed.player.x).toBeGreaterThan(340 + 27);
+  const landed = dashFrom(280, 400);
+  expect(landed).toMatchObject({ outcome: "defeat", cause: "pit" });
+});
+
 test("seeded ice carries momentum after release while bare stone stops immediately", () => {
   const run = startRun("glacier");
   expect(run.ice).not.toEqual(startRun("thaw").ice);

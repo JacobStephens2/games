@@ -396,8 +396,9 @@ export function roundClock(run: Run): { phase: RoundPhase; seconds: number } {
   return { phase: "overtime", seconds: Math.ceil((endTick - run.ticks) * dt) };
 }
 
-function hazard(run: Run, path: Path) {
-  if (run.pits.some(p => hits(path, { from: p, to: p }, pitRadius))) return "pit";
+// A dashing player is airborne: pits only take them once the Dash-Slice ends.
+function hazard(run: Run, path: Path, airborne = false) {
+  if (!airborne && run.pits.some(p => hits(path, { from: p, to: p }, pitRadius))) return "pit";
   if (run.ticks >= endTick || !within(path.to, center, ringRadius(run))) return "ring";
   return null;
 }
@@ -441,7 +442,7 @@ export function step(run: Run, input: Input): Run {
     if (shot) shots.push(shot);
   }
   next.kills += next.killPositions.length;
-  next.cause = hazard(next, player) ?? (defeated ? "shot" : null);
+  next.cause = hazard(next, player, dashing(next)) ?? (defeated ? "shot" : null);
   if (next.cause) next.outcome = "defeat";
   else if (next.ticks < lastWaveTick) reinforce(next, rivals);
   else if (!rivals.length) {
