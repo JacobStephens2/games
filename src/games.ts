@@ -10,7 +10,7 @@ export interface CatalogEntry {
 export const playable: CatalogEntry[] = [
   { slug: "sunset-claim", title: "Sunset Claim", hook: "Fortify before nightfall.", profile: "Either" },
   { slug: "supply-line", title: "Supply Line", hook: "Take flags. Storm the keep.", profile: "Either" },
-  { slug: "ice-cut", title: "Ice Cut", hook: "Slice the ice to catch fish.", profile: "Phone" },
+  { slug: "ice-cut", title: "Ice Cut", hook: "Slice the ice to catch fish.", profile: "Either" },
   { slug: "order-ledger", title: "Order Ledger", hook: "Build for the Harvest.", profile: "Either" },
   { slug: "rift-blade", title: "Rift Blade", hook: "Dash, throw and catch.", profile: "Either" },
   { slug: "crown-and-frontier", title: "Crown & Frontier", hook: "Seize the rival keep.", profile: "Laptop + Mouse" },

@@ -84,6 +84,12 @@ Supply Line uses a vertical 60Hz HiDPI 2D Canvas lane at `/supply-line/?seed=adv
 
 The pure fixed-timestep (`1/60`) simulation lives in `src/supply-line/simulation.ts`, paired with `renderer.ts`, `effects.ts`, `input.ts`, `audio.ts`, and `main.ts`. Terms are in `src/supply-line/GLOSSARY.md`.
 
+### Ice Cut
+
+Ice Cut supports touch and mouse at `/ice-cut/?seed=first+snow`. Drag from snow to snow to cut off a Chunk. Trap Golden Fish for points and keep the Crack away from patrolling Pike and dashing Muskie. Clear 80% of each of three Ponds, choosing a Pond Perk between them. The [Ice Cut glossary](src/ice-cut/GLOSSARY.md) covers scoring and how Perks stack.
+
+`src/ice-cut/clock.ts` feeds timestamped pointer samples into the Slice Kit stepper. `simulation.ts` resolves each tick with polygon operations in `geometry.ts` and predator sweeps in `patrol.ts`. The renderer and pointer controls share a square coordinate system.
+
 ## Round 1
 
 To graduate a game, add `src/<slug>/index.html` and its TypeScript entry, keep the existing `playable` entry and restart Vite. That page takes over the same URL in development and production, even if the original directory still exists. Links without a trailing slash keep their Seed. Vite serves and copies only the remaining games from `prototypes/`, including `shared/` until the last graduation. To run the original zero-build site independently, run `node tests/e2e/serve-prototypes.js` and open `http://127.0.0.1:8000/`.
