@@ -3,10 +3,11 @@ import { sizeCanvas } from "../kit/canvas";
 import { mountHud } from "../kit/hud";
 import { createStepper } from "../kit/timestep";
 import { mountInput } from "./input";
-import { computeViewport, createCamera, renderSkirmish, type ViewportTransform } from "./renderer";
+import { computeViewport, createCamera, renderSkirmish, resetCamera, type ViewportTransform } from "./renderer";
 import {
   BUILDING_STATS,
   type BuildableKind,
+  formatCost,
   MAX_QUEUE_LENGTH,
   type SkirmishState,
   type UnitKind,
@@ -53,7 +54,7 @@ const groupButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[d
   count: button.querySelector<HTMLElement>("[data-group-count]")!,
 }));
 
-let state: SkirmishState = createSkirmish("init");
+let state: SkirmishState | null = null;
 let ctx: CanvasRenderingContext2D | null = null;
 const camera = createCamera();
 let viewport: ViewportTransform = computeViewport(1200, 720, camera);
@@ -122,6 +123,7 @@ for (const { index, button } of groupButtons) {
 }
 
 function syncHud(): void {
+  if (!state) return;
   const playerRes = state.sides.player.resources;
   foodOut.value = String(Math.floor(playerRes.food));
   goldOut.value = String(Math.floor(playerRes.gold));
@@ -145,7 +147,7 @@ function syncHud(): void {
   for (const [kind, { button, status }] of buildButtons) {
     const building = state.buildings.find(b => b.side === "player" && b.kind === kind);
     const stats = BUILDING_STATS[kind];
-    const costText = stats.cost.gold > 0 ? `${stats.cost.food}F ${stats.cost.gold}G` : `${stats.cost.food}F`;
+    const costText = formatCost(stats.cost);
     if (building?.status === "built") {
       status.textContent = "Standing";
       button.disabled = true;
@@ -193,11 +195,9 @@ function startRun(seed: string): void {
   if (resultDialog.open) resultDialog.close();
   resultShown = false;
   state = createSkirmish(seed);
-  camera.zoom = 1;
-  camera.centerX = state.map.width / 2;
-  camera.centerY = state.map.height / 2;
   input.resetForNewRun();
   resize();
+  resetCamera(camera, viewport.width, viewport.height);
   syncHud();
 }
 
@@ -209,6 +209,7 @@ observer.observe(shell);
 resize();
 
 const step = createStepper(dt => {
+  if (!state) return;
   stepSkirmish(state, dt);
   input.pruneDeadUnits();
 });
@@ -221,12 +222,12 @@ function frame(now: number): void {
   lastFrame = now;
   step(elapsed);
 
-  if (now - lastHudSync >= 100 || state.result) {
+  if (state && (now - lastHudSync >= 100 || state.result)) {
     lastHudSync = now;
     syncHud();
   }
 
-  if (ctx) {
+  if (ctx && state) {
     viewport = computeViewport(viewport.width, viewport.height, camera);
     renderSkirmish(ctx, state, viewport, input.overlay);
   }

@@ -2,8 +2,8 @@ import {
   BUILDING_STATS,
   type Building,
   type ChokeRamp,
+  formatCost,
   type Obstacle,
-  type ResourceNode,
   type Side,
   type SkirmishState,
   type Unit,
@@ -44,6 +44,13 @@ export interface RenderOverlay {
   cursorMode: "normal" | "attackMove" | "move";
 }
 
+interface FactionPalette {
+  main: string;
+  light: string;
+  dark: string;
+  trim: string;
+}
+
 export function createCamera(): ViewportCamera {
   return {
     zoom: MIN_ZOOM,
@@ -52,10 +59,13 @@ export function createCamera(): ViewportCamera {
   };
 }
 
+function baseScaleFor(width: number, height: number): number {
+  return Math.min(width / WORLD_WIDTH, height / WORLD_HEIGHT);
+}
+
 export function clampCamera(camera: ViewportCamera, width: number, height: number): ViewportCamera {
   camera.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, camera.zoom));
-  const baseScale = Math.min(width / WORLD_WIDTH, height / WORLD_HEIGHT);
-  const scale = baseScale * camera.zoom;
+  const scale = baseScaleFor(width, height) * camera.zoom;
   const visibleW = width / scale;
   const visibleH = height / scale;
 
@@ -68,10 +78,32 @@ export function clampCamera(camera: ViewportCamera, width: number, height: numbe
   return camera;
 }
 
+export function resetCamera(camera: ViewportCamera, width: number, height: number): ViewportCamera {
+  camera.zoom = MIN_ZOOM;
+  camera.centerX = WORLD_WIDTH / 2;
+  camera.centerY = WORLD_HEIGHT / 2;
+  return clampCamera(camera, width, height);
+}
+
+export function zoomCameraAt(
+  camera: ViewportCamera,
+  view: ViewportTransform,
+  screen: Vec2,
+  factor: number,
+): void {
+  const before = screenToWorld(view, screen);
+  const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, camera.zoom * factor));
+  if (Math.abs(nextZoom - camera.zoom) < 1e-4) return;
+  camera.zoom = nextZoom;
+  const nextScale = baseScaleFor(view.width, view.height) * camera.zoom;
+  camera.centerX = before.x - (screen.x - view.width / 2) / nextScale;
+  camera.centerY = before.y - (screen.y - view.height / 2) / nextScale;
+  clampCamera(camera, view.width, view.height);
+}
+
 export function computeViewport(width: number, height: number, camera: ViewportCamera): ViewportTransform {
   clampCamera(camera, width, height);
-  const baseScale = Math.min(width / WORLD_WIDTH, height / WORLD_HEIGHT);
-  const scale = baseScale * camera.zoom;
+  const scale = baseScaleFor(width, height) * camera.zoom;
   return {
     width,
     height,
@@ -88,14 +120,7 @@ export function screenToWorld(view: ViewportTransform, screen: Vec2): Vec2 {
   };
 }
 
-export function worldToScreen(view: ViewportTransform, world: Vec2): Vec2 {
-  return {
-    x: world.x * view.scale + view.offsetX,
-    y: world.y * view.scale + view.offsetY,
-  };
-}
-
-const FACTION_PALETTE: Record<Side, { main: string; light: string; dark: string; trim: string }> = {
+const FACTION_PALETTE: Record<Side, FactionPalette> = {
   player: { main: "#4ea8ff", light: "#bfe2ff", dark: "#1d4b82", trim: "#f7c948" },
   rival: { main: "#f2546d", light: "#ffc4cf", dark: "#7d2036", trim: "#ffad5c" },
 };
@@ -315,14 +340,16 @@ function drawNodes(ctx: CanvasRenderingContext2D, state: SkirmishState): void {
     }
 
     // Remaining stock label.
-    ctx.fillStyle = "rgba(16, 16, 27, 0.78)";
-    roundRect(ctx, -18, node.radius + 4, 36, 14, 4);
-    ctx.fill();
-    ctx.fillStyle = node.kind === "food" ? "#a6f49d" : "#ffdf78";
-    ctx.font = '700 10px "Space Grotesk Variable", system-ui, sans-serif';
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(String(Math.ceil(node.amount)), 0, node.radius + 11);
+    drawLabelPill(
+      ctx,
+      String(Math.ceil(node.amount)),
+      0,
+      node.radius + 11,
+      36,
+      14,
+      node.kind === "food" ? "#a6f49d" : "#ffdf78",
+      "rgba(16, 16, 27, 0.78)",
+    );
     ctx.restore();
   }
 }
@@ -371,7 +398,7 @@ function drawBuildings(
         building.radius * 2,
         6,
         building.hp / building.maxHp,
-        building.side === "player" ? "#4ea8ff" : "#f2546d",
+        palette.main,
       );
     }
 
@@ -396,23 +423,27 @@ function drawBuildings(
 
     // Subtle structure name tag below built structures.
     if (building.kind === "keep") {
-      ctx.fillStyle = "rgba(16, 16, 27, 0.72)";
-      roundRect(ctx, -30, building.radius + 14, 60, 15, 4);
-      ctx.fill();
-      ctx.fillStyle = palette.light;
-      ctx.font = '700 10px "Space Grotesk Variable", system-ui, sans-serif';
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(building.side === "player" ? "KEEP" : "RIVAL KEEP", 0, building.radius + 21.5);
+      drawLabelPill(
+        ctx,
+        building.side === "player" ? "KEEP" : "RIVAL KEEP",
+        0,
+        building.radius + 21.5,
+        60,
+        15,
+        palette.light,
+        "rgba(16, 16, 27, 0.72)",
+      );
     } else if (building.status === "built" && hovered) {
-      ctx.fillStyle = "rgba(16, 16, 27, 0.85)";
-      roundRect(ctx, -40, building.radius + 14, 80, 15, 4);
-      ctx.fill();
-      ctx.fillStyle = "#faf8ff";
-      ctx.font = '700 10px "Space Grotesk Variable", system-ui, sans-serif';
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(stats.label.toUpperCase(), 0, building.radius + 21.5);
+      drawLabelPill(
+        ctx,
+        stats.label.toUpperCase(),
+        0,
+        building.radius + 21.5,
+        80,
+        15,
+        "#faf8ff",
+        "rgba(16, 16, 27, 0.85)",
+      );
     }
 
     ctx.restore();
@@ -456,24 +487,22 @@ function drawFootprint(ctx: CanvasRenderingContext2D, building: Building, hovere
   }
 
   if (isPlayer) {
-    const costLabel = stats.cost.gold > 0 ? `${stats.cost.food}F ${stats.cost.gold}G` : `${stats.cost.food}F`;
-    const key = building.kind === "barracks" ? "B" : "N";
-    ctx.fillStyle = "rgba(16, 16, 27, 0.84)";
-    roundRect(ctx, -44, r + 5, 88, 16, 4);
-    ctx.fill();
-    ctx.fillStyle = hovered ? "#c7fa69" : "#d9d6f0";
-    ctx.font = '700 9.5px "Space Grotesk Variable", system-ui, sans-serif';
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(`[${key}] ${building.kind === "barracks" ? "BARRACKS" : "RANGE"} ${costLabel}`, 0, r + 13);
+    const label = `[${stats.hotkey ?? ""}] ${stats.shortLabel} ${formatCost(stats.cost)}`;
+    drawLabelPill(
+      ctx,
+      label,
+      0,
+      r + 13,
+      88,
+      16,
+      hovered ? "#c7fa69" : "#d9d6f0",
+      "rgba(16, 16, 27, 0.84)",
+      9.5,
+    );
   }
 }
 
-function drawKeep(
-  ctx: CanvasRenderingContext2D,
-  building: Building,
-  palette: { main: string; light: string; dark: string; trim: string },
-): void {
+function drawKeep(ctx: CanvasRenderingContext2D, building: Building, palette: FactionPalette): void {
   const r = building.radius;
   // Outer stone fortress walls.
   ctx.fillStyle = "#5c5a70";
@@ -521,11 +550,7 @@ function drawKeep(
   ctx.fill();
 }
 
-function drawConstructing(
-  ctx: CanvasRenderingContext2D,
-  building: Building,
-  palette: { main: string; light: string; dark: string; trim: string },
-): void {
+function drawConstructing(ctx: CanvasRenderingContext2D, building: Building, palette: FactionPalette): void {
   const r = building.radius;
   ctx.fillStyle = "rgba(86, 72, 54, 0.72)";
   ctx.strokeStyle = palette.trim;
@@ -552,11 +577,7 @@ function drawConstructing(
   ctx.stroke();
 }
 
-function drawBarracks(
-  ctx: CanvasRenderingContext2D,
-  building: Building,
-  palette: { main: string; light: string; dark: string; trim: string },
-): void {
+function drawBarracks(ctx: CanvasRenderingContext2D, building: Building, palette: FactionPalette): void {
   const r = building.radius;
   ctx.fillStyle = "#544c5e";
   ctx.strokeStyle = "#221f30";
@@ -583,11 +604,7 @@ function drawBarracks(
   ctx.stroke();
 }
 
-function drawRangeStable(
-  ctx: CanvasRenderingContext2D,
-  building: Building,
-  palette: { main: string; light: string; dark: string; trim: string },
-): void {
+function drawRangeStable(ctx: CanvasRenderingContext2D, building: Building, palette: FactionPalette): void {
   const r = building.radius;
   ctx.fillStyle = "#625042";
   ctx.strokeStyle = "#271f1a";
@@ -732,11 +749,7 @@ function drawUnits(ctx: CanvasRenderingContext2D, state: SkirmishState, overlay:
   }
 }
 
-function drawUnitSilhouette(
-  ctx: CanvasRenderingContext2D,
-  unit: Unit,
-  palette: { main: string; light: string; dark: string; trim: string },
-): void {
+function drawUnitSilhouette(ctx: CanvasRenderingContext2D, unit: Unit, palette: FactionPalette): void {
   const r = unit.radius;
   switch (unit.kind) {
     case "villager": {
@@ -921,6 +934,27 @@ function drawMarquee(ctx: CanvasRenderingContext2D, box: MarqueeBox): void {
   ctx.fillRect(x, y, w, h);
   ctx.strokeRect(x, y, w, h);
   ctx.restore();
+}
+
+function drawLabelPill(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  cx: number,
+  cy: number,
+  width: number,
+  height: number,
+  color: string,
+  background: string,
+  fontSize = 10,
+): void {
+  ctx.fillStyle = background;
+  roundRect(ctx, cx - width / 2, cy - height / 2, width, height, 4);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.font = `700 ${fontSize}px "Space Grotesk Variable", system-ui, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, cx, cy);
 }
 
 function drawBar(

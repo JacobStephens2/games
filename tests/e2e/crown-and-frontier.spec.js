@@ -101,3 +101,30 @@ test("Crown & Frontier desktop smoke: marquee box-select, suppressed right-click
   await page.keyboard.press("Digit0");
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
+
+test("explicit Move mode (M) on a resource node moves selected Villagers instead of gathering", async ({ page, hasTouch }) => {
+  test.skip(hasTouch, "Crown & Frontier targets Laptop + Mouse desktop");
+  await page.goto(`${origin}crown-and-frontier/?seed=frontier-alpha`);
+  const canvas = page.getByRole("img", { name: "Crown & Frontier battlefield" });
+  const box = await canvas.boundingBox();
+  const scale = Math.min(box.width / 1200, box.height / 720);
+  const toScreen = (wx, wy) => ({
+    x: box.x + (box.width - 1200 * scale) / 2 + wx * scale,
+    y: box.y + (box.height - 720 * scale) / 2 + wy * scale,
+  });
+
+  const a = toScreen(90, 345);
+  const b = toScreen(210, 465);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down({ button: "left" });
+  await page.mouse.move(b.x, b.y, { steps: 8 });
+  await page.mouse.up({ button: "left" });
+  await expect(page.getByRole("status", { name: "Selection" })).not.toHaveText("0 selected");
+
+  await page.keyboard.press("KeyM");
+  await expect(page.locator("#btn-move")).toHaveAttribute("aria-pressed", "true");
+  const nodePos = toScreen(127, 372);
+  await page.mouse.click(nodePos.x, nodePos.y, { button: "left" });
+
+  await expect(page.getByRole("status", { name: "Order status" })).toHaveText(/^Move ordered for /);
+});

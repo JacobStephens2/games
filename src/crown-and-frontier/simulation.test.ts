@@ -336,3 +336,96 @@ test("razing either Keep ends the Run cleanly in victory or defeat and ignores f
   expect(lossRun.result).toBe("defeat");
   expect(applyCommand(lossRun, { type: "build", side: "player", kind: "barracks" })).toBe(false);
 });
+
+test("damage dealt to a constructing building persists across build ticks", () => {
+  const state = createSkirmish("construct-damage");
+  const barracks = state.buildings.find(b => b.side === "rival" && b.kind === "barracks")!;
+  expect(applyCommand(state, { type: "build", side: "rival", kind: "barracks" })).toBe(true);
+
+  advanceSeconds(state, 0.5);
+
+  const rider = state.units.find(u => u.side === "player" && u.kind === "rider")!;
+  rider.x = barracks.x - (barracks.radius + 10);
+  rider.y = barracks.y;
+  rider.cooldown = 0;
+  state.units = [rider];
+
+  expect(applyCommand(state, {
+    type: "attackTarget",
+    side: "player",
+    unitIds: [rider.id],
+    targetId: barracks.id,
+  })).toBe(true);
+
+  stepSkirmish(state, FIXED_DT);
+  const hpAfterHit = barracks.hp;
+  stepSkirmish(state, FIXED_DT);
+  expect(barracks.hp).toBeLessThanOrEqual(
+    hpAfterHit + Math.ceil((BUILDING_STATS.barracks.maxHp * FIXED_DT) / BUILDING_STATS.barracks.buildTime),
+  );
+  // Continuing to completion preserves the prior damage rather than resetting to full HP.
+  state.units = [];
+  advanceSeconds(state, BUILDING_STATS.barracks.buildTime);
+  expect(barracks.status).toBe("built");
+  expect(barracks.hp).toBeLessThan(BUILDING_STATS.barracks.maxHp);
+});
+
+test("attack-move repaths around ridge obstacles after combat displaces a unit", () => {
+  const state = createSkirmish("frontier-alpha");
+  const spearman = state.units.find(u => u.side === "player" && u.kind === "spearman")!;
+  const bait = state.units.find(u => u.side === "rival" && u.kind === "villager")!;
+
+  spearman.x = 620;
+  spearman.y = 360;
+  spearman.order = { type: "idle" };
+  bait.x = 555;
+  bait.y = 255;
+  bait.hp = 1;
+  bait.order = { type: "idle" };
+  state.units = [spearman, bait];
+
+  const goal = { x: 685, y: 255 };
+  expect(applyCommand(state, {
+    type: "attackMove",
+    side: "player",
+    unitIds: [spearman.id],
+    target: goal,
+  })).toBe(true);
+
+  advanceSeconds(state, 15);
+  expect(state.units.map(u => u.id)).toEqual([spearman.id]);
+  expect(distanceBetween(spearman, goal)).toBeLessThanOrEqual(15);
+});
+
+test("move orders onto an obstacle settle cleanly at the passable edge and resume autonomous target acquisition", () => {
+  const state = createSkirmish("frontier-alpha");
+  const spearman = state.units.find(u => u.side === "player" && u.kind === "spearman")!;
+  const wood = state.map.obstacles.find(o => o.kind === "woodline")!;
+  const enemy = state.units.find(u => u.side === "rival" && u.kind === "archer")!;
+  enemy.x = wood.x + wood.radius + 70;
+  enemy.y = wood.y;
+  enemy.order = { type: "idle" };
+  state.units = [spearman, enemy];
+
+  expect(applyCommand(state, {
+    type: "move",
+    side: "player",
+    unitIds: [spearman.id],
+    target: { x: wood.x, y: wood.y },
+  })).toBe(true);
+
+  advanceSeconds(state, 12);
+  expect(spearman.order.type).toBe("idle");
+});
+
+test("starting units never overlap seeded woodlines or ridges across Seeds", () => {
+  for (const seed of ["seed-48", "seed-2", "frontier-alpha", "nat-19", "2026-12-14"]) {
+    const state = createSkirmish(seed);
+    for (const unit of state.units) {
+      for (const obs of state.map.obstacles) {
+        expect(distanceBetween(unit, obs), `${seed} ${unit.side} ${unit.kind} vs ${obs.kind}`)
+          .toBeGreaterThanOrEqual(obs.radius + unit.radius);
+      }
+    }
+  }
+});

@@ -44,6 +44,8 @@ export interface UnitStats {
 export interface BuildingStats {
   kind: BuildingKind;
   label: string;
+  shortLabel: string;
+  hotkey?: "B" | "N";
   cost: ResourceCost;
   buildTime: number;
   maxHp: number;
@@ -54,6 +56,19 @@ export const STARTING_RESOURCES: Readonly<ResourceCost> = {
   food: 260,
   gold: 120,
 };
+
+export const STARTING_VILLAGER_OFFSETS: readonly { offset: Vec2; resource: ResourceKind }[] = [
+  { offset: { x: -16, y: -46 }, resource: "food" },
+  { offset: { x: 14, y: -46 }, resource: "food" },
+  { offset: { x: 34, y: 34 }, resource: "gold" },
+];
+
+export const STARTING_VANGUARD_OFFSETS: readonly { kind: CombatUnitKind; offset: Vec2 }[] = [
+  { kind: "spearman", offset: { x: 186, y: -62 } },
+  { kind: "spearman", offset: { x: 194, y: -28 } },
+  { kind: "archer", offset: { x: 158, y: -88 } },
+  { kind: "rider", offset: { x: 214, y: -84 } },
+];
 
 export const VILLAGER_CARRY_CAPACITY = 10;
 export const VILLAGER_GATHER_RATE = 5; // resources per second at node
@@ -136,6 +151,7 @@ export const BUILDING_STATS: Readonly<Record<BuildingKind, BuildingStats>> = {
   keep: {
     kind: "keep",
     label: "Keep",
+    shortLabel: "KEEP",
     cost: { food: 0, gold: 0 },
     buildTime: 0,
     maxHp: 750,
@@ -144,6 +160,8 @@ export const BUILDING_STATS: Readonly<Record<BuildingKind, BuildingStats>> = {
   barracks: {
     kind: "barracks",
     label: "Barracks",
+    shortLabel: "BARRACKS",
+    hotkey: "B",
     cost: { food: 60, gold: 0 },
     buildTime: 2.0,
     maxHp: 360,
@@ -152,12 +170,18 @@ export const BUILDING_STATS: Readonly<Record<BuildingKind, BuildingStats>> = {
   rangeStable: {
     kind: "rangeStable",
     label: "Range-Stable",
+    shortLabel: "RANGE",
+    hotkey: "N",
     cost: { food: 60, gold: 25 },
     buildTime: 2.5,
     maxHp: 360,
     radius: 26,
   },
 };
+
+export function formatCost(cost: ResourceCost): string {
+  return cost.gold > 0 ? `${cost.food}F ${cost.gold}G` : `${cost.food}F`;
+}
 
 export interface QueueItem {
   kind: UnitKind;
@@ -222,8 +246,6 @@ export interface Unit {
   kind: UnitKind;
   x: number;
   y: number;
-  vx: number;
-  vy: number;
   facing: number;
   radius: number;
   hp: number;

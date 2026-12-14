@@ -1,30 +1,39 @@
 import {
-  clampCamera,
   type MarqueeBox,
-  MAX_ZOOM,
-  MIN_ZOOM,
   type RenderOverlay,
+  resetCamera,
   screenToWorld,
   type ViewportCamera,
   type ViewportTransform,
+  zoomCameraAt,
 } from "./renderer";
 import {
+  BUILDING_STATS,
   type BuildableKind,
   type Building,
   distanceBetween,
+  MAX_QUEUE_LENGTH,
   type ResourceNode,
   type SkirmishState,
   type Unit,
   type UnitKind,
   UNIT_STATS,
   type Vec2,
-  WORLD_HEIGHT,
-  WORLD_WIDTH,
 } from "./rules";
 import { applyCommand } from "./simulation";
 
 const DRAG_THRESHOLD_PX = 6;
 const UNIT_HIT_PADDING = 8;
+
+const UNIT_HOTKEY_CODES = new Map<string, UnitKind>(
+  Object.values(UNIT_STATS).map(stats => [`Key${stats.hotkey}`, stats.kind]),
+);
+
+const BUILD_HOTKEY_CODES = new Map<string, BuildableKind>(
+  Object.values(BUILDING_STATS)
+    .filter((stats): stats is typeof stats & { kind: BuildableKind; hotkey: "B" | "N" } => stats.hotkey !== undefined)
+    .map(stats => [`Key${stats.hotkey}`, stats.kind]),
+);
 
 export type CursorMode = "normal" | "attackMove" | "move";
 
@@ -43,7 +52,7 @@ export interface InputController {
 
 export function mountInput(
   canvas: HTMLCanvasElement,
-  getState: () => SkirmishState,
+  getState: () => SkirmishState | null,
   getViewport: () => ViewportTransform,
   camera: ViewportCamera,
   onUiChange: () => void,
@@ -130,16 +139,48 @@ export function mountInput(
     return undefined;
   }
 
-  function livingSelectedIds(state: SkirmishState): number[] {
-    const living = new Set(state.units.filter(u => u.side === "player").map(u => u.id));
-    for (const id of [...selectedUnitIds]) {
-      if (!living.has(id)) selectedUnitIds.delete(id);
+  function livingPlayerIdSet(state: SkirmishState): Set<number> {
+    const living = new Set<number>();
+    for (const unit of state.units) {
+      if (unit.side === "player") living.add(unit.id);
     }
+    return living;
+  }
+
+  function pruneSet(ids: Set<number>, living: ReadonlySet<number>): boolean {
+    let changed = false;
+    for (const id of ids) {
+      if (!living.has(id)) {
+        ids.delete(id);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function livingSelectedIds(state: SkirmishState): number[] {
+    if (selectedUnitIds.size === 0) return [];
+    pruneSet(selectedUnitIds, livingPlayerIdSet(state));
     return [...selectedUnitIds];
+  }
+
+  function assignVillagersOrRally(state: SkirmishState, ids: readonly number[], node: ResourceNode): boolean {
+    const villagerIds = ids.filter(id => state.units.some(u => u.id === id && u.kind === "villager"));
+    if (villagerIds.length > 0) {
+      if (applyCommand(state, { type: "gather", side: "player", unitIds: villagerIds, nodeId: node.id })) {
+        setStatus(`Assigned ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}.`);
+        return true;
+      }
+    } else if (ids.length === 0 && applyCommand(state, { type: "setRallyNode", side: "player", nodeId: node.id })) {
+      setStatus(`Keep rallied to ${node.kind} node.`);
+      return true;
+    }
+    return false;
   }
 
   function issueSmartOrder(world: Vec2, mode: "smart" | "attackMove" | "move") {
     const state = getState();
+    if (!state) return;
     const ids = livingSelectedIds(state);
 
     const enemyUnit = pickUnit(state, world, "rival");
@@ -170,16 +211,8 @@ export function mountInput(
       return;
     }
 
-    if (node) {
-      const villagerIds = ids.filter(id => state.units.some(u => u.id === id && u.kind === "villager"));
-      if (villagerIds.length > 0 && applyCommand(state, { type: "gather", side: "player", unitIds: villagerIds, nodeId: node.id })) {
-        setStatus(`Assigned ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}.`);
-        return;
-      }
-      if (ids.length === 0 && applyCommand(state, { type: "setRallyNode", side: "player", nodeId: node.id })) {
-        setStatus(`Keep rallied to ${node.kind} node.`);
-        return;
-      }
+    if (mode === "smart" && node && assignVillagersOrRally(state, ids, node)) {
+      return;
     }
 
     if (ids.length > 0 && applyCommand(state, { type: "move", side: "player", unitIds: ids, target: world })) {
@@ -189,7 +222,8 @@ export function mountInput(
 
   function triggerBuild(kind: BuildableKind): boolean {
     const state = getState();
-    const label = kind === "barracks" ? "Barracks" : "Range-Stable";
+    if (!state) return false;
+    const label = BUILDING_STATS[kind].label;
     const ok = applyCommand(state, { type: "build", side: "player", kind });
     if (ok) {
       setStatus(`Constructing ${label}...`);
@@ -204,6 +238,7 @@ export function mountInput(
 
   function triggerQueue(kind: UnitKind): boolean {
     const state = getState();
+    if (!state) return false;
     const stats = UNIT_STATS[kind];
     const ok = applyCommand(state, { type: "queue", side: "player", kind });
     if (ok) {
@@ -211,9 +246,10 @@ export function mountInput(
     } else {
       const building = state.buildings.find(b => b.side === "player" && b.kind === stats.trainedAt);
       if (!building || building.status !== "built") {
-        const needed = stats.trainedAt === "barracks" ? "Barracks [B]" : "Range-Stable [N]";
-        setStatus(`Build ${needed} first to train ${stats.label}.`);
-      } else if (building.queue.length >= 5) {
+        const neededStats = BUILDING_STATS[stats.trainedAt];
+        const hotkeyHint = neededStats.hotkey ? ` [${neededStats.hotkey}]` : "";
+        setStatus(`Build ${neededStats.label}${hotkeyHint} first to train ${stats.label}.`);
+      } else if (building.queue.length >= MAX_QUEUE_LENGTH) {
         setStatus(`${stats.label} queue is full.`);
       } else {
         setStatus(`Not enough resources for ${stats.label}.`);
@@ -224,6 +260,7 @@ export function mountInput(
 
   function assignGroup(index: number) {
     const state = getState();
+    if (!state) return;
     const ids = livingSelectedIds(state);
     if (ids.length === 0) {
       setStatus(`Select units to assign Group ${index + 1}.`);
@@ -235,11 +272,9 @@ export function mountInput(
 
   function recallGroup(index: number) {
     const state = getState();
-    const living = new Set(state.units.filter(u => u.side === "player").map(u => u.id));
+    if (!state) return;
     const group = controlGroups[index];
-    for (const id of [...group]) {
-      if (!living.has(id)) group.delete(id);
-    }
+    if (group.size > 0) pruneSet(group, livingPlayerIdSet(state));
     if (group.size === 0) {
       setStatus(`Group ${index + 1} is empty.`);
       return;
@@ -256,7 +291,7 @@ export function mountInput(
 
   function onPointerDown(event: PointerEvent) {
     const state = getState();
-    if (state.result) return;
+    if (!state || state.result) return;
     const screen = localScreenPoint(event);
     const world = screenToWorld(getViewport(), screen);
     hoverWorld = world;
@@ -324,6 +359,7 @@ export function mountInput(
     if (cancelled || !origin) return;
 
     const state = getState();
+    if (!state) return;
     const view = getViewport();
     if (box) {
       const a = screenToWorld(view, { x: box.startX, y: box.startY });
@@ -363,23 +399,13 @@ export function mountInput(
     }
 
     const footprint = pickBuilding(state, world, "player", "footprint");
-    if (footprint && (footprint.kind === "barracks" || footprint.kind === "rangeStable")) {
-      triggerBuild(footprint.kind);
+    if (footprint && BUILDING_STATS[footprint.kind].hotkey) {
+      triggerBuild(footprint.kind as BuildableKind);
       return;
     }
 
     const node = pickNode(state, world);
-    if (node) {
-      const villagerIds = livingSelectedIds(state).filter(
-        id => state.units.some(u => u.id === id && u.kind === "villager"),
-      );
-      if (villagerIds.length > 0) {
-        if (applyCommand(state, { type: "gather", side: "player", unitIds: villagerIds, nodeId: node.id })) {
-          setStatus(`Reassigned ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}.`);
-        }
-      } else if (applyCommand(state, { type: "setRallyNode", side: "player", nodeId: node.id })) {
-        setStatus(`Keep auto-rallied to ${node.kind} node.`);
-      }
+    if (node && assignVillagersOrRally(state, livingSelectedIds(state), node)) {
       return;
     }
 
@@ -399,25 +425,13 @@ export function mountInput(
 
   function onWheel(event: WheelEvent) {
     event.preventDefault();
-    const view = getViewport();
-    const screen = localScreenPoint(event);
-    const before = screenToWorld(view, screen);
-
     const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
-    const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, camera.zoom * factor));
-    if (Math.abs(nextZoom - camera.zoom) < 1e-4) return;
-    camera.zoom = nextZoom;
-
-    const baseScale = Math.min(view.width / WORLD_WIDTH, view.height / WORLD_HEIGHT);
-    const nextScale = baseScale * camera.zoom;
-    camera.centerX = before.x - (screen.x - view.width / 2) / nextScale;
-    camera.centerY = before.y - (screen.y - view.height / 2) / nextScale;
-    clampCamera(camera, view.width, view.height);
+    zoomCameraAt(camera, getViewport(), localScreenPoint(event), factor);
   }
 
   function onKeyDown(event: KeyboardEvent) {
     const state = getState();
-    if (state.result) return;
+    if (!state || state.result) return;
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     // Never intercept macOS Command shortcuts (Cmd+1..9, Cmd+W, Cmd+R, Cmd+Q).
     if (event.metaKey) return;
@@ -437,31 +451,21 @@ export function mountInput(
     // Never intercept Ctrl+W, Ctrl+R, Alt+... browser shortcuts.
     if (event.ctrlKey || event.altKey) return;
 
+    const unitKind = UNIT_HOTKEY_CODES.get(event.code);
+    if (unitKind) {
+      event.preventDefault();
+      triggerQueue(unitKind);
+      return;
+    }
+
+    const buildKind = BUILD_HOTKEY_CODES.get(event.code);
+    if (buildKind) {
+      event.preventDefault();
+      triggerBuild(buildKind);
+      return;
+    }
+
     switch (event.code) {
-      case "KeyQ":
-        event.preventDefault();
-        triggerQueue("villager");
-        break;
-      case "KeyW":
-        event.preventDefault();
-        triggerQueue("spearman");
-        break;
-      case "KeyE":
-        event.preventDefault();
-        triggerQueue("archer");
-        break;
-      case "KeyR":
-        event.preventDefault();
-        triggerQueue("rider");
-        break;
-      case "KeyB":
-        event.preventDefault();
-        triggerBuild("barracks");
-        break;
-      case "KeyN":
-        event.preventDefault();
-        triggerBuild("rangeStable");
-        break;
       case "KeyA":
         event.preventDefault();
         setCursorMode(cursorMode === "attackMove" ? "normal" : "attackMove");
@@ -470,10 +474,11 @@ export function mountInput(
         event.preventDefault();
         setCursorMode(cursorMode === "move" ? "normal" : "move");
         break;
-      case "Digit0":
-        camera.zoom = MIN_ZOOM;
-        clampCamera(camera, getViewport().width, getViewport().height);
+      case "Digit0": {
+        const view = getViewport();
+        resetCamera(camera, view.width, view.height);
         break;
+      }
       case "Escape":
         if (cursorMode !== "normal") setCursorMode("normal");
         else {
@@ -512,21 +517,12 @@ export function mountInput(
     },
     pruneDeadUnits() {
       const state = getState();
-      const living = new Set(state.units.filter(u => u.side === "player").map(u => u.id));
-      let changed = false;
-      for (const id of [...selectedUnitIds]) {
-        if (!living.has(id)) {
-          selectedUnitIds.delete(id);
-          changed = true;
-        }
-      }
+      if (!state) return;
+      if (selectedUnitIds.size === 0 && controlGroups.every(group => group.size === 0)) return;
+      const living = livingPlayerIdSet(state);
+      let changed = pruneSet(selectedUnitIds, living);
       for (const group of controlGroups) {
-        for (const id of [...group]) {
-          if (!living.has(id)) {
-            group.delete(id);
-            changed = true;
-          }
-        }
+        if (pruneSet(group, living)) changed = true;
       }
       if (changed) onUiChange();
     },

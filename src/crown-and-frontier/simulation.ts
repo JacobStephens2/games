@@ -1,4 +1,12 @@
-import { clampToWorld, findPath, generateMap, hasClearLine, isPointPassable, mirrorPoint } from "./map";
+import {
+  clampToWorld,
+  findPath,
+  generateMap,
+  hasClearLine,
+  isPointPassable,
+  mirrorPoint,
+  resolvePassableTarget,
+} from "./map";
 import {
   BUILDING_STATS,
   type Building,
@@ -14,6 +22,8 @@ import {
   type Side,
   type SkirmishState,
   STARTING_RESOURCES,
+  STARTING_VANGUARD_OFFSETS,
+  STARTING_VILLAGER_OFFSETS,
   type Unit,
   type UnitKind,
   UNIT_STATS,
@@ -65,8 +75,6 @@ function createUnit(
     kind,
     x: pos.x,
     y: pos.y,
-    vx: 0,
-    vy: 0,
     facing,
     radius: stats.radius,
     hp: stats.maxHp,
@@ -93,16 +101,11 @@ export function createSkirmish(seed: string): SkirmishState {
     const goldNode = findNearestNode(generated.nodes, keep, "gold");
     const facing = Math.atan2(WORLD_HEIGHT / 2 - keep.y, WORLD_WIDTH / 2 - keep.x);
 
-    const villagerOffsets: [Vec2, ResourceNode | undefined][] = [
-      [{ x: -16, y: -46 }, foodNode],
-      [{ x: 14, y: -46 }, foodNode],
-      [{ x: 34, y: 34 }, goldNode],
-    ];
-
-    for (const [offset, node] of villagerOffsets) {
+    for (const { offset, resource } of STARTING_VILLAGER_OFFSETS) {
       const playerPos = clampToWorld({ x: playerKeep.x + offset.x, y: playerKeep.y + offset.y });
       const pos = side === "player" ? playerPos : mirrorPoint(playerPos);
       const villager = createUnit(allocId(), side, "villager", pos, facing);
+      const node = resource === "food" ? foodNode : goldNode;
       if (node) {
         villager.order = { type: "gather", nodeId: node.id, phase: "toNode" };
       }
@@ -110,13 +113,7 @@ export function createSkirmish(seed: string): SkirmishState {
     }
 
     // Starting frontier vanguard stationed cleanly ahead of the Barracks and Range-Stable footprints.
-    const vanguardOffsets: [UnitKind, Vec2][] = [
-      ["spearman", { x: 186, y: -62 }],
-      ["spearman", { x: 194, y: -28 }],
-      ["archer", { x: 158, y: -88 }],
-      ["rider", { x: 214, y: -84 }],
-    ];
-    for (const [kind, offset] of vanguardOffsets) {
+    for (const { kind, offset } of STARTING_VANGUARD_OFFSETS) {
       const playerPos = clampToWorld({ x: playerKeep.x + offset.x, y: playerKeep.y + offset.y });
       const pos = side === "player" ? playerPos : mirrorPoint(playerPos);
       units.push(createUnit(allocId(), side, kind, pos, facing));
@@ -198,12 +195,15 @@ function stepBuildings(state: SkirmishState, dt: number): void {
   for (const building of state.buildings) {
     if (building.status === "building") {
       const stats = BUILDING_STATS[building.kind];
-      building.buildProgress = Math.min(1, building.buildProgress + dt / stats.buildTime);
-      building.hp = Math.max(1, Math.round(stats.maxHp * building.buildProgress));
-      if (building.buildProgress >= 1 - 1e-6) {
+      const prevProgress = building.buildProgress;
+      const nextProgress = Math.min(1, prevProgress + dt / stats.buildTime);
+      const hpDelta = (stats.maxHp - 1) * (nextProgress - prevProgress);
+      building.buildProgress = nextProgress;
+      building.hp = Math.min(stats.maxHp, building.hp + hpDelta);
+      if (nextProgress >= 1 - 1e-6) {
         building.status = "built";
         building.buildProgress = 1;
-        building.hp = stats.maxHp;
+        building.hp = Math.min(stats.maxHp, Math.max(1, Math.round(building.hp)));
       }
       continue;
     }
@@ -225,32 +225,43 @@ function moveUnitToward(unit: Unit, target: Vec2, dt: number): boolean {
   const speed = UNIT_STATS[unit.kind].speed;
   const step = speed * dt;
   if (dist <= step || dist < 1e-6) {
-    unit.vx = (target.x - unit.x) / dt;
-    unit.vy = (target.y - unit.y) / dt;
     unit.x = target.x;
     unit.y = target.y;
     return true;
   }
   const nx = dx / dist;
   const ny = dy / dist;
-  unit.vx = nx * speed;
-  unit.vy = ny * speed;
   unit.facing = Math.atan2(ny, nx);
   unit.x += nx * step;
   unit.y += ny * step;
   return false;
 }
 
-function followPath(state: SkirmishState, unit: Unit, path: Vec2[], fallbackTarget: Vec2, dt: number): boolean {
-  while (path.length > 0 && distanceBetween(unit, path[0]) <= 8) {
-    path.shift();
+function followPath(
+  state: SkirmishState,
+  unit: Unit,
+  order: { target: Vec2; path: Vec2[] },
+  dt: number,
+): boolean {
+  while (order.path.length > 0 && distanceBetween(unit, order.path[0]) <= 10) {
+    order.path.shift();
   }
-  if (path.length === 0) {
-    return distanceBetween(unit, fallbackTarget) <= 10 || moveUnitToward(unit, fallbackTarget, dt);
+  if (order.path.length === 0) {
+    if (distanceBetween(unit, order.target) <= 14) return true;
+    if (!hasClearLine(state.map, unit, order.target, 8)) {
+      order.path = findPath(state.map, unit, order.target);
+    } else {
+      return moveUnitToward(unit, order.target, dt) || distanceBetween(unit, order.target) <= 14;
+    }
   }
-  const reached = moveUnitToward(unit, path[0], dt);
-  if (reached) path.shift();
-  return path.length === 0 && distanceBetween(unit, fallbackTarget) <= 10;
+  if (order.path.length === 0) return true;
+  if (!hasClearLine(state.map, unit, order.path[0], 8)) {
+    order.path = findPath(state.map, unit, order.target);
+    if (order.path.length === 0) return true;
+  }
+  const reached = moveUnitToward(unit, order.path[0], dt);
+  if (reached) order.path.shift();
+  return order.path.length === 0 && distanceBetween(unit, order.target) <= 14;
 }
 
 function findCombatTargetById(state: SkirmishState, enemySide: Side, targetId: number): CombatTarget | null {
@@ -327,8 +338,6 @@ function engageTarget(state: SkirmishState, unit: Unit, target: CombatTarget, dt
     return;
   }
 
-  unit.vx = 0;
-  unit.vy = 0;
   if (unit.cooldown > 0) return;
 
   const defenderKind = target.kind === "unit" ? target.entity.kind : null;
@@ -425,8 +434,6 @@ function stepGather(state: SkirmishState, unit: Unit, dt: number) {
 
   if (unit.order.type !== "gather") return;
   unit.order.phase = "harvesting";
-  unit.vx = 0;
-  unit.vy = 0;
   unit.facing = Math.atan2(node.y - unit.y, node.x - unit.x);
   if (unit.carryKind && unit.carryKind !== node.kind) {
     unit.carryAmount = 0;
@@ -519,8 +526,8 @@ function resolveCollisions(state: SkirmishState): void {
 }
 
 function formationTargets(state: SkirmishState, count: number, center: Vec2): Vec2[] {
-  const clamped = clampToWorld(center);
-  if (count <= 1) return [clamped];
+  const base = resolvePassableTarget(state.map, center);
+  if (count <= 1) return [base];
   const cols = Math.ceil(Math.sqrt(count));
   const spacing = 26;
   const targets: Vec2[] = [];
@@ -528,10 +535,10 @@ function formationTargets(state: SkirmishState, count: number, center: Vec2): Ve
     const col = i % cols;
     const row = Math.floor(i / cols);
     const offset = clampToWorld({
-      x: clamped.x + (col - (cols - 1) / 2) * spacing,
-      y: clamped.y + (row - (Math.ceil(count / cols) - 1) / 2) * spacing,
+      x: base.x + (col - (cols - 1) / 2) * spacing,
+      y: base.y + (row - (Math.ceil(count / cols) - 1) / 2) * spacing,
     });
-    targets.push(isPointPassable(state.map, offset, 11) ? offset : clamped);
+    targets.push(isPointPassable(state.map, offset, 12) ? offset : base);
   }
   return targets;
 }
@@ -629,9 +636,10 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
         const unit = selected[i];
         const dest = destinations[i];
         const path = findPath(state.map, unit, dest);
+        const resolved = path.length > 0 ? path[path.length - 1] : dest;
         unit.order = command.type === "move"
-          ? { type: "move", target: dest, path }
-          : { type: "attackMove", target: dest, path };
+          ? { type: "move", target: resolved, path }
+          : { type: "attackMove", target: resolved, path };
       }
       const marker = clampToWorld(command.target);
       state.effects.push({ kind: command.type, x: marker.x, y: marker.y, age: 0, duration: 0.45 });
@@ -671,8 +679,6 @@ export function stepSkirmish(state: SkirmishState, dt = FIXED_DT): void {
   stepBuildings(state, dt);
 
   for (const unit of state.units) {
-    unit.vx = 0;
-    unit.vy = 0;
     if (unit.cooldown > 0) unit.cooldown = Math.max(0, unit.cooldown - dt);
     if (unit.hitFlash > 0) unit.hitFlash = Math.max(0, unit.hitFlash - dt);
 
@@ -682,7 +688,7 @@ export function stepSkirmish(state: SkirmishState, dt = FIXED_DT): void {
         break;
 
       case "move":
-        if (followPath(state, unit, unit.order.path, unit.order.target, dt)) {
+        if (followPath(state, unit, unit.order, dt)) {
           unit.order = { type: "idle" };
         }
         break;
@@ -691,7 +697,7 @@ export function stepSkirmish(state: SkirmishState, dt = FIXED_DT): void {
         const threat = acquireLocalTarget(state, unit);
         if (threat) {
           engageTarget(state, unit, threat, dt);
-        } else if (followPath(state, unit, unit.order.path, unit.order.target, dt)) {
+        } else if (followPath(state, unit, unit.order, dt)) {
           unit.order = { type: "idle" };
         }
         break;

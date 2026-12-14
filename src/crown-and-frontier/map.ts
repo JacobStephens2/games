@@ -8,6 +8,8 @@ import {
   type Obstacle,
   type ResourceNode,
   type Side,
+  STARTING_VANGUARD_OFFSETS,
+  STARTING_VILLAGER_OFFSETS,
   type Vec2,
   WORLD_HEIGHT,
   WORLD_WIDTH,
@@ -187,10 +189,18 @@ export function generateMap(seed: string): GeneratedMap {
     ...buildings.map(b => ({ x: b.x, y: b.y })),
     ...nodes.map(n => ({ x: n.x, y: n.y })),
   ];
+  const unitSpawnSites: Vec2[] = [];
+  for (const { offset } of [...STARTING_VILLAGER_OFFSETS, ...STARTING_VANGUARD_OFFSETS]) {
+    const playerSpawn = clampToWorld({ x: playerKeepPos.x + offset.x, y: playerKeepPos.y + offset.y });
+    unitSpawnSites.push(playerSpawn, mirrorPoint(playerSpawn));
+  }
 
   const isClearOfSitesAndRamps = (pos: Vec2, radius: number, kind: Obstacle["kind"]): boolean => {
     for (const site of clearSites) {
       if (distanceBetween(pos, site) < radius + 74) return false;
+    }
+    for (const spawn of unitSpawnSites) {
+      if (distanceBetween(pos, spawn) < radius + 34) return false;
     }
     for (const ramp of ramps) {
       const rampClearance = kind === "ridge" ? ramp.height * 0.52 : ramp.width * 0.56;
@@ -356,8 +366,15 @@ const NEIGHBORS: readonly [number, number, number][] = [
   [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2],
 ];
 
+export function resolvePassableTarget(map: MapLayout, rawGoal: Vec2, radius = 12): Vec2 {
+  const clamped = clampToWorld(rawGoal);
+  if (isPointPassable(map, clamped, radius)) return clamped;
+  const passableCell = nearestPassableCell(map, toCell(map, clamped));
+  return cellCenter(map, passableCell);
+}
+
 export function findPath(map: MapLayout, from: Vec2, rawGoal: Vec2): Vec2[] {
-  const goal = clampToWorld(rawGoal);
+  const goal = resolvePassableTarget(map, rawGoal);
   if (hasClearLine(map, from, goal, 11)) return [goal];
 
   const total = map.navCols * map.navRows;
