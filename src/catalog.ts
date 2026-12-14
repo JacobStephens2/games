@@ -49,13 +49,21 @@ function externalCard(game: ExternalGame) {
     </li>`;
 }
 
-document.getElementById("releases")!.innerHTML = newReleases.map(({ slug, title }) => `
+const releases = document.getElementById("releases")!;
+releases.innerHTML = newReleases.map(({ slug, title }) => `
   <li>
     <a href="/${slug}/" aria-describedby="${slug}-hook ${slug}-profile">
       ${coverArt(slug)}
       <h3 class="title">${title}</h3>
     </a>
   </li>`).join("");
+
+// Native Tab navigation can leave a partially visible cover clipped at the edge.
+releases.addEventListener("focusin", ({ target }) => {
+  if (target instanceof HTMLAnchorElement && target.matches(":focus-visible")) {
+    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+});
 
 document.getElementById("playable")!.innerHTML = playable.map(gameCard).join("");
 document.getElementById("upcoming")!.innerHTML = upcoming.map(gameCard).join("");

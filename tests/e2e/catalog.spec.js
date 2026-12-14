@@ -77,6 +77,16 @@ test("New is one row of playable Genre Slices above Play now", async ({ page, ha
   await openGame(page, "New", allGames.find(game => game.title === firstTitle), hasTouch);
 });
 
+test("tabbing through New brings each highlighted game fully into view", async ({ page }) => {
+  await page.goto(origin);
+  const row = page.getByRole("region", { name: "New", exact: true });
+  for (const link of await row.getByRole("link").all()) {
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    await expect(link).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test("More Games identifies all six External Games and opens them in a new tab", async ({ page, context }) => {
   await page.goto(origin);
   const more = page.getByRole("region", { name: "More Games" });

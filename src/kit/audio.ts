@@ -98,8 +98,11 @@ export function mountAudio(container = document.body) {
       const end = start + seconds;
       const voice = context.createOscillator();
       voice.type = pluck ? "triangle" : type;
-      voice.frequency.setValueAtTime(frequency, start);
-      if (endFrequency !== undefined) voice.frequency.exponentialRampToValueAtTime(endFrequency, end);
+      voice.frequency.value = frequency;
+      if (endFrequency !== undefined && endFrequency !== frequency) {
+        voice.frequency.setValueAtTime(frequency, start);
+        voice.frequency.exponentialRampToValueAtTime(endFrequency, end);
+      }
       const envelope = context.createGain();
       const gain = envelope.gain;
       gain.setValueAtTime(0, start);
