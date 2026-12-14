@@ -1,16 +1,9 @@
-import { preview } from "vite";
-import { expect, test } from "./browser.js";
+import { expect, expectFreshSeed, test } from "./browser.js";
 
-let server;
-test.beforeAll(async () => {
-  server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
-});
-test.afterAll(async () => server?.close());
-
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, origin }) => {
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
-  await page.goto(server.resolvedUrls.local[0] + "rift-blade/?seed=starfall");
+  await page.goto(origin + "rift-blade/?seed=starfall");
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("starfall");
 });
 
@@ -109,6 +102,9 @@ test("a lethal hit ends play until Replay starts the same Seed", async ({ page, 
   await page.clock.runFor(4000);
   const result = page.getByRole("dialog", { name: "Defeat" });
   await expect(result).toBeVisible();
+  await expect(result.getByText("Rounds cleared")).toBeVisible();
+  await expect(result.getByText("0 / 7")).toBeVisible();
+  await expect(result.getByText("No Relics")).toBeVisible();
   const back = await result.getByRole("link", { name: "Back to Catalog" }).boundingBox();
   expect(back.height).toBeGreaterThanOrEqual(44);
   await activate(result.getByRole("button", { name: "Replay" }));
@@ -116,6 +112,85 @@ test("a lethal hit ends play until Replay starts the same Seed", async ({ page, 
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("starfall");
   await expect(page.getByRole("status", { name: "Rivals" })).toHaveText("3");
   await expect(page.getByText("Move or throw to start.")).toBeVisible();
+});
+
+test("mute and fresh Seed controls reset the arena and preserve the new Seed on Replay", async ({ page, activate }) => {
+  const hud = page.getByRole("group", { name: "Run controls" });
+  const toggle = name => activate(hud.getByRole("button", { name, exact: true }));
+  await toggle("Mute");
+  await toggle("Unmute");
+  await expect(hud.getByRole("button", { name: "Mute", exact: true })).toBeVisible();
+  await activate(page.getByRole("img", { name: "Rift Blade arena" }));
+  await page.clock.runFor(200);
+  await toggle("New Seed");
+  const seed = await expectFreshSeed(page, "starfall");
+  await expect(page.getByRole("status", { name: "Round", exact: true })).toHaveText("1 / 7");
+  await expect(page.getByRole("status", { name: "Blade" })).toHaveText("Ready");
+  await toggle("Replay");
+  await expect(page.getByRole("status", { name: "Seed" })).toHaveText(seed);
+});
+
+// Aim at the opening trio and each reinforcement on starfall. The clock advances
+// in quarter seconds so each frame stays within the Slice Kit's time clamp.
+async function clearStarfall(page, activate) {
+  const arena = page.getByRole("img", { name: "Rift Blade arena" });
+  const { width, height } = await arena.boundingBox();
+  let frame = 0;
+  async function advanceTo(target) {
+    while (frame < target) {
+      await page.clock.fastForward(250);
+      frame++;
+    }
+  }
+  const throws = [
+    [0, 340, 50], [4, 160, 222], [8, 466, 250], [35, 170, 400],
+    [54, 455, 240], [63, 75, 130, 3], [83, 110, 455],
+  ];
+  for (const [at, x, y, flight = 2] of throws) {
+    await advanceTo(at);
+    const position = { x: (x + 32) * width / 784, y: (y + 32) * height / 544 };
+    await activate(arena, { position });
+    await advanceTo(at + flight);
+    await activate(arena, { position });
+  }
+  await advanceTo(103);
+}
+
+test("draft one Relic and export the finished Run as a seeded Share Card", async ({ page, activate, hasTouch }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await clearStarfall(page, activate);
+  const draft = page.getByRole("dialog", { name: "Choose a Relic" });
+  await expect(draft).toBeVisible();
+  await expect(draft.getByRole("button")).toHaveCount(3);
+  await page.keyboard.press("Escape");
+  await page.clock.fastForward(1000);
+  const giant = draft.getByRole("button", { name: /Giant Blade/ });
+  await expect(giant).toBeInViewport({ ratio: 1 });
+  if (hasTouch) await giant.tap();
+  else await giant.press("Enter");
+  await expect(draft).toBeHidden();
+  await expect(page.getByRole("status", { name: "Round", exact: true })).toHaveText("2 / 7");
+  await expect(page.getByRole("group", { name: "Relics" })).toHaveText("Giant Blade");
+  await expect(page.getByText("Move or throw to start.")).toBeVisible();
+
+  if (hasTouch) await activate(page.getByRole("button", { name: "Dash" }));
+  else await page.keyboard.press("Space");
+  await page.clock.runFor(4000);
+  const result = page.getByRole("dialog", { name: "Defeat" });
+  await expect(result.getByText("1 / 7")).toBeVisible();
+  await expect(result.getByText("Giant Blade")).toBeVisible();
+  await activate(result.getByRole("button", { name: "Copy Share Card" }));
+  await expect(result.getByText("Share Card copied.")).toBeVisible();
+  const card = await page.evaluate(() => navigator.clipboard.readText());
+  expect(card.split("\n")).toEqual([
+    "Rift Blade", "Seed: starfall", "Defeat", "Rounds cleared: 1 / 7",
+    "Kills: 7", "Deflections: 0", "Relics: Giant Blade", page.url(),
+  ]);
+  const link = await result.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href");
+  expect(new URL(link).searchParams.get("text")).toBe(card);
+  await activate(result.getByRole("button", { name: "New Seed" }));
+  await expectFreshSeed(page, "starfall");
+  await expect(page.getByRole("group", { name: "Relics" })).toBeEmpty();
 });
 
 test("WASD resumes control after keyboard Replay", async ({ page, hasTouch }) => {

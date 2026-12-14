@@ -18,6 +18,11 @@
     </header>
     <main>
       <div class="stats">
+        <div class="round">
+          Round <output aria-label="Round"></output>
+          <span id="progress" aria-hidden="true"></span>
+          <span id="clock"></span>
+        </div>
         <div>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path fill="#ff557d" d="M1 1h2v2h2v1h6V3h2V1h2v8h-1v3h-2v2H4v-2H2V9H1z"/>
@@ -35,6 +40,7 @@
       <div class="stage">
         <canvas role="img" aria-label="Rift Blade arena" aria-describedby="tip"></canvas>
       </div>
+      <div id="loadout" aria-label="Relics" role="group"></div>
       <div class="keys">
         <span><kbd>WASD</kbd> Move</span>
         <span>
@@ -58,11 +64,21 @@
         </button>
         <button id="throw"><img src="./blade.svg" alt=""><span>Throw</span></button>
       </div>
-      <p id="tip"><span>Move or throw to start.</span> Dash into a blade to parry.</p>
+      <p id="tip"><span>Move or throw to start.</span> Dash into a blade to parry. <span class="hazards">Slide on ice. Avoid pits.</span></p>
     </main>
-    <dialog aria-labelledby="result">
+    <dialog id="draft" aria-labelledby="choice">
+      <div class="eyebrow"></div>
+      <h2 id="choice">Choose a Relic</h2>
+      <p>Take one into the next round. Repeats stack.</p>
+      <div id="choices"></div>
+    </dialog>
+    <dialog id="scorecard" aria-labelledby="result">
+      <div class="eyebrow">Run scorecard</div>
       <h2 id="result"></h2>
       <p></p>
+      <dl></dl>
+      <div id="share"></div>
+      <div id="restart"></div>
       <a href="/">Back to Catalog</a>
     </dialog>
   </body>
