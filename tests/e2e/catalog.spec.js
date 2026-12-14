@@ -156,9 +156,11 @@ test("Deep Vein mines with E and turns with mouse look", async ({ page, hasTouch
       else { await page.keyboard.up(key); held.delete(key); }
     }
   };
-  for (let i = 0; i < 80; i++) {
+  // Mining in range is the arrival signal. Frame-capped slow runs advance
+  // fewer ticks per iteration, so the cap is only a backstop.
+  for (let i = 0; i < 160; i++) {
+    if (await page.locator("#mining").isVisible()) break;
     const [x, z] = point(await marker());
-    if (Math.hypot(tx - x, tz - z) < 1.8 && await page.locator("#mining").isVisible()) break;
     const want = new Set();
     if (tz - z < -0.25) want.add("w");
     if (tz - z > 0.25) want.add("s");
@@ -167,11 +169,14 @@ test("Deep Vein mines with E and turns with mouse look", async ({ page, hasTouch
     await steer(want);
     await page.waitForTimeout(200);
   }
+  // Stop before mining: a still-held diagonal slides around the Core Vein's
+  // collider and out of mining range before the 120 ticks finish, so slow
+  // steering loops left the count at 0 / 4 while axial arrivals wedged.
+  await steer(new Set());
   await expect(page.locator("#mining")).toBeVisible({ timeout: 15000 });
   await page.keyboard.down("e");
   await expect(page.locator("#count")).toHaveText("1 / 4", { timeout: 15000 });
   await page.keyboard.up("e");
-  await steer(new Set());
 
   await page.mouse.move(640, 400);
   const before = rotation(await marker());
