@@ -70,6 +70,29 @@ test("audio unlocks on the first gesture and remembers mute across page loads", 
   await expect(status).toHaveText("Playing");
 });
 
+test("a tone requested on the first pointer press plays on activation", async ({ page, context, hasTouch }) => {
+  await page.evaluate(async () => {
+    const { mountAudio } = await import("/kit/audio.ts");
+    const audio = mountAudio();
+    const play = document.createElement("button");
+    play.textContent = "Play tone";
+    play.addEventListener("pointerdown", () => { window.tone = audio.playTone(440); });
+    document.body.prepend(play);
+  });
+  const play = page.getByRole("button", { name: "Play tone" });
+  if (hasTouch) {
+    const { x, y } = await play.boundingBox();
+    const touch = await context.newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + 5, y: y + 5 }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    expect(await page.evaluate(() => window.tone)).toBe(false);
+    await play.tap();
+  } else {
+    await play.click();
+  }
+  expect(await page.evaluate(() => window.tone)).toBe(true);
+});
+
 test("HiDPI resizing keeps 2D drawing in CSS pixels", async ({ page, deviceScaleFactor }) => {
   const size = await page.evaluate(async () => {
     const { sizeCanvas } = await import("/kit/canvas.ts");

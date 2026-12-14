@@ -10,7 +10,8 @@ export function mountAudio(container = document.body) {
 
   let context: AudioContext | undefined;
   let output: GainNode | undefined;
-  let ready: Promise<void> | undefined;
+  let ready: Promise<boolean> | undefined;
+  let finishTouch: ((result: boolean | Promise<boolean>) => void) | undefined;
   const toggle = document.createElement("button");
   toggle.type = "button";
   if (container === document.body) {
@@ -35,24 +36,37 @@ export function mountAudio(container = document.body) {
 
   function unlock(event: Event) {
     if (!event.isTrusted || !window.AudioContext || context?.state === "running") return;
-    // A touch or pen activates the page on release.
-    if (event instanceof PointerEvent && event.type === "pointerdown" && event.pointerType !== "mouse") return;
+    if (event instanceof PointerEvent) {
+      if (!event.isPrimary) return;
+      if (event.type === "pointercancel") {
+        finishTouch?.(false);
+        finishTouch = undefined;
+        return;
+      }
+      // Touch and pen activate on release. Hold tones requested during the press.
+      if (event.type === "pointerdown" && event.pointerType !== "mouse") {
+        finishTouch?.(false);
+        ready = new Promise(resolve => { finishTouch = resolve; });
+        return;
+      }
+    }
     if (!context) {
       context = new AudioContext();
       output = context.createGain();
       output.connect(context.destination);
       applyMute();
     }
-    ready = context.resume().catch(() => {});
+    ready = context.resume().then(() => true, () => false);
+    finishTouch?.(ready);
+    finishTouch = undefined;
   }
-  for (const event of ["pointerdown", "pointerup", "keydown"]) {
+  for (const event of ["pointerdown", "pointerup", "pointercancel", "keydown"]) {
     window.addEventListener(event, unlock, { capture: true, passive: true });
   }
 
   async function playTone(frequency: number, seconds = 0.12, type: OscillatorType = "sine") {
-    if (muted || !context || !output) return false;
-    await ready;
-    if (muted || context.state !== "running") return false;
+    if (muted || !ready) return false;
+    if (!(await ready) || muted || context?.state !== "running" || !output) return false;
 
     const start = context.currentTime;
     const voice = context.createOscillator();
