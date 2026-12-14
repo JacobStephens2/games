@@ -67,7 +67,7 @@ export function mountAudio(container = document.body) {
     window.addEventListener(event, unlock, { capture: true, passive: true });
   }
 
-  async function playTone(frequency: number, seconds = 0.12, type: OscillatorType = "sine") {
+  async function playTone(frequency: number, seconds = 0.12, type: OscillatorType = "sine", pan = 0) {
     if (muted || !ready) return false;
     if (!(await ready) || muted || context?.state !== "running" || !output) return false;
 
@@ -79,7 +79,14 @@ export function mountAudio(container = document.body) {
     envelope.gain.setValueAtTime(0, start);
     envelope.gain.linearRampToValueAtTime(0.18, start + Math.min(0.01, seconds / 2));
     envelope.gain.linearRampToValueAtTime(0, start + seconds);
-    voice.connect(envelope).connect(output);
+    voice.connect(envelope);
+    if (pan && context.createStereoPanner) {
+      const stereo = context.createStereoPanner();
+      stereo.pan.value = pan;
+      envelope.connect(stereo).connect(output);
+    } else {
+      envelope.connect(output);
+    }
     voice.start(start);
     voice.stop(start + seconds);
     return true;

@@ -7,6 +7,8 @@
 - [Beltline](./src/beltline/GLOSSARY.md): 2D factory-throughput **Genre Slice** built around finite **Ore Veins**, Belts, Processors, and a central Hub clearing Contracts
 - [Breach Line](./src/breach-line/GLOSSARY.md): Deterministic 8x8 squad tactics Genre Slice built around three-Encounter Operations, a three-unit Squad, Swarm Intents, Perk Drafts, and Relay Nodes sharing Grid Integrity
 - [Crown & Frontier](./src/crown-and-frontier/GLOSSARY.md): Single-screen 2D Canvas 1v1 RTS **Genre Slice** built around symmetric **Choke Ramps**, three **Sacred Shrines**, a three-unit **Counter Triangle**, and a seeded rival whose **AI Tendency** (**Rush**, **Boom**, or **Tech**) shows through its **Signature Building**
+- [Deep Vein](./src/deep-vein/GLOSSARY.md): First-person cavern extraction **Genre Slice** built around **Core Veins**, the **Drop Pod**, the swarm **Director** and its archetypes
+- [Rift Blade](./src/rift-blade/GLOSSARY.md): Seven **Arena Rounds**, the **Dash-Slice** and the **Relics** that stack across a **Run**.
 
 *(As Sunset Claim, Ice Cut, and Supply Line graduate into full **Genre Slices**—and as remaining Wave 2 slices finalize theirs—each adds its own context `GLOSSARY.md` under its slice directory.)*
 

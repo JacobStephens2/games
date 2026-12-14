@@ -1,4 +1,4 @@
-import { dashing, type Point, type Run } from "./simulation";
+import { center, dashing, unit, type Point, type Run } from "./simulation";
 
 // Trail flecks and impact sparks share a bounded pool. Overwrite the oldest
 // particle if a large Multi-Blade burst fills it before the trails fade.
@@ -43,9 +43,13 @@ export function createEffects(stage: Pick<HTMLElement, "animate">) {
     for (const point of run.killPositions) burst(point, time, "#ff557d", 66);
     if (parry || blocked) burst(run.player, time, parry ? "#64ffff" : "#ffe295", 60);
     if (!motion.matches && (kill || parry)) {
+      const impact = run.killPositions[0];
+      const { x, y } = impact
+        ? unit({ x: center.x - impact.x, y: center.y - impact.y })
+        : { x: 1, y: -1 };
       stage.animate([
-        { transform: "translate(3px, -3px) scale(1.015)" },
-        { transform: "translate(-2px, 2px)" },
+        { transform: `translate(${3 * x}px, ${3 * y}px) scale(1.015)` },
+        { transform: `translate(${-2 * x}px, ${-2 * y}px)` },
         { transform: "none" },
       ], 125);
     }

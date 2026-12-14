@@ -1,4 +1,5 @@
 import { createRandom } from "../kit/seed";
+import { forEachRelic, relicBonus, relics, type Relic } from "./relics";
 
 export const width = 720;
 export const height = 480;
@@ -32,6 +33,8 @@ const shotStagger = 48;
 const firstShotTicks = 120;
 const reloadTicks = 142;
 const rivalShotSpeed = 310;
+const playerSpawnClearance = 155;
+const rivalSpawnClearance = 50;
 
 function difficulty(round: number) {
   const level = round - 1;
@@ -45,11 +48,6 @@ function difficulty(round: number) {
     maxRivals: 3 + Math.floor(level / 2),
   };
 }
-
-export const relics = [
-  "Multi-Blade", "Blink-to-Blade", "Frost Trail", "Explosive Recall", "Guard Shield", "Giant Blade",
-] as const;
-export type Relic = typeof relics[number];
 
 export type Point = { x: number; y: number };
 export type Input = { move?: Point; aim?: Point; blade?: boolean; dash?: boolean };
@@ -107,10 +105,10 @@ function startRound(progress: Progress): Run {
     x: x + random.nextInt(-32, 32),
     y: y + random.nextInt(-26, 26),
   })));
-  return {
+  const run: Run = {
     ...progress,
     killPositions: [],
-    shields: progress.relics["Guard Shield"] ?? 0,
+    shields: 0,
     ticks: 0,
     draft: [],
     pillars,
@@ -133,6 +131,8 @@ function startRound(progress: Progress): Run {
     ice: [210, 510].map(x => ({ x: x + random.nextInt(-24, 24), y: 240 + random.nextInt(-4, 4) })),
     pits: [80, 640].map(x => ({ x: x + random.nextInt(-14, 14), y: 345 + random.nextInt(-20, 20) })),
   };
+  forEachRelic(run, (relic, stacks) => relic.onRoundStart?.(run, stacks));
+  return run;
 }
 
 export function chooseRelic(run: Run, relic: Relic): Run {
@@ -195,13 +195,14 @@ type Path = { from: Point; to: Point };
 type Strike = Path & { radius: number };
 type Flight = { blade: Blade | null; strike?: Path };
 
-// Giant Blade extends the cutting edge. The core still banks off the same surfaces.
+// Only the cutting edge grows. The core still banks off the same surfaces.
 export function cuttingRadius(run: Run) {
-  return bladeRadius + 6 * (run.relics["Giant Blade"] ?? 0);
+  return bladeRadius + relicBonus(run, "extraReach");
 }
 
-function throwBlades({ player, aim, relics }: Run): Blade[] {
-  const count = 1 + (relics["Multi-Blade"] ?? 0);
+function throwBlades(run: Run): Blade[] {
+  const { player, aim } = run;
+  const count = 1 + relicBonus(run, "extraBlades");
   return Array.from({ length: count }, (_, index) => {
     const angle = Math.ceil(index / 2) * (index % 2 ? fanAngle : -fanAngle);
     const direction = {
@@ -284,7 +285,7 @@ function within(a: Point, b: Point, radius: number) {
 }
 
 export function blinkTarget(run: Run) {
-  return run.relics["Blink-to-Blade"] && !run.cooldown ? run.blades[0] : undefined;
+  return !run.cooldown && relicBonus(run, "blinkRadius") ? run.blades[0] : undefined;
 }
 
 function movePlayer(run: Run, input: Input) {
@@ -298,7 +299,7 @@ function movePlayer(run: Run, input: Input) {
     next.dashDirection = next.momentum = { x: 0, y: 0 };
     next.player = walk(target, next.dashDirection, 0, run.pillars);
     next.blades = run.blades.slice(1);
-    next.blasts.push({ at: next.player, radius: 20 + 20 * run.relics["Blink-to-Blade"]! });
+    next.blasts.push({ at: next.player, radius: relicBonus(run, "blinkRadius") });
     return next;
   }
   const direction = dashing(next) ? dashDirection : unit(input.move ?? { x: 0, y: 0 });
@@ -326,7 +327,8 @@ function reinforce(run: Run, rivals: Rival[]) {
   let remaining = Math.min(waveSize, maxRivals - rivals.length);
   for (const entrance of entrances) {
     if (!remaining) break;
-    if (within(entrance, run.player, 155) || rivals.some(r => within(entrance, r, 50))) continue;
+    if (within(entrance, run.player, playerSpawnClearance) ||
+      rivals.some(r => within(entrance, r, rivalSpawnClearance))) continue;
     remaining--;
     rivals.push({ ...entrance, id: run.ticks + remaining, fireIn: firstShot + remaining * shotStagger, target: null });
   }
@@ -352,7 +354,7 @@ function pursue(rival: Rival, run: Run): { moved: Rival; shot?: Shot } {
     y: approach * delta.y + strafe * delta.x,
   };
   const chilled = run.frost && hits(run.frost, { from: rival, to: rival }, frostRadius);
-  const slow = chilled ? 1 + (run.relics["Frost Trail"] ?? 0) : 1;
+  const slow = chilled ? 1 + relicBonus(run, "frostSlow") : 1;
   const speed = difficulty(run.round).rivalSpeed / slow;
   return { moved: { ...rival, ...walk(rival, direction, speed, run.pillars), fireIn } };
 }
@@ -413,17 +415,14 @@ export function step(run: Run, input: Input): Run {
   const blinked = next.blades.length < run.blades.length;
   const player = { from: blinked ? next.player : run.player, to: next.player };
   if (!next.cooldown) next.frost = null;
-  if (dashing(next) && run.relics["Frost Trail"]) {
-    next.frost = { from: run.frost?.from ?? player.from, to: player.to };
-  }
+  if (dashing(next)) forEachRelic(next, (relic, stacks) => relic.onDashTick?.(next, player.from, stacks));
   const { shots, reflected: strikes, defeated } = resolveShots(next, player);
   const throwing = input.blade && !blinked && !next.blades.length;
   const recall = !!input.blade && !blinked && !throwing;
-  const explosive = run.relics["Explosive Recall"];
   const blades: Blade[] = [];
   for (const blade of throwing ? throwBlades(next) : next.blades) {
-    if (recall && explosive && !blade.recalled) {
-      next.blasts.push({ at: blade, radius: 45 + 25 * explosive });
+    if (recall && !blade.recalled) {
+      forEachRelic(next, (relic, stacks) => relic.onFirstRecall?.(next, blade, stacks));
     }
     const flight = fly(next, blade, recall);
     if (flight.blade) blades.push(flight.blade);
