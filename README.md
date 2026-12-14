@@ -104,6 +104,29 @@ To graduate a game, add `src/<slug>/index.html` and its TypeScript entry, keep t
 - Call `mountAudio(container)` from `/shared/audio.js` once per game page to add the mute toggle to a toolbar or other container. Omit `container` to pin the toggle to the bottom-right of the page. It returns `playTone(frequency, seconds)`, `playNotes([{ frequency, seconds }])`, and `playPluck(frequency, seconds)` for a short triangle-wave pluck. Use frequencies in hertz and positive durations in seconds. Each helper returns a promise for whether playback was scheduled.
 - Build a result with `formatWhatsAppResult({ title, seed, scores, url })` from `/shared/share.js`, giving it an absolute game URL and an array of score lines. For direct WhatsApp sharing, use the result as the `text` query parameter of a `https://wa.me/` link. For a clipboard action, call `copyWhatsAppResult(result, { status, fallback })` in a click handler with a visible `role="status"` region and an initially hidden, labeled `textarea` for manual copying. Pass an optional `AbortSignal` as `signal` to suppress status and fallback updates when a share attempt is abandoned. An in-flight clipboard write can still complete.
 
+## Vote and private Feedback API
+
+Run `npm run api` with Node.js 22.12+ to listen on `127.0.0.1:8787`. The service uses Node's built-in SQLite and reads the playable and External Game slugs from `src/games.ts`. It runs separately from Vite and the static deploy.
+
+- `PORT` changes the listening port. `VOTES_DB_PATH` sets the SQLite file, which defaults to `~/.fun-game-votes.sqlite`. Use a persistent, writable directory outside the web root.
+- Set `FEEDBACK_TOKEN` in the service environment to enable owner export. Without it, the export stays closed and voting still works.
+- By default the service limits each socket address to 30 PUT attempts in a rolling 60 seconds. A blocked request returns `429` and `Retry-After` in seconds. Set `TRUST_PROXY=1` only behind a local Apache proxy that appends the client IP to `X-Forwarded-For`. The service then uses the last address from that header.
+
+| Request | JSON response |
+| --- | --- |
+| `GET /api/health` | `{"ok":true}` |
+| `GET /api/votes` | An object keyed by all 15 slugs. Each entry has `up`, `down` and `net`. Send `X-Voter-Id` or `?voterId=…` to include `vote` (zero if absent) and `hasFeedback` for that player. |
+| `PUT /api/votes/:slug` | The updated entry for that game, including the caller's state. Unknown games return `404`, invalid Votes return `400` and request bodies over 16 KiB return `413`. |
+| `GET /api/feedback` | With `Authorization: Bearer <FEEDBACK_TOKEN>`, an array of notes ordered by most recent edit, each with `slug`, `vote`, `feedback`, `authorName` (nullable) and an ISO `timestamp`. Missing authorization returns `401` and an invalid token returns `403`. |
+
+Send a JSON body to set the desired Vote. Use a random per-browser `voterId` of 1–128 ASCII letters, digits, dots, underscores or hyphens.
+
+```json
+{ "voterId": "example-player", "vote": 1, "feedback": "Great final round", "authorName": "Sam" }
+```
+
+Use `1` or `-1` to cast or flip a Vote. Retrying the same body has no effect. Omit `feedback` and `authorName` to keep them on a flip. Feedback is limited to the first 500 Unicode code points. An empty name removes the name, and an empty note removes both fields. Send `vote: 0` to clear the Vote. Its Feedback stays until an empty `feedback` removes it, so un-thumbing never loses a note. Names are limited to 100 Unicode code points. Only the owner export returns notes and names.
+
 ## Tests
 
 The Game tests workflow runs these checks on pull requests to `main`.
