@@ -1,6 +1,6 @@
 import { fullStamina, nearbyVein, type Run } from "./run";
 import { distance } from "./cavern";
-import { maxShield, ticksPerSecond, weapons } from "./rules";
+import { maxShield, ticksPerSecond, urgentTicks, weapons } from "./rules";
 
 export function instruments() {
   const map = document.querySelector("#map")!;
@@ -60,7 +60,7 @@ export function instruments() {
       bearing.style.transform = `rotate(${angle}rad)`;
       range.textContent = `${Math.ceil(distance(player, pod))} m`;
       countdown.value = `${Math.ceil(extraction / ticksPerSecond)}s`;
-      escape.classList.toggle("urgent", extraction <= 10 * ticksPerSecond);
+      escape.classList.toggle("urgent", extraction <= urgentTicks);
     }
     const index = nearbyVein(run);
     mining.hidden = index < 0;

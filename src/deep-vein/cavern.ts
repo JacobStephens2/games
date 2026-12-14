@@ -24,6 +24,15 @@ export function hasFloor(cave: Cavern, x: number, z: number) {
   return cave.floor.has(`${snap(x)},${snap(z)}`);
 }
 
+export function neighbors(cave: Cavern, tile: Point) {
+  const adjacent: Point[] = [];
+  for (const [dx, dz] of [[tileSize, 0], [-tileSize, 0], [0, tileSize], [0, -tileSize]]) {
+    const next = cave.floor.get(`${tile.x + dx},${tile.z + dz}`);
+    if (next) adjacent.push(next);
+  }
+  return adjacent;
+}
+
 export function createCavern(seed: string) {
   const random = createRandom(seed);
   // Keep the beacon in sight. Space the outer chambers around it, then
@@ -67,20 +76,40 @@ export function createCavern(seed: string) {
 
 export type Cavern = ReturnType<typeof createCavern>;
 
-export function clear({ cave, progress }: { cave: Cavern; progress: number[] }, x: number, z: number, radius: number, y = 0) {
-  return hasFloor(cave, x - radius, z - radius) && hasFloor(cave, x + radius, z - radius)
-    && hasFloor(cave, x - radius, z + radius) && hasFloor(cave, x + radius, z + radius)
-    && (y > podHeight || distance({ x, z }, cave.pod) > podRadius + radius)
-    && (y > veinHeight || cave.veins.every((vein, i) =>
-      progress[i] === 1 || distance({ x, z }, vein) > veinRadius + radius));
+interface Terrain {
+  cave: Cavern;
+  progress: number[];
 }
 
-export function clearPath(run: { cave: Cavern; progress: number[] }, from: Point, to: Point, radius: number) {
+function onFloor(cave: Cavern, x: number, z: number, radius: number) {
+  return hasFloor(cave, x - radius, z - radius) && hasFloor(cave, x + radius, z - radius)
+    && hasFloor(cave, x - radius, z + radius) && hasFloor(cave, x + radius, z + radius);
+}
+
+function outsideProps({ cave, progress }: Terrain, radius: number, y: number, separation: (p: Point) => number) {
+  return (y > podHeight || separation(cave.pod) > podRadius + radius)
+    && (y > veinHeight || cave.veins.every((vein, i) => progress[i] === 1 || separation(vein) > veinRadius + radius));
+}
+
+export function clear(run: Terrain, x: number, z: number, radius: number, y = 0) {
+  return onFloor(run.cave, x, z, radius) && outsideProps(run, radius, y, p => distance({ x, z }, p));
+}
+
+export function clearPath(run: Terrain, from: Point, to: Point, radius: number) {
+  // A grazing collision can lie between two floor samples. Test the closest
+  // point on the entire segment against each solid prop.
+  const dx = to.x - from.x, dz = to.z - from.z;
+  const lengthSquared = dx * dx + dz * dz;
+  if (!lengthSquared) return clear(run, from.x, from.z, radius);
+  const unobstructed = outsideProps(run, radius, 0, p => {
+    const projection = ((p.x - from.x) * dx + (p.z - from.z) * dz) / lengthSquared;
+    const t = Math.max(0, Math.min(1, projection));
+    return Math.hypot(from.x + dx * t - p.x, from.z + dz * t - p.z);
+  });
+  if (!unobstructed) return false;
   const steps = Math.ceil(distance(from, to) / 0.4);
   for (let i = 1; i <= steps; i++) {
-    const x = from.x + (to.x - from.x) * i / steps;
-    const z = from.z + (to.z - from.z) * i / steps;
-    if (!clear(run, x, z, radius)) return false;
+    if (!onFloor(run.cave, from.x + dx * i / steps, from.z + dz * i / steps, radius)) return false;
   }
   return true;
 }

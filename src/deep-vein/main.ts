@@ -4,7 +4,7 @@ import { createStepper } from "../kit/timestep";
 import { controls, graphicsInterrupted } from "./controls";
 import { instruments } from "./instruments";
 import { createRun, stepRun, type Run } from "./run";
-import { extractionTicks, ticksPerSecond } from "./rules";
+import { extractionTicks, ticksPerSecond, urgentTicks } from "./rules";
 import "./style.css";
 
 const menu = document.querySelector<HTMLElement>("#menu")!;
@@ -78,7 +78,7 @@ if (unsupported) {
     if (next.damageFlash > run.damageFlash) hud.playTone(93, 0.15, "square");
     if (next.pickup > run.pickup) hud.playTone(730, 0.15);
     if (next.extraction !== null && next.extraction !== run.extraction) {
-      const interval = next.extraction <= 10 * ticksPerSecond ? 1 : 5;
+      const interval = next.extraction <= urgentTicks ? 1 : 5;
       if (next.extraction % (interval * ticksPerSecond) === 0) hud.playTone(560, 0.22, "square");
     }
     if (next.recharge > run.recharge) hud.playTone(480, 0.16, "triangle");

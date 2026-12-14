@@ -1,5 +1,5 @@
 import { createRandom } from "../kit/seed";
-import { clear, clearPath, distance, tileSize, type Point } from "./cavern";
+import { clear, clearPath, distance, neighbors, tileSize, type Point } from "./cavern";
 import { stepDirector, type Archetype } from "./director";
 import { bodies, ticksPerSecond } from "./rules";
 import type { Run } from "./run";
@@ -26,8 +26,8 @@ function spawn(run: Run, kind: Archetype) {
   const { seed, spawned } = run.director;
   const sites = [...run.cave.floor.values()].filter(p => {
     const range = distance(p, run.player);
-    return range >= 9 && range <= 14 && clear(run, p.x, p.z, 0.6)
-      && run.enemies.every(enemy => distance(p, enemy) > 1.5);
+    return range >= 9 && range <= 14 && clear(run, p.x, p.z, bodies[kind].radius)
+      && run.enemies.every(enemy => distance(p, enemy) > bodies[kind].radius + bodies[enemy.kind].radius);
   });
   if (!sites.length) return;
   const site = createRandom(`${seed}/swarm/${spawned}`).pick(sites);
@@ -43,28 +43,35 @@ function hurt(run: Run, damage: number) {
   if (!player.health) run.result = "Overrun";
 }
 
-const clearance = 0.48;
+// Aim for melee reach. The player's center may be too close to a wall for
+// the wider enemy to stand there, even when the route up to it is clear.
+function canReach(run: Run, from: Point, radius: number) {
+  const { player } = run;
+  const t = Math.min(1, 1 / distance(from, player));
+  const contact = { x: player.x + (from.x - player.x) * t, z: player.z + (from.z - player.z) * t };
+  return clearPath(run, from, contact, radius) && clearPath(run, contact, player, 0);
+}
 
 // Only search when a wall or prop cuts off direct pursuit. Follow the
 // shortest connected chain of floor tiles until the player is visible again.
 function detour(run: Run, enemy: Enemy) {
+  const { radius } = bodies[enemy.kind];
   const queue: Point[] = [];
   const from = new Map<Point, Point>();
   for (const tile of run.cave.floor.values()) {
-    if (distance(tile, enemy) <= tileSize && clearPath(run, enemy, tile, clearance)) {
+    if (distance(tile, enemy) <= tileSize && clearPath(run, enemy, tile, radius)) {
       queue.push(tile);
       from.set(tile, enemy);
     }
   }
   for (const tile of queue) {
-    if (distance(tile, run.player) <= tileSize && clearPath(run, tile, run.player, clearance)) {
+    if (distance(tile, run.player) <= tileSize && canReach(run, tile, radius)) {
       const path: Point[] = [];
       for (let p = tile; p !== enemy; p = from.get(p)!) path.push(p);
       return path.reverse();
     }
-    for (const [dx, dz] of [[tileSize, 0], [-tileSize, 0], [0, tileSize], [0, -tileSize]]) {
-      const next = run.cave.floor.get(`${tile.x + dx},${tile.z + dz}`);
-      if (next && !from.has(next) && clearPath(run, tile, next, clearance)) {
+    for (const next of neighbors(run.cave, tile)) {
+      if (!from.has(next) && clearPath(run, tile, next, radius)) {
         from.set(next, tile);
         queue.push(next);
       }
@@ -77,17 +84,22 @@ function approach(run: Run, enemy: Enemy, target: Point, speed: number) {
   const step = Math.min(1, speed / ticksPerSecond / distance(enemy, target));
   const x = enemy.x + (target.x - enemy.x) * step;
   const z = enemy.z + (target.z - enemy.z) * step;
-  if (!clear(run, x, z, clearance)) return false;
+  if (!clearPath(run, enemy, { x, z }, bodies[enemy.kind].radius)) return false;
   enemy.x = x;
   enemy.z = z;
   return true;
 }
 
 function pursue(run: Run, enemy: Enemy) {
-  if (clearPath(run, enemy, run.player, clearance)) enemy.path = [];
-  else if (!enemy.path.length) enemy.path = detour(run, enemy);
-  const target = enemy.path[0] ?? run.player;
-  const moved = approach(run, enemy, target, enemy.kind === "Runner" ? 5 : 3);
+  const speed = enemy.kind === "Runner" ? 5 : 3;
+  if (canReach(run, enemy, bodies[enemy.kind].radius) && approach(run, enemy, run.player, speed)) {
+    enemy.path = [];
+    return;
+  }
+  if (!enemy.path.length) enemy.path = detour(run, enemy);
+  const target = enemy.path[0];
+  if (!target) return;
+  const moved = approach(run, enemy, target, speed);
   if (!moved || distance(enemy, target) < 0.01) enemy.path = enemy.path.slice(1);
 }
 
@@ -119,7 +131,7 @@ function attack(run: Run) {
       rush(run, enemy);
       continue;
     }
-    if (enemy.kind === "Charger" && range <= 10 && clearPath(run, enemy, player, clearance)) {
+    if (enemy.kind === "Charger" && range <= 10 && canReach(run, enemy, bodies[enemy.kind].radius)) {
       if (!enemy.cooldown) {
         enemy.charge = { x: player.x, z: player.z };
         enemy.cooldown = 40;

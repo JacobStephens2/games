@@ -1,6 +1,7 @@
 // One stepRun call per Slice Kit tick. All simulation timers count ticks.
 export const ticksPerSecond = 60;
 export const extractionTicks = 60 * ticksPerSecond;
+export const urgentTicks = 10 * ticksPerSecond;
 export const eyeHeight = 1.65;
 export const maxShield = 50;
 export const reloadTicks = 90;

@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
 import { Raycaster, Vector3 } from "three";
 import { rock } from "./geometry";
-import { veinHeight, veinRadius } from "./cavern";
+import { clear, veinHeight, veinRadius } from "./cavern";
 import { createRun, stepRun, type Input } from "./run";
-import { eyeHeight } from "./rules";
+import { bodies, eyeHeight } from "./rules";
 import { createEnemy } from "./swarm";
 
 function advance(run: ReturnType<typeof createRun>, ticks: number, input: Input = {}) {
@@ -240,6 +240,28 @@ test("only close defeats leave shield and reserve ammo shards to collect by movi
   const distant = advance({ ...run, enemies: [{ ...enemy, z: -4 }] }, 10, { fire: true });
   expect(distant.kills).toBe(1);
   expect(distant.shards).toHaveLength(0);
+});
+
+test("a Runner detours even at a grazing angle to the Drop Pod", () => {
+  let run = createRun("quartz");
+  const { z } = run.cave.pod;
+  Object.assign(run.player, { x: 1.8298, z: z - 4 });
+  run.enemies.push(createEnemy("Runner", { x: 1.8298, z: z + 0.5 }));
+  const shield = run.player.shield;
+  for (let i = 0; i < 180; i++) run = stepRun(run, {});
+  expect(run.player.shield).toBeLessThan(shield);
+});
+
+test("a Charger keeps its whole collider clear of the Drop Pod", () => {
+  let run = createRun("quartz");
+  const { z } = run.cave.pod;
+  Object.assign(run.player, { x: 2, z: z - 4 });
+  run.enemies.push(createEnemy("Charger", { x: 2, z: z + 4 }));
+  for (let i = 0; i < 90; i++) {
+    run = stepRun(run, {});
+    const enemy = run.enemies[0];
+    expect(clear(run, enemy.x, enemy.z, bodies.Charger.radius)).toBe(true);
+  }
 });
 
 test("stepRun does not share mining progress with the previous Run", () => {

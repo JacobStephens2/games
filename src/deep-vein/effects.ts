@@ -61,13 +61,14 @@ export function effects(scene: THREE.Scene, camera: THREE.Camera, glow: THREE.Te
   const carbine = weaponModel(false);
   const scattergun = weaponModel(true);
   camera.add(carbine, scattergun);
-  const trails = Array.from({ length: 9 }, () => {
+  function createTrail() {
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.018, 1, 6),
       new THREE.MeshBasicMaterial());
     const spark = glowSprite(glow, 0xffffff, 1.4);
     scene.add(beam, spark);
     return { beam, spark };
-  });
+  }
+  const trails: ReturnType<typeof createTrail>[] = [];
 
   // Reuse lights as Flares expire to keep the WebGL shader's light count stable.
   const lights = Array.from({ length: Math.ceil(flareLifetime / flareRecharge) }, () => {
@@ -94,6 +95,7 @@ export function effects(scene: THREE.Scene, camera: THREE.Camera, glow: THREE.Te
     const kick = run.flash * (scatter ? 0.03 : 0.012);
     active.rotation.set(kick, 0.15, -0.55 * dip);
     active.position.set(scatter ? 0.125 : 0.108, (scatter ? -0.114 : -0.094) - 0.075 * dip, -0.1 + kick * 0.23);
+    while (trails.length < run.impacts.length) trails.push(createTrail());
     trails.forEach(({ beam, spark }, i) => {
       beam.visible = spark.visible = playing && !!run.impacts[i];
       if (!beam.visible) return;
