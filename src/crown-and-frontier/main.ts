@@ -186,8 +186,8 @@ if (touchOnly()) {
     selectionOut.value = `${selectedCount} selected`;
     orderStatusOut.value = input.getStatusMessage();
 
-    attackMoveBtn.setAttribute("aria-pressed", String(input.overlay.cursorMode === "attackMove"));
-    moveBtn.setAttribute("aria-pressed", String(input.overlay.cursorMode === "move"));
+    attackMoveBtn.setAttribute("aria-pressed", String(input.getCursorMode() === "attackMove"));
+    moveBtn.setAttribute("aria-pressed", String(input.getCursorMode() === "move"));
 
     for (const [kind, { button, status }] of buildButtons) {
       const building = findBuilding(state.buildings, "player", kind);
@@ -280,11 +280,11 @@ if (touchOnly()) {
   }
 
   attackMoveBtn.addEventListener("click", () => {
-    input.setCursorMode(input.overlay.cursorMode === "attackMove" ? "normal" : "attackMove");
+    input.setCursorMode(input.getCursorMode() === "attackMove" ? "normal" : "attackMove");
   });
 
   moveBtn.addEventListener("click", () => {
-    input.setCursorMode(input.overlay.cursorMode === "move" ? "normal" : "move");
+    input.setCursorMode(input.getCursorMode() === "move" ? "normal" : "move");
   });
 
   for (const { index, button } of groupButtons) {

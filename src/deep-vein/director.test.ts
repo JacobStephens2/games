@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { createDirector, stepDirector } from "./director";
+import { bodies } from "./rules";
 
 test("pressure triggers a 3–5s peak, then fading intensity buys 30–45s of rest", () => {
   let director = createDirector("granite");
@@ -33,7 +34,7 @@ test("pressure triggers a 3–5s peak, then fading intensity buys 30–45s of re
   expect(director.phase).toBe("Build Up");
 });
 
-test("extraction overrides Relax with all three archetypes and accelerates pursuit", () => {
+test("extraction overrides Relax with every archetype and accelerates pursuit", () => {
   let director = createDirector("quartz");
   director.phase = "Relax";
   director.remaining = 2400;
@@ -42,7 +43,8 @@ test("extraction overrides Relax with all three archetypes and accelerates pursu
     director = stepDirector(director, 0, remaining);
     if (director.spawn) spawns.push(director.spawn);
   }
-  expect(new Set(spawns)).toEqual(new Set(["Runner", "Spitter", "Charger"]));
+  expect(spawns.slice(0, 4)).toEqual(["Runner", "Spitter", "Runner", "Charger"]);
+  expect(new Set(spawns)).toEqual(new Set(Object.keys(bodies)));
   let last = 0;
   for (let remaining = 600; remaining > 0; remaining--) {
     director = stepDirector(director, 0, remaining);

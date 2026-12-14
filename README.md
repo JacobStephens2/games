@@ -6,7 +6,7 @@ Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite
 
 Vite builds each `src/**/index.html` as an independent page. A Genre Slice lives in its own directory under `src/` and is listed in `playable` in `src/games.ts`; an entry in `upcoming` shows under Coming soon on the Catalog, which hides that section while the list is empty. Keep simulation, rendering and Vitest tests in that directory. Playwright discovers browser tests under `tests/e2e/`, where the desktop and mobile projects exercise the built routes.
 
-Deep Vein uses Three.js WebGL at `/deep-vein/?seed=quartz`. On a laptop with a mouse, choose Enter cavern to capture the pointer. Hold E by each turquoise Core Vein on the map. Switch between the Pulse Carbine and Scattergun with 1, 2 or the mouse wheel. Close kills leave shield and reserve ammo shards to collect. After the fourth vein, hold Shift to sprint back to the amber Drop Pod within 60 seconds. Press Esc to pause, adjust mouse sensitivity or return to the Catalog. Copy the Share Card at the end of the Run to share your result and Seed.
+Deep Vein uses Three.js WebGL at `/deep-vein/?seed=quartz`. On a laptop with a mouse, choose Enter cavern to capture the pointer. Hold E by each turquoise Core Vein on the map. Switch between the Pulse Carbine and Scattergun with 1, 2 or the mouse wheel. Close kills leave shards that restore health, shield and reserve ammo. After the fourth Core Vein, hold Shift to sprint back to the amber Drop Pod within 60 seconds. Press Esc to pause, adjust mouse sensitivity or return to the Catalog. Copy the Share Card at the end of the Run to share your result and Seed.
 
 Beltline uses 2D Canvas at `/beltline/?seed=first+snow`. On a laptop with a mouse, place Extractors on Ore Veins and drag Belts into Processors and the Hub to clear three Contracts before each deadline: Iron Plates, then Copper Wire and Circuits, then Power Cores. Pick a Recipe from the left-hand toolbar or press `E` over a Processor. `Space` toggles 2× speed. An Overclock Beacon fed Coal doubles the Extractors and Processors around it. The result screen gives the Run's Scorecard, its time and the ore left in the veins, and copies a Share Card.
 
@@ -17,7 +17,7 @@ Import the TypeScript helpers you need from `src/kit/`.
 - `seed.ts` provides `getSeed()` for the URL Seed. A missing or empty `?seed=` uses today's local date. `freshSeed()` generates a random Seed. `createRandom(seed)` returns one Mulberry32 stream with `nextFloat()`, inclusive `nextInt(min, max)`, half-open `range(min, max)`, `pick(items)` and `shuffle(items)`. The shuffle returns a copy.
 - `timestep.ts` provides `createStepper(step)`. Pass the returned function the elapsed **seconds** each frame. It clamps each frame to 250 ms, calls `step(1 / 60)` for each whole tick and carries the remainder. `stepsPerSecond` is that tick rate, 60, for a Genre Slice that counts its own durations in ticks.
 - `canvas.ts` provides `sizeCanvas(canvas, width, height)`. Call it on resize with CSS pixel dimensions. Draw with the returned 2D context in CSS pixels.
-- The HUD mounts `audio.ts` once and exposes `hud.playTone(frequency, seconds, type)` after a user gesture. Pages without the HUD can call `mountAudio(container)` directly.
+- The HUD mounts `audio.ts` once and exposes `hud.playTone(frequency, seconds, type, pan)` after a user gesture. The optional stereo pan runs from −1 (left) to 1 (right) and defaults to center. Pages without the HUD can call `mountAudio(container)` directly.
 - `share.ts` provides `formatShareCard({ title, seed, metrics, url })` for metric lines and an absolute game URL. `mountShareCard(container, card)` takes the same data and adds clipboard, manual copy and WhatsApp controls.
 - `touch.ts` provides `touchOnly()`, true on a phone or tablet with no mouse or trackpad. A Laptop + Mouse Genre Slice calls `mountLaptopNotice(container, { slug, title })` in that case to show its cover art, the laptop-required sentence and a Back to Catalog link, and hides its own game UI.
 
@@ -38,6 +38,10 @@ hud.mountReplayControls(result);
 
 Call `result.showModal()` at the end of a Run. The dialog and the HUD share the same Seed. For a page without a result dialog, use `mountHud(document.body, startRun)` alone.
 
+### Deep Vein
+
+For a new weapon using the existing firing rules, add one entry to `weapons` in `src/deep-vein/rules.ts` and its model in `effects.ts`. Table order determines the starting weapon and wheel order. The first ten weapons also get number keys, from 1 to 0. Later weapons stay on the wheel only, because the keyboard has no more number keys. For a new enemy using the existing melee, acid or charge attacks, add one entry to `bodies` and its model in `swarm-view.ts`, using one of the existing model shapes. The Director repeats the wave in order of `waveSlots`. The Runner takes slots 0 and 2, so it appears twice in the four-enemy wave.
+
 ### Breach Line
 
 `src/breach-line/encounter.ts` simulates one Encounter: `createEncounter(seed, carried)` deals a board, and `moveUnit`, `useAbility`, `undoMove` and `endTurn` each return a new Encounter with the `events` that command caused. Nothing rolls dice after the deal, so a preview is the command itself run on the current Encounter and drawn without being kept. `forecastIntents(encounter)` runs the swarm's Intents in End Turn order for the Intent arrows, so the board shows exactly what End Turn will do.
@@ -47,6 +51,14 @@ Call `result.showModal()` at the end of a Run. The dialog and the HUD share the 
 `perks.ts` is the Perk table. A Perk is one row with a `bonus` to a stat the Encounter reads through `bonusOf`, so adding a Perk needs no change to `encounter.ts` unless it touches a new stat. `describe.ts` turns events, tiles and the scorecard into the status line, the board callout and the Share Card's metric lines (`shareMetrics`). `cues.ts` picks the one tone a command sounds. `board-view.ts` draws a board at a moment in time: pass it `null` for the time and it draws every animation at rest, which is what `prefers-reduced-motion` gets. Terms are in `src/breach-line/GLOSSARY.md`.
 
 Breach Line is turn-based, so its simulation steps once per command instead of on the fixed `1/60` timestep, as ADR 0002 allows for turn-based slices. Spec #36 asks for that: "Pure fixed-state turn engine decoupled from Canvas rendering". The simulation stays pure and apart from the renderer, and all chance comes from the Seed.
+
+### Crown & Frontier
+
+Crown & Frontier uses 2D Canvas at `/crown-and-frontier/?seed=frontier-alpha` (`Laptop + Mouse`). Drag to box-select (`setPointerCapture`), right-click to move, gather or focus-fire (`contextmenu` suppressed, never requiring `Shift+Right-Click`), press `A` + click to Attack-Move or `M` + click to Move, assign control groups `1–3` with `Shift+1..3` or `Alt+1..3` (leaving `Ctrl+1..3` and `Cmd+1..9` to the browser), build with `B`/`N` and queue units with `Q/W/E/R` without moving the camera. Raze the rival Keep or hold at least 2 of the 3 central Sacred Shrines uncontested for 90 cumulative seconds to win.
+
+Player and AI build options differ by design. The player uses a tight three-building loop: the starting Keep, plus Barracks (`B`, Spearmen) and Range-Stable (`N`, Archers and Riders) built on pre-placed footprints. The AI opponent alone constructs one Signature Building tied to its seeded AI Tendency - Forward Barracks (Rush), Field Mill (`econDepot`, Boom, an expansion Food drop-off) or War Forge (`forge`, Tech, which researches the Steel Upgrade for +20% combat damage and +15% combat HP). Because the single-screen map has no fog of war and the HUD never names the AI Tendency mid-Run, these AI-only structures act as readable on-map scouting tells that let the player read and counter the rival's strategy without adding three more buttons to the player's command bar.
+
+The pure fixed-timestep (`1/60`) simulation is split across `rules.ts`, `map.ts`, `ai.ts`, `shrines.ts`, `units.ts` and `simulation.ts`. Canvas drawing is orchestrated by `renderer.ts` with `camera.ts`, `render-primitives.ts`, `render-shrines.ts`, `render-buildings.ts`, `render-units.ts` and `render-overlay.ts`, paired with `input.ts`, `audio.ts` and `main.ts`. Terms are in `src/crown-and-frontier/GLOSSARY.md`.
 
 ## Round 1
 

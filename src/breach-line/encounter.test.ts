@@ -633,17 +633,15 @@ test("the swarm closes on what it can hurt and shows its Intent", () => {
   expect(skitter.events).toEqual([{ type: "hit", at: at(6, 4), target: "Marksman", amount: 2, cause: "attack" }]);
 });
 
-test("the swarm never aims an Intent at its own side", () => {
-  for (const seed of seeds) {
-    let encounter = createEncounter(seed);
-    for (let turn = 1; turn < 3 && !encounter.outcome; turn++) {
-      const targets = forecastIntents(encounter).flatMap(intent => intent.events)
-        .map(event => event.type === "hit" ? event.target : "");
-      expect(targets).not.toContain("Skitter");
-      expect(targets).not.toContain("Ram");
-      expect(targets).not.toContain("Spitter");
-      encounter = endTurn(encounter);
-    }
+test.each(seeds)("Seed %s: the swarm never aims an Intent at its own side", seed => {
+  let encounter = createEncounter(seed);
+  for (let turn = 1; turn < 3 && !encounter.outcome; turn++) {
+    const targets = forecastIntents(encounter).flatMap(intent => intent.events)
+      .map(event => event.type === "hit" ? event.target : "");
+    expect(targets).not.toContain("Skitter");
+    expect(targets).not.toContain("Ram");
+    expect(targets).not.toContain("Spitter");
+    encounter = endTurn(encounter);
   }
 });
 

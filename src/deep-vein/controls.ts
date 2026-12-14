@@ -1,4 +1,5 @@
 import type { Input } from "./run";
+import { weaponOrder } from "./rules";
 
 export const graphicsInterrupted = "Graphics interrupted. Waiting for WebGL to recover…";
 
@@ -19,9 +20,12 @@ export function controls(canvas: HTMLCanvasElement, onPlay: (playing: boolean) =
   const held = new Set<string>();
   let pending: Input = {};
 
+  const slots = "1234567890".slice(0, weaponOrder.length).split("");
+  document.querySelector("#weapon-keys")!.textContent = slots.join(" / ");
+  const shortcuts = new Map(slots.map((digit, i) => [`Digit${digit}`, weaponOrder[i]]));
   function selectWeapon(code: string) {
-    if (code === "Digit1") pending.weapon = "carbine";
-    if (code === "Digit2") pending.weapon = "scattergun";
+    const weapon = shortcuts.get(code);
+    if (weapon) pending.weapon = weapon;
   }
 
   function refresh() {
