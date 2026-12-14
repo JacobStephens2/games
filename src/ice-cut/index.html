@@ -18,8 +18,8 @@
           <div><dt>Score</dt><dd id="score">0</dd></div>
           <div class="progress">
             <dt>Cleared</dt>
-            <dd><span id="cleared">0%</span> / 80%</dd>
-            <dd><progress aria-label="Ice cleared" value="0" max="80"></progress></dd>
+            <dd><span id="cleared">0%</span> / <span id="goal"></span></dd>
+            <dd><progress aria-label="Ice cleared" value="0"></progress></dd>
           </div>
         </dl>
         <p id="active" hidden></p>
@@ -30,7 +30,7 @@
       </div>
       <section class="guide board" aria-label="Field guide">
         <h2>Field guide</h2>
-        <p id="rules">Cut off the smaller Chunk. Clear 80% to win.</p>
+        <p id="rules"></p>
         <div>
           <img src="./gold.svg" alt="" id="gold">
           <p><strong>Golden Fish</strong>Trap for points.</p>

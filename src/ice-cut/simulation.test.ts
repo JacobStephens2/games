@@ -147,3 +147,82 @@ test("a Pike turning between samples can break a cut missed by both endpoints", 
   ]);
   expect(hit).toMatchObject({ lives: 2, cleared: 0, crack: null });
 });
+
+test("a release crossing a snow bank finishes at the first exit", () => {
+  const notch = advanceRun(createRun("first snow"), dt, [
+    { type: "start", x: 40, y: -1 },
+    { type: "move", x: 40, y: 20 },
+    { type: "move", x: 60, y: 20 },
+    { type: "release", x: 60, y: -1 },
+  ]);
+  expect(notch.cleared).toBe(4);
+  const finish = advanceRun(notch, dt, [
+    { type: "start", x: -1, y: 10 },
+    { type: "release", x: 80, y: 10 },
+  ]);
+  expect(finish.cleared).toBe(8);
+});
+
+test("the final segment can hit a Pike before lifting on ice", () => {
+  const pond = createRun("first snow");
+  const { y } = pond.predators[0];
+  const hit = advanceRun(pond, dt, [
+    { type: "start", x: -1, y },
+    { type: "release", x: 95, y },
+  ]);
+  expect(hit).toMatchObject({ lives: 2, notice: "broken" });
+});
+
+test("coalesced samples cannot advance more than one clamped frame", () => {
+  const idle = createRunClock("first snow", 0);
+  const drag = createRunClock("first snow", 0);
+  drag(0, { type: "start", x: -3, y: 10 });
+  for (let t = 100; t < 1000; t += 100) {
+    drag(t, { type: "move", x: -3, y: 10 + t / 100 });
+  }
+  const reference = idle(1000);
+  expect(reference.tick).toBe(15);
+  expect(drag(1000).tick).toBe(reference.tick);
+});
+
+test("a coalesced move uses its sample time across refresh rates", () => {
+  function play(hz: number) {
+    const advance = createRunClock("first snow", 0);
+    const p = createRun("first snow").predators[0];
+    const x = p.x + p.direction * (1.8 + 11.5 * p.speed / 60);
+    let i = 1;
+    function frames(end: number) {
+      while (1000 * i / hz < end) advance(1000 * i++ / hz);
+    }
+    frames(5);
+    advance(5, { type: "start", x, y: -5 });
+    frames(126);
+    advance(126, { type: "move", x, y: 46 });
+    frames(170);
+    advance(170, { type: "move", x: 3, y: 46 });
+    frames(186);
+    advance(182, { type: "move", x: -5, y: 46 });
+    frames(188);
+    advance(188, { type: "release", x: -5, y: 46 });
+    frames(216);
+    return advance(216).lives;
+  }
+  expect(play(144)).toBe(3);
+  expect(play(60)).toBe(3);
+});
+
+test("first snow contact completes a sparse release", () => {
+  const notch = advanceRun(createRun("first snow"), dt, [
+    { type: "start", x: 40, y: -5 },
+    { type: "move", x: 40, y: 20 },
+    { type: "move", x: 60, y: 20 },
+    { type: "release", x: 60, y: -5 },
+  ]);
+  expect(notch.cleared).toBe(4);
+  const finish = (type: "release" | "move") => advanceRun(notch, dt, [
+    { type: "start", x: -5, y: 10 },
+    { type, x: 80, y: 10 },
+  ]);
+  expect(finish("move").cleared).toBe(8);
+  expect(finish("release").cleared).toBe(8);
+});

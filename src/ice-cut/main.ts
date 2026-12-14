@@ -29,6 +29,10 @@ const notices = {
 };
 let advance: ReturnType<typeof createRunClock>;
 
+document.querySelector("#goal")!.textContent = `${clearGoal}%`;
+document.querySelector("progress")!.max = clearGoal;
+document.querySelector("#rules")!.textContent = `Clear ${clearGoal}% of each Pond. Finish all ${pondCount} to win.`;
+
 for (const perk of perks) {
   const button = document.createElement("button");
   const name = document.createElement("strong");

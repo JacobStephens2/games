@@ -1,24 +1,46 @@
-import { createStepper } from "../kit/timestep";
+import { createStepper, maxFrameSeconds, stepsPerSecond } from "../kit/timestep";
 import { advanceRun, createRun, type Input, type Run } from "./simulation";
 
-// Drain elapsed ticks before enqueuing each sample. Otherwise a long frame
-// can apply an entire drag before the predator has even reached its start.
 export function createRunClock(seed: string, start: number, onStep?: (before: Run, after: Run) => void) {
-  let run = createRun(seed);
-  let last = start;
-  const pending: Input[] = [];
+  const samples: { time: number; input: Input }[] = [];
+  let lastFrame = start;
+  let epoch = start;
+  let ticks = 0;
+  let tickEnd = start;
+  let inputs: Input[] = [];
+  let before = createRun(seed);
+  let run = before;
+
+  function collectInputs() {
+    while (samples.length && samples[0].time < tickEnd) inputs.push(samples.shift()!.input);
+  }
+
   const step = createStepper(dt => {
-    const before = run;
-    run = advanceRun(run, dt, pending);
-    pending.length = 0;
-    if (before !== run) onStep?.(before, run);
-  });
-  return (now: number, input?: Input) => {
-    if (now > last) {
-      step((now - last) / 1000);
-      last = now;
+    // Keep the most recent tick reversible for one tick. A coalesced sample
+    // can predate the last animation frame. Publish audio and UI only once.
+    if (ticks && samples.length && samples[0].time < tickEnd) {
+      collectInputs();
+      run = advanceRun(before, dt, inputs);
     }
-    if (input) pending.push(input);
+    if (before !== run) onStep?.(before, run);
+    before = run;
+    tickEnd = epoch + ++ticks * 1000 / stepsPerSecond;
+    inputs = [];
+    collectInputs();
+    run = advanceRun(before, dt, inputs);
+  });
+
+  return (now: number, input?: Input) => {
+    if (input) {
+      samples.push({ time: now, input });
+    } else if (now > lastFrame) {
+      // Only a frame spends the stepper's 250 ms budget. Skip the excess
+      // wall time in the input timeline as well as in the simulation.
+      const elapsed = now - lastFrame;
+      epoch += Math.max(0, elapsed - maxFrameSeconds * 1000);
+      step(elapsed / 1000);
+      lastFrame = now;
+    }
     return run;
   };
 }

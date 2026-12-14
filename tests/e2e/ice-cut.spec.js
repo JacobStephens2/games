@@ -140,3 +140,8 @@ test("Golden Fish and broken Cracks sound after activation, then Game Over offer
   await expectFreshSeed(page, "first snow");
   await expect(page.locator("#lives")).toHaveText("3");
 });
+
+test("the field guide explains the goal per Pond", async ({ page, origin }) => {
+  await page.goto(origin + route);
+  await expect(page.locator("#rules")).toContainText(/80%.*(?:each|every|per|all three).*Pond/i);
+});

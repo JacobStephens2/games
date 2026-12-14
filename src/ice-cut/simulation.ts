@@ -121,7 +121,6 @@ function cut(run: Run, input: Drag): Run {
   }
   if (!crack) return run;
   const [span] = iceSpans(ice, crack.cursor, cursor);
-  if (input.type === "release" && insideIce(ice, cursor)) return cancel(run);
   if (!span || samePoint(crack.cursor, cursor)) {
     if (input.type === "release") return cancel(run);
     return { ...run, crack: { ...crack, cursor } };
@@ -133,6 +132,7 @@ function cut(run: Run, input: Drag): Run {
   if (run.predators.some(fish => hitsCrack(fish, points.at(-1)!, tip))) return breakCrack(run);
   const path = [...points, tip];
   if (exit < 1 || !insideIce(ice, cursor)) return capture(run, path);
+  if (input.type === "release") return cancel(run);
   return { ...run, crack: { cursor, points: path }, notice: "drawing" };
 }
 
