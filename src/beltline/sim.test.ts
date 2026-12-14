@@ -1,8 +1,9 @@
 import { expect, test } from "vitest";
 import { stepsPerSecond } from "../kit/timestep";
 import {
-  boosted, buildingAt, congestion, type Contract, contracts, createRun, currentContract, demolish, dirs, type GameMap,
-  generateMap, isObstacle, paintBelt, place, rotate, type Run, scorecard, setRecipe, step, ticksLeft, type Vein, veinAt,
+  boosted, buildingAt, type BuildingKind, congestion, type Contract, contracts, createRun, currentContract, demolish,
+  type Dir, dirs, type GameMap, generateMap, isObstacle, paintBelt, place, type RecipeId, rotate, type Run, scorecard,
+  setRecipe, step, ticksLeft, type Vein, veinAt,
 } from "./sim";
 
 // A hand-laid strip: the Hub's west face is at x = 8 on rows 1 and 2.
@@ -327,6 +328,8 @@ test.each(["first snow", "2026-12-14", "ember", "quartz"])("the Seed %j scatters
   }
 });
 
+const sum = (numbers: number[]) => numbers.reduce((total, number) => total + number, 0);
+
 test("the shipped Contracts ask for Iron Plates, then Copper Wire and Circuits, then Power Cores", () => {
   expect(contracts.map(contract => contract.title)).toEqual(["Contract 1", "Contract 2", "Contract 3"]);
   expect(contracts.map(contract => Object.keys(contract.quotas))).toEqual([
@@ -334,33 +337,39 @@ test("the shipped Contracts ask for Iron Plates, then Copper Wire and Circuits, 
   ]);
 });
 
-// Enough of every ore, left unmined, that the later Contracts stay within reach.
+test("the shipped Contracts' deadlines add up to exactly 8:00", () => {
+  // A Run that uses every second of every Contract still ends inside the 5-8 minute target.
+  expect(sum(contracts.map(contract => contract.seconds))).toBe(8 * 60);
+});
+
+// Enough of every ore, left unmined, that every shipped Contract stays within reach:
+// between them they need 126 Iron Ore, 108 Copper Ore and 36 Coal.
 const reserves: Vein[] = [
-  { x: 0, y: 3, ore: "iron-ore", amount: 60 },
-  { x: 1, y: 3, ore: "copper-ore", amount: 40 },
+  { x: 0, y: 3, ore: "iron-ore", amount: 130 },
+  { x: 1, y: 3, ore: "copper-ore", amount: 110 },
   { x: 2, y: 3, ore: "coal", amount: 40 },
 ];
 
-test("delivering 24 Iron Plates clears Contract 1 and starts Contract 2 with a fresh count and deadline", () => {
-  const run = createRun(mapWith([{ x: 0, y: 1, ore: "iron-ore", amount: 30 }, ...reserves]));
+test("delivering 72 Iron Plates clears Contract 1 and starts Contract 2 with a fresh count and deadline", () => {
+  const run = createRun(mapWith([{ x: 0, y: 1, ore: "iron-ore", amount: 78 }, ...reserves]));
   place(run, "extractor", { x: 0, y: 1 }, "east");
   place(run, "processor", { x: 1, y: 1 }, "east");
   for (let x = 2; x < 8; x++) place(run, "belt", { x, y: 1 }, "east");
 
-  // One Processor crafts a plate every 1.5 s, so 24 plates take a little over 36 s.
-  advance(run, 30);
+  // One Processor crafts a plate every 1.5 s, so 72 plates take a little over 108 s.
+  advance(run, 105);
   expect(currentContract(run).title).toBe("Contract 1");
-  expect(run.counted["iron-plate"]).toBeLessThan(24);
+  expect(run.counted["iron-plate"]).toBeLessThan(72);
 
   advance(run, 10);
   expect(run.status).toBe("running");
   expect(currentContract(run).title).toBe("Contract 2");
-  expect(run.contractStart / stepsPerSecond).toBeGreaterThan(36);
-  expect(run.contractStart / stepsPerSecond).toBeLessThan(40);
+  expect(run.contractStart / stepsPerSecond).toBeGreaterThan(108);
+  expect(run.contractStart / stepsPerSecond).toBeLessThan(112);
   // Contract 2 has no use for Iron Plates, so the Hub takes the rest without counting them.
   expect(run.counted).toEqual({});
   advance(run, 30);
-  expect(run.delivered).toEqual({ "iron-plate": 30 });
+  expect(run.delivered).toEqual({ "iron-plate": 78 });
   expect(run.counted).toEqual({});
 });
 
@@ -515,13 +524,22 @@ test("a Run whose veins cannot cover a later Contract is exhausted before the ea
   expect([run.status, run.contractIndex]).toEqual(["exhausted", 0]);
 });
 
-test.each(["first snow", "2026-12-14", "ember", "quartz"])("the Seed %j lays at least twice the ore the shipped Contracts need", seed => {
-  // 24 plates, 12 wire, 6 Circuits and 6 Power Cores come to 42 Iron Ore, 36 Copper Ore and 12 Coal.
+// 72 plates, 36 wire, 18 Circuits and 18 Power Cores come to 126 Iron Ore, 108 Copper Ore and 36 Coal.
+function expectTwiceTheOreTheContractsNeed(seed: string) {
   const laid = { "iron-ore": 0, "copper-ore": 0, coal: 0 };
   for (const vein of generateMap(seed).veins) laid[vein.ore] += vein.amount;
-  expect(laid["iron-ore"]).toBeGreaterThanOrEqual(84);
-  expect(laid["copper-ore"]).toBeGreaterThanOrEqual(72);
-  expect(laid.coal).toBeGreaterThanOrEqual(24);
+  expect(laid["iron-ore"], seed).toBeGreaterThanOrEqual(252);
+  expect(laid["copper-ore"], seed).toBeGreaterThanOrEqual(216);
+  expect(laid.coal, seed).toBeGreaterThanOrEqual(72);
+}
+
+test.each(["first snow", "2026-12-14", "ember", "quartz"])("the Seed %j lays at least twice the ore the shipped Contracts need", seed => {
+  expectTwiceTheOreTheContractsNeed(seed);
+});
+
+test("each of 400 generated Seeds lays at least twice the ore the shipped Contracts need", () => {
+  // Copper Ore has one cluster to Iron Ore's two, so it is the ore that sits closest to its floor.
+  for (let i = 0; i < 400; i++) expectTwiceTheOreTheContractsNeed(`sweep ${i}`);
 });
 
 test("the scorecard reports the share of the Seed's ore still in the veins", () => {
@@ -662,62 +680,146 @@ test("the Hub notes its latest delivery and whether it was wasted on a Contract 
   expect(run.lastDelivery).toEqual({ tick: 165, wasted: false });
 });
 
-test("a factory rebuilt for each shipped Contract on the Seed \"first snow\" clears all three for a Victory", () => {
+type Spot = [x: number, y: number];
+
+/**
+ * Plays the reference factory for the shipped Contracts on the Seed "first snow". Each Contract's build lands in
+ * one instant, the moment that Contract begins, so the time a Contract takes is its production time alone.
+ * tests/e2e/beltline.spec.js builds the same factory through the UI.
+ */
+function playReferenceFactory() {
   const run = createRun(generateMap("first snow"));
-  const untilContract = (index: number) => {
-    while (run.status === "running" && run.contractIndex < index) step(run);
-    expect([run.status, run.contractIndex]).toEqual(["running", index]);
+  /**
+   * Build actions spent on each Contract: one for every building placed, quarter turn of a placed building,
+   * building demolished and Belt drag, however many corners the drag turns.
+   */
+  const actions = contracts.map(() => 0);
+  /** The tick each Contract cleared. */
+  const clearedAt: number[] = [];
+  const act = () => actions[run.contractIndex]++;
+  const tile = ([x, y]: Spot) => ({ x, y });
+  const put = (kind: BuildingKind, spot: Spot, dir: Dir, recipe?: RecipeId) => {
+    expect(place(run, kind, tile(spot), dir, recipe)).toBe(true);
+    act();
+  };
+  const turn = (spot: Spot, quarterTurns: number) => {
+    for (let i = 0; i < quarterTurns; i++) {
+      expect(rotate(run, tile(spot))).toBe(true);
+      act();
+    }
+  };
+  const demolishAt = (...spots: Spot[]) => {
+    for (const spot of spots) {
+      expect(demolish(run, tile(spot))).toBe(true);
+      act();
+    }
+  };
+  const drag = (...corners: Spot[]) => {
+    for (let i = 1; i < corners.length; i++) paintBelt(run, tile(corners[i - 1]), tile(corners[i]));
+    act();
+  };
+  /** Runs the factory until the current Contract clears or the Run is lost. */
+  const produce = () => {
+    const contract = run.contractIndex;
+    while (run.status === "running" && run.contractIndex === contract) step(run);
+    clearedAt.push(run.tick);
   };
 
   // Contract 1: two Iron Ore lines, each through its own Iron Plate Processor on the Hub's east face.
-  place(run, "extractor", { x: 14, y: 5 }, "south");
-  place(run, "extractor", { x: 15, y: 5 }, "south");
-  place(run, "processor", { x: 13, y: 7 }, "west");
-  place(run, "processor", { x: 13, y: 8 }, "west");
-  paintBelt(run, { x: 14, y: 6 }, { x: 14, y: 7 });
-  paintBelt(run, { x: 14, y: 7 }, { x: 13, y: 7 });
-  paintBelt(run, { x: 15, y: 6 }, { x: 15, y: 8 });
-  paintBelt(run, { x: 15, y: 8 }, { x: 13, y: 8 });
-  untilContract(1);
+  put("extractor", [14, 5], "south");
+  put("extractor", [15, 5], "south");
+  put("processor", [13, 7], "west");
+  put("processor", [13, 8], "west");
+  drag([14, 6], [14, 7], [13, 7]);
+  drag([15, 6], [15, 8], [13, 8]);
+  produce();
 
   // Contract 2: both ore lines now feed the lower Processor, which turns south into a Splitter.
-  // The Splitter hands plates to a Circuit Processor and to the Belt under the Hub, which also
-  // carries the Circuits and a second Copper Wire line in.
-  for (let turn = 0; turn < 3; turn++) rotate(run, { x: 14, y: 7 });
-  for (let turn = 0; turn < 3; turn++) rotate(run, { x: 13, y: 8 });
-  place(run, "splitter", { x: 13, y: 9 }, "south");
-  place(run, "processor", { x: 13, y: 10 }, "west", "circuit");
-  paintBelt(run, { x: 12, y: 10 }, { x: 12, y: 8 });
-  place(run, "processor", { x: 14, y: 10 }, "west", "copper-wire");
-  place(run, "extractor", { x: 14, y: 13 }, "north");
-  paintBelt(run, { x: 14, y: 12 }, { x: 14, y: 10 });
-  place(run, "processor", { x: 11, y: 9 }, "east", "copper-wire");
-  place(run, "extractor", { x: 15, y: 13 }, "south");
-  paintBelt(run, { x: 15, y: 14 }, { x: 11, y: 14 });
-  paintBelt(run, { x: 11, y: 14 }, { x: 11, y: 9 });
-  untilContract(2);
+  // The Splitter hands plates to a Circuit Processor and to the Belt under the Hub, which also carries
+  // the Circuits in. One Copper Wire line feeds the Circuit Processor and a second runs straight into the Hub.
+  turn([14, 7], 3);
+  turn([13, 8], 3);
+  put("splitter", [13, 9], "south");
+  put("processor", [13, 10], "west", "circuit");
+  drag([12, 10], [12, 8]);
+  put("processor", [14, 10], "west", "copper-wire");
+  put("extractor", [14, 13], "north");
+  drag([14, 12], [14, 10]);
+  put("processor", [11, 9], "north", "copper-wire");
+  put("extractor", [15, 13], "south");
+  drag([15, 14], [11, 14], [11, 9]);
+  produce();
 
-  // Contract 3: a Power Core Processor replaces the Belt under the Hub. It keeps the Circuits and
-  // plates that Belt was carrying, and Coal takes over the side the second wire line came in by.
-  for (let y = 9; y <= 14; y++) demolish(run, { x: 11, y });
-  for (let x = 12; x <= 15; x++) demolish(run, { x, y: 14 });
-  demolish(run, { x: 15, y: 13 });
-  demolish(run, { x: 12, y: 9 });
-  place(run, "processor", { x: 12, y: 9 }, "north", "power-core");
-  place(run, "extractor", { x: 5, y: 13 }, "north");
-  paintBelt(run, { x: 5, y: 12 }, { x: 5, y: 9 });
-  paintBelt(run, { x: 5, y: 9 }, { x: 12, y: 9 });
-  while (run.status === "running") step(run);
+  // Contract 3 builds a line of its own for each thing a Power Core takes, and each opens a fresh Ore Vein.
+  // The Power Core Processor replaces the Copper Wire Processor under the Hub, and a new Circuit Processor
+  // beside it takes over the Belt that carried Circuits in. A Belt in the Splitter's place brings it plates.
+  demolishAt([11, 9]);
+  put("processor", [11, 9], "north", "power-core");
+  demolishAt([12, 9]);
+  put("processor", [12, 9], "west", "circuit");
+  demolishAt([13, 9]);
+  put("belt", [13, 9], "west");
+  // Copper Wire: the old Circuit Processor and its wire line come out, and a new line runs in along their row.
+  demolishAt([13, 10], [12, 10], [14, 10], [14, 11]);
+  put("extractor", [17, 13], "north");
+  put("processor", [17, 12], "north", "copper-wire");
+  drag([17, 11], [17, 10], [12, 10], [12, 9]);
+  // Iron Ore for the Circuits' plates joins the Belt the first two veins feed, which are all but spent.
+  put("extractor", [15, 4], "east");
+  drag([16, 4], [16, 8], [15, 8]);
+  // Coal comes up from the south-west along the end of the Belt that brought Copper Ore to the Hub.
+  demolishAt([11, 10], [11, 11]);
+  put("extractor", [5, 13], "north");
+  drag([5, 12], [5, 10], [11, 10], [11, 9]);
+  // Iron Plates for the Power Cores come in from the north-west.
+  put("extractor", [3, 5], "south");
+  put("processor", [3, 6], "south");
+  drag([3, 7], [3, 9], [11, 9]);
+  produce();
 
+  /** Seconds from each Contract's finished build to the delivery that cleared it. */
+  const production = clearedAt.map((tick, i) => (tick - (clearedAt[i - 1] ?? 0)) / stepsPerSecond);
+  return { run, actions, clearedAt, production };
+}
+
+test("the reference factory on the Seed \"first snow\" clears every shipped Contract on throughput, inside its deadline", () => {
+  const { run, actions, clearedAt, production } = playReferenceFactory();
   expect(run.status).toBe("victory");
-  expect(run.counted).toEqual({ "power-core": 6 });
+  expect(run.counted).toEqual({ "power-core": 18 });
+  expect(clearedAt).toHaveLength(3);
+  // The pacing model: with two lines a stage, a Contract takes about 50-60 s of production. Throughput, not
+  // building speed, decides the Run, so no Contract clears inside 40 s of its build being done.
+  for (const seconds of production) {
+    expect(seconds).toBeGreaterThanOrEqual(40);
+    expect(seconds).toBeLessThanOrEqual(65);
+  }
+  // Between 2:30 and 4:00 of production in all.
+  expect(sum(production)).toBeGreaterThanOrEqual(150);
+  expect(sum(production)).toBeLessThanOrEqual(240);
+  // A build a player could make: no more than 60 actions across the Run.
+  expect(sum(actions)).toBeLessThanOrEqual(60);
+
   const { cleared, seconds, oreLeft } = scorecard(run);
   expect(cleared).toBe(3);
-  // Built with no pauses, the whole Run fits well inside Contract 1's 150 s alone.
-  expect(seconds).toBeGreaterThan(45);
-  expect(seconds).toBeLessThan(150);
-  expect(oreLeft).toBeGreaterThan(0.8);
-  expect(oreLeft).toBeLessThan(1);
+  // Built in no time at all, the Run lasts as long as its production: 56 s, 55.25 s and 60.75 s.
+  expect(seconds).toBe(172);
+  expect(oreLeft).toBeGreaterThan(0.7);
+  expect(oreLeft).toBeLessThan(0.8);
+  // The factory sustains its last stage: every Ore Vein that Contract 3 opened still holds ore at Victory.
+  for (const [x, y] of [[17, 13], [15, 4], [5, 13], [3, 5]]) expect(veinAt(run, { x, y })!.amount).toBeGreaterThan(0);
+});
+
+test("a novice who spends three seconds on each build action finishes the reference factory's Run in five to eight minutes", () => {
+  // The novice model of issue #74: a player places one building or drags one Belt line every 3 s or so, and a
+  // Contract's production starts once its build is done. A practised player builds faster and finishes sooner.
+  const secondsPerAction = 3;
+  const { actions, production } = playReferenceFactory();
+  const building = actions.map(count => count * secondsPerAction);
+  // Building eats into each Contract's deadline, and the novice still makes all three.
+  contracts.forEach((contract, i) => expect(building[i] + production[i]).toBeLessThanOrEqual(contract.seconds));
+  const runSeconds = sum(building) + sum(production);
+  expect(runSeconds).toBeGreaterThanOrEqual(5 * 60);
+  expect(runSeconds).toBeLessThanOrEqual(8 * 60);
 });
 
 test("a Processor's finished Item and the craft behind it both count toward what the Contract can still get", () => {

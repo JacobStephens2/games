@@ -19,7 +19,7 @@ const buildingNames: Record<BuildingKind, string> = {
   processor: "Processor",
   beacon: "Overclock Beacon",
 };
-/** Each Item's name, and how a count of it reads, such as "24 Iron Plates" or "12 Copper Wire". */
+/** Each Item's name, and how a count of it reads, such as "72 Iron Plates" or "36 Copper Wire". */
 const itemNames: Record<Item, { one: string; many: string }> = {
   "iron-ore": { one: "Iron Ore", many: "Iron Ore" },
   "copper-ore": { one: "Copper Ore", many: "Copper Ore" },
