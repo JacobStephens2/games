@@ -37,5 +37,5 @@ The enemy commander's 240 HP northern stronghold at lane position `1` where riva
 _Avoid_: Castle, citadel, fortress, enemy base
 
 **Commander Tendency**:
-One of three deterministic AI strategies selected by the **Seed**—**Rush** (early **Skirmisher** flood), **Boom** (two opening **Mills** into heavy **Vanguards**), or **Turtle** (opening **Fortify** and **Vanguard** defense)—forming a Rush > Boom > Turtle > Rush counter cycle and revealed on the end-of-**Run** scorecard.
+One of three deterministic AI strategies selected by the **Seed** - **Rush** (early **Skirmisher** flood), **Boom** (two opening **Mills** into heavy **Vanguards**), or **Turtle** (opening **Fortify** and **Vanguard** defense) - forming a Rush > Boom > Turtle > Rush counter cycle and revealed on the end-of-**Run** scorecard.
 _Avoid_: Difficulty, AI mode, personality, script

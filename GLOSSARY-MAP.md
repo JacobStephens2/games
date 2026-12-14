@@ -11,7 +11,7 @@
 - [Rift Blade](./src/rift-blade/GLOSSARY.md): Seven **Arena Rounds**, the **Dash-Slice** and the **Relics** that stack across a **Run**.
 - [Supply Line](./src/supply-line/GLOSSARY.md): Vertical 60Hz micro-RTS **Genre Slice** built around **Supply**, **Mills**, **Skirmishers**, armored **Vanguards**, **Fortify** barricades, **Milepost Flags**, **Base**, and **Keep**
 
-*(As Sunset Claim and Ice Cut graduate into full **Genre Slices**—and as Order Ledger moves under `src/`—each adds or relocates its own context `GLOSSARY.md` under its slice directory.)*
+*(As Sunset Claim and Ice Cut graduate into full **Genre Slices** - and as Order Ledger moves under `src/` - each adds or relocates its own context `GLOSSARY.md` under its slice directory.)*
 
 ## Relationships
 
