@@ -132,10 +132,11 @@ export function controls(canvas: HTMLCanvasElement, onPlay: (playing: boolean) =
   document.addEventListener("mouseup", event => {
     if (event.button === 0) held.delete("Fire");
   });
+  const startsGesture = wheelGestures();
   document.addEventListener("wheel", event => {
     if (!playing || !event.deltaY) return;
     event.preventDefault();
-    pending.swapWeapon = true;
+    if (startsGesture(event.timeStamp)) pending.swapWeapon = true;
   }, { passive: false });
 
   function read(): Input {
@@ -151,4 +152,17 @@ export function controls(canvas: HTMLCanvasElement, onPlay: (playing: boolean) =
     };
   }
   return { read, reset, pause };
+}
+
+/**
+ * One scroll gesture swaps weapons once. A trackpad sends a burst of wheel events, so a
+ * wheel event starts a new gesture only after a pause since the previous wheel event.
+ */
+export function wheelGestures(pauseMs = 200) {
+  let last = -Infinity;
+  return (timeStamp: number) => {
+    const starts = timeStamp - last > pauseMs;
+    last = timeStamp;
+    return starts;
+  };
 }
