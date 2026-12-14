@@ -6,7 +6,7 @@ import {
   type ViewportTransform,
   zoomCameraAt,
 } from "./camera";
-import { type MarqueeBox, type RenderOverlay } from "./renderer";
+import { type MarqueeBox, type RenderOverlay } from "./render-overlay";
 import {
   BUILDING_STATS,
   type BuildableKind,
@@ -41,6 +41,7 @@ export type CursorMode = "normal" | "attackMove" | "move";
 export interface InputController {
   readonly overlay: RenderOverlay;
   getStatusMessage(): string;
+  getCursorMode(): CursorMode;
   setCursorMode(mode: CursorMode): void;
   triggerBuild(kind: BuildableKind): boolean;
   triggerQueue(kind: UnitKind): boolean;
@@ -76,9 +77,6 @@ export function mountInput(
     },
     get hoverWorld() {
       return hoverWorld;
-    },
-    get cursorMode() {
-      return cursorMode;
     },
   };
 
@@ -540,6 +538,7 @@ export function mountInput(
   return {
     overlay,
     getStatusMessage: () => statusMessage,
+    getCursorMode: () => cursorMode,
     setCursorMode,
     triggerBuild,
     triggerQueue,

@@ -344,7 +344,7 @@ export interface SacredShrine {
 }
 
 export interface VisualEffect {
-  kind: "move" | "attackMove" | "attackTarget" | "gather" | "slash" | "burst" | "alert";
+  kind: "move" | "attackMove" | "attackTarget" | "gather" | "slash" | "burst" | "techUpgrade" | "alert";
   x: number;
   y: number;
   age: number;
@@ -494,6 +494,11 @@ export function shrineDisplayState(shrine: SacredShrine): ShrineDisplayState {
   if (shrine.captureProgress > 0) return { kind: "capturing", side: "player" };
   if (shrine.captureProgress < 0) return { kind: "capturing", side: "rival" };
   return { kind: "neutral" };
+}
+
+export function maxHpForUnit(kind: UnitKind, upgradeTier = 0): number {
+  const base = UNIT_STATS[kind].maxHp;
+  return kind !== "villager" && upgradeTier > 0 ? Math.round(base * TECH_HP_MULTIPLIER) : base;
 }
 
 export function damageForMatchup(attacker: UnitKind, defender: UnitKind | null, upgradeTier = 0): number {
