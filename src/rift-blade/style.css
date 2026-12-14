@@ -1,0 +1,190 @@
+@import "@fontsource/jersey-10/latin-400.css";
+@import "@fontsource-variable/space-grotesk";
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  padding: 0 1rem 1rem;
+  background: #110e24 url("./sky.svg") center / 100% 100% no-repeat;
+  color: #fcf7ff;
+  font: 600 1rem "Space Grotesk Variable", system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+header, main { margin: auto; }
+header {
+  width: min(100%, 70rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(8px, 2vh, 24px) 0;
+}
+
+h1, h2 {
+  margin: 0;
+  font: 400 3.8rem/1 "Jersey 10", monospace;
+  text-transform: uppercase;
+  text-shadow: 0 4px #694497;
+  transform: skewX(-7deg);
+}
+
+h1 img { width: 0.94em; vertical-align: -0.07em; margin-right: 0.18em; }
+h1 span { color: #ff8fe0; text-shadow: 0 4px #973978; }
+
+header .run-hud {
+  position: static;
+  margin: 0;
+  background: #211933d9;
+  border-color: #50376e;
+}
+
+header .run-hud a, .run-hud label, dialog a { color: #d6bbff; }
+:is(header, dialog) button { background: #43315d; }
+body .run-actions .new-seed { background: #e6b5ff; }
+
+main { width: min(100%, 62rem, max(34rem, (100dvh - 228px) * 1.44)); }
+
+.stats, .stats div, .keys, .keys span, .touch {
+  display: flex;
+  align-items: center;
+}
+
+.stats {
+  font-size: 0.95rem;
+  gap: 1.6rem;
+  margin: 0 0.6rem 0.5rem;
+  color: #d8c9f6;
+  text-shadow: 0 2px 3px #100a22;
+}
+
+.stats div { gap: 0.45rem; }
+.stats div:first-child { margin-right: auto; }
+.stats svg, .stats img { width: 1.55em; color: #66efff; }
+.stats output { color: #fff; }
+.stats div:last-child output { min-width: 3em; }
+
+.stage {
+  position: relative;
+  background: url("./arena.svg") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 5px #120a24) drop-shadow(0 14px 18px #0e072680);
+}
+canvas { display: block; position: absolute; inset: 0; cursor: crosshair; }
+.keys { justify-content: center; gap: min(3vw, 2.5rem); margin-top: 1.1rem; font-size: 0.94rem; }
+.keys span { gap: 0.5rem; }
+.keys svg { width: 1.1rem; color: #d6bbff; }
+kbd {
+  padding: 0.18rem 0.48rem;
+  border: 1px solid #76568f;
+  border-radius: 0.35rem;
+  background: #342350;
+  box-shadow: 0 2px #684c86;
+  color: #f7edff;
+  font: 700 0.88rem "Space Grotesk Variable", system-ui, sans-serif;
+}
+
+#tip { text-align: center; font-size: 0.9rem; color: #c8b8da; margin: 1rem 0 0; }
+#tip span { color: #77f7fc; }
+.touch { display: none; }
+canvas, .touch, #pad, .touch button {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+dialog {
+  text-align: center;
+  border: 2px solid #9362b9;
+  color: inherit;
+  background: #241738;
+  border-radius: 1rem;
+  padding: 2rem;
+}
+dialog::backdrop { background: #0b031d99; }
+dialog .run-actions { justify-content: center; margin-top: 1rem; }
+dialog > a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 0.85rem; }
+
+@media (max-width: 58rem) {
+  header { flex-direction: column; gap: 0.65rem; margin-bottom: 0.7rem; }
+  h1 { font-size: 3rem; }
+  body { padding-inline: 0.4rem; }
+  main { width: min(100%, 46rem); }
+}
+
+@media (any-pointer: coarse), (max-width: 40rem) {
+  .keys { display: none; }
+  .touch {
+    display: flex;
+    height: clamp(140px, 24dvh, 210px);
+    gap: 0.7rem;
+    padding-right: 0.6rem;
+  }
+  #pad { flex: 1; height: 100%; position: relative; }
+  #stick, #stick i, .touch button { border-radius: 50%; }
+  #stick {
+    position: absolute;
+    left: 48%;
+    top: 50%;
+    translate: -50% -50%;
+    width: 110px;
+    height: 110px;
+    display: grid;
+    place-items: center;
+    background: #271a41e6;
+    border: 2px solid #8263af;
+    box-shadow: inset 0 0 0 6px #362753, 0 4px 0 #130b24;
+    pointer-events: none;
+  }
+  #stick i {
+    width: 52px;
+    height: 52px;
+    border: 2px solid #d5baff;
+    background: #7557a8;
+    box-shadow: inset 0 -6px #52387c, 0 4px 10px #0b031d;
+  }
+  #pad span {
+    position: absolute;
+    top: calc(50% + 64px);
+    width: 96%;
+    color: #cec0ee;
+    font-size: 0.8rem;
+    text-align: center;
+  }
+  .touch button {
+    flex: none;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    width: clamp(68px, 20vw, 94px);
+    aspect-ratio: 1;
+    font: 700 0.9rem "Space Grotesk Variable", system-ui, sans-serif;
+    background: #216599;
+    border: 2px solid #79faff;
+    color: #fff;
+    box-shadow: inset 0 -6px #213578, 0 4px #140e29;
+    cursor: pointer;
+  }
+  #throw {
+    width: clamp(74px, 24vw, 110px);
+    margin-bottom: 2rem;
+    background: #982d88;
+    border-color: #ffa2e3;
+    box-shadow: inset 0 -6px #661a6a, 0 4px #140e29;
+  }
+  .touch button:active { translate: 0 4px; }
+  #dash { margin-top: 2rem; }
+  #dash svg, #throw img { width: 42%; }
+  #dash svg { color: #94fcff; }
+}
+
+@media (max-width: 40rem) {
+  body { background-size: 200% 88%; background-position: right top; }
+  header { padding-top: clamp(0.5rem, 5dvh - 1rem, 2rem); }
+  header .run-hud { max-width: 100%; }
+  .stats { font-size: clamp(0.7rem, 3.05vw, 0.9rem); gap: 0.8rem; }
+  .stats div { gap: 0.25rem; }
+  .touch { margin-top: clamp(0rem, 15dvh - 5.5rem, 3rem); }
+  #tip { line-height: 1.7; font-size: 1rem; }
+  #tip span { display: block; }
+}
