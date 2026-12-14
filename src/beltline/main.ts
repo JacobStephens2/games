@@ -1,7 +1,7 @@
 import { sizeCanvas } from "../kit/canvas";
 import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
-import { createStepper, stepsPerSecond } from "../kit/timestep";
+import { createStepper, maxFrameSeconds, stepsPerSecond } from "../kit/timestep";
 import "./beltline.css";
 import { type Brush, type Camera, draw, drawIcon, drawItemIcon, fitGrid, panBy, tileUnder, zoomAbout } from "./render";
 import {
@@ -38,8 +38,6 @@ const panKeys: Record<string, Vector> = {
 };
 /** Canvas pixels a second. */
 const panSpeed = 700;
-/** Longest frame the pan clock counts, matching the Slice Kit stepper's 250 ms clamp. */
-const maxFrameSeconds = 0.25;
 /** Canvas pixels kept clear above and below the grid for the HUD and the palette. */
 const panelMargin = 80;
 /** What a drag does, by the mouse button that started it: left, middle, right. */
@@ -50,6 +48,11 @@ const urgentSeconds = 30;
 const stallAlertGapMs = 6000;
 /** How many times faster the simulation runs while the speed toggle is on. */
 const fastSpeed = 2;
+
+/** A phone or tablet with no mouse or trackpad cannot build a factory: Beltline is Laptop + Mouse. */
+const touchOnly = navigator.maxTouchPoints > 0 && !matchMedia("(any-pointer: fine)").matches;
+document.body.classList.toggle("touch-only", touchOnly);
+document.querySelector<HTMLElement>(".touch-notice")!.hidden = !touchOnly;
 
 const canvas = document.querySelector<HTMLCanvasElement>(".grid")!;
 const palette = document.querySelector<HTMLElement>(".palette")!;
@@ -323,7 +326,7 @@ let lastFrame = performance.now();
 function frame(now: number) {
   const seconds = Math.min((now - lastFrame) / 1000, maxFrameSeconds);
   lastFrame = now;
-  advance(seconds * (fast ? fastSpeed : 1));
+  advance(seconds, fast ? fastSpeed : 1);
   for (const key of heldKeys) panBy(camera, panKeys[key].x * panSpeed * seconds, panKeys[key].y * panSpeed * seconds);
   const hover = pointer && tileAtPointer(pointer);
   draw(context, { run, camera, width: window.innerWidth, height: window.innerHeight, hover, brush });
@@ -357,4 +360,4 @@ result.addEventListener("close", () => {
   if (resultShown && run.status !== "running") result.showModal();
 });
 // The HUD starts the first Run in a microtask, which lands before the first frame.
-requestAnimationFrame(frame);
+if (!touchOnly) requestAnimationFrame(frame);
