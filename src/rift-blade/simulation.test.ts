@@ -361,9 +361,10 @@ test("reinforcements arrive before 25s, faster and in larger waves in late round
   expect(step({ ...empty, ticks: 1499 }, {}).draft).toHaveLength(3);
 });
 
-test("seven Arena Rounds escalate with six seeded drafts and freeze on victory", () => {
+test("a Seed fixes all seven escalating arenas and six drafts before victory", () => {
   function play(seed: string) {
     let run = startRun(seed);
+    const arenas = [];
     const drafts = [];
     let firstShot = Infinity;
     for (let round = 1; round <= 7; round++) {
@@ -371,6 +372,8 @@ test("seven Arena Rounds escalate with six seeded drafts and freeze on victory",
       expect(run.ticks).toBe(0);
       expect(run.rivals[0].fireIn).toBeLessThan(firstShot);
       firstShot = run.rivals[0].fireIn;
+      const { pillars, ice, pits, rivals } = run;
+      arenas.push({ pillars, ice, pits, rivals });
       // Stage the last rival on the throw line just as reinforcements end.
       const last = { ...run.rivals[0], x: 360, y: 375 };
       run = step({ ...run, ticks: 1499, rivals: [last] }, { blade: true });
@@ -387,9 +390,11 @@ test("seven Arena Rounds escalate with six seeded drafts and freeze on victory",
     }
     expect(run.outcome).toBe("victory");
     expect(run.draft).toEqual([]);
-    return drafts;
+    return { arenas, drafts };
   }
-  const offers = play("starfall");
-  expect(play("starfall")).toEqual(offers);
-  expect(play("eclipse")).not.toEqual(offers);
+  const first = play("starfall");
+  expect(play("starfall")).toEqual(first);
+  const other = play("eclipse");
+  expect(other.arenas).not.toEqual(first.arenas);
+  expect(other.drafts).not.toEqual(first.drafts);
 });

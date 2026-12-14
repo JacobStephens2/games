@@ -1,5 +1,6 @@
 import { clear, createCavern, distance, type Point, type Position } from "./cavern";
-import { extractionTicks, eyeHeight, maxShield, ticksPerSecond, type Weapon } from "./rules";
+import { stepsPerSecond } from "../kit/timestep";
+import { extractionTicks, eyeHeight, maxHealth, maxShield, weaponOrder, type Weapon } from "./rules";
 import { aim, collectShards, loadout, updateWeapon } from "./combat";
 import { createDirector } from "./director";
 import { updateSwarm, type Enemy, type Acid } from "./swarm";
@@ -36,7 +37,8 @@ export function createRun(seed: string) {
     enemies: [] as Enemy[],
     acid: [] as Acid[],
     damageFlash: 0,
-    hitstop: 0,
+    damagePans: [] as number[],
+    hitMarker: 0,
     kills: 0,
     shards: [] as (Point & { life: number })[],
     pickup: 0,
@@ -45,12 +47,12 @@ export function createRun(seed: string) {
     progress: cave.veins.map(() => 0),
     flares: [] as Flare[],
     recharge: 0,
-    weapon: "carbine" as Weapon,
+    weapon: weaponOrder[0],
     weapons: loadout(),
     reload: 0,
     impacts: [] as Position[],
     flash: 0,
-    player: { x: 0, z: 5, yaw: 0, pitch: -0.07, stamina: fullStamina, exhausted: false, health: 100, shield: maxShield },
+    player: { x: 0, z: 5, yaw: 0, pitch: -0.07, stamina: fullStamina, exhausted: false, health: maxHealth, shield: maxShield },
   };
 }
 
@@ -64,7 +66,7 @@ function move(run: Run, input: Input) {
   const sprinting = input.sprint && (forward || right) && !player.exhausted;
   const stamina = sprinting ? Math.max(0, player.stamina - 1) : Math.min(fullStamina, player.stamina + 0.5);
   const exhausted = stamina <= 0 || (player.exhausted && stamina < fullStamina / 3);
-  const distance = (sprinting ? 7 : 4) / ticksPerSecond / Math.max(1, Math.hypot(forward, right));
+  const distance = (sprinting ? 7 : 4) / stepsPerSecond / Math.max(1, Math.hypot(forward, right));
   const dx = (forward * Math.sin(yaw) + right * Math.cos(yaw)) * distance;
   const dz = (right * Math.sin(yaw) - forward * Math.cos(yaw)) * distance;
   const x = clear(run, player.x + dx, player.z, 0.48) ? player.x + dx : player.x;
@@ -83,7 +85,7 @@ export function veinCount({ progress }: Run) {
 function fly(run: Run, flare: Flare): Flare {
   const life = flare.life - 1;
   if (flare.y <= 0.2) return { ...flare, life };
-  const velocity = { ...flare.velocity, y: flare.velocity.y - 12 / ticksPerSecond ** 2 };
+  const velocity = { ...flare.velocity, y: flare.velocity.y - 12 / stepsPerSecond ** 2 };
   const x = flare.x + velocity.x;
   const z = flare.z + velocity.z;
   let y = Math.max(0.2, Math.min(4.5, flare.y + velocity.y));
@@ -103,9 +105,12 @@ function fly(run: Run, flare: Flare): Flare {
 export function stepRun(run: Run, input: Input): Run {
   if (run.result) return run;
   const next = { ...run, ticks: run.ticks + 1, player: move(run, input), progress: [...run.progress] };
-  next.enemies = run.enemies.map(enemy => ({ ...enemy, flash: Math.max(0, enemy.flash - 1) }));
-  next.hitstop = Math.max(0, run.hitstop - 1);
+  next.enemies = run.enemies.map(enemy => ({
+    ...enemy, flash: Math.max(0, enemy.flash - 1), hitstop: Math.max(0, enemy.hitstop - 1),
+  }));
+  next.hitMarker = Math.max(0, run.hitMarker - 1);
   next.damageFlash = Math.max(0, run.damageFlash - 1);
+  next.damagePans = [];
   next.shards = run.shards.filter(shard => shard.life > 1).map(shard => ({ ...shard, life: shard.life - 1 }));
   updateWeapon(next, input);
   collectShards(next);
@@ -115,7 +120,7 @@ export function stepRun(run: Run, input: Input): Run {
     const { x, y, z } = aim(next.player);
     next.flares.push({
       x: next.player.x, y: eyeHeight, z: next.player.z,
-      velocity: { x: x * 11 / ticksPerSecond, y: (y * 11 + 4) / ticksPerSecond, z: z * 11 / ticksPerSecond },
+      velocity: { x: x * 11 / stepsPerSecond, y: (y * 11 + 4) / stepsPerSecond, z: z * 11 / stepsPerSecond },
       life: flareLifetime,
     });
     next.recharge = flareRecharge;

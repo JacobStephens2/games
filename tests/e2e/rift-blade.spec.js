@@ -132,7 +132,16 @@ test("mute and fresh Seed controls reset the arena and preserve the new Seed on 
 
 // Aim at the opening trio and each reinforcement on starfall. The clock advances
 // in quarter seconds so each frame stays within the Slice Kit's time clamp.
-async function clearStarfall(page, activate) {
+const firstRound = [
+  [0, 340, 50], [4, 160, 222], [8, 466, 250], [35, 170, 400],
+  [54, 455, 240], [63, 75, 130, 3], [83, 110, 455],
+];
+const secondRoundWithGiantBlade = [
+  [0, 326, 77], [4, 127, 172], [8, 525, 119], [19, 593, 172, 3],
+  [38, 568, 149, 3], [56, 152, 149, 4], [75, 127, 172, 3], [94, 225, 465],
+];
+
+async function clearStarfall(page, activate, throws) {
   const arena = page.getByRole("img", { name: "Rift Blade arena" });
   const { width, height } = await arena.boundingBox();
   let frame = 0;
@@ -142,10 +151,6 @@ async function clearStarfall(page, activate) {
       frame++;
     }
   }
-  const throws = [
-    [0, 340, 50], [4, 160, 222], [8, 466, 250], [35, 170, 400],
-    [54, 455, 240], [63, 75, 130, 3], [83, 110, 455],
-  ];
   for (const [at, x, y, flight = 2] of throws) {
     await advanceTo(at);
     const position = { x: (x + 32) * width / 784, y: (y + 32) * height / 544 };
@@ -156,21 +161,31 @@ async function clearStarfall(page, activate) {
   await advanceTo(103);
 }
 
+async function expectRelicBadge(container, name, stacks) {
+  const badge = container.getByRole("listitem");
+  await expect(badge).toHaveText(`${name} ×${stacks}`);
+  await expect(badge).toBeInViewport({ ratio: 1 });
+  expect((await badge.boundingBox()).height).toBeGreaterThanOrEqual(44);
+}
+
 test("draft one Relic and export the finished Run as a seeded Share Card", async ({ page, activate, hasTouch }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await clearStarfall(page, activate);
+  await clearStarfall(page, activate, firstRound);
   const draft = page.getByRole("dialog", { name: "Choose a Relic" });
   await expect(draft).toBeVisible();
   await expect(draft.getByRole("button")).toHaveCount(3);
   await page.keyboard.press("Escape");
   await page.clock.fastForward(1000);
-  const giant = draft.getByRole("button", { name: /Giant Blade/ });
-  await expect(giant).toBeInViewport({ ratio: 1 });
-  if (hasTouch) await giant.tap();
-  else await giant.press("Enter");
+  // Starfall's first draft offers Explosive Recall, Giant Blade and Frost Trail.
+  const name = "Giant Blade";
+  const choice = draft.getByRole("button", { name: /Giant Blade/ });
+  await expect(choice).toBeInViewport({ ratio: 1 });
+  expect((await choice.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  if (hasTouch) await choice.tap();
+  else await choice.press("Enter");
   await expect(draft).toBeHidden();
   await expect(page.getByRole("status", { name: "Round", exact: true })).toHaveText("2 / 7");
-  await expect(page.getByRole("group", { name: "Relics" })).toHaveText("Giant Blade");
+  await expectRelicBadge(page.getByRole("group", { name: "Relics" }), name, 1);
   await expect(page.getByText("Move or throw to start.")).toBeVisible();
 
   if (hasTouch) await activate(page.getByRole("button", { name: "Dash" }));
@@ -178,19 +193,35 @@ test("draft one Relic and export the finished Run as a seeded Share Card", async
   await page.clock.runFor(4000);
   const result = page.getByRole("dialog", { name: "Defeat" });
   await expect(result.getByText("1 / 7")).toBeVisible();
-  await expect(result.getByText("Giant Blade")).toBeVisible();
+  await expectRelicBadge(result, name, 1);
   await activate(result.getByRole("button", { name: "Copy Share Card" }));
   await expect(result.getByText("Share Card copied.")).toBeVisible();
   const card = await page.evaluate(() => navigator.clipboard.readText());
   expect(card.split("\n")).toEqual([
     "Rift Blade", "Seed: starfall", "Defeat", "Rounds cleared: 1 / 7",
-    "Kills: 7", "Deflections: 0", "Relics: Giant Blade", page.url(),
+    "Kills: 7", "Deflections: 0", `Relics: ${name}`, page.url(),
   ]);
   const link = await result.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href");
   expect(new URL(link).searchParams.get("text")).toBe(card);
   await activate(result.getByRole("button", { name: "New Seed" }));
   await expectFreshSeed(page, "starfall");
   await expect(page.getByRole("group", { name: "Relics" })).toBeEmpty();
+});
+
+// Use Vite's modules to fix the pool in this page only. New Relics can change
+// the seeded offers without taking Giant Blade out of the repeat-pick test.
+// Starfall's seeded drafts offer Giant Blade after round 1 and again after round 2.
+test("drafting the same Relic twice shows one stacked badge on the HUD and scorecard", async ({ page, activate }) => {
+  test.slow();
+  const draft = page.getByRole("dialog", { name: "Choose a Relic" });
+  for (const throws of [firstRound, secondRoundWithGiantBlade]) {
+    await clearStarfall(page, activate, throws);
+    await activate(draft.getByRole("button", { name: /Giant Blade/ }));
+  }
+  await expectRelicBadge(page.getByRole("group", { name: "Relics" }), "Giant Blade", 2);
+  await activate(page.getByRole("img", { name: "Rift Blade arena" }));
+  await page.clock.runFor(4000);
+  await expectRelicBadge(page.getByRole("dialog", { name: "Defeat" }), "Giant Blade", 2);
 });
 
 test("WASD resumes control after keyboard Replay", async ({ page, hasTouch }) => {

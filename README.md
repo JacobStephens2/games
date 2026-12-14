@@ -8,7 +8,7 @@ Vite builds each `src/**/index.html` as an independent page. A Genre Slice lives
 
 Set `isNew: true` on a playable entry to highlight it in New. The row reads the flagged entries in reverse Catalog order, so the latest additions appear first. Each stays in Play now at its original URL. More Games lists `externalGames` with a genre, Input Profile and destination, and opens each External Game in a new tab.
 
-Deep Vein uses Three.js WebGL at `/deep-vein/?seed=quartz`. On a laptop with a mouse, choose Enter cavern to capture the pointer. Hold E by each turquoise Core Vein on the map. Switch between the Pulse Carbine and Scattergun with 1, 2 or the mouse wheel. Close kills leave shield and reserve ammo shards to collect. After the fourth vein, hold Shift to sprint back to the amber Drop Pod within 60 seconds. Press Esc to pause, adjust mouse sensitivity or return to the Catalog. Copy the Share Card at the end of the Run to share your result and Seed.
+Deep Vein uses Three.js WebGL at `/deep-vein/?seed=quartz`. On a laptop with a mouse, choose Enter cavern to capture the pointer. Hold E by each turquoise Core Vein on the map. Switch between the Pulse Carbine and Scattergun with 1, 2 or the mouse wheel. Close kills leave shards that restore health, shield and reserve ammo. After the fourth Core Vein, hold Shift to sprint back to the amber Drop Pod within 60 seconds. Press Esc to pause, adjust mouse sensitivity or return to the Catalog. Copy the Share Card at the end of the Run to share your result and Seed.
 
 Beltline uses 2D Canvas at `/beltline/?seed=first+snow`. On a laptop with a mouse, place Extractors on Ore Veins and drag Belts into Processors and the Hub to clear three Contracts before each deadline: Iron Plates, then Copper Wire and Circuits, then Power Cores. Pick a Recipe from the left-hand toolbar or press `E` over a Processor. `Space` toggles 2× speed. An Overclock Beacon fed Coal doubles the Extractors and Processors around it. The result screen gives the Run's Scorecard, its time and the ore left in the veins, and copies a Share Card.
 
@@ -19,7 +19,7 @@ Import the TypeScript helpers you need from `src/kit/`.
 - `seed.ts` provides `getSeed()` for the URL Seed. A missing or empty `?seed=` uses today's local date. `freshSeed()` generates a random Seed. `createRandom(seed)` returns one Mulberry32 stream with `nextFloat()`, inclusive `nextInt(min, max)`, half-open `range(min, max)`, `pick(items)` and `shuffle(items)`. The shuffle returns a copy.
 - `timestep.ts` provides `createStepper(step)`. Pass the returned function the elapsed **seconds** each frame. It clamps each frame to 250 ms, calls `step(1 / 60)` for each whole tick and carries the remainder. `stepsPerSecond` is that tick rate, 60, for a Genre Slice that counts its own durations in ticks.
 - `canvas.ts` provides `sizeCanvas(canvas, width, height)`. Call it on resize with CSS pixel dimensions. Draw with the returned 2D context in CSS pixels.
-- The HUD mounts `audio.ts` once. It exposes `hud.playTone(frequency, seconds, type)`, `hud.playNotes([{ frequency, seconds, type, endFrequency, volume }])` for a sequence, and `hud.playPluck(frequency, seconds)` for a triangle pluck. Only frequency in hertz is required. Each returns a promise for whether playback was scheduled. Pass `{ waitForActivation: false }` as the second argument to `playNotes` to drop cues during a pending touch. Pages without the HUD can call `mountAudio(container)` directly.
+- The HUD mounts `audio.ts` once. It exposes `hud.playTone(frequency, seconds, type, pan)`, `hud.playNotes([{ frequency, seconds, type, endFrequency, volume }])` for a sequence, and `hud.playPluck(frequency, seconds)` for a triangle pluck. Only frequency in hertz is required. The optional stereo pan runs from −1 (left) to 1 (right) and defaults to center. Each helper returns a promise for whether playback was scheduled. Pass `{ waitForActivation: false }` as the second argument to `playNotes` to drop cues during a pending touch. Pages without the HUD can call `mountAudio(container)` directly.
 - `share.ts` provides `formatShareCard({ title, seed, metrics, url })` for metric lines and an absolute game URL. `mountShareCard(container, card)` takes the same data and adds clipboard, manual copy and WhatsApp controls.
 - `touch.ts` provides `touchOnly()`, true on a phone or tablet with no mouse or trackpad. A Laptop + Mouse Genre Slice calls `mountLaptopNotice(container, { slug, title })` in that case to show its cover art, the laptop-required sentence and a Back to Catalog link, and hides its own game UI.
 
@@ -55,6 +55,10 @@ hud.mountReplayControls(result);
 ```
 
 Call `result.showModal()` at the end of a Run. The dialog and the HUD share the same Seed. For a page without a result dialog, use `mountHud(document.body, startRun)` alone.
+
+### Deep Vein
+
+For a new weapon using the existing firing rules, add one entry to `weapons` in `src/deep-vein/rules.ts` and its model in `effects.ts`. Table order determines the starting weapon and wheel order. The first ten weapons also get number keys, from 1 to 0. Later weapons stay on the wheel only, because the keyboard has no more number keys. For a new enemy using the existing melee, acid or charge attacks, add one entry to `bodies` and its model in `swarm-view.ts`, using one of the existing model shapes. The Director repeats the wave in order of `waveSlots`. The Runner takes slots 0 and 2, so it appears twice in the four-enemy wave.
 
 ### Breach Line
 

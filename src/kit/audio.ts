@@ -88,11 +88,18 @@ export function mountAudio(container = document.body) {
     window.addEventListener(event, unlock, { capture: true, passive: true });
   }
 
-  async function playNotes(notes: readonly Note[], { waitForActivation = true, pluck = false } = {}) {
+  async function playNotes(notes: readonly Note[], { waitForActivation = true, pluck = false, pan = 0 } = {}) {
     if (!notes.length || muted || !ready) return false;
     if (!waitForActivation && context?.state !== "running") return false;
     if (!(await ready) || muted || context?.state !== "running" || !output) return false;
 
+    let destination: AudioNode = output;
+    if (pan && context.createStereoPanner) {
+      const stereo = context.createStereoPanner();
+      stereo.pan.value = pan;
+      stereo.connect(output);
+      destination = stereo;
+    }
     let start = context.currentTime;
     for (const { frequency, seconds = 0.12, type = "sine", endFrequency, volume = 0.18 } of notes) {
       const end = start + seconds;
@@ -113,7 +120,7 @@ export function mountAudio(container = document.body) {
         gain.linearRampToValueAtTime(volume, start + Math.min(0.01, seconds / 2));
         gain.linearRampToValueAtTime(0, end);
       }
-      voice.connect(envelope).connect(output);
+      voice.connect(envelope).connect(destination);
       voice.start(start);
       voice.stop(end);
       start = end;
@@ -121,8 +128,8 @@ export function mountAudio(container = document.body) {
     return true;
   }
 
-  function playTone(frequency: number, seconds?: number, type?: OscillatorType) {
-    return playNotes([{ frequency, seconds, type }]);
+  function playTone(frequency: number, seconds?: number, type?: OscillatorType, pan = 0) {
+    return playNotes([{ frequency, seconds, type }], { pan });
   }
 
   function playPluck(frequency: number, seconds = 0.22) {
