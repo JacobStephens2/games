@@ -5,9 +5,19 @@ export interface Point {
   z: number;
 }
 
+export interface Position extends Point {
+  y: number;
+}
+
+export function distance(a: Point, b: Point) {
+  return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
 export const tileSize = 2;
 export const veinHeight = 3.65;
 export const veinRadius = 0.85;
+export const podHeight = 4;
+export const podRadius = 1.35;
 const snap = (n: number) => Math.round(n / tileSize) * tileSize;
 
 export function hasFloor(cave: Cavern, x: number, z: number) {
@@ -16,30 +26,24 @@ export function hasFloor(cave: Cavern, x: number, z: number) {
 
 export function createCavern(seed: string) {
   const random = createRandom(seed);
-  // The entry and beacon frame a straight sightline. Grow the other chambers
-  // from this fork, always connecting to an already reachable neighbor.
+  // Keep the beacon in sight. Space the outer chambers around it, then
+  // branch either from the beacon or the previous chamber along the rim.
   const entry = { x: 0, z: 0 };
-  const pod = { x: 0, z: -22 };
-  const outerRooms = [
-    { x: 0, z: -44 },
-    ...[-22, 22].flatMap(x => [0, -22, -44].map(z => ({ x, z }))),
+  const pod = { x: 0, z: random.nextInt(-24, -19) };
+  const rooms = [entry, pod];
+  const tunnels = [[0, 1]];
+  const count = random.nextInt(5, 7);
+  for (let i = 1; i <= count; i++) {
+    const angle = (i + random.range(-0.1, 0.1)) * 2 * Math.PI / (count + 1);
+    const radius = random.range(20, 28);
+    rooms.push({ x: Math.round(Math.sin(angle) * radius), z: pod.z + Math.round(Math.cos(angle) * radius) });
+    const spoke = i === 1 || i === count || random.nextFloat() < 0.45;
+    tunnels.push([spoke ? 1 : i, i + 1]);
+  }
+  const veins = [
+    { x: random.range(2.2, 3.6), z: random.range(-1, 1) },
+    ...random.shuffle(rooms.slice(2)).slice(0, 3).map(room => ({ ...room })),
   ];
-  const rooms = [entry, pod, ...outerRooms];
-  const branches = outerRooms.filter(room => room.z === pod.z);
-  const tunnels = [entry, ...branches].map(room => [rooms.indexOf(room), rooms.indexOf(pod)]);
-  const reached = new Set(tunnels.flat());
-  while (reached.size < rooms.length) {
-    const exits = [...reached].flatMap(i => rooms.flatMap(({ x, z }, j) =>
-      !reached.has(j) && Math.hypot(rooms[i].x - x, rooms[i].z - z) === 22 ? [[i, j]] : []));
-    const tunnel = random.pick(exits);
-    tunnels.push(tunnel);
-    reached.add(tunnel[1]);
-  }
-  for (const room of outerRooms) {
-    room.x += random.nextInt(-3, 3);
-    room.z += random.nextInt(-3, 3);
-  }
-  const veins = [{ x: entry.x + 2.5, z: entry.z }, ...random.shuffle(outerRooms).slice(0, 3).map(({ x, z }) => ({ x, z }))];
   // Carve once. The mesh, collisions and projectiles all use the same floor.
   const floor = new Map<string, Point>();
   function carve(centerX: number, centerZ: number, radius: number) {
@@ -62,3 +66,21 @@ export function createCavern(seed: string) {
 }
 
 export type Cavern = ReturnType<typeof createCavern>;
+
+export function clear({ cave, progress }: { cave: Cavern; progress: number[] }, x: number, z: number, radius: number, y = 0) {
+  return hasFloor(cave, x - radius, z - radius) && hasFloor(cave, x + radius, z - radius)
+    && hasFloor(cave, x - radius, z + radius) && hasFloor(cave, x + radius, z + radius)
+    && (y > podHeight || distance({ x, z }, cave.pod) > podRadius + radius)
+    && (y > veinHeight || cave.veins.every((vein, i) =>
+      progress[i] === 1 || distance({ x, z }, vein) > veinRadius + radius));
+}
+
+export function clearPath(run: { cave: Cavern; progress: number[] }, from: Point, to: Point, radius: number) {
+  const steps = Math.ceil(distance(from, to) / 0.4);
+  for (let i = 1; i <= steps; i++) {
+    const x = from.x + (to.x - from.x) * i / steps;
+    const z = from.z + (to.z - from.z) * i / steps;
+    if (!clear(run, x, z, radius)) return false;
+  }
+  return true;
+}

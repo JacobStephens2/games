@@ -142,7 +142,7 @@ test("Deep Vein mines with E and turns with mouse look", async ({ page, hasTouch
   await expect.poll(() => page.evaluate(() => document.pointerLockElement === document.querySelector("canvas"))).toBe(true);
   await expect(page.getByRole("status", { name: "Ammo" })).toHaveText("24");
 
-  // W+D walks diagonally from (0,5) toward the entry Core Vein at (2.5,0).
+  // On quartz, the entry Core Vein lies diagonally ahead to the right.
   await page.keyboard.down("w");
   await page.keyboard.down("d");
   await expect(page.locator("#mining")).toBeVisible({ timeout: 15000 });

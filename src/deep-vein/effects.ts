@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { flareLifetime, flareRecharge, reloadTicks, type Run } from "./run";
+import { flareLifetime, flareRecharge, type Run } from "./run";
+import { reloadTicks, ticksPerSecond } from "./rules";
 
 export function glowSprite(map: THREE.Texture, color: number, size: number) {
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -9,7 +10,7 @@ export function glowSprite(map: THREE.Texture, color: number, size: number) {
   return sprite;
 }
 
-function pulseCarbine() {
+function weaponModel(scatter: boolean) {
   const body = new THREE.Group();
   const dark = 0x131e31, metal = 0x38516b, amber = 0xff9e28, plasma = 0x6affff;
   function casing(z: number, radius: number, length: number, color: number) {
@@ -23,6 +24,22 @@ function pulseCarbine() {
     const part = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color }));
     part.position.set(x, y, z);
     body.add(part);
+  }
+  if (scatter) {
+    const shell = 0x86404d, charge = 0xffbf55;
+    panel(0, -0.02, -0.17, 0.27, 0.15, 0.32, dark);
+    for (const side of [-1, 1]) {
+      const x = side * 0.067;
+      panel(x, 0.018, -0.31, 0.126, 0.12, 0.29, shell);
+      panel(x, 0.082, -0.32, 0.082, 0.01, 0.22, metal);
+      panel(x, 0.089, -0.32, 0.02, 0.01, 0.18, charge);
+      panel(x, 0.018, -0.44, 0.132, 0.135, 0.065, dark);
+      panel(side * 0.137, 0, -0.18, 0.02, 0.088, 0.17, amber);
+    }
+    panel(0, 0.084, -0.12, 0.22, 0.057, 0.14, shell);
+    for (let i = -2; i <= 2; i++) panel(i * 0.036, 0.114, -0.13, 0.02, 0.008, 0.048, charge);
+    body.scale.setScalar(0.38);
+    return body;
   }
   casing(-0.18, 0.072, 0.2, dark);
   casing(-0.24, 0.078, 0.055, metal);
@@ -41,12 +58,16 @@ function pulseCarbine() {
 }
 
 export function effects(scene: THREE.Scene, camera: THREE.Camera, glow: THREE.Texture) {
-  const carbine = pulseCarbine();
-  camera.add(carbine);
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.025, 1, 6),
-    new THREE.MeshBasicMaterial({ color: 0xc0ffff }));
-  const spark = glowSprite(glow, 0x1dffff, 1.5);
-  scene.add(beam, spark);
+  const carbine = weaponModel(false);
+  const scattergun = weaponModel(true);
+  camera.add(carbine, scattergun);
+  const trails = Array.from({ length: 9 }, () => {
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.018, 1, 6),
+      new THREE.MeshBasicMaterial());
+    const spark = glowSprite(glow, 0xffffff, 1.4);
+    scene.add(beam, spark);
+    return { beam, spark };
+  });
 
   // Reuse lights as Flares expire to keep the WebGL shader's light count stable.
   const lights = Array.from({ length: Math.ceil(flareLifetime / flareRecharge) }, () => {
@@ -62,20 +83,27 @@ export function effects(scene: THREE.Scene, camera: THREE.Camera, glow: THREE.Te
     lights.forEach((light, i) => {
       const flare = run.flares[i];
       light.children.forEach(child => child.visible = !!flare);
-      light.intensity = flare ? 180 * Math.min(1, flare.life / 60) : 0;
+      light.intensity = flare ? 180 * Math.min(1, flare.life / ticksPerSecond) : 0;
       if (flare) light.position.set(flare.x, flare.y, flare.z);
     });
     const dip = Math.sin(Math.PI * run.reload / reloadTicks);
-    carbine.visible = playing;
-    carbine.rotation.set(run.impact ? 0.06 : 0, 0.15, -0.55 * dip);
-    carbine.position.set(0.108, -0.094 - 0.075 * dip, run.impact ? -0.082 : -0.1);
-    beam.visible = spark.visible = playing && !!run.impact;
-    if (run.impact) {
-      const start = carbine.localToWorld(new THREE.Vector3(0, 0, -0.46));
-      const end = spark.position.copy(run.impact);
+    const scatter = run.weapon === "scattergun";
+    const active = scatter ? scattergun : carbine;
+    scattergun.visible = playing && scatter;
+    carbine.visible = playing && !scatter;
+    const kick = run.flash * (scatter ? 0.03 : 0.012);
+    active.rotation.set(kick, 0.15, -0.55 * dip);
+    active.position.set(scatter ? 0.125 : 0.108, (scatter ? -0.114 : -0.094) - 0.075 * dip, -0.1 + kick * 0.23);
+    trails.forEach(({ beam, spark }, i) => {
+      beam.visible = spark.visible = playing && !!run.impacts[i];
+      if (!beam.visible) return;
+      beam.material.color.setHex(scatter ? 0xffb24e : 0xc0ffff);
+      spark.material.color.setHex(scatter ? 0xff9a1a : 0x1dffff);
+      const start = active.localToWorld(new THREE.Vector3(0, 0, -0.46));
+      const end = spark.position.copy(run.impacts[i]);
       beam.position.lerpVectors(start, end, 0.5);
       beam.scale.y = start.distanceTo(end);
       beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), start.sub(end).normalize());
-    }
+    });
   };
 }

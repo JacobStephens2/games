@@ -1,8 +1,10 @@
 import { mountHud } from "../kit/hud";
+import { mountShareCard } from "../kit/share";
 import { createStepper } from "../kit/timestep";
 import { controls, graphicsInterrupted } from "./controls";
 import { instruments } from "./instruments";
-import { createRun, isComplete, stepRun, type Run } from "./run";
+import { createRun, stepRun, type Run } from "./run";
+import { extractionTicks, ticksPerSecond } from "./rules";
 import "./style.css";
 
 const menu = document.querySelector<HTMLElement>("#menu")!;
@@ -35,6 +37,8 @@ if (unsupported) {
   document.body.prepend(canvas);
   const display = document.querySelector<HTMLElement>("#instruments")!;
   const panels = instruments();
+  const complete = document.querySelector<HTMLElement>("#complete")!;
+  const share = document.querySelector<HTMLElement>("#share")!;
   let run: Run;
   let advance: ReturnType<typeof createStepper>;
   let previous = 0;
@@ -57,14 +61,26 @@ if (unsupported) {
     view.reset(run, seed);
     panels.chart(run);
     document.querySelector<HTMLElement>("#controls")!.hidden = false;
-    document.querySelector<HTMLElement>("#complete")!.hidden = true;
+    complete.hidden = true;
+    share.replaceChildren();
     document.querySelector<HTMLElement>("#brief")!.hidden = false;
     view.draw(run);
   });
 
-  function tick(dt: number) {
-    const next = stepRun(run, input.read(), dt);
-    if (next.ammo < run.ammo) hud.playTone(145, 0.09, "sawtooth");
+  function tick() {
+    const next = stepRun(run, input.read());
+    if (next.weapons[next.weapon].ammo < run.weapons[next.weapon].ammo) {
+      const scatter = next.weapon === "scattergun";
+      hud.playTone(scatter ? 75 : 145, scatter ? 0.18 : 0.09, "sawtooth");
+      hud.playTone(scatter ? 190 : 610, 0.045, "square");
+    }
+    if (next.hitstop > run.hitstop) hud.playTone(next.kills > run.kills ? 940 : 350, 0.07, "triangle");
+    if (next.damageFlash > run.damageFlash) hud.playTone(93, 0.15, "square");
+    if (next.pickup > run.pickup) hud.playTone(730, 0.15);
+    if (next.extraction !== null && next.extraction !== run.extraction) {
+      const interval = next.extraction <= 10 * ticksPerSecond ? 1 : 5;
+      if (next.extraction % (interval * ticksPerSecond) === 0) hud.playTone(560, 0.22, "square");
+    }
     if (next.recharge > run.recharge) hud.playTone(480, 0.16, "triangle");
     const mined = next.progress.findIndex((value, i) => value !== run.progress[i]);
     if (mined >= 0) {
@@ -75,16 +91,33 @@ if (unsupported) {
     run = next;
   }
 
+  function scorecard(result: string) {
+    document.querySelector("#phase")!.textContent = "Run complete";
+    document.querySelector<HTMLElement>("#brief")!.hidden = true;
+    document.querySelector<HTMLElement>("#controls")!.hidden = true;
+    complete.hidden = false;
+    complete.querySelector("h2")!.textContent = result;
+    const time = run.extraction === null ? "—" : `${((extractionTicks - run.extraction) / ticksPerSecond).toFixed(1)}s`;
+    const stats = [
+      ["Core Veins", panels.veinCount(run)],
+      ["Kills", String(run.kills)],
+      ["Extraction time", time],
+    ];
+    complete.querySelector("dl")!.innerHTML = stats.map(([name, value]) =>
+      `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("");
+    mountShareCard(share, {
+      title: "Deep Vein", seed: hud.currentSeed(), url: location.href,
+      metrics: [`Result: ${result}`, ...stats.map(([name, value]) => `${name}: ${value}`)],
+    });
+  }
+
   function render(now: number) {
     const elapsed = now - previous;
     advance(elapsed / 1000);
     previous = now;
-    if (isComplete(run)) {
+    if (run.result) {
       input.pause();
-      document.querySelector("#phase")!.textContent = "Run complete";
-      document.querySelector<HTMLElement>("#brief")!.hidden = true;
-      document.querySelector<HTMLElement>("#controls")!.hidden = true;
-      document.querySelector<HTMLElement>("#complete")!.hidden = false;
+      scorecard(run.result);
       return;
     }
     panels.update(run);

@@ -1,4 +1,8 @@
-import { createCavern, hasFloor, veinHeight, veinRadius, type Point } from "./cavern";
+import { clear, createCavern, distance, type Point, type Position } from "./cavern";
+import { extractionTicks, eyeHeight, maxShield, ticksPerSecond, type Weapon } from "./rules";
+import { aim, collectShards, loadout, updateWeapon } from "./combat";
+import { createDirector } from "./director";
+import { updateSwarm, type Enemy, type Acid } from "./swarm";
 
 export interface Input {
   turn?: number;
@@ -10,18 +14,12 @@ export interface Input {
   flare?: boolean;
   fire?: boolean;
   reload?: boolean;
+  weapon?: Weapon | "swap";
 }
 
 export const fullStamina = 180;
-export const eyeHeight = 1.65;
 export const flareRecharge = 300;
 export const flareLifetime = 720;
-export const capacity = 24;
-export const reloadTicks = 90;
-
-interface Position extends Point {
-  y: number;
-}
 
 interface Flare extends Position {
   velocity: Position;
@@ -32,28 +30,32 @@ export function createRun(seed: string) {
   const cave = createCavern(seed);
   return {
     cave,
+    ticks: 0,
+    director: createDirector(seed),
+    enemies: [] as Enemy[],
+    acid: [] as Acid[],
+    damageFlash: 0,
+    hitstop: 0,
+    kills: 0,
+    shards: [] as (Point & { life: number })[],
+    pickup: 0,
+    extraction: null as number | null,
+    result: null as "Extracted" | "Left behind" | "Overrun" | null,
     progress: cave.veins.map(() => 0),
     flares: [] as Flare[],
     recharge: 0,
-    ammo: capacity,
+    weapon: "carbine" as Weapon,
+    weapons: loadout(),
     reload: 0,
-    cooldown: 0,
-    impact: null as Position | null,
-    player: { x: 0, z: 5, yaw: 0, pitch: -0.07, stamina: fullStamina, exhausted: false },
+    impacts: [] as Position[],
+    flash: 0,
+    player: { x: 0, z: 5, yaw: 0, pitch: -0.07, stamina: fullStamina, exhausted: false, health: 100, shield: maxShield },
   };
 }
 
 export type Run = ReturnType<typeof createRun>;
 
-function clear({ cave, progress }: Run, x: number, z: number, radius: number, y = eyeHeight) {
-  return hasFloor(cave, x - radius, z - radius) && hasFloor(cave, x + radius, z - radius)
-    && hasFloor(cave, x - radius, z + radius) && hasFloor(cave, x + radius, z + radius)
-    && (y > 4 || Math.hypot(x - cave.pod.x, z - cave.pod.z) > 1.35 + radius)
-    && (y > veinHeight || cave.veins.every((vein, i) =>
-      progress[i] === 1 || Math.hypot(x - vein.x, z - vein.z) > veinRadius + radius));
-}
-
-function move(run: Run, input: Input, dt: number) {
+function move(run: Run, input: Input) {
   const { player } = run;
   const yaw = player.yaw + (input.turn ?? 0);
   const pitch = Math.max(-1.4, Math.min(1.4, player.pitch + (input.tilt ?? 0)));
@@ -61,34 +63,25 @@ function move(run: Run, input: Input, dt: number) {
   const sprinting = input.sprint && (forward || right) && !player.exhausted;
   const stamina = sprinting ? Math.max(0, player.stamina - 1) : Math.min(fullStamina, player.stamina + 0.5);
   const exhausted = stamina <= 0 || (player.exhausted && stamina < fullStamina / 3);
-  const distance = (sprinting ? 7 : 4) * dt / Math.max(1, Math.hypot(forward, right));
+  const distance = (sprinting ? 7 : 4) / ticksPerSecond / Math.max(1, Math.hypot(forward, right));
   const dx = (forward * Math.sin(yaw) + right * Math.cos(yaw)) * distance;
   const dz = (right * Math.sin(yaw) - forward * Math.cos(yaw)) * distance;
   const x = clear(run, player.x + dx, player.z, 0.48) ? player.x + dx : player.x;
   const z = clear(run, x, player.z + dz, 0.48) ? player.z + dz : player.z;
-  return { x, z, yaw, pitch, stamina, exhausted };
+  return { ...player, x, z, yaw, pitch, stamina, exhausted };
 }
 
 export function nearbyVein({ cave, player, progress }: Run) {
-  return cave.veins.findIndex(({ x, z }, i) =>
-    progress[i] < 1 && Math.hypot(player.x - x, player.z - z) <= 2.8);
+  return cave.veins.findIndex((vein, i) => progress[i] < 1 && distance(player, vein) <= 2.8);
 }
 
-function aim({ yaw, pitch }: Run["player"]) {
-  return {
-    x: Math.sin(yaw) * Math.cos(pitch),
-    y: Math.sin(pitch),
-    z: -Math.cos(yaw) * Math.cos(pitch),
-  };
-}
-
-function fly(run: Run, flare: Flare, dt: number): Flare {
+function fly(run: Run, flare: Flare): Flare {
   const life = flare.life - 1;
   if (flare.y <= 0.2) return { ...flare, life };
-  const velocity = { ...flare.velocity, y: flare.velocity.y - 12 * dt };
-  const x = flare.x + velocity.x * dt;
-  const z = flare.z + velocity.z * dt;
-  let y = Math.max(0.2, Math.min(4.5, flare.y + velocity.y * dt));
+  const velocity = { ...flare.velocity, y: flare.velocity.y - 12 / ticksPerSecond ** 2 };
+  const x = flare.x + velocity.x;
+  const z = flare.z + velocity.z;
+  let y = Math.max(0.2, Math.min(4.5, flare.y + velocity.y));
   if (y === 4.5) velocity.y = 0;
   // Resolve the vertical step separately so a throw over a Core Vein can
   // land on its crown without falling through it.
@@ -102,50 +95,23 @@ function fly(run: Run, flare: Flare, dt: number): Flare {
   return { x, y, z, velocity, life };
 }
 
-function trace(run: Run): Position {
-  const { player } = run;
-  const direction = aim(player);
-  let { x, z } = player;
-  let y = eyeHeight;
-  while (clear(run, x, z, 0, y) && y > 0 && y < 5) {
-    x += direction.x * 0.08;
-    y += direction.y * 0.08;
-    z += direction.z * 0.08;
-  }
-  return { x, y, z };
-}
-
-function updateCarbine(run: Run, input: Input) {
-  let { cooldown, reload, ammo, impact } = run;
-  if (cooldown > 0) cooldown--;
-  if (cooldown < 5) impact = null;
-  if (reload > 0) {
-    if (--reload === 0) ammo = capacity;
-  } else if (input.reload && ammo < capacity) {
-    reload = reloadTicks;
-  } else if (input.fire && !cooldown && ammo) {
-    ammo--;
-    cooldown = 9;
-    impact = trace(run);
-  }
-  return { cooldown, reload, ammo, impact };
-}
-
-export function isComplete(run: Run) {
-  return run.progress.every(value => value === 1);
-}
-
-export function stepRun(run: Run, input: Input, dt: number): Run {
-  if (isComplete(run)) return run;
-  const moved = { ...run, player: move(run, input, dt) };
-  const next = { ...moved, ...updateCarbine(moved, input), progress: [...run.progress] };
-  next.flares = run.flares.filter(f => f.life > 1).map(f => fly(run, f, dt));
+export function stepRun(run: Run, input: Input): Run {
+  if (run.result) return run;
+  const next = { ...run, ticks: run.ticks + 1, player: move(run, input), progress: [...run.progress] };
+  next.enemies = run.enemies.map(enemy => ({ ...enemy, flash: Math.max(0, enemy.flash - 1) }));
+  next.hitstop = Math.max(0, run.hitstop - 1);
+  next.damageFlash = Math.max(0, run.damageFlash - 1);
+  next.shards = run.shards.filter(shard => shard.life > 1).map(shard => ({ ...shard, life: shard.life - 1 }));
+  updateWeapon(next, input);
+  collectShards(next);
+  next.flares = run.flares.filter(f => f.life > 1).map(f => fly(run, f));
   next.recharge = Math.max(0, run.recharge - 1);
   if (input.flare && !next.recharge) {
     const { x, y, z } = aim(next.player);
     next.flares.push({
       x: next.player.x, y: eyeHeight, z: next.player.z,
-      velocity: { x: x * 11, y: y * 11 + 4, z: z * 11 }, life: flareLifetime,
+      velocity: { x: x * 11 / ticksPerSecond, y: (y * 11 + 4) / ticksPerSecond, z: z * 11 / ticksPerSecond },
+      life: flareLifetime,
     });
     next.recharge = flareRecharge;
   }
@@ -153,6 +119,13 @@ export function stepRun(run: Run, input: Input, dt: number): Run {
   if (input.mine && index >= 0) {
     const ticks = Math.round(run.progress[index] * 120) + 1;
     next.progress[index] = ticks / 120;
+    if (next.progress.every(value => value === 1)) next.extraction = extractionTicks;
   }
+  if (run.extraction !== null) {
+    next.extraction = run.extraction - 1;
+    if (distance(next.player, next.cave.pod) <= 3) next.result = "Extracted";
+    else if (next.extraction === 0) next.result = "Left behind";
+  }
+  if (!next.result) updateSwarm(next, next.kills - run.kills);
   return next;
 }
