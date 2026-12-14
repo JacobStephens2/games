@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 784 544" shape-rendering="crispEdges">
+  <defs>
+    <pattern id="slab" width="48" height="48" patternUnits="userSpaceOnUse" x="32" y="32">
+      <path fill="#1f193c" d="M0 0h48v48H0z"/>
+      <path fill="#433365" d="M0 0h46v45H0z"/>
+      <path fill="#332754" d="M0 2h46v44H0z"/>
+      <path fill="#271f48" d="M38 43h5v-4h3v7h-8zM0 40h3v3h2v3H0z"/>
+    </pattern>
+    <pattern id="flecks" width="192" height="144" patternUnits="userSpaceOnUse" x="32" y="32">
+      <path fill="#654777" opacity=".42" d="M11 31h8v3h-8zm-4 5h4v2H7zm93 57h13v2h-13zm36 20h4v4h-4zM74 16h5v3h-5z"/>
+      <path fill="#1a153a" opacity=".54" d="M143 33h8v5h-8zm7-5h5v5h-5zm5-3h9v3h-9zm-93 87h7v3h-7zm6-6h3v7h-3zM18 76h6v4h-6z"/>
+      <path fill="#ac74c0" opacity=".07" d="M48 2h46v44H48zM0 98h46v44H0zM144 50h46v44h-46z"/>
+    </pattern>
+    <radialGradient id="shade">
+      <stop stop-color="#a877f1" stop-opacity=".1"/>
+      <stop offset=".7" stop-color="#24164e" stop-opacity=".1"/>
+      <stop offset="1" stop-color="#100b24" stop-opacity=".53"/>
+    </radialGradient>
+    <pattern id="wall" width="60" height="24" patternUnits="userSpaceOnUse">
+      <path fill="#49356c" d="M0 0h58v20H0z"/>
+      <path fill="#8563ab" d="M0 0h58v4H0z"/>
+      <path fill="#62488c" d="M0 4h53v8H0z"/>
+      <path fill="#271a4b" d="M0 16h58v6H0z"/>
+      <path fill="#aa86d4" d="M0 0h14v2H0z"/>
+    </pattern>
+    <g id="rune">
+      <path fill="#1b122f" d="M-23-11h46v22h-46z"/>
+      <path fill="#b25beb" d="M-20-2h10v4h-10zm30 0h10v4H10zM-7 0l7-7 7 7-7 7z"/>
+      <path fill="#ffbdfb" d="M-4 0l4-4 4 4-4 4z"/>
+    </g>
+    <g id="corner">
+      <path fill="#130d2b" d="M-20-14h6v-6h28v6h6v28h-6v6h-28v-6h-6z"/>
+      <path fill="#a17adb" d="M-16-10h6v-6h20v6h6v20h-6v6h-20v-6h-6z"/>
+      <path fill="#563a80" d="M-16-6h6v-6h20v6h6v16h-6v6h-20v-6h-6z"/>
+      <path fill="#211636" d="M-9-9H9V9H-9z"/>
+      <path fill="#e673fc" d="M-6-6H6V6H-6z"/>
+      <path fill="#ffe5ff" d="M-4-4h8v5h-8z"/>
+    </g>
+    <g id="long">
+      <path fill="url(#wall)" d="M0 0h720v24H0z"/>
+      <use href="#rune" x="120" y="10"/>
+      <use href="#rune" x="360" y="10"/>
+      <use href="#rune" x="600" y="10"/>
+    </g>
+    <g id="short">
+      <path fill="url(#wall)" d="M0 0h480v24H0z"/>
+      <use href="#rune" x="120" y="10"/>
+      <use href="#rune" x="360" y="10"/>
+    </g>
+    <g id="point">
+      <path d="M0-118l10 22-10 20-10-20zM-22-94h-8m52 0h8"/>
+      <path d="M0-70l12 48 24 22-24-8L0-2z" fill="#825da3" stroke="none"/>
+    </g>
+  </defs>
+  <path fill="#140c2c" d="M7 8h770v530H7z"/>
+  <path fill="url(#slab)" d="M32 32h720v480H32z"/>
+  <path fill="url(#flecks)" d="M32 32h720v480H32z"/>
+  <path fill="url(#shade)" d="M32 32h720v480H32z"/>
+  <path fill="none" stroke="#8755a4" stroke-width="2" opacity=".46" d="M45 45h694v454H45z"/>
+  <g transform="translate(392 272)" fill="none" stroke="#8966b4" stroke-width="3" opacity=".55" shape-rendering="geometricPrecision">
+    <circle r="96" stroke-dasharray="53 22"/>
+    <circle r="82"/>
+    <circle r="77" stroke-width="1"/>
+    <circle r="55" stroke-dasharray="5 12"/>
+    <use href="#point"/>
+    <use href="#point" transform="rotate(90)"/>
+    <use href="#point" transform="rotate(180)"/>
+    <use href="#point" transform="rotate(270)"/>
+    <path d="M-40-40L0-17 40-40 17 0 40 40 0 17-40 40-17 0z"/>
+    <path fill="#392652" d="M0-27L17 0 0 27-17 0z"/>
+    <path fill="#f495ff" stroke="none" d="M0-16L8 0 0 16-8 0z"/>
+  </g>
+  <use href="#long" transform="translate(32 5)"/>
+  <use href="#long" transform="translate(32 515)"/>
+  <use href="#short" transform="translate(29 32) rotate(90)"/>
+  <use href="#short" transform="translate(779 32) rotate(90)"/>
+  <use href="#corner" x="20" y="20"/>
+  <use href="#corner" x="764" y="20"/>
+  <use href="#corner" x="20" y="524"/>
+  <use href="#corner" x="764" y="524"/>
+</svg>
