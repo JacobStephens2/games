@@ -475,21 +475,31 @@ test("R rotates a placed building and right-click demolishes without opening the
   for (const x of [6, 7, 8]) await expect(await at(x, 8)).toHaveText("Open ground");
 });
 
-test("the wheel zooms about the pointer, and keys or a middle-drag pan the grid", async ({ page }) => {
+test("the wheel zooms about the pointer, and keys or a middle-drag pan the grid", async ({ page, origin }) => {
+  // The keyboard pan covers 700 px a second with no clamp, so the test steps it a frame at a time.
+  await pauseClock(page, origin);
   const { at, tile } = readouts(page);
+  // The paused clock runs one frame every 16 ms, and the readout under the pointer catches up on the next one.
+  const frames = count => page.clock.runFor(count * 16);
   // One tile left of the Hub's centre line. Zooming in on the Hub's centre grows the Hub over it.
   const beside = center(10, 7);
   await page.mouse.move(640, 400);
+  await frames(1);
   await expect(tile).toHaveText("Hub");
   await page.mouse.wheel(0, -400);
   await page.mouse.move(...beside);
+  await frames(1);
   await expect(tile).toHaveText("Hub");
   await page.mouse.move(640, 400);
   await page.mouse.wheel(0, 400);
-  await expect(await at(10, 7)).toHaveText("Open ground");
+  await at(10, 7);
+  await frames(1);
+  await expect(tile).toHaveText("Open ground");
 
-  // Panning right slides the Hub left, under the resting pointer.
+  // Panning right slides the Hub left, under the resting pointer. The Hub is 80 px wide and starts
+  // 20 px right of the pointer. Five frames of D slide it 56 px, which leaves the pointer mid-Hub.
   await page.keyboard.down("d");
+  await frames(5);
   await expect(tile).toHaveText("Hub");
   await page.keyboard.up("d");
 
@@ -497,6 +507,7 @@ test("the wheel zooms about the pointer, and keys or a middle-drag pan the grid"
   await page.mouse.move(beside[0] - 200, beside[1], { steps: 4 });
   await page.mouse.up({ button: "middle" });
   await page.mouse.move(...beside);
+  await frames(1);
   await expect(tile).toHaveText("Open ground");
 });
 
