@@ -2,7 +2,7 @@ import { FIXED_DT } from "./rules";
 import { createSkirmish, stepSkirmish } from "./simulation";
 
 /**
- * Advance a Skirmish by whole fixed ticks, one `stepSkirmish` call per tick.
+ * Advance a Run by whole fixed ticks, one `stepSkirmish` call per tick.
  * Multi-second test advances use this form so `state.events` holds only the
  * last tick's events, matching production stepping in `main.ts`.
  */

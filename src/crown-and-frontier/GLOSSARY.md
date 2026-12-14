@@ -9,7 +9,7 @@ One of three central sanctum objectives (North, Center, South) set on the fronti
 _Avoid_: Control point, capture zone, flag, sacred site
 
 **AI Tendency**:
-The deterministic strategy personality—**Rush**, **Boom**, or **Tech**—selected for the rival from the **Seed**. Never named on the mid-**Run** HUD; read on the map through the rival's **Signature Building** and army mix, and revealed on the end-of-**Run** scorecard and **Share Card**.
+The deterministic strategy personality - **Rush**, **Boom**, or **Tech** - selected for the rival from the **Seed**. Never named on the mid-**Run** HUD; read on the map through the rival's **Signature Building** and army mix, and revealed on the end-of-**Run** scorecard and **Share Card**.
 _Avoid_: Difficulty, AI mode, archetype, script
 
 **Rush**:
@@ -25,7 +25,7 @@ The upgrade-focused **AI Tendency** that builds a **War Forge**, researches the 
 _Avoid_: Upgrade build, late game, forge build
 
 **Signature Building**:
-One of three AI-only structures—**Forward Barracks** (**Rush**), **Field Mill** (`econDepot`, **Boom**), or **War Forge** (`forge`, **Tech**)—built exclusively by the rival as a visible scouting tell on the fog-free map while keeping the player's own loop to **Keep**, **Barracks**, and **Range-Stable**.
+One of three AI-only structures - **Forward Barracks** (**Rush**), **Field Mill** (`econDepot`, **Boom**), or **War Forge** (`forge`, **Tech**) - built exclusively by the rival as a visible scouting tell on the fog-free map while keeping the player's own loop to **Keep**, **Barracks**, and **Range-Stable**.
 _Avoid_: Special building, faction building, unique structure
 
 **Keep**:
@@ -41,7 +41,7 @@ The pre-placed production footprint built with `N` (60 Food, 25 Gold) that train
 _Avoid_: Archery range, stable, cavalry hall
 
 **Counter Triangle**:
-The three-unit combat matchup—Spearman > Rider > Archer > Spearman—where each combat unit deals at least double damage against its counter target (Spearman 2.2× vs. Rider, Archer 2.1× vs. Spearman, Rider 2.0× vs. Archer).
+The three-unit combat matchup - Spearman > Rider > Archer > Spearman - where each combat unit deals at least double damage against its counter target (Spearman 2.2× vs. Rider, Archer 2.1× vs. Spearman, Rider 2.0× vs. Archer).
 _Avoid_: Rock-paper-scissors, unit chart, hard counter
 
 **Villager**:
