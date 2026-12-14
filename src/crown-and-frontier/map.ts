@@ -7,6 +7,9 @@ import {
   type MapLayout,
   type Obstacle,
   type ResourceNode,
+  type SacredShrine,
+  SHRINE_CAPTURE_RADIUS,
+  type ShrineLabel,
   type Side,
   STARTING_VANGUARD_OFFSETS,
   STARTING_VILLAGER_OFFSETS,
@@ -34,6 +37,35 @@ export function clampToWorld(point: Vec2, margin = 22): Vec2 {
   };
 }
 
+export function createBuilding(
+  id: number,
+  side: Side,
+  kind: Building["kind"],
+  pos: Vec2,
+  status: Building["status"],
+): Building {
+  const stats = BUILDING_STATS[kind];
+  const towardCenter = Math.atan2(WORLD_HEIGHT / 2 - pos.y, WORLD_WIDTH / 2 - pos.x);
+  return {
+    id,
+    side,
+    kind,
+    x: pos.x,
+    y: pos.y,
+    radius: stats.radius,
+    status,
+    buildProgress: status === "built" ? 1 : 0,
+    hp: status === "built" ? stats.maxHp : status === "building" ? 1 : 0,
+    maxHp: stats.maxHp,
+    queue: [],
+    rallyPoint: clampToWorld({
+      x: pos.x + Math.cos(towardCenter) * (stats.radius + 46),
+      y: pos.y + Math.sin(towardCenter) * (stats.radius + 46),
+    }),
+    rallyNodeId: null,
+  };
+}
+
 function pointInsideRamp(point: Vec2, ramp: ChokeRamp): boolean {
   const dx = point.x - ramp.x;
   const dy = point.y - ramp.y;
@@ -48,6 +80,7 @@ export interface GeneratedMap {
   map: MapLayout;
   buildings: Building[];
   nodes: ResourceNode[];
+  shrines: SacredShrine[];
   nextEntityId: number;
 }
 
@@ -74,41 +107,13 @@ export function generateMap(seed: string): GeneratedMap {
   };
   const rivalRangePos = mirrorPoint(playerRangePos);
 
-  const makeBuilding = (
-    side: Side,
-    kind: Building["kind"],
-    pos: Vec2,
-    status: Building["status"],
-  ): Building => {
-    const stats = BUILDING_STATS[kind];
-    const towardCenter = Math.atan2(WORLD_HEIGHT / 2 - pos.y, WORLD_WIDTH / 2 - pos.x);
-    return {
-      id: allocId(),
-      side,
-      kind,
-      x: pos.x,
-      y: pos.y,
-      radius: stats.radius,
-      status,
-      buildProgress: status === "built" ? 1 : 0,
-      hp: status === "built" ? stats.maxHp : 0,
-      maxHp: stats.maxHp,
-      queue: [],
-      rallyPoint: clampToWorld({
-        x: pos.x + Math.cos(towardCenter) * (stats.radius + 46),
-        y: pos.y + Math.sin(towardCenter) * (stats.radius + 46),
-      }),
-      rallyNodeId: null,
-    };
-  };
-
   const buildings: Building[] = [
-    makeBuilding("player", "keep", playerKeepPos, "built"),
-    makeBuilding("rival", "keep", rivalKeepPos, "built"),
-    makeBuilding("player", "barracks", playerBarracksPos, "footprint"),
-    makeBuilding("rival", "barracks", rivalBarracksPos, "footprint"),
-    makeBuilding("player", "rangeStable", playerRangePos, "footprint"),
-    makeBuilding("rival", "rangeStable", rivalRangePos, "footprint"),
+    createBuilding(allocId(), "player", "keep", playerKeepPos, "built"),
+    createBuilding(allocId(), "rival", "keep", rivalKeepPos, "built"),
+    createBuilding(allocId(), "player", "barracks", playerBarracksPos, "footprint"),
+    createBuilding(allocId(), "rival", "barracks", rivalBarracksPos, "footprint"),
+    createBuilding(allocId(), "player", "rangeStable", playerRangePos, "footprint"),
+    createBuilding(allocId(), "rival", "rangeStable", rivalRangePos, "footprint"),
   ];
 
   // Symmetric-fair Food and Gold resource nodes (180° mirrored pairs).
@@ -259,6 +264,19 @@ export function generateMap(seed: string): GeneratedMap {
 
   const blockedCells = buildNavGrid(obstacles, ramps);
 
+  const shrineLabels: readonly ShrineLabel[] = ["Center", "North", "South"];
+  const shrines: SacredShrine[] = ramps.slice(0, 3).map((ramp, index) => ({
+    id: allocId(),
+    label: shrineLabels[index],
+    x: ramp.x,
+    y: ramp.y,
+    radius: SHRINE_CAPTURE_RADIUS,
+    owner: null,
+    captureProgress: 0,
+    capturingSide: null,
+    contested: false,
+  }));
+
   return {
     map: {
       width: WORLD_WIDTH,
@@ -272,6 +290,7 @@ export function generateMap(seed: string): GeneratedMap {
     },
     buildings,
     nodes,
+    shrines,
     nextEntityId: nextId,
   };
 }

@@ -1,10 +1,14 @@
+import { type ViewportTransform } from "./camera";
 import {
   BUILDING_STATS,
   type Building,
   type ChokeRamp,
   findBuilding,
   formatCost,
+  isSignatureBuilding,
   type Obstacle,
+  type SacredShrine,
+  shrineDisplayState,
   type Side,
   type SkirmishState,
   type Unit,
@@ -12,23 +16,6 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from "./rules";
-
-export const MIN_ZOOM = 1;
-export const MAX_ZOOM = 1.8;
-
-export interface ViewportCamera {
-  zoom: number;
-  centerX: number;
-  centerY: number;
-}
-
-export interface ViewportTransform {
-  width: number;
-  height: number;
-  scale: number;
-  offsetX: number;
-  offsetY: number;
-}
 
 export interface MarqueeBox {
   startX: number;
@@ -52,75 +39,6 @@ interface FactionPalette {
   trim: string;
 }
 
-export function createCamera(): ViewportCamera {
-  return {
-    zoom: MIN_ZOOM,
-    centerX: WORLD_WIDTH / 2,
-    centerY: WORLD_HEIGHT / 2,
-  };
-}
-
-function baseScaleFor(width: number, height: number): number {
-  return Math.min(width / WORLD_WIDTH, height / WORLD_HEIGHT);
-}
-
-export function clampCamera(camera: ViewportCamera, width: number, height: number): ViewportCamera {
-  camera.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, camera.zoom));
-  const scale = baseScaleFor(width, height) * camera.zoom;
-  const visibleW = width / scale;
-  const visibleH = height / scale;
-
-  camera.centerX = visibleW >= WORLD_WIDTH
-    ? WORLD_WIDTH / 2
-    : Math.max(visibleW / 2, Math.min(WORLD_WIDTH - visibleW / 2, camera.centerX));
-  camera.centerY = visibleH >= WORLD_HEIGHT
-    ? WORLD_HEIGHT / 2
-    : Math.max(visibleH / 2, Math.min(WORLD_HEIGHT - visibleH / 2, camera.centerY));
-  return camera;
-}
-
-export function resetCamera(camera: ViewportCamera, width: number, height: number): ViewportCamera {
-  camera.zoom = MIN_ZOOM;
-  camera.centerX = WORLD_WIDTH / 2;
-  camera.centerY = WORLD_HEIGHT / 2;
-  return clampCamera(camera, width, height);
-}
-
-export function zoomCameraAt(
-  camera: ViewportCamera,
-  view: ViewportTransform,
-  screen: Vec2,
-  factor: number,
-): void {
-  const before = screenToWorld(view, screen);
-  const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, camera.zoom * factor));
-  if (Math.abs(nextZoom - camera.zoom) < 1e-4) return;
-  camera.zoom = nextZoom;
-  const nextScale = baseScaleFor(view.width, view.height) * camera.zoom;
-  camera.centerX = before.x - (screen.x - view.width / 2) / nextScale;
-  camera.centerY = before.y - (screen.y - view.height / 2) / nextScale;
-  clampCamera(camera, view.width, view.height);
-}
-
-export function computeViewport(width: number, height: number, camera: ViewportCamera): ViewportTransform {
-  clampCamera(camera, width, height);
-  const scale = baseScaleFor(width, height) * camera.zoom;
-  return {
-    width,
-    height,
-    scale,
-    offsetX: width / 2 - camera.centerX * scale,
-    offsetY: height / 2 - camera.centerY * scale,
-  };
-}
-
-export function screenToWorld(view: ViewportTransform, screen: Vec2): Vec2 {
-  return {
-    x: (screen.x - view.offsetX) / view.scale,
-    y: (screen.y - view.offsetY) / view.scale,
-  };
-}
-
 const FACTION_PALETTE: Record<Side, FactionPalette> = {
   player: { main: "#4ea8ff", light: "#bfe2ff", dark: "#1d4b82", trim: "#f7c948" },
   rival: { main: "#f2546d", light: "#ffc4cf", dark: "#7d2036", trim: "#ffad5c" },
@@ -142,10 +60,12 @@ export function renderSkirmish(
 
   drawTerrain(ctx, state);
   drawRamps(ctx, state.map.ramps);
+  drawShrines(ctx, state);
   drawRallyLines(ctx, state);
   drawNodes(ctx, state);
   drawBuildings(ctx, state, overlay.hoverWorld);
   drawObstacles(ctx, state.map.obstacles);
+  drawShrineLabels(ctx, state.shrines);
   drawEffects(ctx, state);
   drawUnits(ctx, state, overlay);
   drawProjectiles(ctx, state);
@@ -240,6 +160,158 @@ function drawRamps(ctx: CanvasRenderingContext2D, ramps: readonly ChokeRamp[]): 
       ctx.stroke();
     }
     ctx.restore();
+  }
+}
+
+interface ShrineColors {
+  owner: string;
+  progress: string;
+  ring: string;
+  auraInner: string;
+  auraOuter: string;
+  tag: string;
+}
+
+const SHRINE_NEUTRAL_COLOR = "#bfb3ff";
+const SHRINE_CONTESTED_COLOR = "#f7c948";
+const SHRINE_CONTESTED_TAG = "#ffdf78";
+
+function shrineColorsFor(shrine: SacredShrine, pulse = 0): ShrineColors {
+  const display = shrineDisplayState(shrine);
+  const owner = shrine.owner ? FACTION_PALETTE[shrine.owner].main : SHRINE_NEUTRAL_COLOR;
+  const progress = display.kind === "contested"
+    ? SHRINE_CONTESTED_COLOR
+    : display.kind === "owned" || display.kind === "capturing"
+      ? FACTION_PALETTE[display.side].main
+      : FACTION_PALETTE.player.main;
+  const tag = display.kind === "contested" ? SHRINE_CONTESTED_TAG : owner;
+
+  if (display.kind === "contested") {
+    return {
+      owner,
+      progress,
+      ring: `rgba(247, 201, 72, ${0.65 + 0.35 * pulse})`,
+      auraInner: `rgba(247, 201, 72, ${0.18 + 0.14 * pulse})`,
+      auraOuter: "rgba(247, 201, 72, 0)",
+      tag,
+    };
+  }
+  if (display.kind === "owned" && display.side === "player") {
+    return {
+      owner,
+      progress,
+      ring: "rgba(78, 168, 255, 0.58)",
+      auraInner: "rgba(78, 168, 255, 0.28)",
+      auraOuter: "rgba(78, 168, 255, 0)",
+      tag,
+    };
+  }
+  if (display.kind === "owned" && display.side === "rival") {
+    return {
+      owner,
+      progress,
+      ring: "rgba(242, 84, 109, 0.58)",
+      auraInner: "rgba(242, 84, 109, 0.28)",
+      auraOuter: "rgba(242, 84, 109, 0)",
+      tag,
+    };
+  }
+  return {
+    owner,
+    progress,
+    ring: "rgba(191, 179, 255, 0.42)",
+    auraInner: "rgba(191, 179, 255, 0.16)",
+    auraOuter: "rgba(191, 179, 255, 0)",
+    tag,
+  };
+}
+
+function drawShrines(ctx: CanvasRenderingContext2D, state: SkirmishState): void {
+  const pulse = 0.5 + 0.5 * Math.sin(state.elapsed * 7);
+  for (const shrine of state.shrines) {
+    drawShrine(ctx, shrine, pulse);
+  }
+}
+
+function drawShrine(ctx: CanvasRenderingContext2D, shrine: SacredShrine, pulse: number): void {
+  const r = shrine.radius;
+  const colors = shrineColorsFor(shrine, pulse);
+
+  ctx.save();
+  ctx.translate(shrine.x, shrine.y);
+
+  // Soft sanctum aura.
+  const aura = ctx.createRadialGradient(0, 0, 8, 0, 0, r + 6);
+  aura.addColorStop(0, colors.auraInner);
+  aura.addColorStop(1, colors.auraOuter);
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Outer capture zone boundary ring.
+  ctx.strokeStyle = colors.ring;
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Progress ring track.
+  const ringR = r - 6;
+  ctx.strokeStyle = "rgba(16, 16, 27, 0.55)";
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Live capture progress arc.
+  const absProgress = Math.min(1, Math.abs(shrine.captureProgress));
+  if (absProgress > 0.005) {
+    ctx.strokeStyle = colors.progress;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * absProgress);
+    ctx.stroke();
+  }
+
+  // Central carved Sacred Shrine obelisk diamond (low-profile so units remain crisp on top).
+  ctx.fillStyle = "rgba(22, 22, 36, 0.85)";
+  ctx.strokeStyle = colors.owner;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, -13);
+  ctx.lineTo(13, 0);
+  ctx.lineTo(0, 13);
+  ctx.lineTo(-13, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = shrine.contested ? SHRINE_CONTESTED_COLOR : colors.owner;
+  ctx.beginPath();
+  ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawShrineLabels(ctx: CanvasRenderingContext2D, shrines: readonly SacredShrine[]): void {
+  for (const shrine of shrines) {
+    const colors = shrineColorsFor(shrine);
+    const tag = shrine.contested ? "CONTESTED" : shrine.label.toUpperCase();
+    drawLabelPill(
+      ctx,
+      tag,
+      shrine.x,
+      shrine.y - 30,
+      shrine.contested ? 72 : 54,
+      15,
+      colors.tag,
+      "rgba(16, 16, 27, 0.86)",
+      9,
+    );
   }
 }
 
@@ -386,8 +458,14 @@ function drawBuildings(
       drawConstructing(ctx, building, palette);
     } else if (building.kind === "barracks") {
       drawBarracks(ctx, building, palette);
-    } else {
+    } else if (building.kind === "rangeStable") {
       drawRangeStable(ctx, building, palette);
+    } else if (building.kind === "forwardBarracks") {
+      drawForwardBarracks(ctx, building, palette);
+    } else if (building.kind === "econDepot") {
+      drawEconDepot(ctx, building, palette);
+    } else {
+      drawForge(ctx, building, palette, state.sides[building.side]);
     }
 
     // HP bar (always shown on Keeps and any damaged/constructing building).
@@ -422,17 +500,37 @@ function drawBuildings(
       ctx.fillText(String(building.queue.length), building.radius + 2, -building.radius + 2);
     }
 
-    // Subtle structure name tag below built structures.
+    // Forge upgrade progress bar.
+    if (building.kind === "forge" && building.status === "built") {
+      const sideState = state.sides[building.side];
+      if (sideState.upgrading) {
+        drawBar(ctx, -building.radius, building.radius + 7, building.radius * 2, 5, sideState.upgradeProgress, "#d5b3ff");
+      }
+    }
+
+    // Subtle structure name tag below built structures (and always visible on signature AI tells).
     if (building.kind === "keep") {
       drawLabelPill(
         ctx,
         building.side === "player" ? "KEEP" : "RIVAL KEEP",
         0,
         building.radius + 21.5,
-        60,
+        64,
         15,
         palette.light,
         "rgba(16, 16, 27, 0.72)",
+      );
+    } else if (isSignatureBuilding(building.kind)) {
+      drawLabelPill(
+        ctx,
+        stats.shortLabel,
+        0,
+        building.radius + 17,
+        82,
+        15,
+        palette.trim,
+        "rgba(16, 16, 27, 0.86)",
+        9,
       );
     } else if (building.status === "built" && hovered) {
       drawLabelPill(
@@ -636,6 +734,105 @@ function drawRangeStable(ctx: CanvasRenderingContext2D, building: Building, pale
   ctx.stroke();
 }
 
+function drawForwardBarracks(ctx: CanvasRenderingContext2D, building: Building, palette: FactionPalette): void {
+  const r = building.radius;
+  ctx.fillStyle = "#5c3b3a";
+  ctx.strokeStyle = palette.trim;
+  ctx.lineWidth = 2.2;
+  roundRect(ctx, -r, -r, r * 2, r * 2, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Forward palisade roof + war pennant.
+  ctx.fillStyle = palette.dark;
+  roundRect(ctx, -r + 4, -r + 4, (r - 4) * 2, (r - 4) * 2, 3);
+  ctx.fill();
+  ctx.fillStyle = palette.main;
+  ctx.beginPath();
+  ctx.moveTo(-10, -r + 3);
+  ctx.lineTo(12, -r - 7);
+  ctx.lineTo(12, -r + 3);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crossed forward spears.
+  ctx.strokeStyle = "#fff1c2";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(-9, 9);
+  ctx.lineTo(9, -9);
+  ctx.moveTo(9, 9);
+  ctx.lineTo(-9, -9);
+  ctx.stroke();
+}
+
+function drawEconDepot(ctx: CanvasRenderingContext2D, building: Building, palette: FactionPalette): void {
+  const r = building.radius;
+  ctx.fillStyle = "#6c5938";
+  ctx.strokeStyle = "#2b2214";
+  ctx.lineWidth = 2;
+  roundRect(ctx, -r, -r, r * 2, r * 2, 7);
+  ctx.fill();
+  ctx.stroke();
+
+  // Gilded roof + mill sails / wheat sigil.
+  ctx.fillStyle = palette.dark;
+  roundRect(ctx, -r + 4, -r + 4, (r - 4) * 2, (r - 4) * 2, 5);
+  ctx.fill();
+  ctx.strokeStyle = "#f7c948";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(0, -11);
+  ctx.lineTo(0, 11);
+  ctx.moveTo(-11, 0);
+  ctx.lineTo(11, 0);
+  ctx.stroke();
+  ctx.fillStyle = "#ffdf78";
+  ctx.beginPath();
+  ctx.arc(0, 0, 5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawForge(
+  ctx: CanvasRenderingContext2D,
+  building: Building,
+  palette: FactionPalette,
+  sideState: SkirmishState["sides"][Side],
+): void {
+  const r = building.radius;
+  if (sideState.upgradeTier > 0 || sideState.upgrading) {
+    ctx.strokeStyle = sideState.upgradeTier > 0 ? "rgba(213, 179, 255, 0.78)" : "rgba(247, 201, 72, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = "#3c3252";
+  ctx.strokeStyle = "#bfb3ff";
+  ctx.lineWidth = 2;
+  roundRect(ctx, -r, -r, r * 2, r * 2, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // Molten anvil core.
+  ctx.fillStyle = palette.dark;
+  roundRect(ctx, -r + 5, -r + 5, (r - 5) * 2, (r - 5) * 2, 4);
+  ctx.fill();
+  ctx.fillStyle = sideState.upgradeTier > 0 ? "#d5b3ff" : "#ff9b42";
+  ctx.beginPath();
+  ctx.moveTo(-9, 6);
+  ctx.lineTo(-11, -3);
+  ctx.lineTo(11, -3);
+  ctx.lineTo(9, 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#fff1c2";
+  ctx.beginPath();
+  ctx.arc(0, -7, 4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 function drawObstacles(ctx: CanvasRenderingContext2D, obstacles: readonly Obstacle[]): void {
   for (const obs of obstacles) {
     ctx.save();
@@ -703,6 +900,15 @@ function drawUnits(ctx: CanvasRenderingContext2D, state: SkirmishState, overlay:
     ctx.beginPath();
     ctx.ellipse(0, unit.radius * 0.45, unit.radius * 0.95, unit.radius * 0.58, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // Tech-upgraded unit aura tell.
+    if (unit.kind !== "villager" && state.sides[unit.side].upgradeTier > 0) {
+      ctx.strokeStyle = "rgba(247, 201, 72, 0.82)";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, unit.radius + 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Selection ring.
     if (selected) {
@@ -897,6 +1103,28 @@ function drawEffects(ctx: CanvasRenderingContext2D, state: SkirmishState): void 
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(0, 0, 6 + t * 10, -0.8, 0.8);
+      ctx.stroke();
+    } else if (fx.kind === "burst") {
+      ctx.strokeStyle = `rgba(247, 201, 72, ${alpha})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18 + t * 44, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(199, 250, 105, ${alpha * 0.7})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 10 + t * 28, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (fx.kind === "alert") {
+      ctx.strokeStyle = `rgba(255, 198, 72, ${alpha})`;
+      ctx.lineWidth = 2.5;
+      const size = 12 + t * 28;
+      ctx.beginPath();
+      ctx.moveTo(0, -size);
+      ctx.lineTo(size, 0);
+      ctx.lineTo(0, size);
+      ctx.lineTo(-size, 0);
+      ctx.closePath();
       ctx.stroke();
     } else {
       const color = fx.kind === "move"
