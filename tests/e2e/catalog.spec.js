@@ -271,7 +271,14 @@ test("Beltline opens from the Catalog and its HUD returns there", async ({ page,
   await page.goto(origin);
   await openGame(page, "Play now", beltline, hasTouch);
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
-  await activate(page.getByRole("link", { name: "Back to Catalog" }));
+  // Laptop + Mouse: a touch-only phone gets a notice in place of the factory.
+  await expect(page.getByText(/requires a laptop and mouse/i)).toBeVisible({ visible: hasTouch });
+  await expect(page.getByRole("toolbar", { name: "Buildings" })).toBeVisible({ visible: !hasTouch });
+  if (hasTouch) {
+    const back = page.locator(".touch-notice").getByRole("link", { name: "Back to Catalog" });
+    expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  }
+  await activate(page.getByRole("group", { name: "Run controls" }).getByRole("link", { name: "Back to Catalog" }));
   await expect(page).toHaveURL(origin);
 });
 

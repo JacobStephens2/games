@@ -18,3 +18,12 @@ test("clamps a long frame to 250 ms and carries only the fractional step forward
   advance(1 / 120);
   expect(ticks).toBe(16);
 });
+
+test("a speed-up multiplies after the frame clamp, so slow frames keep it", () => {
+  let ticks = 0;
+  const advance = createStepper(() => ticks++);
+  advance(0.2, 2);
+  expect(ticks).toBe(24);
+  advance(10, 2);
+  expect(ticks).toBe(24 + 30);
+});
