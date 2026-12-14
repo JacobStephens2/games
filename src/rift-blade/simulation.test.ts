@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { type Input, type Run, chooseRelic, roundClock, startRun, step } from "./simulation";
+import { stepsPerSecond } from "../kit/timestep";
+import { type Input, type Point, type Run, chooseRelic, pillarRadius, roundClock, startRun, step } from "./simulation";
 
 test("a Seed fixes the four pillars and rival spawns, leaving the player clear", () => {
   const run = startRun("starfall");
@@ -89,6 +90,17 @@ test("recall slices on return and freezes a victory on the last hit", () => {
   expect(step(won, { dash: true })).toEqual(won);
 });
 
+test("one recall frees a lodged blade when only its edge grazes the pillar", () => {
+  // From 42 px out, the line back to the player passes 33.6 px from the pillar center.
+  const lodged: Run = {
+    ...startRun("graze"),
+    player: { x: 282, y: 320 },
+    pillars: [{ x: 300, y: 240 }],
+    blades: [{ x: 342, y: 240, phase: "stuck", bounced: true, direction: right }],
+  };
+  expect(advance(step(lodged, { blade: true }), 5).blades).toEqual([]);
+});
+
 test("a recalled blade lodges in a pillar instead of slicing the rival sheltered behind it", () => {
   const run = startRun("probe");
   let lodged: Run = {
@@ -101,12 +113,17 @@ test("a recalled blade lodges in a pillar instead of slicing the rival sheltered
   lodged = step(lodged, { blade: true });
   for (let i = 0; i < 30; i++) {
     for (const blade of lodged.blades) {
-      expect(Math.hypot(blade.x - 300, blade.y - 240)).toBeGreaterThanOrEqual(42);
+      expect(Math.hypot(blade.x - 300, blade.y - 240)).toBeGreaterThanOrEqual(32);
     }
     lodged = step(lodged, {});
   }
-  expect(lodged.blades[0]).toMatchObject({ phase: "stuck", x: 342, y: 240 });
+  expect(lodged.blades[0]).toMatchObject({ phase: "stuck", x: 332, y: 240 });
   expect(lodged.rivals).toHaveLength(1);
+  expect(step(lodged, { blade: true }).blades).toEqual(lodged.blades);
+
+  const above = advance(lodged, 20, { move: up });
+  const clear = advance(above, 80, { move: right });
+  expect(advance(step(clear, { blade: true }), 4).blades).toEqual([]);
 });
 
 test("a stuck blade is safe until it starts moving again", () => {
@@ -303,6 +320,43 @@ test("Multi-Blade stacks extra throws that fan out, strike independently and rec
   expect(flying.blades).toHaveLength(3);
   expect(flying.kills).toBe(3);
   expect(advance(step(flying, { blade: true }), 14).blades).toEqual([]);
+});
+
+test("one recall brings back both Multi-Blade throws when their lines clear the pillar bodies", () => {
+  const run = { ...startRun("starfall"), relics: { "Multi-Blade": 1 } };
+  // The lead blade banks off the top wall and lodges on the upper-left pillar.
+  const thrown = step(run, { blade: true, aim: { x: -80, y: -380 } });
+  const lodged = advance(thrown, 89);
+  expect(lodged.blades).toHaveLength(2);
+  expect(lodged.blades[0].phase).toBe("stuck");
+  expect(advance(step(lodged, { blade: true }), 40).blades).toEqual([]);
+});
+
+function blocksRecall(pillar: Point, blade: Point, player: Point) {
+  // Check the closest point on the return line, independent of the flight ticks.
+  const x = player.x - blade.x;
+  const y = player.y - blade.y;
+  const t = ((pillar.x - blade.x) * x + (pillar.y - blade.y) * y) / (x * x + y * y);
+  return t > 0 && t < 1 && Math.hypot(blade.x + t * x - pillar.x, blade.y + t * y - pillar.y) <= pillarRadius;
+}
+
+test("only pillar bodies block Multi-Blade after four seconds of recalls across seeded arenas", () => {
+  const arenas = 150;
+  let blocked = 0;
+  for (let i = 0; i < arenas; i++) {
+    const arena = { ...startRun(`recall-${i}`), rivals: [], relics: { "Multi-Blade": 1 } };
+    const angle = 2 * Math.PI * i / arenas;
+    const aim = { x: Math.cos(angle), y: Math.sin(angle) };
+    let run = advance(step(arena, { blade: true, aim }), 49);
+    for (let tick = 0; tick < 4 * stepsPerSecond && run.blades.length; tick++) {
+      run = step(run, { blade: tick % 6 === 0 });
+    }
+    for (const blade of run.blades) {
+      expect(run.pillars.some(p => blocksRecall(p, blade, run.player)), run.seed).toBe(true);
+      blocked++;
+    }
+  }
+  expect(blocked).toBeGreaterThan(0);
 });
 
 test("the overtime ring shrinks after 30s, clearing stragglers and closing by 45s", () => {

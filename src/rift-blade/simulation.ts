@@ -165,7 +165,9 @@ function wallDistance(start: number, component: number, size: number) {
   return (edge - start) / component;
 }
 
-function traceBlade(from: Point, direction: Point, speed: number, pillars: Point[]) {
+function traceBlade(
+  from: Point, direction: Point, speed: number, pillars: Point[], pillarClearance = pillarRadius + bladeRadius,
+) {
   const horizontal = wallDistance(from.x, direction.x, width);
   const vertical = wallDistance(from.y, direction.y, height);
   let distance = speed * dt;
@@ -176,12 +178,12 @@ function traceBlade(from: Point, direction: Point, speed: number, pillars: Point
       horizontal < vertical ? { x: 1, y: 0 } : { x: 0, y: 1 };
   }
   // Project each pillar center onto the ray. The near end of the chord
-  // through the expanded pillar is where the blade's leading edge touches.
+  // marks the first contact at the requested clearance.
   for (const pillar of pillars) {
     const { x, y } = offset(from, pillar);
     const along = x * direction.x + y * direction.y;
     const across = x * direction.y - y * direction.x;
-    const halfChordSquared = (pillarRadius + bladeRadius) ** 2 - across ** 2;
+    const halfChordSquared = pillarClearance ** 2 - across ** 2;
     if (along <= 0 || halfChordSquared < 0) continue;
     const entry = along - Math.sqrt(halfChordSquared);
     if (entry > distance) continue;
@@ -221,8 +223,8 @@ function fly({ player, aim, pillars }: Run, blade: Blade, recall: boolean): Flig
       return { blade: null, strike: { from: blade, to: player } };
     }
     const direction = unit(delta);
-    // Cover lodges a returning blade until it is recalled from a clear line.
-    const { to, normal } = traceBlade(blade, direction, recallSpeed, pillars);
+    // Only the pillar body blocks recall, even if the blade's edge grazes it.
+    const { to, normal } = traceBlade(blade, direction, recallSpeed, pillars, pillarRadius);
     const phase = normal ? "stuck" : "return";
     return { blade: { ...blade, ...to, phase, direction, recalled: true }, strike: { from: blade, to } };
   }
