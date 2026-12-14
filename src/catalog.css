@@ -92,7 +92,7 @@ ul {
   list-style: none;
 }
 
-#playable, #upcoming, #external { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#playable, #upcoming { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 a {
   color: inherit;
@@ -202,13 +202,8 @@ li a:is(:hover, :focus-visible) { border-color: var(--violet); }
 #releases .art { width: 100%; aspect-ratio: 2.3; }
 #releases .title { font-size: 1rem; padding: 0.75rem; }
 
-#more::before {
-  clip-path: polygon(25% 0,100% 0,100% 75%,80% 75%,80% 35%,15% 100%,0 85%,65% 20%,25% 20%);
-}
-
-#external-note { margin: -0.4rem 0 1rem; font-size: 0.875rem; color: #c8c8db; }
-#external .title { font-size: 1.25rem; }
-#external .title::after { content: "↗" / ""; color: var(--violet); float: right; }
+/* An External Game opens in a new tab: mark it beside its title. */
+#playable a[target="_blank"] .title::after { content: "↗" / ""; }
 .genre {
   margin-bottom: 0.5rem;
   color: var(--violet);
@@ -241,7 +236,7 @@ li a:is(:hover, :focus-visible) { border-color: var(--violet); }
 
 @media (max-width: 70rem) {
   #playable { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  #upcoming, #external { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #upcoming { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   header { background-size: 50% auto; }
 }
 
@@ -251,7 +246,7 @@ li a:is(:hover, :focus-visible) { border-color: var(--violet); }
   /* Leave part of the next cover visible so the horizontal scroll is discoverable. */
   #releases { grid-auto-columns: max(9.5rem, 43%); }
   #releases .title { font-size: 0.94rem; }
-  ul, #playable, #upcoming, #external { grid-template-columns: 1fr; }
+  ul, #playable, #upcoming { grid-template-columns: 1fr; }
   li a { flex-direction: row; }
   li .art { width: min(28vw, 9rem); aspect-ratio: auto; }
   .hook, #playable .hook { margin: 0.2rem 0 0.6rem; font-size: 0.82rem; }

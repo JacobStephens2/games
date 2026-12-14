@@ -24,27 +24,22 @@ function gameInfo({ slug, title, hook, profile }: CatalogEntry, host?: string) {
     </div>`;
 }
 
-function gameCard(game: CatalogEntry) {
+function gameCard(game: CatalogEntry | ExternalGame) {
   const { slug } = game;
+  const { link, genre, note, host } = "url" in game
+    ? {
+      link: `href="${game.url}" target="_blank" rel="noopener"`,
+      genre: `<span class="genre" id="${slug}-genre">${game.genre}</span>`,
+      note: " external-note",
+      host: new URL(game.url).host,
+    }
+    : { link: `href="/${slug}/"`, genre: "", note: "", host: undefined };
+  const described = `${genre ? `${slug}-genre ` : ""}${slug}-hook ${slug}-profile${note}`;
   return `
     <li>
-      <a href="/${slug}/" aria-labelledby="${slug}" aria-describedby="${slug}-hook ${slug}-profile">
+      <a ${link} aria-labelledby="${slug}" aria-describedby="${described}">
         ${coverArt(slug)}
-        <div class="info">${gameInfo(game)}</div>
-      </a>
-    </li>`;
-}
-
-function externalCard(game: ExternalGame) {
-  const { slug, url, genre } = game;
-  return `
-    <li>
-      <a href="${url}" target="_blank" rel="noopener" aria-labelledby="${slug}"
-         aria-describedby="${slug}-genre ${slug}-hook ${slug}-profile external-note">
-        <div class="info">
-          <span class="genre" id="${slug}-genre">${genre}</span>
-          ${gameInfo(game, new URL(url).host)}
-        </div>
+        <div class="info">${genre}${gameInfo(game, host)}</div>
       </a>
     </li>`;
 }
@@ -65,8 +60,8 @@ releases.addEventListener("focusin", ({ target }) => {
   }
 });
 
-document.getElementById("playable")!.innerHTML = playable.map(gameCard).join("");
+// External Games follow the Genre Slices in the one Play now grid and open in a new tab.
+document.getElementById("playable")!.innerHTML = [...playable, ...externalGames].map(gameCard).join("");
 document.getElementById("upcoming")!.innerHTML = upcoming.map(gameCard).join("");
-document.getElementById("external")!.innerHTML = externalGames.map(externalCard).join("");
 // Once every Genre Slice is live there is nothing left to tease.
 document.getElementById("upcoming")!.closest("section")!.hidden = upcoming.length === 0;
