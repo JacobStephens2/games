@@ -1,7 +1,9 @@
 import {
-  attackOf, forecastIntents, nameOf, terrainAt, unitAt,
+  attackOf, forecastIntents, fullGridIntegrity, nameOf, terrainAt, unitAt,
   type Encounter, type EncounterEvent, type Tile,
 } from "./encounter";
+import { encounterCount, type Scorecard } from "./operation";
+import { perks } from "./perks";
 
 /** Joins the sentences that have something to say into one status line. */
 export const sentences = (parts: string[]) => parts.filter(Boolean).join(" ");
@@ -12,10 +14,15 @@ export function describeEvents(events: EncounterEvent[]) {
   return sentences(events.map(event => {
     if (event.type === "hit" && event.target === "Relay Node") return "Relay Node hit, Grid Integrity −1.";
     if (event.type === "hit") {
-      const cause = { attack: "", bump: " from the bump", fire: " from fire" }[event.cause];
+      const cause = { attack: "", bump: " from the Bump", fire: " from fire" }[event.cause];
       return `${event.target} takes ${event.amount}${cause}.`;
     }
-    if (event.type === "push") return `${event.unit} is pushed${event.blocked ? " but blocked" : ""}.`;
+    if (event.type === "push" || event.type === "pull") {
+      const verb = event.type === "push" ? "pushed" : "pulled";
+      const tiles = Math.abs(event.to.x - event.from.x) + Math.abs(event.to.y - event.from.y);
+      if (event.blocked) return `${event.unit} is ${verb} but blocked.`;
+      return tiles > 1 ? `${event.unit} is ${verb} ${tiles} tiles.` : `${event.unit} is ${verb}.`;
+    }
     if (event.type === "down") {
       return event.cause === "pit" ? `${event.unit} falls into the pit.` : `${event.unit} is neutralized.`;
     }
@@ -26,6 +33,48 @@ export function describeEvents(events: EncounterEvent[]) {
     }
     return event satisfies never;
   }));
+}
+
+/** The board callout's account of a command: total damage per target, then what else it does. Empty for a plain move. */
+export function summarizeEvents(events: EncounterEvent[]) {
+  const key = ({ x, y }: Tile) => `${x},${y}`;
+  // Damage by the tile its target stands on, following a unit as it is pushed or pulled.
+  const damage = new Map<string, { target: string; amount: number }>();
+  let gridLoss = 0;
+  const others: string[] = [];
+  const moves = events.filter(event => event.type === "move");
+  if (moves.length === 2) others.push(`${moves[0].unit} ⇄ ${moves[1].unit}`);
+  for (const event of events) {
+    if (event.type === "hit" && event.target === "Relay Node") gridLoss += event.amount;
+    else if (event.type === "hit") {
+      const total = damage.get(key(event.at)) ?? { target: event.target, amount: 0 };
+      total.amount += event.amount;
+      damage.set(key(event.at), total);
+    } else if ((event.type === "push" || event.type === "pull") && !event.blocked) {
+      const total = damage.get(key(event.from));
+      damage.delete(key(event.from));
+      if (total) damage.set(key(event.to), total);
+      else if (event.type === "pull") others.push(`${event.unit} pulled`);
+    } else if (event.type === "down") {
+      others.push(event.cause === "pit" ? `${event.unit} falls` : `${event.unit} neutralized`);
+    } else if (event.type === "deploy") others.push("Cover up");
+  }
+  return [
+    ...[...damage.values()].map(({ target, amount }) => `${target} −${amount}`),
+    ...(gridLoss ? [`Grid Integrity −${gridLoss}`] : []),
+    ...others,
+  ];
+}
+
+/** The Run scorecard as label and value rows. */
+export function scorecardRows(card: Scorecard): [label: string, value: string][] {
+  return [
+    ["Encounters won", `${card.encountersWon}/${encounterCount}`],
+    ["Grid Integrity", `${card.gridIntegrity}/${fullGridIntegrity}`],
+    ["Turns used", `${card.turnsUsed}`],
+    ["Swarm neutralized", `${card.neutralized}/${card.swarmFaced}`],
+    ["Perks", card.perks.map(id => perks[id].name).join(", ") || "None"],
+  ];
 }
 
 /** What stands on a tile and what the ground does, for a press or hover that is not a command. */

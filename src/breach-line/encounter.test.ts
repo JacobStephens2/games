@@ -1,9 +1,10 @@
 import { expect, test } from "vitest";
 import {
   boardSize, coverHp, fullGridIntegrity, squadRoles, swarmRoles, turnLimit, abilityTargets, createEncounter, endTurn,
-  forecastIntents, moveUnit, reachableTiles, terrainAt, undoMove, unitAt, useAbility,
+  forecastIntents, fullHp, moveUnit, reachableTiles, terrainAt, undoMove, unitAt, useAbility,
   type Direction, type Encounter, type SquadRole, type SwarmRole, type Terrain, type Tile,
 } from "./encounter";
+import { type PerkId } from "./perks";
 
 const squadLetters: Record<string, SquadRole> = { V: "vanguard", M: "marksman", T: "tactician" };
 const swarmLetters: Record<string, SwarmRole> = { k: "skitter", r: "ram", p: "spitter" };
@@ -13,7 +14,7 @@ const swarmLetters: Record<string, SwarmRole> = { k: "skitter", r: "ram", p: "sp
 // V M T the squad, k Skitter, r Ram, p Spitter. Swarm Intents follow reading order.
 function drawn(layout: string, intents: Direction[] = []): Encounter {
   const encounter: Encounter = {
-    turn: 1, gridIntegrity: fullGridIntegrity, coverCharges: 2,
+    turn: 1, gridIntegrity: fullGridIntegrity, coverCharges: 2, perks: [],
     board: [], units: [], outcome: null, events: [], undo: null,
   };
   const rows = layout.trim().split("\n").map(row => row.trim().split(/\s+/));
@@ -297,6 +298,58 @@ test("Swap trades places with any unit within 3 tiles, and fire burns whoever la
   ]);
 });
 
+test("Pull drags a unit in the Tactician's row or column one tile closer, whichever side it is on", () => {
+  const encounter = drawn(`
+    .. .. .. .. .. .. .. ..
+    .. .. .k .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .M .T .p .. .r .. .k
+    .. .. .. .. .. .. .. ..
+    .. .. .V .. .. .. .. ..
+    .. .. .. .. .. .. .. ..`);
+  // Two or three tiles away: the Skitter north, the Ram east and the Vanguard south. A unit beside
+  // the Tactician has nowhere to be pulled to, and the far Skitter is out of reach.
+  expect(abilityTargets(encounter, "tactician", "pull")).toEqual([at(2, 1), at(5, 4), at(2, 6)]);
+  const pulled = useAbility(encounter, "tactician", "pull", at(2, 1));
+  expect(hpAt(pulled, 2, 2)).toBe(swarmRoles.skitter.hp);
+  expect(pulled.events).toEqual([{ type: "pull", unit: "Skitter", from: at(2, 1), to: at(2, 2), blocked: false }]);
+  expect(unitAt(useAbility(encounter, "tactician", "pull", at(2, 6)), at(2, 5))).toMatchObject({ id: "vanguard" });
+});
+
+test("a Pull into Cover or a Relay Node causes a Bump", () => {
+  const encounter = drawn(`
+    .. .. .. .. .. .. .. ..
+    .. .. .. .r .. .. .. ..
+    .. .. .. .R .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .T .# .r .. ..
+    .. .. .. o. .. .. .. ..
+    .. .. .. .k .. .. .. ..
+    .. .. .. .. .. .. .. ..`);
+  const intoCover = useAbility(encounter, "tactician", "pull", at(5, 4));
+  expect(hpAt(intoCover, 5, 4)).toBe(swarmRoles.ram.hp - 1);
+  expect(terrainAt(intoCover, at(4, 4)).cover).toBe(coverHp - 1);
+  expect(intoCover.events).toEqual([
+    { type: "pull", unit: "Ram", from: at(5, 4), to: at(4, 4), blocked: true },
+    { type: "hit", at: at(4, 4), target: "Cover", amount: 1, cause: "bump" },
+    { type: "hit", at: at(5, 4), target: "Ram", amount: 1, cause: "bump" },
+  ]);
+
+  const intoRelay = useAbility(encounter, "tactician", "pull", at(3, 1));
+  expect(hpAt(intoRelay, 3, 1)).toBe(swarmRoles.ram.hp - 1);
+  expect(intoRelay.gridIntegrity).toBe(fullGridIntegrity - 1);
+  expect(intoRelay.events).toEqual([
+    { type: "pull", unit: "Ram", from: at(3, 1), to: at(3, 2), blocked: true },
+    { type: "hit", at: at(3, 2), target: "Relay Node", amount: 1, cause: "bump" },
+    { type: "hit", at: at(3, 1), target: "Ram", amount: 1, cause: "bump" },
+  ]);
+
+  // A pit between them takes the unit pulled, as it would a unit pushed.
+  const intoPit = useAbility(encounter, "tactician", "pull", at(3, 6));
+  expect(intoPit.events.at(-1)).toEqual({ type: "down", unit: "Skitter", at: at(3, 5), cause: "pit" });
+});
+
 test("Deploy Cover raises full Cover on a clear tile within 2, twice an Encounter", () => {
   const encounter = drawn(`
     .. .. .. .. .. .. .. ..
@@ -323,6 +376,130 @@ test("Deploy Cover raises full Cover on a clear tile within 2, twice an Encounte
   expect(deployed.events).toEqual([{ type: "deploy", at: at(7, 6) }]);
   expect(deployed.coverCharges).toBe(open.coverCharges - 1);
   expect(abilityTargets({ ...open, coverCharges: 0 }, "tactician", "cover")).toEqual([]);
+});
+
+const withPerks = (encounter: Encounter, ...perks: PerkId[]): Encounter => ({ ...encounter, perks });
+
+test("Breaching Bash pushes its target 2 tiles, and whatever stops it short still bumps", () => {
+  const column = (...ahead: string[]) => {
+    const rows = Array.from({ length: boardSize }, (_, y) => (
+      `.. .. .. ${y === boardSize - 1 ? ".V" : ahead[boardSize - 2 - y] ?? ".."} .. .. .. ..`
+    ));
+    return useAbility(withPerks(drawn(rows.join("\n")), "breaching-bash"), "vanguard", "bash", at(3, 6));
+  };
+  const clear = column(".r");
+  expect(hpAt(clear, 3, 4)).toBe(swarmRoles.ram.hp - 1);
+  expect(clear.events).toEqual([
+    { type: "hit", at: at(3, 6), target: "Ram", amount: 1, cause: "attack" },
+    { type: "push", unit: "Ram", from: at(3, 6), to: at(3, 4), blocked: false },
+  ]);
+
+  // One tile of open ground, then Cover: the Ram slides a tile and bumps from there.
+  const stopped = column(".r", "..", ".#");
+  expect(hpAt(stopped, 3, 5)).toBe(swarmRoles.ram.hp - 2);
+  expect(terrainAt(stopped, at(3, 4)).cover).toBe(coverHp - 1);
+  expect(stopped.events.slice(1)).toEqual([
+    { type: "push", unit: "Ram", from: at(3, 6), to: at(3, 5), blocked: false },
+    { type: "push", unit: "Ram", from: at(3, 5), to: at(3, 4), blocked: true },
+    { type: "hit", at: at(3, 4), target: "Cover", amount: 1, cause: "bump" },
+    { type: "hit", at: at(3, 5), target: "Ram", amount: 1, cause: "bump" },
+  ]);
+
+  // A pit takes the unit as it crosses. Fire burns only the unit that stops in it.
+  expect(column(".r", "o.").events.at(-1)).toEqual({ type: "down", unit: "Ram", at: at(3, 5), cause: "pit" });
+  expect(hpAt(column(".r", "*."), 3, 4)).toBe(swarmRoles.ram.hp - 1);
+  expect(hpAt(column(".r", "..", "*."), 3, 4)).toBe(swarmRoles.ram.hp - 2);
+});
+
+test("Overcharged Rounds adds 1 to every Line Shot, on low ground and high", () => {
+  const low = `
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .M .. .r .r .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..`;
+  const shot = useAbility(withPerks(drawn(low), "overcharged-rounds"), "marksman", "shot", at(2, 3));
+  expect(shot.events).toEqual([
+    { type: "hit", at: at(2, 3), target: "Ram", amount: 3, cause: "attack" },
+    { type: "down", unit: "Ram", at: at(2, 3), cause: "damage" },
+  ]);
+  const high = useAbility(withPerks(drawn(low.replace(".M", "^M")), "overcharged-rounds"), "marksman", "shot", at(2, 3));
+  expect(high.events.filter(event => event.type === "hit").map(event => event.amount)).toEqual([4, 4]);
+});
+
+test("Extended Range adds a tile to Swap, Pull and Deploy Cover", () => {
+  const encounter = drawn(`
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .T .. .. .. .r .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..`);
+  for (const ability of ["swap", "pull"] as const) {
+    expect(abilityTargets(encounter, "tactician", ability)).toEqual([]);
+    expect(abilityTargets(withPerks(encounter, "extended-range"), "tactician", ability)).toEqual([at(4, 4)]);
+  }
+  expect(abilityTargets(encounter, "tactician", "cover")).not.toContainEqual(at(3, 4));
+  expect(abilityTargets(withPerks(encounter, "extended-range"), "tactician", "cover")).toContainEqual(at(3, 4));
+});
+
+test("Servo Legs moves every squad unit a tile further, and no Perk helps the swarm", () => {
+  const encounter = drawn(`
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .M .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .p .. .. .. .V
+    .r .T .. .. .. .. .. ..`, ["east", "east"]);
+  expect(reachableTiles(encounter, "marksman")).not.toContainEqual(at(4, 4));
+  expect(reachableTiles(withPerks(encounter, "servo-legs"), "marksman")).toContainEqual(at(4, 4));
+  expect(reachableTiles(withPerks(encounter, "servo-legs"), "marksman")).not.toContainEqual(at(5, 4));
+
+  // The Ram's slam still pushes one tile and the Spitter's spit still deals 2.
+  const next = endTurn(withPerks(encounter, "breaching-bash", "overcharged-rounds", "servo-legs"));
+  expect(next.events).toEqual([
+    { type: "hit", at: at(7, 6), target: "Vanguard", amount: 2, cause: "attack" },
+    { type: "hit", at: at(1, 7), target: "Tactician", amount: 1, cause: "attack" },
+    { type: "push", unit: "Tactician", from: at(1, 7), to: at(2, 7), blocked: false },
+  ]);
+});
+
+test("an Encounter starts with what the Operation carries into it", () => {
+  const fresh = createEncounter("carry");
+  expect(fresh.perks).toEqual([]);
+  expect(fresh.coverCharges).toBe(2);
+
+  const carried = createEncounter("carry", {
+    gridIntegrity: 4, swarmSize: 6, squad: { vanguard: 2, tactician: 3 }, perks: ["cover-charge", "armor-plating"],
+  });
+  expect(carried.gridIntegrity).toBe(4);
+  expect(carried.coverCharges).toBe(3);
+  expect(carried.perks).toEqual(["cover-charge", "armor-plating"]);
+  // The Marksman fell in an earlier Encounter and stays down. The others bring the HP they had left.
+  const squad = carried.units.filter(unit => unit.side === "squad");
+  expect(squad.map(({ role, hp }) => ({ role, hp }))).toEqual([
+    { role: "vanguard", hp: 2 }, { role: "tactician", hp: 3 },
+  ]);
+  const swarm = carried.units.filter(unit => unit.side === "swarm").map(unit => unit.role);
+  expect(swarm).toHaveLength(6);
+  expect(swarm).toEqual(expect.arrayContaining(["skitter", "ram", "spitter"]));
+  expect(createEncounter("carry", { swarmSize: 6 })).toEqual(createEncounter("carry", { swarmSize: 6 }));
+});
+
+test("Armor Plating raises every squad unit's full HP by 1", () => {
+  const plated = createEncounter("plate", { perks: ["armor-plating"] });
+  for (const unit of plated.units) {
+    const base = unit.side === "squad" ? squadRoles[unit.role].hp + 1 : swarmRoles[unit.role].hp;
+    expect(unit.hp).toBe(base);
+    expect(fullHp(plated, unit)).toBe(base);
+  }
 });
 
 const relayStandoff = () => drawn(`
