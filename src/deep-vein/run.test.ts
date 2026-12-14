@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { createRun, stepRun, type Input } from "./run";
+import { Raycaster, Vector3 } from "three";
+import { rock } from "./geometry";
+import { createRun, stepRun, eyeHeight, type Input } from "./run";
 
 function advance(run: ReturnType<typeof createRun>, ticks: number, input: Input = {}) {
   for (let i = 0; i < ticks; i++) run = stepRun(run, input, 1 / 60);
@@ -82,4 +84,37 @@ test("the Pulse Carbine hits rock in the aim direction, runs dry and cannot fire
   expect(waiting.ammo).toBe(0);
   expect(waiting.impact).toBeNull();
   expect(advance(waiting, 30).ammo).toBe(start.ammo);
+});
+
+test("a completed Run stays fixed across extra ticks in the same frame", () => {
+  const run = createRun("quartz");
+  const vein = run.cave.veins[0];
+  const ready = {
+    ...run,
+    player: { ...run.player, x: vein.x, z: vein.z + 2 },
+    progress: [119 / 120, 1, 1, 1],
+  };
+  const input = { mine: true, forward: 1 };
+  const finished = advance(ready, 1, input);
+  expect(finished.progress).toEqual([1, 1, 1, 1]);
+  expect(advance(ready, 2, input)).toEqual(finished);
+});
+
+test("the camera stays inside the entry chamber's back wall", { timeout: 15000 }, () => {
+  for (let i = 0; i < 100; i++) {
+    const seed = String(i);
+    const run = advance(createRun(seed), 120, { forward: -1 });
+    const mesh = rock(run.cave, seed);
+    const ray = new Raycaster(new Vector3(0, eyeHeight, 5), new Vector3(0, 0, 1));
+    const [wall] = ray.intersectObject(mesh);
+    expect(run.player.z, seed).toBeLessThan(wall.point.z);
+  }
+});
+
+test("a descending Flare stays outside an unmined Core Vein", () => {
+  const run = createRun("quartz");
+  const near = { ...run, player: { ...run.player, x: 2.5, z: 1.4 } };
+  const thrown = advance(near, 1, { tilt: 1.5, flare: true });
+  const [flare] = advance(thrown, 120).flares;
+  expect(flare.y > 3.65 || Math.hypot(flare.x - 2.5, flare.z) > 0.85).toBe(true);
 });

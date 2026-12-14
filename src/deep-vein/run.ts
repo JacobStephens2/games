@@ -88,8 +88,14 @@ function fly(run: Run, flare: Flare, dt: number): Flare {
   const velocity = { ...flare.velocity, y: flare.velocity.y - 12 * dt };
   const x = flare.x + velocity.x * dt;
   const z = flare.z + velocity.z * dt;
-  const y = Math.max(0.2, Math.min(4.5, flare.y + velocity.y * dt));
+  let y = Math.max(0.2, Math.min(4.5, flare.y + velocity.y * dt));
   if (y === 4.5) velocity.y = 0;
+  // Resolve the vertical step separately so a throw over a Core Vein can
+  // land on its crown without falling through it.
+  if (!clear(run, flare.x, flare.z, 0.1, y)) {
+    y = flare.y;
+    velocity.y = 0;
+  }
   if (!clear(run, x, z, 0.1, y)) {
     return { x: flare.x, z: flare.z, y, velocity: { x: 0, y: velocity.y, z: 0 }, life };
   }
@@ -123,7 +129,12 @@ function updateCarbine(run: Run, input: Input) {
   }
 }
 
+export function isComplete(run: Run) {
+  return run.progress.every(value => value === 1);
+}
+
 export function stepRun(run: Run, input: Input, dt: number): Run {
+  if (isComplete(run)) return run;
   const next = { ...run, player: move(run, input, dt) };
   updateCarbine(next, input);
   next.flares = run.flares.filter(f => f.life > 1).map(f => fly(run, f, dt));

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createRandom } from "../kit/seed";
 import { crystals, dropPod, rock } from "./geometry";
-import { effects } from "./effects";
+import { effects, glowSprite } from "./effects";
 import { eyeHeight, type Run } from "./run";
 
 function glowTexture() {
@@ -26,10 +26,8 @@ function buildWorld(run: Run, seed: string, glow: THREE.Texture) {
   pod.position.set(cave.pod.x, 0, cave.pod.z);
   const beacon = new THREE.PointLight(0xff7324, 85, 11);
   beacon.position.y = 4;
-  const signal = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glow, color: 0xff8219, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false,
-  }));
-  signal.scale.setScalar(6);
+  const signal = glowSprite(glow, 0xff8219, 6);
+  signal.material.fog = false;
   beacon.add(signal);
   pod.add(beacon);
   group.add(pod);
@@ -37,10 +35,7 @@ function buildWorld(run: Run, seed: string, glow: THREE.Texture) {
   const veins = cave.veins.map(({ x, z }, i) => {
     const vein = crystals(seed + i);
     vein.position.set(x, 0, z);
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: glow, color: 0x00eace, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
-    }));
-    halo.scale.setScalar(8);
+    const halo = glowSprite(glow, 0x00eace, 8);
     halo.position.set(0, 2.2, 0);
     vein.add(halo);
     group.add(vein);

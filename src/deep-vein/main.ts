@@ -2,7 +2,7 @@ import { mountHud } from "../kit/hud";
 import { createStepper } from "../kit/timestep";
 import { controls } from "./controls";
 import { instruments } from "./instruments";
-import { createRun, stepRun, type Run } from "./run";
+import { createRun, isComplete, stepRun, type Run } from "./run";
 import "./style.css";
 
 const menu = document.querySelector<HTMLElement>("#menu")!;
@@ -17,12 +17,20 @@ function notice(text: string) {
   document.querySelector<SVGElement>("#cover")!.removeAttribute("hidden");
 }
 
-if (touchOnly || !canvas.requestPointerLock) {
+const unsupported = touchOnly || !canvas.requestPointerLock;
+const gl = unsupported ? null : canvas.getContext("webgl2");
+if (unsupported) {
   notice("Deep Vein requires a laptop and mouse. Visit the Catalog to find games you can play on your phone.");
-} else if (!canvas.getContext("webgl2")) {
+} else if (!gl) {
   notice("Deep Vein needs WebGL 2. Please try another device or explore more games in the Catalog.");
 } else {
+  // The device can reset while the renderer chunk is still in flight.
+  canvas.addEventListener("webglcontextlost", event => event.preventDefault());
   const { createView } = await import("./view");
+  if (gl.isContextLost()) {
+    document.querySelector("#message")!.textContent = "Graphics interrupted. Waiting for WebGL to recover…";
+    await new Promise(resolve => canvas.addEventListener("webglcontextrestored", resolve, { once: true }));
+  }
   const view = createView(canvas);
   document.body.prepend(canvas);
   const display = document.querySelector<HTMLElement>("#instruments")!;
@@ -70,7 +78,7 @@ if (touchOnly || !canvas.requestPointerLock) {
     const elapsed = now - previous;
     advance(elapsed / 1000);
     previous = now;
-    if (run.progress.every(value => value === 1)) {
+    if (isComplete(run)) {
       input.pause();
       document.querySelector("#phase")!.textContent = "Run complete";
       document.querySelector<HTMLElement>("#brief")!.hidden = true;

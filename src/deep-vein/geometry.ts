@@ -58,7 +58,9 @@ export function rock(cave: Cavern, seed: string) {
       if (hasFloor(cave, x + 2 * dx, z + 2 * dz)) return;
 
       const ledge: Vertex = [x + dx * 0.75, range(0.6, 2.3), z + dz * 0.75];
-      const lip: Vertex = [x + dx * range(-0.4, 0.5), range(3, 4.2), z + dz * range(-0.4, 0.5)];
+      // Keep even the innermost wall facets within 0.4 of the tile edge,
+      // leaving clearance for the camera's near plane at the collision limit.
+      const lip: Vertex = [x + dx * range(0.6, 1.5), range(3, 4.2), z + dz * range(0.6, 1.5)];
       facets.add(a, b, ledge, shade());
       facets.add(a, d, ledge, shade());
       facets.add(b, c, ledge, shade());

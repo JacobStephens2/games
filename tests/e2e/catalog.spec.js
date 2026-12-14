@@ -157,6 +157,60 @@ test("Deep Vein retries standard Pointer Lock and recovers a lost WebGL context"
   await expect(page.getByRole("status", { name: "Ammo" })).toHaveText("23");
 });
 
+test("WebGL loss while loading the renderer can recover", async ({ page, hasTouch }) => {
+  test.skip(hasTouch, "Laptop + Mouse");
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+      const gl = get.call(this, kind, ...args);
+      if (kind === "webgl2" && gl) {
+        HTMLCanvasElement.prototype.getContext = get;
+        const ext = gl.getExtension("WEBGL_lose_context");
+        window.lost = new Promise(resolve => {
+          this.addEventListener("webglcontextlost", event => {
+            setTimeout(() => {
+              window.recoverable = event.defaultPrevented;
+              if (event.defaultPrevented) ext.restoreContext();
+              resolve();
+            }, 0);
+          }, { once: true });
+        });
+        setTimeout(() => ext.loseContext(), 0);
+      }
+      return gl;
+    };
+  });
+  await page.route("**/assets/view-*.js", async route => {
+    await page.evaluate(() => window.lost);
+    await route.continue();
+  });
+  await page.goto(origin + "deep-vein/?seed=geode");
+  await expect.poll(() => page.evaluate(() => window.recoverable)).toBe(true);
+  await expect(page.getByRole("button", { name: "Enter cavern" })).toBeEnabled();
+});
+
+test("Deep Vein cancels context loss during boot", async ({ page, hasTouch }) => {
+  test.skip(hasTouch, "Laptop + Mouse");
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      const gl = get.call(this, type, ...args);
+      if (type === "webgl2" && gl && !window.initialLoss) {
+        window.initialLoss = new Promise(resolve => {
+          queueMicrotask(() => {
+            const lost = new Event("webglcontextlost", { cancelable: true });
+            this.dispatchEvent(lost);
+            resolve(lost.defaultPrevented);
+          });
+        });
+      }
+      return gl;
+    };
+  });
+  await page.goto(`${origin}deep-vein/?seed=quartz`);
+  expect(await page.evaluate(() => window.initialLoss)).toBe(true);
+});
+
 test("each upcoming Genre Slice has a working coming-soon page", async ({ page, hasTouch }) => {
   await page.goto(origin);
   for (const game of upcoming) {

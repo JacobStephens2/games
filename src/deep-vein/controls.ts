@@ -87,8 +87,7 @@ export function controls(canvas: HTMLCanvasElement, onPlay: (playing: boolean) =
     onPlay(true);
   });
   window.addEventListener("blur", pause);
-  canvas.addEventListener("webglcontextlost", event => {
-    event.preventDefault();
+  canvas.addEventListener("webglcontextlost", () => {
     lost = true;
     pause();
   });

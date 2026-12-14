@@ -1,6 +1,14 @@
 import * as THREE from "three";
 import { flareLifetime, flareRecharge, reloadTicks, type Run } from "./run";
 
+export function glowSprite(map: THREE.Texture, color: number, size: number) {
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map, color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+  }));
+  sprite.scale.setScalar(size);
+  return sprite;
+}
+
 function pulseCarbine() {
   const body = new THREE.Group();
   const dark = 0x131e31, metal = 0x38516b, amber = 0xff9e28, plasma = 0x6affff;
@@ -37,19 +45,13 @@ export function effects(scene: THREE.Scene, camera: THREE.Camera, glow: THREE.Te
   camera.add(carbine);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.025, 1, 6),
     new THREE.MeshBasicMaterial({ color: 0xc0ffff }));
-  const spark = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glow, color: 0x1dffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-  }));
-  spark.scale.setScalar(1.5);
+  const spark = glowSprite(glow, 0x1dffff, 1.5);
   scene.add(beam, spark);
 
   // Reuse lights as Flares expire to keep the WebGL shader's light count stable.
   const lights = Array.from({ length: Math.ceil(flareLifetime / flareRecharge) }, () => {
     const light = new THREE.PointLight(0xff7538, 0, 16);
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: glow, color: 0xff712d, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
-    }));
-    halo.scale.setScalar(3);
+    const halo = glowSprite(glow, 0xff712d, 3);
     light.add(halo, new THREE.Mesh(new THREE.OctahedronGeometry(0.14),
       new THREE.MeshBasicMaterial({ color: 0xfff7ac })));
     scene.add(light);
