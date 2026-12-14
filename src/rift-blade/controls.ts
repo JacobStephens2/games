@@ -1,5 +1,5 @@
 import { type Input, type Point, unit } from "./simulation";
-import { arenaPoint } from "./render";
+import { arenaPoint } from "./view";
 
 function floatingStick() {
   const pad = document.querySelector<HTMLElement>("#pad")!;

@@ -1,41 +1,67 @@
 import { mountHud } from "../kit/hud";
 import { createStepper } from "../kit/timestep";
 import { bindControls } from "./controls";
+import { loadout, showDraft, showScorecard } from "./dialogs";
 import { createRenderer } from "./render";
-import { dashing, parrying, slainRivals, startRun, step, type BladePhase, type Run } from "./simulation";
+import {
+  chooseRelic, cooldownSeconds, dashing, parrying, roundClock, rounds, startRun, step,
+  type BladePhase, type Run,
+} from "./simulation";
 import "./style.css";
 
 const canvas = document.querySelector("canvas")!;
-const result = document.querySelector("dialog")!;
+const result = document.querySelector<HTMLDialogElement>("#scorecard")!;
+const draft = document.querySelector<HTMLDialogElement>("#draft")!;
+const round = document.querySelector<HTMLOutputElement>('[aria-label="Round"]')!;
+const progress = document.querySelector<HTMLElement>("#progress")!;
+const clock = document.querySelector<HTMLElement>("#clock")!;
+const equipped = document.querySelector<HTMLElement>("#loadout")!;
 const rivals = document.querySelector<HTMLOutputElement>('[aria-label="Rivals"]')!;
 const blade = document.querySelector<HTMLOutputElement>('[aria-label="Blade"]')!;
 const dash = document.querySelector<HTMLOutputElement>('[aria-label="Dash"]')!;
 const throwLabel = document.querySelector<HTMLElement>("#throw span")!;
 const tip = document.querySelector<HTMLElement>("#tip span")!;
 const controls = bindControls(canvas);
-const draw = createRenderer(canvas);
+const { draw, effects } = createRenderer(canvas);
 const flight: Record<BladePhase, string> = { out: "Flying", stuck: "Stuck", return: "Returning" };
 
 let run: Run;
 let advance: (seconds: number) => void;
 let playing = false;
 let lastFrame = 0;
+const impactTicks = 3;
+let hitstop = 0;
 const hud = mountHud(document.querySelector("header")!, seed => {
   result.close();
+  beginRound(startRun(seed));
+});
+hud.mountReplayControls(result.querySelector("#restart")!);
+for (const dialog of [draft, result]) dialog.addEventListener("cancel", event => event.preventDefault());
+
+function beginRound(next: Run) {
   controls.reset();
-  run = startRun(seed);
+  effects.reset();
+  run = next;
   playing = false;
+  hitstop = 0;
   lastFrame = performance.now();
   advance = createStepper(tick);
+  round.value = `${run.round} / ${rounds}`;
+  progress.replaceChildren(...Array.from({ length: rounds }, (_, i) => {
+    const bar = document.createElement("i");
+    if (i < run.round) bar.className = "lit";
+    return bar;
+  }));
+  equipped.textContent = loadout(run).join(" · ");
   showStatus();
-});
-hud.mountReplayControls(result);
-result.addEventListener("cancel", event => event.preventDefault());
+}
 
 function showStatus() {
-  const phase = run.blade?.phase;
+  const time = roundClock(run);
+  if (clock.textContent !== time) clock.textContent = time;
+  const phase = run.blades[0]?.phase;
   const charge = parrying(run) ? "Parry" : dashing(run) ? "Slice" :
-    run.cooldown ? Math.ceil(run.cooldown / 6) / 10 + "s" : "Ready";
+    run.cooldown ? cooldownSeconds(run) + "s" : "Ready";
   const state = phase ? flight[phase] : "Ready";
   if (blade.value !== state) {
     blade.value = state;
@@ -43,29 +69,42 @@ function showStatus() {
   }
   if (dash.value !== charge) dash.value = charge;
   if (rivals.value !== String(run.rivals.length)) rivals.value = String(run.rivals.length);
-  if (!playing) tip.textContent = "Move or throw to start.";
+  const hint = !playing ? "Move or throw to start." :
+    run.shields ? `Guard Shield ×${run.shields}` : "One hit is lethal.";
+  if (tip.textContent !== hint) tip.textContent = hint;
 }
 
 function tick() {
-  if (run.outcome) return;
+  if (run.outcome || run.draft.length) return;
+  if (hitstop) {
+    hitstop--;
+    return;
+  }
   const input = controls.read(run.player);
   if (!playing) {
     if (!input.blade && !input.dash && !input.move) return;
     playing = true;
-    tip.textContent = "One hit is lethal.";
   }
   const previous = run;
   run = step(previous, input);
-  if (slainRivals(previous, run).length) hud.playTone(880, 0.12, "triangle");
-  else if (input.blade) hud.playTone(previous.blade ? 580 : 430, 0.08, "triangle");
+  effects.update(previous, run);
+  const parry = run.deflections > previous.deflections;
+  const kill = run.kills > previous.kills;
+  if (parry || kill) {
+    hitstop = impactTicks;
+    if (parry) hud.playTone(1320, 0.09, "sine");
+    if (kill) hud.playTone(880, 0.12, "triangle");
+  }
+  else if (run.shields < previous.shields) hud.playTone(330, 0.16, "sine");
+  else if (input.blade) hud.playTone(previous.blades.length ? 580 : 430, 0.08, "triangle");
   else if (run.cooldown > previous.cooldown) hud.playTone(160, 0.1, "triangle");
   showStatus();
-  if (run.outcome) {
+  if (run.draft.length) {
+    showDraft(draft, run, relic => beginRound(chooseRelic(run, relic)));
+  } else if (run.outcome) {
     const won = run.outcome === "victory";
     hud.playTone(won ? 660 : 90, 0.45, "triangle");
-    result.querySelector("h2")!.textContent = won ? "Victory" : "Defeat";
-    result.querySelector("p")!.textContent = won ? "All rivals cleared." : "A rival blade caught you.";
-    result.showModal();
+    showScorecard(result, run);
   }
 }
 
