@@ -1,0 +1,322 @@
+import { expect, test } from "vitest";
+import {
+  act, campfireTile, createIsland, endDay, isLit, tickNight, tileAction, type Island, type Raid, type Tile,
+} from "./island";
+
+const revealedTiles = (island: Island) =>
+  island.tiles.flatMap((tile, index) => tile.revealed ? [index] : []);
+
+test("a Seed fixes the island, with only the Campfire and its four neighbours out of the Fog", () => {
+  const island = createIsland("ember");
+  expect(createIsland("ember")).toEqual(island);
+  expect(createIsland("salt").tiles).not.toEqual(island.tiles);
+  expect(island.tiles).toHaveLength(49);
+  expect(campfireTile).toBe(24);
+  expect(island.tiles[24].terrain).toBe("Campfire");
+  expect(revealedTiles(island)).toEqual([17, 23, 24, 25, 31]);
+  expect([17, 23, 25, 31].map(tile => island.tiles[tile].terrain).sort())
+    .toEqual(["Forest", "Meadow", "Quarry", "Relic Shrine"]);
+  expect(island).toMatchObject({
+    seed: "ember", phase: "Daylight", night: 1, daylight: 6, campfire: 3,
+    stock: { Wood: 0, Stone: 0, Relics: 0 },
+  });
+});
+
+test("Rams march straight in from mid-shore and Skirmishers zigzag in from everywhere else on the shore", () => {
+  const { vectors, raids } = createIsland("ember");
+  expect([...vectors.Ram].sort((a, b) => a[0] - b[0])).toEqual([
+    [3, 10, 17, 24], [21, 22, 23, 24], [27, 26, 25, 24], [45, 38, 31, 24],
+  ]);
+  expect(vectors.Skirmisher).toHaveLength(20);
+  // Worked by hand from the north-west corner: sidestep, then advance, until it reaches the Campfire.
+  expect(vectors.Skirmisher.find(path => path[0] === 0)).toEqual([0, 1, 8, 9, 16, 17, 24]);
+  expect(vectors.Skirmisher.find(path => path[0] === 2)).toEqual([2, 9, 16, 17, 24]);
+  // Night 1 telegraphs one Skirmisher raid, still offshore, on the Run's first Skirmisher vector.
+  expect(raids).toEqual([{ kind: "Skirmisher", path: vectors.Skirmisher[0], step: -1, count: 2 }]);
+});
+
+// Seed "ember" deals a Relic Shrine north of the Campfire (17), a Quarry west (23), Meadow east (25)
+// and a Forest south (31).
+const ember = () => createIsland("ember");
+const gather = (island: Island, ...tiles: number[]) => tiles.reduce((next, tile) => act(next, tile, "Gather"), island);
+
+test("Explore lifts the Fog from a tile beside revealed land for one Daylight action", () => {
+  const island = ember();
+  expect(tileAction(island, 10, "Gather")).toBe("Explore");
+  // Fog two tiles out has no revealed neighbour yet.
+  expect(tileAction(island, 3, "Gather")).toBeNull();
+  expect(act(island, 3, "Gather")).toBe(island);
+
+  const explored = act(island, 10, "Gather");
+  expect(island.tiles[10].revealed).toBe(false);
+  expect(explored.tiles[10].revealed).toBe(true);
+  expect(explored.daylight).toBe(5);
+  expect(explored.events).toEqual([{ type: "explore", tile: 10, terrain: "Meadow" }]);
+  expect(tileAction(explored, 3, "Gather")).toBe("Explore");
+});
+
+test("harvesting turns a Forest into 3 Wood, a Quarry into 2 Stone and a Relic Shrine into a Relic", () => {
+  const island = ember();
+  expect([31, 23, 17, 25].map(tile => tileAction(island, tile, "Gather"))).toEqual(["Harvest", "Harvest", "Harvest", null]);
+  const wooded = act(island, 31, "Gather");
+  expect(wooded.events).toEqual([{ type: "harvest", tile: 31, resource: "Wood", amount: 3 }]);
+  const supplied = gather(wooded, 23, 17);
+  expect(supplied.stock).toEqual({ Wood: 3, Stone: 2, Relics: 1 });
+  expect(supplied.daylight).toBe(3);
+  // A harvested tile is Meadow from then on.
+  expect([31, 23, 17].map(tile => supplied.tiles[tile].terrain)).toEqual(["Meadow", "Meadow", "Meadow"]);
+  expect(act(supplied, 31, "Gather")).toBe(supplied);
+});
+
+test("a structure spends its Wood and Stone and stands only on revealed, empty Meadow", () => {
+  const island = ember();
+  expect(tileAction(island, 25, "Palisade")).toBeNull();
+  const supplied = gather(island, 31, 23);
+  // Fog, a Quarry in the Fog, the Relic Shrine and the Campfire all refuse a structure.
+  expect([10, 18, 17, 24].map(tile => tileAction(supplied, tile, "Palisade"))).toEqual([null, null, null, null]);
+
+  const walled = act(supplied, 25, "Palisade");
+  expect(walled.tiles[25].structure).toEqual({ kind: "Palisade", health: 2 });
+  expect(walled.stock).toEqual({ Wood: 2, Stone: 1, Relics: 0 });
+  expect(walled.events).toEqual([{ type: "build", tile: 25, structure: "Palisade", cleared: [] }]);
+  expect(tileAction(walled, 25, "Watchtower")).toBeNull();
+  expect(tileAction(walled, 25, "Gather")).toBeNull();
+
+  const watched = act(walled, 31, "Watchtower");
+  expect(watched.tiles[31].structure).toEqual({ kind: "Watchtower", health: 1 });
+  expect(watched.stock).toEqual({ Wood: 0, Stone: 0, Relics: 0 });
+  expect(tileAction(watched, 23, "Brazier")).toBeNull();
+});
+
+test("Nightfall comes with the last Daylight action or an early End Day, and ends Daylight actions", () => {
+  const spent = gather(ember(), 31, 23, 17, 10, 16, 18);
+  expect(spent).toMatchObject({ phase: "Nightfall", daylight: 0, night: 1 });
+  expect(spent.events.at(-1)).toEqual({ type: "nightfall" });
+
+  const early = endDay(ember());
+  expect(early).toMatchObject({ phase: "Nightfall", daylight: 0, events: [{ type: "nightfall" }] });
+  expect(tileAction(early, 31, "Gather")).toBeNull();
+  expect(act(early, 31, "Gather")).toBe(early);
+  expect(endDay(early)).toBe(early);
+});
+
+const stocked = (island: Island): Island => ({ ...island, stock: { Wood: 20, Stone: 20, Relics: 0 } });
+/** The island with some tiles replaced, to stage a board the rules can be read against. */
+function withTiles(island: Island, patches: Record<number, Partial<Tile>>): Island {
+  return { ...island, tiles: island.tiles.map((tile, index) => ({ ...tile, ...patches[index] })) };
+}
+
+test("a Brazier lifts the Fog from the eight tiles around it and lights the Watchtowers among them", () => {
+  const cleared = gather(stocked(ember()), 31, 23);
+  const watched = act(act(cleared, 31, "Watchtower"), 23, "Watchtower");
+  expect([31, 23].map(tile => isLit(watched, tile))).toEqual([false, false]);
+
+  const lit = act(watched, 25, "Brazier");
+  expect(lit.tiles[25].structure).toEqual({ kind: "Brazier", health: 1 });
+  // Tile 25 touches 17, 18, 19, 24, 26, 31, 32 and 33. Three were already out of the Fog.
+  expect(lit.events).toEqual([{ type: "build", tile: 25, structure: "Brazier", cleared: [18, 19, 26, 32, 33] }]);
+  expect(revealedTiles(lit)).toEqual([17, 18, 19, 23, 24, 25, 26, 31, 32, 33]);
+  // The Watchtower diagonally beside the Brazier is lit. The one across the Campfire is not.
+  expect([31, 23, 25].map(tile => isLit(lit, tile))).toEqual([true, false, false]);
+
+  // The light stops at the shore.
+  const corner = act(withTiles(stocked(ember()), { 0: { terrain: "Meadow", revealed: true } }), 0, "Brazier");
+  expect(revealedTiles(corner)).toEqual([0, 1, 7, 8, 17, 23, 24, 25, 31]);
+});
+
+const palisade = { structure: { kind: "Palisade", health: 2 } } as const;
+const watchtower = { structure: { kind: "Watchtower", health: 1 } } as const;
+const brazier = { structure: { kind: "Brazier", health: 1 } } as const;
+const fog = { revealed: false };
+
+/** Nightfall on an island of open Meadow, staged with the given structures, Fog and raids. */
+function nightfall(patches: Record<number, Partial<Tile>>, ...raids: Pick<Raid, "kind" | "path" | "count">[]) {
+  const meadow = ember().tiles.map((tile, index): Tile =>
+    index === campfireTile ? tile : { terrain: "Meadow", revealed: true, structure: null });
+  const staged = withTiles({ ...ember(), tiles: meadow }, patches);
+  return endDay({ ...staged, raids: raids.map(raid => ({ ...raid, step: -1 })) });
+}
+function ticks(island: Island, count: number) {
+  for (let tick = 0; tick < count; tick++) island = tickNight(island);
+  return island;
+}
+/** Where each raid stands, as a tile or null while it is offshore, and how many raiders it has left. */
+const standing = (island: Island) => island.raids.map(({ path, step, count }) => [path[step] ?? null, count]);
+
+// The southern lane, and a zigzag from the south-west shore that joins it at tile 31.
+const lane = [45, 38, 31, 24];
+const zigzag = [44, 37, 30, 31, 24];
+// The zigzag from the north-east corner, which passes tile 18 two steps from the Campfire.
+const corner = [6, 5, 12, 11, 18, 17, 24];
+
+test("unopposed raiders land, march at their own speed and each cost the Campfire 1 health", () => {
+  const night = nightfall({}, { kind: "Skirmisher", path: zigzag, count: 2 }, { kind: "Ram", path: lane, count: 1 });
+  expect(standing(night)).toEqual([[null, 2], [null, 1]]);
+  // Every raid spends its first tick landing. After that a Skirmisher covers 2 tiles to a Ram's 1.
+  expect(standing(ticks(night, 1))).toEqual([[44, 2], [45, 1]]);
+  expect(standing(ticks(night, 2))).toEqual([[30, 2], [38, 1]]);
+  const breached = ticks(night, 3);
+  expect(standing(breached)).toEqual([[24, 0], [31, 1]]);
+  expect(breached.campfire).toBe(1);
+  expect(breached.events).toEqual([{ type: "breach", raid: 0, damage: 2 }]);
+  const out = ticks(night, 4);
+  expect(out.campfire).toBe(0);
+  expect(out.events).toEqual([{ type: "breach", raid: 1, damage: 1 }]);
+  expect(out.phase).toBe("Nightfall");
+});
+
+test("a Palisade holds Skirmishers for two strikes and a Ram smashes it in one", () => {
+  const skirmish = nightfall({ 31: palisade }, { kind: "Skirmisher", path: zigzag, count: 2 });
+  const first = ticks(skirmish, 3);
+  expect(standing(first)).toEqual([[30, 2]]);
+  expect(first.tiles[31].structure).toEqual({ kind: "Palisade", health: 1 });
+  expect(first.events).toEqual([{ type: "strike", raid: 0, tile: 31, structure: "Palisade", broke: false }]);
+  const second = ticks(skirmish, 4);
+  expect(standing(second)).toEqual([[30, 2]]);
+  expect(second.tiles[31].structure).toBeNull();
+  expect(second.events).toEqual([{ type: "strike", raid: 0, tile: 31, structure: "Palisade", broke: true }]);
+  expect(standing(ticks(skirmish, 5))).toEqual([[24, 0]]);
+
+  const ram = nightfall({ 31: palisade }, { kind: "Ram", path: lane, count: 1 });
+  const smashed = ticks(ram, 3);
+  expect(standing(smashed)).toEqual([[38, 1]]);
+  expect(smashed.tiles[31].structure).toBeNull();
+  expect(smashed.events).toEqual([{ type: "strike", raid: 0, tile: 31, structure: "Palisade", broke: true }]);
+  expect(standing(ticks(ram, 4))).toEqual([[31, 1]]);
+});
+
+test("a Palisade on the shore keeps raiders offshore until it falls", () => {
+  const night = nightfall({ 45: palisade }, { kind: "Skirmisher", path: lane, count: 1 });
+  expect(standing(ticks(night, 2))).toEqual([[null, 1]]);
+  expect(ticks(night, 2).tiles[45].structure).toBeNull();
+  expect(standing(ticks(night, 3))).toEqual([[45, 1]]);
+});
+
+test("a Watchtower volleys at one raid a tick, within 2 tiles walked and never into the Fog", () => {
+  // Tile 23 is 2 tiles from 31 and 1 from the Campfire, but 3 from 38.
+  const night = nightfall({ 23: watchtower }, { kind: "Skirmisher", path: lane, count: 3 });
+  expect(ticks(night, 1).events).toEqual([]);
+  const inRange = ticks(night, 2);
+  expect(standing(inRange)).toEqual([[31, 2]]);
+  expect(inRange.events).toEqual([{ type: "volley", tower: 23, raid: 0, tile: 31, routed: 1, lit: false }]);
+  const arrived = ticks(night, 3);
+  // The last volley lands before the survivors reach the flames.
+  expect(arrived.events).toEqual([
+    { type: "volley", tower: 23, raid: 0, tile: 24, routed: 1, lit: false },
+    { type: "breach", raid: 0, damage: 1 },
+  ]);
+  expect(arrived.campfire).toBe(2);
+
+  const hidden = nightfall({ 23: watchtower, 31: fog }, { kind: "Skirmisher", path: lane, count: 3 });
+  expect(ticks(hidden, 2).events).toEqual([]);
+  expect(standing(ticks(hidden, 2))).toEqual([[31, 3]]);
+
+  // Two raids in range of the Watchtower on 25: it volleys once, at the raid nearest the Campfire.
+  const pair = nightfall(
+    { 25: watchtower },
+    { kind: "Skirmisher", path: corner, count: 2 }, { kind: "Skirmisher", path: lane, count: 3 },
+  );
+  const both = ticks(pair, 3);
+  expect(standing(both)).toEqual([[18, 2], [24, 0]]);
+  expect(both.events).toEqual([
+    { type: "volley", tower: 25, raid: 1, tile: 24, routed: 1, lit: false },
+    { type: "breach", raid: 1, damage: 1 },
+  ]);
+});
+
+test("armor turns a plain volley, so only a Watchtower lit by a Brazier wounds a Ram", () => {
+  const plain = nightfall({ 23: watchtower }, { kind: "Ram", path: lane, count: 2 });
+  const glanced = ticks(plain, 3);
+  expect(glanced.events).toEqual([{ type: "volley", tower: 23, raid: 0, tile: 31, routed: 0, lit: false }]);
+  expect(ticks(plain, 4).campfire).toBe(1);
+
+  // Tile 22 is beside the Watchtower on 23 and off the lane.
+  const lit = nightfall({ 23: watchtower, 22: brazier }, { kind: "Ram", path: lane, count: 2 });
+  expect(ticks(lit, 3).events).toEqual([{ type: "volley", tower: 23, raid: 0, tile: 31, routed: 1, lit: true }]);
+  const stopped = ticks(lit, 4);
+  expect(standing(stopped)).toEqual([[24, 0]]);
+  expect(stopped.events).toEqual([{ type: "volley", tower: 23, raid: 0, tile: 24, routed: 1, lit: true }]);
+  expect(stopped.campfire).toBe(3);
+
+  // A lit volley routs 2 Skirmishers, and a plain Watchtower picks the Skirmishers it can wound over a nearer Ram.
+  const mixed = nightfall(
+    { 25: watchtower },
+    { kind: "Ram", path: lane, count: 1 }, { kind: "Skirmisher", path: corner, count: 2 },
+  );
+  // On the third tick the Ram stands on 31, one step out, and the Skirmishers on 18, two steps out.
+  expect(ticks(mixed, 3).events).toEqual([{ type: "volley", tower: 25, raid: 1, tile: 18, routed: 1, lit: false }]);
+  const bright = nightfall({ 23: watchtower, 22: brazier }, { kind: "Skirmisher", path: lane, count: 3 });
+  expect(standing(ticks(bright, 2))).toEqual([[31, 1]]);
+});
+
+test("raiders break any structure in their way, and a broken Brazier lights nothing but leaves the Fog lifted", () => {
+  const stockedDay = withTiles(stocked(ember()), { 30: { terrain: "Meadow", revealed: true } });
+  const built = act(act(gather(stockedDay, 31), 31, "Watchtower"), 30, "Brazier");
+  expect(isLit(built, 31)).toBe(true);
+  expect(built.tiles[37].revealed).toBe(true);
+  // Seed "ember" lands Night 1's Skirmishers on 44, and their zigzag crosses the Brazier on 30.
+  expect(built.raids[0].path).toEqual(zigzag);
+  // They land on 44, then march to 37 and break the Brazier in their way. The Watchtower answers unlit.
+  const struck = ticks(endDay(built), 2);
+  expect(struck.events).toEqual([
+    { type: "strike", raid: 0, tile: 30, structure: "Brazier", broke: true },
+    { type: "volley", tower: 31, raid: 0, tile: 37, routed: 1, lit: false },
+  ]);
+  expect(struck.tiles[30].structure).toBeNull();
+  expect(isLit(struck, 31)).toBe(false);
+  expect(struck.tiles[37].revealed).toBe(true);
+});
+
+/** Ends the day at once and plays the Night out to the next Daylight or the end of the Run. */
+function sleep(island: Island) {
+  let night = endDay(island);
+  for (let tick = 0; tick < 20 && night.phase === "Nightfall"; tick++) night = tickNight(night);
+  expect(night.phase).not.toBe("Nightfall");
+  return night;
+}
+
+test("a Night the Campfire survives gives way to a new Daylight and a wider raid on the same vectors", () => {
+  const island = ember();
+  // Unopposed, Night 1's two Skirmishers reach the Campfire on the third tick.
+  const breached = ticks(endDay(island), 3);
+  expect(breached).toMatchObject({ phase: "Nightfall", campfire: 1 });
+  const dawn = tickNight(breached);
+  expect(dawn).toMatchObject({
+    phase: "Daylight", night: 2, daylight: 6, campfire: 1, nightsSurvived: 1, result: null, events: [{ type: "dawn" }],
+  });
+  expect(dawn.raids).toEqual([
+    { kind: "Skirmisher", path: island.vectors.Skirmisher[0], step: -1, count: 2 },
+    { kind: "Ram", path: island.vectors.Ram[0], step: -1, count: 1 },
+  ]);
+});
+
+test("five Nights survived is Victory, scored on Relics, Nights and the structures still standing", () => {
+  // A Campfire that cannot burn down in five Nights, to count every wave as it comes.
+  let island: Island = { ...act(gather(stocked(ember()), 17, 23), 23, "Palisade"), campfire: 99 };
+  const waves: [skirmishers: number, rams: number][] = [];
+  for (let night = 1; night <= 5; night++) {
+    expect(island).toMatchObject({ phase: "Daylight", night, nightsSurvived: night - 1 });
+    const count = (kind: string) =>
+      island.raids.filter(raid => raid.kind === kind).reduce((total, raid) => total + raid.count, 0);
+    waves.push([count("Skirmisher"), count("Ram")]);
+    expect(new Set(island.raids.map(raid => raid.path[0])).size).toBe(island.raids.length);
+    island = sleep(island);
+  }
+  expect(waves).toEqual([[2, 0], [2, 1], [3, 2], [5, 2], [6, 4]]);
+  expect(island).toMatchObject({ phase: "Victory", nightsSurvived: 5, events: [] });
+  // 1 Relic at 100, 5 Nights at 50, the Palisade west of the Campfire at 10 and 100 for Victory.
+  expect(island.result).toEqual({ relics: 1, nightsSurvived: 5, structures: 1, score: 460 });
+  expect(tickNight(island)).toBe(island);
+  expect(act(island, 31, "Gather")).toBe(island);
+});
+
+test("the Run ends in Defeat on the Night the Campfire goes out, keeping the Nights already survived", () => {
+  const firstDay = act(gather(ember(), 31, 23, 17), 23, "Palisade");
+  const secondDay = sleep(firstDay);
+  expect(secondDay).toMatchObject({ phase: "Daylight", night: 2, campfire: 1 });
+  const defeat = sleep(secondDay);
+  expect(defeat).toMatchObject({ phase: "Defeat", night: 2, campfire: 0, nightsSurvived: 1 });
+  // 1 Relic, 1 Night and the Palisade no raid crossed. No Victory bonus.
+  expect(defeat.result).toEqual({ relics: 1, nightsSurvived: 1, structures: 1, score: 160 });
+  expect(tickNight(defeat)).toBe(defeat);
+});
