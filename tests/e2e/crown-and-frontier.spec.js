@@ -202,6 +202,21 @@ test("completed Run shows scorecard with victory type, duration, AI tendency, an
   await expect(dialog.getByRole("status")).toHaveText("Share Card copied.");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expectedText);
 
+  // Clipboard failure reveals and keeps focus on the manual-copy Share Card textarea (including on click).
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: () => Promise.reject(new DOMException("Denied", "NotAllowedError")) },
+      configurable: true,
+    });
+  });
+  await dialog.getByRole("button", { name: "Copy Share Card" }).click();
+  const fallback = dialog.getByRole("textbox", { name: "Share Card" });
+  await expect(fallback).toBeVisible();
+  await expect(fallback).toBeFocused();
+  await expect(fallback).toHaveValue(expectedText);
+  await fallback.click();
+  await expect(fallback).toBeFocused();
+
   // Replay restarts cleanly under the same Seed and clears the dialog.
   await dialog.getByRole("button", { name: "Replay" }).click();
   await expect(dialog).toBeHidden();

@@ -1,6 +1,7 @@
 import { createAiState, stepAi } from "./ai";
 import {
   clampToWorld,
+  createBuilding,
   findPath,
   generateMap,
   hasClearLine,
@@ -12,11 +13,13 @@ import {
   BUILDING_STATS,
   type Building,
   canAfford,
+  canBuildingTrain,
   type Command,
   countControlledShrines,
   damageForMatchup,
   distanceBetween,
   findBuilding,
+  findNearestNode,
   FIXED_DT,
   isSignatureBuilding,
   MAX_QUEUE_LENGTH,
@@ -24,6 +27,7 @@ import {
   type ResourceCost,
   type ResourceKind,
   type ResourceNode,
+  type SacredShrine,
   SHRINE_CAPTURE_TIME,
   SHRINE_DECAY_FACTOR,
   SHRINE_VICTORY_REQUIRED,
@@ -53,25 +57,6 @@ export interface SkirmishOptions {
 type CombatTarget =
   | { kind: "unit"; entity: Unit }
   | { kind: "building"; entity: Building };
-
-function findNearestNode(
-  nodes: readonly ResourceNode[],
-  from: Vec2,
-  kind?: ResourceKind,
-): ResourceNode | undefined {
-  let best: ResourceNode | undefined;
-  let bestDist = Infinity;
-  for (const node of nodes) {
-    if (node.amount <= 0) continue;
-    if (kind && node.kind !== kind) continue;
-    const dist = distanceBetween(node, from);
-    if (dist < bestDist) {
-      bestDist = dist;
-      best = node;
-    }
-  }
-  return best;
-}
 
 function getKeep(state: SkirmishState, side: Side): Building | undefined {
   return findBuilding(state.buildings, side, "keep", "built");
@@ -632,6 +617,36 @@ function formationTargets(state: SkirmishState, count: number, center: Vec2): Ve
   return targets;
 }
 
+function advanceShrineCapture(
+  state: SkirmishState,
+  shrine: SacredShrine,
+  side: Side,
+  captureStep: number,
+): void {
+  const direction = side === "player" ? 1 : -1;
+  const enemy = opponentOf(side);
+  const next = shrine.captureProgress + direction * captureStep;
+  shrine.captureProgress = Math.max(-1, Math.min(1, next));
+
+  if (shrine.owner === enemy && shrine.captureProgress * direction >= -1e-6) {
+    shrine.owner = null;
+    if (shrine.captureProgress * direction < 0) shrine.captureProgress = 0;
+    state.events.push({ type: "shrineNeutralized", shrineId: shrine.id, label: shrine.label, previousOwner: enemy });
+  }
+
+  if (shrine.captureProgress * direction >= 1 - 1e-6) {
+    shrine.captureProgress = direction;
+    shrine.capturingSide = null;
+    if (shrine.owner !== side) {
+      shrine.owner = side;
+      state.events.push({ type: "shrineCaptured", shrineId: shrine.id, label: shrine.label, side });
+      state.effects.push({ kind: "shrineCapture", x: shrine.x, y: shrine.y, age: 0, duration: 0.65 });
+    }
+  } else {
+    shrine.capturingSide = side;
+  }
+}
+
 function stepShrines(state: SkirmishState, dt: number): void {
   const captureStep = dt / SHRINE_CAPTURE_TIME;
   const decayStep = captureStep * SHRINE_DECAY_FACTOR;
@@ -660,44 +675,11 @@ function stepShrines(state: SkirmishState, dt: number): void {
 
     shrine.contested = false;
     if (playerCount > 0) {
-      shrine.captureProgress = Math.min(1, shrine.captureProgress + captureStep);
-      if (shrine.owner === "rival" && shrine.captureProgress >= -1e-6) {
-        shrine.owner = null;
-        if (shrine.captureProgress < 0) shrine.captureProgress = 0;
-        state.events.push({ type: "shrineNeutralized", shrineId: shrine.id, label: shrine.label, previousOwner: "rival" });
-      }
-      if (shrine.captureProgress >= 1 - 1e-6) {
-        shrine.captureProgress = 1;
-        shrine.capturingSide = null;
-        if (shrine.owner !== "player") {
-          shrine.owner = "player";
-          state.events.push({ type: "shrineCaptured", shrineId: shrine.id, label: shrine.label, side: "player" });
-          state.effects.push({ kind: "shrineCapture", x: shrine.x, y: shrine.y, age: 0, duration: 0.65 });
-        }
-      } else {
-        shrine.capturingSide = "player";
-      }
+      advanceShrineCapture(state, shrine, "player", captureStep);
       continue;
     }
-
     if (rivalCount > 0) {
-      shrine.captureProgress = Math.max(-1, shrine.captureProgress - captureStep);
-      if (shrine.owner === "player" && shrine.captureProgress <= 1e-6) {
-        shrine.owner = null;
-        if (shrine.captureProgress > 0) shrine.captureProgress = 0;
-        state.events.push({ type: "shrineNeutralized", shrineId: shrine.id, label: shrine.label, previousOwner: "player" });
-      }
-      if (shrine.captureProgress <= -1 + 1e-6) {
-        shrine.captureProgress = -1;
-        shrine.capturingSide = null;
-        if (shrine.owner !== "rival") {
-          shrine.owner = "rival";
-          state.events.push({ type: "shrineCaptured", shrineId: shrine.id, label: shrine.label, side: "rival" });
-          state.effects.push({ kind: "shrineCapture", x: shrine.x, y: shrine.y, age: 0, duration: 0.65 });
-        }
-      } else {
-        shrine.capturingSide = "rival";
-      }
+      advanceShrineCapture(state, shrine, "rival", captureStep);
       continue;
     }
 
@@ -708,10 +690,13 @@ function stepShrines(state: SkirmishState, dt: number): void {
       } else {
         shrine.captureProgress -= Math.sign(shrine.captureProgress) * decayStep;
       }
-    } else if (shrine.owner === "player" && shrine.captureProgress < 1) {
-      shrine.captureProgress = Math.min(1, shrine.captureProgress + decayStep);
-    } else if (shrine.owner === "rival" && shrine.captureProgress > -1) {
-      shrine.captureProgress = Math.max(-1, shrine.captureProgress - decayStep);
+    } else {
+      const target = shrine.owner === "player" ? 1 : -1;
+      if (shrine.captureProgress !== target) {
+        shrine.captureProgress = target > 0
+          ? Math.min(1, shrine.captureProgress + decayStep)
+          : Math.max(-1, shrine.captureProgress - decayStep);
+      }
     }
   }
 
@@ -839,15 +824,12 @@ function findClearBuildingSite(state: SkirmishState, desired: Vec2, radius: numb
 }
 
 function findTrainerForUnit(state: SkirmishState, side: Side, kind: UnitKind): Building | undefined {
-  const stats = UNIT_STATS[kind];
-  const candidates = state.buildings.filter(building => {
-    if (building.side !== side || building.status !== "built") return false;
-    if (building.queue.length >= MAX_QUEUE_LENGTH) return false;
-    if (kind === "spearman") {
-      return building.kind === "barracks" || building.kind === "forwardBarracks";
-    }
-    return building.kind === stats.trainedAt;
-  });
+  const candidates = state.buildings.filter(
+    building => building.side === side
+      && building.status === "built"
+      && building.queue.length < MAX_QUEUE_LENGTH
+      && canBuildingTrain(building, kind),
+  );
   if (candidates.length === 0) return undefined;
   candidates.sort((a, b) => {
     if (a.queue.length !== b.queue.length) return a.queue.length - b.queue.length;
@@ -883,25 +865,7 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
       const site = findClearBuildingSite(state, command.target, stats.radius);
       if (!site) return false;
       spendResources(resources, stats.cost);
-      const towardCenter = Math.atan2(WORLD_HEIGHT / 2 - site.y, WORLD_WIDTH / 2 - site.x);
-      state.buildings.push({
-        id: state.nextEntityId++,
-        side: command.side,
-        kind: command.kind,
-        x: site.x,
-        y: site.y,
-        radius: stats.radius,
-        status: "building",
-        buildProgress: 0,
-        hp: 1,
-        maxHp: stats.maxHp,
-        queue: [],
-        rallyPoint: clampToWorld({
-          x: site.x + Math.cos(towardCenter) * (stats.radius + 46),
-          y: site.y + Math.sin(towardCenter) * (stats.radius + 46),
-        }),
-        rallyNodeId: null,
-      });
+      state.buildings.push(createBuilding(state.nextEntityId++, command.side, command.kind, site, "building"));
       return true;
     }
 
@@ -932,7 +896,9 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
       const node = state.nodes.find(n => n.id === command.nodeId && n.amount > 0);
       if (!keep || !node) return false;
       keep.rallyNodeId = node.id;
-      state.effects.push({ kind: "gather", x: node.x, y: node.y, age: 0, duration: 0.45 });
+      if (command.side === "player") {
+        state.effects.push({ kind: "gather", x: node.x, y: node.y, age: 0, duration: 0.45 });
+      }
       return true;
     }
 
@@ -950,7 +916,7 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
         unit.order = { type: "gather", nodeId: node.id, phase: "toNode" };
         assigned = true;
       }
-      if (assigned) {
+      if (assigned && command.side === "player") {
         state.effects.push({ kind: "gather", x: node.x, y: node.y, age: 0, duration: 0.45 });
       }
       return assigned;
@@ -971,8 +937,10 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
           ? { type: "move", target: resolved, path }
           : { type: "attackMove", target: resolved, path };
       }
-      const marker = clampToWorld(command.target);
-      state.effects.push({ kind: command.type, x: marker.x, y: marker.y, age: 0, duration: 0.45 });
+      if (command.side === "player") {
+        const marker = clampToWorld(command.target);
+        state.effects.push({ kind: command.type, x: marker.x, y: marker.y, age: 0, duration: 0.45 });
+      }
       return true;
     }
 
@@ -987,7 +955,7 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
         unit.order = { type: "attackTarget", targetId: target.entity.id };
         assigned = true;
       }
-      if (assigned) {
+      if (assigned && command.side === "player") {
         state.effects.push({
           kind: "attackTarget",
           x: target.entity.x,

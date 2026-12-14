@@ -162,6 +162,68 @@ function drawRamps(ctx: CanvasRenderingContext2D, ramps: readonly ChokeRamp[]): 
   }
 }
 
+interface ShrineColors {
+  owner: string;
+  progress: string;
+  ring: string;
+  auraInner: string;
+  auraOuter: string;
+  tag: string;
+}
+
+const SHRINE_NEUTRAL_COLOR = "#bfb3ff";
+const SHRINE_CONTESTED_COLOR = "#f7c948";
+const SHRINE_CONTESTED_TAG = "#ffdf78";
+
+function shrineColorsFor(shrine: SacredShrine, pulse = 0): ShrineColors {
+  const owner = shrine.owner ? FACTION_PALETTE[shrine.owner].main : SHRINE_NEUTRAL_COLOR;
+  const progress = shrine.contested
+    ? SHRINE_CONTESTED_COLOR
+    : shrine.captureProgress >= 0
+      ? FACTION_PALETTE.player.main
+      : FACTION_PALETTE.rival.main;
+  const tag = shrine.contested ? SHRINE_CONTESTED_TAG : owner;
+
+  if (shrine.contested) {
+    return {
+      owner,
+      progress,
+      ring: `rgba(247, 201, 72, ${0.65 + 0.35 * pulse})`,
+      auraInner: `rgba(247, 201, 72, ${0.18 + 0.14 * pulse})`,
+      auraOuter: "rgba(247, 201, 72, 0)",
+      tag,
+    };
+  }
+  if (shrine.owner === "player") {
+    return {
+      owner,
+      progress,
+      ring: "rgba(78, 168, 255, 0.58)",
+      auraInner: "rgba(78, 168, 255, 0.28)",
+      auraOuter: "rgba(78, 168, 255, 0)",
+      tag,
+    };
+  }
+  if (shrine.owner === "rival") {
+    return {
+      owner,
+      progress,
+      ring: "rgba(242, 84, 109, 0.58)",
+      auraInner: "rgba(242, 84, 109, 0.28)",
+      auraOuter: "rgba(242, 84, 109, 0)",
+      tag,
+    };
+  }
+  return {
+    owner,
+    progress,
+    ring: "rgba(191, 179, 255, 0.42)",
+    auraInner: "rgba(191, 179, 255, 0.16)",
+    auraOuter: "rgba(191, 179, 255, 0)",
+    tag,
+  };
+}
+
 function drawShrines(ctx: CanvasRenderingContext2D, state: SkirmishState): void {
   const pulse = 0.5 + 0.5 * Math.sin(state.elapsed * 7);
   for (const shrine of state.shrines) {
@@ -171,48 +233,22 @@ function drawShrines(ctx: CanvasRenderingContext2D, state: SkirmishState): void 
 
 function drawShrine(ctx: CanvasRenderingContext2D, shrine: SacredShrine, pulse: number): void {
   const r = shrine.radius;
-  const ownerColor = shrine.owner === "player"
-    ? "#4ea8ff"
-    : shrine.owner === "rival"
-      ? "#f2546d"
-      : "#bfb3ff";
-  const progressColor = shrine.contested
-    ? "#f7c948"
-    : shrine.captureProgress >= 0
-      ? "#4ea8ff"
-      : "#f2546d";
+  const colors = shrineColorsFor(shrine, pulse);
 
   ctx.save();
   ctx.translate(shrine.x, shrine.y);
 
   // Soft sanctum aura.
   const aura = ctx.createRadialGradient(0, 0, 8, 0, 0, r + 6);
-  if (shrine.contested) {
-    aura.addColorStop(0, `rgba(247, 201, 72, ${0.18 + 0.14 * pulse})`);
-    aura.addColorStop(1, "rgba(247, 201, 72, 0)");
-  } else if (shrine.owner === "player") {
-    aura.addColorStop(0, "rgba(78, 168, 255, 0.28)");
-    aura.addColorStop(1, "rgba(78, 168, 255, 0)");
-  } else if (shrine.owner === "rival") {
-    aura.addColorStop(0, "rgba(242, 84, 109, 0.28)");
-    aura.addColorStop(1, "rgba(242, 84, 109, 0)");
-  } else {
-    aura.addColorStop(0, "rgba(191, 179, 255, 0.16)");
-    aura.addColorStop(1, "rgba(191, 179, 255, 0)");
-  }
+  aura.addColorStop(0, colors.auraInner);
+  aura.addColorStop(1, colors.auraOuter);
   ctx.fillStyle = aura;
   ctx.beginPath();
   ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
   ctx.fill();
 
   // Outer capture zone boundary ring.
-  ctx.strokeStyle = shrine.contested
-    ? `rgba(247, 201, 72, ${0.65 + 0.35 * pulse})`
-    : shrine.owner === "player"
-      ? "rgba(78, 168, 255, 0.58)"
-      : shrine.owner === "rival"
-        ? "rgba(242, 84, 109, 0.58)"
-        : "rgba(191, 179, 255, 0.42)";
+  ctx.strokeStyle = colors.ring;
   ctx.lineWidth = 1.6;
   ctx.setLineDash([6, 4]);
   ctx.beginPath();
@@ -231,7 +267,7 @@ function drawShrine(ctx: CanvasRenderingContext2D, shrine: SacredShrine, pulse: 
   // Live capture progress arc.
   const absProgress = Math.min(1, Math.abs(shrine.captureProgress));
   if (absProgress > 0.005) {
-    ctx.strokeStyle = progressColor;
+    ctx.strokeStyle = colors.progress;
     ctx.lineWidth = 4.5;
     ctx.beginPath();
     ctx.arc(0, 0, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * absProgress);
@@ -240,7 +276,7 @@ function drawShrine(ctx: CanvasRenderingContext2D, shrine: SacredShrine, pulse: 
 
   // Central carved Sacred Shrine obelisk diamond (low-profile so units remain crisp on top).
   ctx.fillStyle = "rgba(22, 22, 36, 0.85)";
-  ctx.strokeStyle = ownerColor;
+  ctx.strokeStyle = colors.owner;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(0, -13);
@@ -251,7 +287,7 @@ function drawShrine(ctx: CanvasRenderingContext2D, shrine: SacredShrine, pulse: 
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = shrine.contested ? "#f7c948" : ownerColor;
+  ctx.fillStyle = shrine.contested ? SHRINE_CONTESTED_COLOR : colors.owner;
   ctx.beginPath();
   ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
   ctx.fill();
@@ -261,13 +297,8 @@ function drawShrine(ctx: CanvasRenderingContext2D, shrine: SacredShrine, pulse: 
 
 function drawShrineLabels(ctx: CanvasRenderingContext2D, shrines: readonly SacredShrine[]): void {
   for (const shrine of shrines) {
-    const ownerColor = shrine.owner === "player"
-      ? "#4ea8ff"
-      : shrine.owner === "rival"
-        ? "#f2546d"
-        : "#bfb3ff";
+    const colors = shrineColorsFor(shrine);
     const tag = shrine.contested ? "CONTESTED" : shrine.label.toUpperCase();
-    const tagColor = shrine.contested ? "#ffdf78" : ownerColor;
     drawLabelPill(
       ctx,
       tag,
@@ -275,7 +306,7 @@ function drawShrineLabels(ctx: CanvasRenderingContext2D, shrines: readonly Sacre
       shrine.y - 30,
       shrine.contested ? 72 : 54,
       15,
-      tagColor,
+      colors.tag,
       "rgba(16, 16, 27, 0.86)",
       9,
     );

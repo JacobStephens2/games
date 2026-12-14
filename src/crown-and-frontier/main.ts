@@ -180,8 +180,9 @@ if (touchOnly) {
 
     if (state.ai.scouted) {
       const profile = AI_PROFILES[state.ai.tendency];
+      const signatureLabel = BUILDING_STATS[profile.signatureBuilding].label;
       const upgraded = state.sides.rival.upgradeTier > 0 ? " · Upgraded" : "";
-      rivalIntelOut.value = `${profile.label} · ${profile.signatureLabel}${upgraded}`;
+      rivalIntelOut.value = `${AI_TENDENCY_LABELS[state.ai.tendency]} · ${signatureLabel}${upgraded}`;
     } else {
       rivalIntelOut.value = "Scouting…";
     }
@@ -269,7 +270,6 @@ if (touchOnly) {
 
   const commandBar = document.querySelector<HTMLElement>(".command-bar")!;
   releasePointerFocus(commandBar);
-  releasePointerFocus(resultShare);
   resultDialog.addEventListener("cancel", event => event.preventDefault());
 
   for (const [kind, { button }] of buildButtons) {

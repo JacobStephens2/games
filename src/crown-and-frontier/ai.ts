@@ -7,13 +7,13 @@ import {
   BUILDING_STATS,
   type Building,
   canAfford,
+  canBuildingTrain,
   type CombatUnitKind,
   type Command,
   countControlledShrines,
   distanceBetween,
   findBuilding,
-  type ResourceKind,
-  type ResourceNode,
+  findNearestNode,
   type SacredShrine,
   type ShrineLabel,
   type SignatureBuildingKind,
@@ -28,10 +28,7 @@ import {
 
 export interface AiProfile {
   tendency: AiTendency;
-  label: string;
   signatureBuilding: SignatureBuildingKind;
-  signatureLabel: string;
-  tellSummary: string;
   targetVillagers: number;
   goldVillagerRatio: number;
   primaryBuilding: BuildableKind;
@@ -39,17 +36,21 @@ export interface AiProfile {
   primaryUnit: CombatUnitKind;
   secondaryUnit: CombatUnitKind;
   firstWaveSize: number;
+  waveTimeoutSeconds: number;
   pushThreshold: number;
+  secondaryBuildAfterSeconds: number;
+  signatureBeforePrimary: boolean;
+  minVillagersBeforePrimary: number;
+  primaryBuildTimeoutSeconds: number;
+  researchesTech: boolean;
+  scoutVillagerThreshold: number | null;
   shrineOrder: readonly ShrineLabel[];
 }
 
 export const AI_PROFILES: Readonly<Record<AiTendency, AiProfile>> = {
   rush: {
     tendency: "rush",
-    label: "Rush",
     signatureBuilding: "forwardBarracks",
-    signatureLabel: "Forward Barracks",
-    tellSummary: "Forward Barracks & Spearman wave",
     targetVillagers: 3,
     goldVillagerRatio: 0.34,
     primaryBuilding: "barracks",
@@ -57,15 +58,19 @@ export const AI_PROFILES: Readonly<Record<AiTendency, AiProfile>> = {
     primaryUnit: "spearman",
     secondaryUnit: "rider",
     firstWaveSize: 5,
+    waveTimeoutSeconds: 10,
     pushThreshold: 7,
+    secondaryBuildAfterSeconds: 34,
+    signatureBeforePrimary: false,
+    minVillagersBeforePrimary: 0,
+    primaryBuildTimeoutSeconds: 0,
+    researchesTech: false,
+    scoutVillagerThreshold: null,
     shrineOrder: ["Center", "South", "North"],
   },
   boom: {
     tendency: "boom",
-    label: "Boom",
     signatureBuilding: "econDepot",
-    signatureLabel: "Field Mill",
-    tellSummary: "Field Mill & Villager expansion",
     targetVillagers: 7,
     goldVillagerRatio: 0.43,
     primaryBuilding: "rangeStable",
@@ -73,15 +78,19 @@ export const AI_PROFILES: Readonly<Record<AiTendency, AiProfile>> = {
     primaryUnit: "rider",
     secondaryUnit: "archer",
     firstWaveSize: 7,
+    waveTimeoutSeconds: 26,
     pushThreshold: 9,
+    secondaryBuildAfterSeconds: 38,
+    signatureBeforePrimary: true,
+    minVillagersBeforePrimary: 5,
+    primaryBuildTimeoutSeconds: 12,
+    researchesTech: false,
+    scoutVillagerThreshold: 5,
     shrineOrder: ["North", "South", "Center"],
   },
   tech: {
     tendency: "tech",
-    label: "Tech",
     signatureBuilding: "forge",
-    signatureLabel: "War Forge",
-    tellSummary: "War Forge & upgraded Archers",
     targetVillagers: 5,
     goldVillagerRatio: 0.55,
     primaryBuilding: "rangeStable",
@@ -89,7 +98,14 @@ export const AI_PROFILES: Readonly<Record<AiTendency, AiProfile>> = {
     primaryUnit: "archer",
     secondaryUnit: "spearman",
     firstWaveSize: 6,
+    waveTimeoutSeconds: 26,
     pushThreshold: 8,
+    secondaryBuildAfterSeconds: 28,
+    signatureBeforePrimary: false,
+    minVillagersBeforePrimary: 0,
+    primaryBuildTimeoutSeconds: 0,
+    researchesTech: true,
+    scoutVillagerThreshold: null,
     shrineOrder: ["Center", "North", "South"],
   },
 };
@@ -102,6 +118,38 @@ const COUNTER_TO_PLAYER: Readonly<Record<CombatUnitKind, CombatUnitKind>> = {
   spearman: "archer",
   archer: "rider",
   rider: "spearman",
+};
+
+const SIGNATURE_TARGET_FOR: Readonly<Record<SignatureBuildingKind, (state: SkirmishState, keep: Building) => Vec2>> = {
+  forwardBarracks(state, keep) {
+    const centerShrine = state.shrines.find(s => s.label === "Center")
+      ?? { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2 };
+    return {
+      x: Math.round(keep.x + (centerShrine.x - keep.x) * 0.52),
+      y: Math.round(keep.y + (centerShrine.y - keep.y) * 0.42),
+    };
+  },
+  econDepot(state, keep) {
+    const homeFood = findNearestNode(state.nodes, keep, "food");
+    const expansionFood = findNearestNode(state.nodes, keep, "food", homeFood?.id);
+    if (expansionFood) {
+      const dx = keep.x - expansionFood.x;
+      const dy = keep.y - expansionFood.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      return {
+        x: Math.round(expansionFood.x + (dx / dist) * 56),
+        y: Math.round(expansionFood.y + (dy / dist) * 56),
+      };
+    }
+    return { x: keep.x - 160, y: keep.y - 40 };
+  },
+  forge(_state, keep) {
+    // War Forge placed visibly ahead of the rival Keep toward the frontier.
+    return {
+      x: Math.round(keep.x - 168),
+      y: Math.round(keep.y + 88),
+    };
+  },
 };
 
 export function chooseAiTendency(seed: string): AiTendency {
@@ -118,58 +166,6 @@ export function createAiState(seed: string, enabled = true): AiState {
   };
 }
 
-function findNearestAvailableNode(
-  nodes: readonly ResourceNode[],
-  from: Vec2,
-  kind: ResourceKind,
-  skipId?: number,
-): ResourceNode | undefined {
-  let best: ResourceNode | undefined;
-  let bestDist = Infinity;
-  for (const node of nodes) {
-    if (node.amount <= 0 || node.kind !== kind || node.id === skipId) continue;
-    const dist = distanceBetween(node, from);
-    if (dist < bestDist) {
-      bestDist = dist;
-      best = node;
-    }
-  }
-  return best;
-}
-
-function desiredSignatureTarget(state: SkirmishState, keep: Building, kind: SignatureBuildingKind): Vec2 {
-  const centerShrine = state.shrines.find(s => s.label === "Center")
-    ?? { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2 };
-
-  if (kind === "forwardBarracks") {
-    return {
-      x: Math.round(keep.x + (centerShrine.x - keep.x) * 0.52),
-      y: Math.round(keep.y + (centerShrine.y - keep.y) * 0.42),
-    };
-  }
-
-  if (kind === "econDepot") {
-    const homeFood = findNearestAvailableNode(state.nodes, keep, "food");
-    const expansionFood = findNearestAvailableNode(state.nodes, keep, "food", homeFood?.id);
-    if (expansionFood) {
-      const dx = keep.x - expansionFood.x;
-      const dy = keep.y - expansionFood.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      return {
-        x: Math.round(expansionFood.x + (dx / dist) * 56),
-        y: Math.round(expansionFood.y + (dy / dist) * 56),
-      };
-    }
-    return { x: keep.x - 160, y: keep.y - 40 };
-  }
-
-  // War Forge placed visibly ahead of the rival Keep toward the frontier.
-  return {
-    x: Math.round(keep.x - 168),
-    y: Math.round(keep.y + 88),
-  };
-}
-
 function manageVillagers(
   state: SkirmishState,
   keep: Building,
@@ -179,11 +175,11 @@ function manageVillagers(
   const villagers = state.units.filter(u => u.side === "rival" && u.kind === "villager");
   if (villagers.length === 0) return;
 
-  const homeFood = findNearestAvailableNode(state.nodes, keep, "food");
-  const homeGold = findNearestAvailableNode(state.nodes, keep, "gold");
+  const homeFood = findNearestNode(state.nodes, keep, "food");
+  const homeGold = findNearestNode(state.nodes, keep, "gold");
   const econDepot = findBuilding(state.buildings, "rival", "econDepot", "built");
   const expansionFood = econDepot
-    ? findNearestAvailableNode(state.nodes, econDepot, "food")
+    ? findNearestNode(state.nodes, econDepot, "food")
     : undefined;
 
   const nodeKindById = new Map(state.nodes.map(n => [n.id, n.kind]));
@@ -202,7 +198,10 @@ function manageVillagers(
     }
   }
 
-  const desiredGold = Math.max(1, Math.min(villagers.length - 1, Math.round(villagers.length * profile.goldVillagerRatio)));
+  // Keep a sole surviving Villager on Food so the AI can always train replacement workers.
+  const desiredGold = villagers.length <= 1
+    ? 0
+    : Math.max(1, Math.min(villagers.length - 1, Math.round(villagers.length * profile.goldVillagerRatio)));
   const foodTarget = expansionFood && foodWorkers.length >= 2 ? expansionFood : homeFood;
 
   if (idleWorkers.length > 0) {
@@ -247,12 +246,9 @@ function dominantPlayerCombatKind(state: SkirmishState): CombatUnitKind | null {
 }
 
 function hasProductionFor(state: SkirmishState, kind: CombatUnitKind): boolean {
-  if (kind === "spearman") {
-    return state.buildings.some(
-      b => b.side === "rival" && (b.kind === "barracks" || b.kind === "forwardBarracks") && b.status === "built",
-    );
-  }
-  return findBuilding(state.buildings, "rival", "rangeStable", "built") !== undefined;
+  return state.buildings.some(
+    b => b.side === "rival" && b.status === "built" && canBuildingTrain(b, kind),
+  );
 }
 
 function totalQueued(state: SkirmishState, kind: CombatUnitKind): number {
@@ -287,6 +283,23 @@ function chooseCombatUnitToQueue(state: SkirmishState, profile: AiProfile): Comb
   return profile.primaryUnit;
 }
 
+function tryBuildSignature(
+  state: SkirmishState,
+  keep: Building,
+  profile: AiProfile,
+  dispatch: (command: Command) => boolean,
+): boolean {
+  const kind = profile.signatureBuilding;
+  if (findBuilding(state.buildings, "rival", kind)) return false;
+  if (!canAfford(state.sides.rival.resources, BUILDING_STATS[kind].cost)) return false;
+  return dispatch({
+    type: "buildStructure",
+    side: "rival",
+    kind,
+    target: SIGNATURE_TARGET_FOR[kind](state, keep),
+  });
+}
+
 function stepMacro(state: SkirmishState, profile: AiProfile, dispatch: (command: Command) => boolean): void {
   const keep = findBuilding(state.buildings, "rival", "keep", "built");
   if (!keep) return;
@@ -306,89 +319,80 @@ function stepMacro(state: SkirmishState, profile: AiProfile, dispatch: (command:
   const wantsCounterBuilding = playerDominant !== null
     && !hasProductionFor(state, COUNTER_TO_PLAYER[playerDominant]);
 
-  // 1. Tendency-specific economy, signature structure, and tech priority.
-  if (profile.tendency === "rush") {
-    if (primary?.status === "footprint" && canAfford(resources, BUILDING_STATS[profile.primaryBuilding].cost)) {
-      dispatch({ type: "build", side: "rival", kind: profile.primaryBuilding });
-    }
-    if (!signature && primary && primary.status !== "footprint"
-      && canAfford(resources, BUILDING_STATS.forwardBarracks.cost)) {
-      dispatch({
-        type: "buildStructure",
-        side: "rival",
-        kind: "forwardBarracks",
-        target: desiredSignatureTarget(state, keep, "forwardBarracks"),
-      });
-    }
-    if (secondary?.status === "footprint"
-      && (wantsCounterBuilding || state.elapsed >= 34)
-      && signature !== undefined
-      && canAfford(resources, BUILDING_STATS[profile.secondaryBuilding].cost)) {
-      dispatch({ type: "build", side: "rival", kind: profile.secondaryBuilding });
-    }
-  } else if (profile.tendency === "boom") {
-    if (!signature && canAfford(resources, BUILDING_STATS.econDepot.cost)) {
-      dispatch({
-        type: "buildStructure",
-        side: "rival",
-        kind: "econDepot",
-        target: desiredSignatureTarget(state, keep, "econDepot"),
-      });
-    }
+  // 1. Always recover workers first if raided below 2 Villagers.
+  if (totalVillagers < Math.min(2, profile.targetVillagers)
+    && keep.queue.length < 1
+    && canAfford(resources, UNIT_STATS.villager.cost)) {
+    dispatch({ type: "queue", side: "rival", kind: "villager" });
+  }
+
+  // 2. Signature structure & primary production order from profile.
+  if (profile.signatureBeforePrimary) {
+    tryBuildSignature(state, keep, profile, dispatch);
     if (totalVillagers < profile.targetVillagers && keep.queue.length < 2 && canAfford(resources, UNIT_STATS.villager.cost)) {
       dispatch({ type: "queue", side: "rival", kind: "villager" });
     }
     if (primary?.status === "footprint"
-      && (totalVillagers >= 5 || state.elapsed >= 12)
+      && (totalVillagers >= profile.minVillagersBeforePrimary || state.elapsed >= profile.primaryBuildTimeoutSeconds)
       && canAfford(resources, BUILDING_STATS[profile.primaryBuilding].cost)) {
       dispatch({ type: "build", side: "rival", kind: profile.primaryBuilding });
     }
-    if (secondary?.status === "footprint"
-      && (wantsCounterBuilding || state.elapsed >= 38)
-      && primary?.status === "built"
-      && canAfford(resources, BUILDING_STATS[profile.secondaryBuilding].cost)) {
-      dispatch({ type: "build", side: "rival", kind: profile.secondaryBuilding });
-    }
   } else {
-    // Tech: Range-Stable + War Forge + Steel Upgrade + balanced villagers.
     if (primary?.status === "footprint" && canAfford(resources, BUILDING_STATS[profile.primaryBuilding].cost)) {
       dispatch({ type: "build", side: "rival", kind: profile.primaryBuilding });
     }
-    if (!signature && primary && primary.status !== "footprint" && canAfford(resources, BUILDING_STATS.forge.cost)) {
-      dispatch({
-        type: "buildStructure",
-        side: "rival",
-        kind: "forge",
-        target: desiredSignatureTarget(state, keep, "forge"),
-      });
-    }
-    if (signature?.status === "built" && sideState.upgradeTier === 0 && !sideState.upgrading) {
-      if (canAfford(resources, TECH_UPGRADE_COST)) {
-        dispatch({ type: "researchTech", side: "rival" });
-      } else {
-        // Hold Gold briefly once the War Forge finishes so Tech completes its signature upgrade promptly.
-        if (totalVillagers < profile.targetVillagers && keep.queue.length < 1 && resources.food >= UNIT_STATS.villager.cost.food + TECH_UPGRADE_COST.food) {
-          dispatch({ type: "queue", side: "rival", kind: "villager" });
-        }
-        return;
-      }
-    }
-    if (totalVillagers < profile.targetVillagers && keep.queue.length < 2 && canAfford(resources, UNIT_STATS.villager.cost)) {
-      dispatch({ type: "queue", side: "rival", kind: "villager" });
-    }
-    if (secondary?.status === "footprint"
-      && (sideState.upgradeTier > 0 || sideState.upgrading || wantsCounterBuilding || state.elapsed >= 28)
-      && canAfford(resources, BUILDING_STATS[profile.secondaryBuilding].cost)) {
-      dispatch({ type: "build", side: "rival", kind: profile.secondaryBuilding });
+    if (primary && primary.status !== "footprint") {
+      tryBuildSignature(state, keep, profile, dispatch);
     }
   }
 
-  // 2. Replace lost villagers if below target.
-  if (totalVillagers < profile.targetVillagers && keep.queue.length < 1 && canAfford(resources, UNIT_STATS.villager.cost)) {
+  // 3. Tech upgrade priority (never freezes economy if raided down to <2 workers or out of Gold nodes).
+  let holdingForTech = false;
+  if (profile.researchesTech && signature?.status === "built" && sideState.upgradeTier === 0 && !sideState.upgrading) {
+    if (canAfford(resources, TECH_UPGRADE_COST)) {
+      dispatch({ type: "researchTech", side: "rival" });
+    } else if (villagers >= 2 && findNearestNode(state.nodes, keep, "gold") !== undefined) {
+      holdingForTech = true;
+      if (totalVillagers < profile.targetVillagers
+        && keep.queue.length < 1
+        && resources.food >= UNIT_STATS.villager.cost.food + TECH_UPGRADE_COST.food) {
+        dispatch({ type: "queue", side: "rival", kind: "villager" });
+      }
+    }
+  }
+
+  // 4. Mark AI as scouted once its signature structure or villager tell is visible on the map.
+  if (!state.ai.scouted) {
+    const signatureStarted = state.buildings.some(
+      b => b.side === "rival" && b.kind === profile.signatureBuilding && b.status !== "footprint",
+    );
+    const villagerTell = profile.scoutVillagerThreshold !== null && villagers >= profile.scoutVillagerThreshold;
+    if (signatureStarted || villagerTell) {
+      state.ai.scouted = true;
+    }
+  }
+
+  if (holdingForTech) return;
+
+  // 5. Villager target & secondary production building.
+  if (totalVillagers < profile.targetVillagers
+    && keep.queue.length < (profile.targetVillagers > 3 ? 2 : 1)
+    && canAfford(resources, UNIT_STATS.villager.cost)) {
     dispatch({ type: "queue", side: "rival", kind: "villager" });
   }
 
-  // 3. Queue combat units (up to 2 attempts per macro tick so twin Barracks pump fast).
+  const secondaryReady = profile.researchesTech
+    ? (sideState.upgradeTier > 0 || sideState.upgrading || wantsCounterBuilding || state.elapsed >= profile.secondaryBuildAfterSeconds)
+    : profile.signatureBeforePrimary
+      ? (primary?.status === "built" && (wantsCounterBuilding || state.elapsed >= profile.secondaryBuildAfterSeconds))
+      : (signature !== undefined && (wantsCounterBuilding || state.elapsed >= profile.secondaryBuildAfterSeconds));
+  if (secondary?.status === "footprint"
+    && secondaryReady
+    && canAfford(resources, BUILDING_STATS[profile.secondaryBuilding].cost)) {
+    dispatch({ type: "build", side: "rival", kind: profile.secondaryBuilding });
+  }
+
+  // 6. Queue combat units (up to 2 attempts per macro tick so twin Barracks pump fast).
   for (let attempt = 0; attempt < 2; attempt++) {
     const chosen = chooseCombatUnitToQueue(state, profile);
     if (!hasProductionFor(state, chosen) || !canAfford(resources, UNIT_STATS[chosen].cost)) break;
@@ -398,16 +402,6 @@ function stepMacro(state: SkirmishState, profile: AiProfile, dispatch: (command:
         dispatch({ type: "queue", side: "rival", kind: fallback });
       }
       break;
-    }
-  }
-
-  // 4. Mark AI as scouted once its signature structure or clear tendency tell is visible on the map.
-  if (!state.ai.scouted) {
-    const signatureStarted = state.buildings.some(
-      b => b.side === "rival" && b.kind === profile.signatureBuilding && b.status !== "footprint",
-    );
-    if (signatureStarted || (profile.tendency === "boom" && villagers >= 5)) {
-      state.ai.scouted = true;
     }
   }
 }
@@ -468,8 +462,7 @@ function stepTactics(state: SkirmishState, profile: AiProfile, dispatch: (comman
   }
 
   const readyForWave = combatUnits.length >= profile.firstWaveSize
-    || (profile.tendency === "rush" && state.elapsed >= 10)
-    || state.elapsed >= 26;
+    || state.elapsed >= profile.waveTimeoutSeconds;
   if (!readyForWave) return;
 
   const rivalShrines = countControlledShrines(state.shrines, "rival");

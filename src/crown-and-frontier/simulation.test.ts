@@ -730,6 +730,63 @@ test("seeded AI adapts unit mix against a skewed player army and decisively wins
   expect(canAfford({ food: 59, gold: 25 }, BUILDING_STATS.rangeStable.cost)).toBe(false);
 });
 
+test("AI reduced to a single Villager gathers Food to recover instead of trapping its worker on Gold", () => {
+  const rushSeed = findSeedForTendency("rush");
+  const state = createSkirmish(rushSeed);
+  const lone = state.units.find(u => u.side === "rival" && u.kind === "villager")!;
+  lone.order = { type: "idle" };
+  state.units = [lone];
+  state.sides.rival.resources = { food: 20, gold: 200 };
+
+  advanceSeconds(state, 30);
+  const villagers = state.units.filter(u => u.side === "rival" && u.kind === "villager").length;
+  expect(state.sides.rival.resources.food > 20 || villagers > 1).toBe(true);
+});
+
+test("Tech AI replaces raided Villagers instead of freezing macro while saving for Steel Upgrade", () => {
+  const techSeed = findSeedForTendency("tech");
+  const state = createSkirmish(techSeed);
+  for (let i = 0; i < 600; i++) {
+    stepSkirmish(state, FIXED_DT);
+    if (state.buildings.some(b => b.side === "rival" && b.kind === "forge" && b.status === "built")) break;
+  }
+  state.units = state.units.filter(u => !(u.side === "rival" && u.kind === "villager"));
+  const rivalKeep = state.buildings.find(b => b.side === "rival" && b.kind === "keep")!;
+  rivalKeep.queue = [];
+  state.sides.rival.resources = { food: 100, gold: 50 };
+  state.sides.rival.upgrading = false;
+  state.sides.rival.upgradeTier = 0;
+
+  advanceSeconds(state, 20);
+  const villagers = state.units.filter(u => u.side === "rival" && u.kind === "villager").length;
+  expect(villagers > 0 || rivalKeep.queue.length > 0).toBe(true);
+});
+
+test("rival AI commands do not emit player-click visual confirmation markers onto the battlefield", () => {
+  const state = createSkirmish("frontier-alpha");
+  let markers = 0;
+  for (let i = 0; i < 60 * 20; i++) {
+    stepSkirmish(state, FIXED_DT);
+    for (const fx of state.effects) {
+      if (fx.age <= FIXED_DT + 1e-6 && ["move", "attackMove", "attackTarget", "gather"].includes(fx.kind)) {
+        markers++;
+      }
+    }
+  }
+  expect(markers).toBe(0);
+
+  // Player commands still emit visual confirmation markers.
+  const fresh = createSkirmish("frontier-alpha");
+  const playerUnit = fresh.units.find(u => u.side === "player" && u.kind !== "villager")!;
+  expect(applyCommand(fresh, {
+    type: "move",
+    side: "player",
+    unitIds: [playerUnit.id],
+    target: { x: 400, y: 400 },
+  })).toBe(true);
+  expect(fresh.effects.some(fx => fx.kind === "move")).toBe(true);
+});
+
 test("every obstacle has an exactly mirrored partner across Seeds", () => {
   for (let s = 0; s < 300; s++) {
     const state = createSkirmish(`probe-${s}`);

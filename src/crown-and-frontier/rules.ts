@@ -436,6 +436,33 @@ export function findBuilding(
   );
 }
 
+export function canBuildingTrain(building: Building, kind: UnitKind): boolean {
+  if (kind === "spearman") {
+    return building.kind === "barracks" || building.kind === "forwardBarracks";
+  }
+  return building.kind === UNIT_STATS[kind].trainedAt;
+}
+
+export function findNearestNode(
+  nodes: readonly ResourceNode[],
+  from: Vec2,
+  kind?: ResourceKind,
+  skipId?: number,
+): ResourceNode | undefined {
+  let best: ResourceNode | undefined;
+  let bestDist = Infinity;
+  for (const node of nodes) {
+    if (node.amount <= 0 || node.id === skipId) continue;
+    if (kind && node.kind !== kind) continue;
+    const dist = distanceBetween(node, from);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = node;
+    }
+  }
+  return best;
+}
+
 export function distanceBetween(a: Vec2, b: Vec2): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
