@@ -9,8 +9,24 @@ A self-contained, single-loop game capturing one genre's core fantasy in a short
 _Avoid_: MVP, prototype, minigame, simple version
 
 **Catalog**:
-The landing showcase listing every playable **Genre Slice** and preserved Round 1 game alongside its target **Input Profile**.
+The landing showcase listing every playable **Genre Slice** and **External Game** alongside its target **Input Profile**, **New** highlight band, and net **Vote** standing.
 _Avoid_: Hub, launcher, menu, arcade, index
+
+**External Game**:
+A standalone game hosted outside this repository and linked from the **Catalog** alongside local **Genre Slices**.
+_Avoid_: Off-site game, external link, third-party game
+
+**Vote**:
+A player's thumbs-up or thumbs-down endorsement of a **Genre Slice** or **External Game**, used to rank the **Catalog** from highest to lowest net sentiment.
+_Avoid_: Like, rating, upvote, score
+
+**Feedback**:
+An optional short text note and optional display name attached to a player's **Vote** for owner review.
+_Avoid_: Comment, review, message
+
+**Adaptive Stem**:
+One synchronized instrument layer of a soundtrack—such as calm daytime melodies or intense night-raid percussion—that fades in or out with game state without losing the beat.
+_Avoid_: Audio track, BGM layer, loop file
 
 **Input Profile**:
 The device and control class a **Genre Slice** is designed around: `Laptop + Mouse`, `Phone`, or `Either`.
