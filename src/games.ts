@@ -10,7 +10,7 @@ export interface CatalogEntry {
 export const playable: CatalogEntry[] = [
   { slug: "sunset-claim", title: "Sunset Claim", hook: "Fortify before nightfall.", profile: "Either" },
   { slug: "supply-line", title: "Supply Line", hook: "Take flags. Storm the keep.", profile: "Either" },
-  { slug: "ice-cut", title: "Ice Cut", hook: "Slice the ice to catch fish.", profile: "Phone" },
+  { slug: "ice-cut", title: "Ice Cut", hook: "Slice the ice to catch fish.", profile: "Either" },
   { slug: "order-ledger", title: "Order Ledger", hook: "Build for the Harvest.", profile: "Either" },
   { slug: "rift-blade", title: "Rift Blade", hook: "Dash, throw and catch.", profile: "Either" },
   { slug: "crown-and-frontier", title: "Crown & Frontier", hook: "Seize the rival keep.", profile: "Laptop + Mouse" },
@@ -22,7 +22,7 @@ export const playable: CatalogEntry[] = [
 // New reads newest first, in explicit display order. Playable order cannot
 // carry that order: a graduated Round 1 game keeps its early Play now place
 // yet must still be able to lead New, so prepend its slug here on graduation.
-const newSlugs = ["sunset-claim", "breach-line", "beltline", "deep-vein", "crown-and-frontier", "rift-blade"];
+const newSlugs = ["sunset-claim", "ice-cut", "breach-line", "beltline", "deep-vein", "crown-and-frontier", "rift-blade"];
 export const newReleases = newSlugs.map(slug => playable.find(game => game.slug === slug)!);
 export const upcoming: CatalogEntry[] = [];
 

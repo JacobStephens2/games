@@ -1,0 +1,125 @@
+import { mountHud } from "../kit/hud";
+import { mountShareCard } from "../kit/share";
+import { createCues } from "./audio";
+import { createRunClock } from "./clock";
+import { bindDrag } from "./input";
+import { createRenderer } from "./renderer";
+import { clearGoal, perks, pondCount, type Perk, type Run } from "./simulation";
+import "./style.css";
+
+const canvas = document.querySelector("canvas")!;
+const draw = createRenderer(canvas);
+const drag = bindDrag(canvas, (time, input) => advance(time, input));
+const draft = document.querySelector<HTMLDialogElement>("#draft")!;
+const result = document.querySelector<HTMLDialogElement>("#result")!;
+const active = document.querySelector<HTMLElement>("#active")!;
+const descriptions: Record<Perk, string> = {
+  "Golden Lure": "Double Golden Fish points.",
+  "Safe Anchor": "Save one life per Pond when a Crack breaks.",
+  "Cold Snap": "Slow all predators by 20%.",
+};
+const notices = {
+  ready: "Drag from snow to snow.",
+  "start-on-snow": "Start on the snow bank.",
+  drawing: "Keep dragging to snow.",
+  canceled: "Cut canceled. Drag from snow to snow.",
+  captured: "Ice captured. Cut again from snow.",
+  broken: "Crack broken! You lost a life.",
+  saved: "Safe Anchor saved a life!",
+};
+let advance: ReturnType<typeof createRunClock>;
+
+document.querySelector("#goal")!.textContent = `${clearGoal}%`;
+document.querySelector("progress")!.max = clearGoal;
+document.querySelector("#rules")!.textContent = `Clear ${clearGoal}% of each Pond. Finish all ${pondCount} to win.`;
+
+for (const perk of perks) {
+  const button = document.createElement("button");
+  const name = document.createElement("strong");
+  name.textContent = perk;
+  button.append(name, descriptions[perk]);
+  button.addEventListener("click", event => advance(event.timeStamp, { type: "choose", perk }));
+  document.querySelector("#offers")!.append(button);
+}
+for (const dialog of [draft, result]) {
+  dialog.addEventListener("cancel", event => event.preventDefault());
+}
+
+function updateStats(run: Run) {
+  const rounded = Math.round(run.cleared);
+  const percent = run.cleared >= clearGoal ? rounded : Math.min(rounded, clearGoal - 1);
+  document.querySelector("#cleared")!.textContent = `${percent}%`;
+  document.querySelector("progress")!.value = percent;
+  document.querySelector("#score")!.textContent = String(run.score);
+  document.querySelector("#lives")!.textContent = String(run.lives);
+  document.querySelector("#pond-number")!.textContent = `${run.pondNumber} / ${pondCount}`;
+  document.querySelector("#notice")!.textContent = notices[run.notice];
+  document.querySelector<HTMLElement>("#muskie-entry")!.hidden = run.pondNumber === 1;
+  active.hidden = !run.perks.length;
+  active.textContent = run.perks.join(" · ");
+  if (run.perks.includes("Safe Anchor")) active.textContent += ` · ${run.anchors} left`;
+}
+
+function showResult(run: Run) {
+  const title = run.phase === "victory" ? "Victory" : "Game Over";
+  document.querySelector("#result-title")!.textContent = title;
+  const stats = [
+    ["Score", String(run.score)],
+    ["Ponds cleared", `${run.pondsCleared}/${pondCount}`],
+    ["Biggest slice", `${Number(run.biggestSlice.toFixed(1))}%`],
+    ["Golden Fish caught", String(run.fishCaught)],
+    ["Pike trapped", String(run.pikeTrapped)],
+    ["Muskie trapped", String(run.muskieTrapped)],
+  ];
+  const totals = document.querySelector("#totals")!;
+  totals.replaceChildren();
+  for (const [label, amount] of stats) {
+    const row = document.createElement("div");
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const value = document.createElement("dd");
+    value.textContent = amount;
+    row.append(term, value);
+    totals.append(row);
+  }
+  const share = document.querySelector<HTMLElement>("#share")!;
+  share.replaceChildren();
+  mountShareCard(share, {
+    title: "Ice Cut", seed: run.seed, url: location.href,
+    metrics: [title, ...stats.map(([label, amount]) => `${label}: ${amount}`)],
+  });
+  result.showModal();
+}
+
+function onStep(before: Run, run: Run) {
+  cues(before, run);
+  if (!!before.hitstop !== !!run.hitstop) canvas.classList.toggle("hit-stop", run.hitstop > 0);
+  if (before.notice !== run.notice || before.cleared !== run.cleared || before.hitstop < run.hitstop) {
+    updateStats(run);
+  }
+  if (before.phase === "draft") draft.close();
+  if (run.phase === "draft") {
+    document.querySelector("#cleared-pond")!.textContent = `Pond ${run.pondNumber} cleared!`;
+    draft.showModal();
+  }
+  if (run.phase === "victory" || (run.phase === "defeat" && !run.hitstop)) showResult(run);
+}
+
+let cues: ReturnType<typeof createCues>;
+const hud = mountHud(document.querySelector("header")!, seed => {
+  result.close();
+  draft.close();
+  canvas.classList.remove("hit-stop");
+  cues = createCues(hud.playNotes);
+  drag.reset();
+  const now = performance.now();
+  advance = createRunClock(seed, now, onStep);
+  updateStats(advance(now));
+});
+hud.mountReplayControls(result);
+
+function frame(now: number) {
+  draw(advance(now), drag.guide());
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
