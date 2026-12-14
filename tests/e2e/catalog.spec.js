@@ -17,12 +17,12 @@ const roundOne = [
   { title: "Ice Cut", slug: "ice-cut", profile: "Phone" },
   { title: "Order Ledger", slug: "order-ledger", profile: "Either" },
 ];
+const riftBlade = { title: "Rift Blade", slug: "rift-blade", profile: "Either" };
 const upcoming = [
   { title: "Beltline", slug: "beltline", profile: "Laptop + Mouse" },
   { title: "Deep Vein", slug: "deep-vein", profile: "Laptop + Mouse" },
   { title: "Breach Line", slug: "breach-line", profile: "Either" },
   { title: "Crown & Frontier", slug: "crown-and-frontier", profile: "Laptop + Mouse" },
-  { title: "Rift Blade", slug: "rift-blade", profile: "Either" },
 ];
 
 test("dev and preview redirect Round 1 links without a trailing slash and preserve the Seed", async ({ request }) => {
@@ -49,7 +49,7 @@ test("the built Catalog lists all nine games with Input Profiles and hooks", asy
   expect(await page.evaluate(() => navigator.maxTouchPoints > 0)).toBe(hasTouch);
 
   await expect(page.getByRole("link")).toHaveCount(9);
-  for (const { title, profile } of [...roundOne, ...upcoming]) {
+  for (const { title, profile } of [...roundOne, riftBlade, ...upcoming]) {
     const game = page.getByRole("link", { name: title, exact: true });
     await expect(game.getByText(profile, { exact: true })).toBeVisible();
     await expect(game).toHaveAccessibleDescription(/^.+\. (Laptop \+ Mouse|Phone|Either)$/);
@@ -73,6 +73,12 @@ test("all four Round 1 links boot the game and return to the Catalog", async ({ 
     await page.getByRole("link", { name: "All prototypes" }).click();
     await expect(page).toHaveURL(origin);
   }
+});
+
+test("Rift Blade launches from Play now", async ({ page, hasTouch }) => {
+  await page.goto(origin);
+  await openGame(page, "Play now", riftBlade, hasTouch);
+  await expect(page.getByRole("img", { name: "Rift Blade arena" })).toBeVisible();
 });
 
 test("each upcoming Genre Slice has a working coming-soon page", async ({ page, hasTouch }) => {
@@ -116,17 +122,25 @@ test("the Rift Blade HUD replays the daily Seed and starts a fresh shareable Run
   const replay = page.getByRole("button", { name: "Replay" });
   const fresh = page.getByRole("button", { name: "New Seed" });
 
-  await expect(page.getByText("Demo Run 1")).toBeVisible();
+  const blade = page.getByRole("status", { name: "Blade" });
+  async function throwBlade() {
+    await activate(page.getByRole("img", { name: "Rift Blade arena" }));
+    await expect(blade).toHaveText(/Flying|Stuck/);
+  }
+  await expect(blade).toHaveText("Ready");
+  await throwBlade();
   await activate(replay);
-  await expect(page.getByText("Demo Run 2")).toBeVisible();
+  await expect(blade).toHaveText("Ready");
   await expect(seed).toHaveText(daily);
   await expect(page).toHaveURL(`${origin}rift-blade/?mode=solo&seed=${daily}#play`);
 
+  await throwBlade();
   await activate(fresh);
-  await expect(page.getByText("Demo Run 3")).toBeVisible();
+  await expect(blade).toHaveText("Ready");
   const next = await expectFreshSeed(page, daily);
+  await throwBlade();
   await activate(replay);
-  await expect(page.getByText("Demo Run 4")).toBeVisible();
+  await expect(blade).toHaveText("Ready");
   await expect(page).toHaveURL(`${origin}rift-blade/?mode=solo&seed=${next}#play`);
   await page.reload();
   await expect(seed).toHaveText(next);
