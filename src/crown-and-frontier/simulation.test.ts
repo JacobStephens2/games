@@ -1,27 +1,17 @@
 import { expect, test } from "vitest";
-import { AI_PROFILES, chooseAiTendency } from "./ai";
 import {
-  AI_TENDENCIES,
-  type AiTendency,
   BUILDING_STATS,
-  canAfford,
   distanceBetween,
   FIXED_DT,
   MAX_QUEUE_LENGTH,
-  SHRINE_CAPTURE_TIME,
-  shrineDisplayState,
-  SHRINE_VICTORY_SECONDS,
   STARTING_RESOURCES,
+  TECH_UPGRADE_TIME,
   UNIT_STATS,
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from "./rules";
 import { applyCommand, createSkirmish, stepSkirmish } from "./simulation";
-
-function advanceSeconds(state: ReturnType<typeof createSkirmish>, seconds: number) {
-  const ticks = Math.round(seconds / FIXED_DT);
-  for (let i = 0; i < ticks; i++) stepSkirmish(state, FIXED_DT);
-}
+import { advanceSeconds } from "./test-helpers";
 
 test("generates a deterministic symmetric-fair seeded map with Keeps, resources, woodlines, choke ramps, and build footprints", () => {
   const first = createSkirmish("frontier-alpha");
@@ -456,6 +446,14 @@ test("variable dt desyncs elapsed clock from movement", () => {
   expect(state.elapsed).toBeCloseTo(1, 5);
 });
 
+test("advanceSeconds steps one fixed tick at a time so events hold only the last tick", { timeout: 15000 }, () => {
+  const viaHelper = createSkirmish("frontier-alpha");
+  advanceSeconds(viaHelper, 50);
+  const perTick = createSkirmish("frontier-alpha");
+  for (let i = 0; i < Math.round(50 / FIXED_DT); i++) stepSkirmish(perTick, FIXED_DT);
+  expect(viaHelper).toEqual(perTick);
+});
+
 test("razing a production building refunds its queued units", () => {
   const state = createSkirmish("probe-raze", { aiEnabled: false });
   expect(applyCommand(state, { type: "build", side: "player", kind: "barracks" })).toBe(true);
@@ -494,321 +492,6 @@ test("mutual Keep raze in one tick is not scored as a plain defeat", () => {
   expect(state.victoryReason).toBe("mutualKeepRaze");
 });
 
-test("Sacred Shrines capture uncontested, freeze while contested, neutralize/flip, and decay when abandoned", () => {
-  const state = createSkirmish("shrine-rules", { aiEnabled: false });
-  const center = state.shrines.find(s => s.label === "Center")!;
-  const playerSpear = state.units.find(u => u.side === "player" && u.kind === "spearman")!;
-  const rivalSpear = state.units.find(u => u.side === "rival" && u.kind === "spearman")!;
-
-  // Move player unit onto Center Shrine and isolate it.
-  playerSpear.x = center.x;
-  playerSpear.y = center.y;
-  playerSpear.order = { type: "idle" };
-  state.units = [playerSpear];
-
-  advanceSeconds(state, SHRINE_CAPTURE_TIME * 0.5);
-  expect(center.owner).toBeNull();
-  expect(center.captureProgress).toBeCloseTo(0.5, 2);
-  expect(center.capturingSide).toBe("player");
-  expect(center.contested).toBe(false);
-
-  // Bringing a rival unit inside contests the Shrine and freezes capture progress.
-  rivalSpear.x = center.x + 12;
-  rivalSpear.y = center.y;
-  rivalSpear.hp = 9999;
-  playerSpear.hp = 9999;
-  rivalSpear.order = { type: "idle" };
-  state.units = [playerSpear, rivalSpear];
-  const frozenProgress = center.captureProgress;
-  advanceSeconds(state, 1.5);
-  expect(center.contested).toBe(true);
-  expect(center.capturingSide).toBeNull();
-  expect(center.captureProgress).toBeCloseTo(frozenProgress, 4);
-
-  // Removing the rival lets the player finish capturing the Shrine.
-  state.units = [playerSpear];
-  advanceSeconds(state, SHRINE_CAPTURE_TIME * 0.6);
-  expect(center.owner).toBe("player");
-  expect(center.captureProgress).toBe(1);
-  expect(center.contested).toBe(false);
-
-  // Replacing with an uncontested rival neutralizes, then flips ownership to rival.
-  state.units = [rivalSpear];
-  advanceSeconds(state, SHRINE_CAPTURE_TIME + 0.1);
-  expect(center.owner).toBeNull();
-  expect(center.captureProgress).toBeLessThanOrEqual(0);
-  advanceSeconds(state, SHRINE_CAPTURE_TIME);
-  expect(center.owner).toBe("rival");
-  expect(center.captureProgress).toBe(-1);
-
-  // Abandoned partial capture on a neutral Shrine decays back toward zero.
-  const north = state.shrines.find(s => s.label === "North")!;
-  playerSpear.x = north.x;
-  playerSpear.y = north.y;
-  state.units = [playerSpear];
-  advanceSeconds(state, SHRINE_CAPTURE_TIME * 0.4);
-  const partial = north.captureProgress;
-  expect(partial).toBeGreaterThan(0.3);
-  state.units = [];
-  advanceSeconds(state, 2);
-  expect(north.captureProgress).toBeLessThan(partial);
-  advanceSeconds(state, SHRINE_CAPTURE_TIME * 2);
-  expect(north.captureProgress).toBe(0);
-});
-
-test("contesting a held Sacred Shrine pauses its owner's victory clock", () => {
-  const run = createSkirmish("shrine-contest", { aiEnabled: false });
-  const [center, north] = run.shrines;
-  for (const shrine of [center, north]) {
-    shrine.owner = "player";
-    shrine.captureProgress = 1;
-  }
-  const defender = run.units.find(u => u.side === "player" && u.kind === "spearman")!;
-  const raider = run.units.find(u => u.side === "rival" && u.kind === "spearman")!;
-  for (const unit of [defender, raider]) {
-    unit.x = north.x;
-    unit.y = north.y;
-    unit.hp = 9999;
-    unit.order = { type: "idle" };
-  }
-  run.units = [defender, raider];
-
-  advanceSeconds(run, SHRINE_VICTORY_SECONDS + 5);
-  expect(north.contested).toBe(true);
-  expect(north.owner).toBe("player");
-  expect(run.sides.player.shrineHoldSeconds).toBe(0);
-  expect(run.result).toBeNull();
-});
-
-test("holding at least 2 of 3 Sacred Shrines runs a 90-second cumulative victory clock for both sides", () => {
-  const winRun = createSkirmish("shrine-win", { aiEnabled: false });
-  const [center, north] = winRun.shrines;
-  winRun.units = [];
-
-  // Holding only 1 Shrine never advances the victory clock.
-  center.owner = "player";
-  center.captureProgress = 1;
-  advanceSeconds(winRun, 20);
-  expect(winRun.sides.player.shrineHoldSeconds).toBe(0);
-  expect(winRun.result).toBeNull();
-
-  // Holding 2 Shrines accumulates 40 seconds, then losing 1 pauses WITHOUT resetting.
-  north.owner = "player";
-  north.captureProgress = 1;
-  advanceSeconds(winRun, 40);
-  expect(winRun.sides.player.shrineHoldSeconds).toBeCloseTo(40, 2);
-  expect(winRun.result).toBeNull();
-
-  north.owner = null;
-  north.captureProgress = 0;
-  advanceSeconds(winRun, 15);
-  expect(winRun.sides.player.shrineHoldSeconds).toBeCloseTo(40, 2);
-  expect(winRun.result).toBeNull();
-
-  // Regaining the 2nd Shrine resumes cumulatively and triggers Sacred Shrines victory at 90s.
-  north.owner = "player";
-  north.captureProgress = 1;
-  advanceSeconds(winRun, SHRINE_VICTORY_SECONDS - 40 + 0.5);
-  expect(winRun.sides.player.shrineHoldSeconds).toBe(SHRINE_VICTORY_SECONDS);
-  expect(winRun.result).toBe("victory");
-  expect(winRun.victoryReason).toBe("sacredShrines");
-
-  // Defeat parity: rival holding 2 Shrines for 90 cumulative seconds ends in defeat.
-  const lossRun = createSkirmish("shrine-loss", { aiEnabled: false });
-  lossRun.units = [];
-  lossRun.shrines[0].owner = "rival";
-  lossRun.shrines[0].captureProgress = -1;
-  lossRun.shrines[2].owner = "rival";
-  lossRun.shrines[2].captureProgress = -1;
-  advanceSeconds(lossRun, SHRINE_VICTORY_SECONDS + 0.5);
-  expect(lossRun.sides.rival.shrineHoldSeconds).toBe(SHRINE_VICTORY_SECONDS);
-  expect(lossRun.result).toBe("defeat");
-  expect(lossRun.victoryReason).toBe("sacredShrines");
-});
-
-function findSeedForTendency(target: AiTendency): string {
-  for (let i = 1; i <= 200; i++) {
-    const candidate = `ai-seed-${i}`;
-    if (chooseAiTendency(candidate) === target) return candidate;
-  }
-  throw new Error(`No seed produced tendency ${target}`);
-}
-
-test("seeded AI selects Rush, Boom, or Tech deterministically and replays identically under fixed Seeds", { timeout: 15000 }, () => {
-  const byTendency: Record<AiTendency, string> = {
-    rush: findSeedForTendency("rush"),
-    boom: findSeedForTendency("boom"),
-    tech: findSeedForTendency("tech"),
-  };
-
-  for (const tendency of AI_TENDENCIES) {
-    const seed = byTendency[tendency];
-    expect(chooseAiTendency(seed)).toBe(tendency);
-
-    const a = createSkirmish(seed);
-    const b = createSkirmish(seed);
-    expect(a.ai.tendency).toBe(tendency);
-    expect(b.ai.tendency).toBe(tendency);
-
-    advanceSeconds(a, 50);
-    advanceSeconds(b, 50);
-
-    expect(a.sides.rival).toEqual(b.sides.rival);
-    expect(a.buildings).toEqual(b.buildings);
-    expect(a.shrines).toEqual(b.shrines);
-    expect(a.units.map(u => ({ kind: u.kind, side: u.side, x: Math.round(u.x), y: Math.round(u.y), hp: Math.round(u.hp) })))
-      .toEqual(b.units.map(u => ({ kind: u.kind, side: u.side, x: Math.round(u.x), y: Math.round(u.y), hp: Math.round(u.hp) })));
-  }
-});
-
-test("Rush, Boom, and Tech AI tendencies build distinct signature structures and readable army tells", () => {
-  const rushSeed = findSeedForTendency("rush");
-  const boomSeed = findSeedForTendency("boom");
-  const techSeed = findSeedForTendency("tech");
-
-  const rush = createSkirmish(rushSeed);
-  const boom = createSkirmish(boomSeed);
-  const tech = createSkirmish(techSeed);
-
-  // Remove player units in this comparison so rival build choices stay unperturbed by early clashes.
-  for (const s of [rush, boom, tech]) {
-    s.units = s.units.filter(u => u.side === "rival");
-  }
-
-  advanceSeconds(rush, 55);
-  advanceSeconds(boom, 55);
-  advanceSeconds(tech, 55);
-
-  // Signature readable structures for each tendency.
-  expect(rush.buildings.some(b => b.side === "rival" && b.kind === AI_PROFILES.rush.signatureBuilding && b.status !== "footprint")).toBe(true);
-  expect(boom.buildings.some(b => b.side === "rival" && b.kind === AI_PROFILES.boom.signatureBuilding && b.status !== "footprint")).toBe(true);
-  expect(tech.buildings.some(b => b.side === "rival" && b.kind === AI_PROFILES.tech.signatureBuilding && b.status !== "footprint")).toBe(true);
-
-  const countRival = (s: ReturnType<typeof createSkirmish>, kind: keyof typeof UNIT_STATS) =>
-    s.units.filter(u => u.side === "rival" && u.kind === kind).length;
-
-  // Boom trains clearly more Villagers than Rush and fields Riders.
-  expect(countRival(boom, "villager")).toBeGreaterThan(countRival(rush, "villager"));
-  expect(countRival(boom, "rider")).toBeGreaterThanOrEqual(2);
-
-  // Rush floods Spearmen early from Barracks + Forward Barracks.
-  expect(countRival(rush, "spearman")).toBeGreaterThanOrEqual(4);
-
-  // Tech builds War Forge, researches steel upgrade, and masses Archers.
-  expect(tech.sides.rival.upgradeTier).toBe(1);
-  expect(countRival(tech, "archer")).toBeGreaterThanOrEqual(3);
-});
-
-test("seeded AI adapts unit mix against a skewed player army and decisively wins an uncontested skirmish", { timeout: 15000 }, () => {
-  const rushSeed = findSeedForTendency("rush");
-  const baseline = createSkirmish(rushSeed);
-  const adaptive = createSkirmish(rushSeed);
-  // Give player an Archer-heavy army so Rush AI adapts by building Range-Stable and training Riders.
-  const playerKeep = adaptive.buildings.find(b => b.side === "player" && b.kind === "keep")!;
-  for (let i = 0; i < 6; i++) {
-    adaptive.units.push({
-      id: adaptive.nextEntityId++,
-      side: "player",
-      kind: "archer",
-      x: playerKeep.x + 120 + (i % 3) * 24,
-      y: playerKeep.y - 60 + Math.floor(i / 3) * 24,
-      facing: 0,
-      radius: UNIT_STATS.archer.radius,
-      hp: UNIT_STATS.archer.maxHp,
-      maxHp: UNIT_STATS.archer.maxHp,
-      cooldown: 0,
-      carryKind: null,
-      carryAmount: 0,
-      order: { type: "idle" },
-      hitFlash: 0,
-    });
-  }
-  const seenAdaptiveRiders = new Set<number>();
-  const seenBaselineRiders = new Set<number>();
-  for (let sec = 0; sec < 60; sec++) {
-    advanceSeconds(adaptive, 1);
-    advanceSeconds(baseline, 1);
-    for (const u of adaptive.units) {
-      if (u.side === "rival" && u.kind === "rider") seenAdaptiveRiders.add(u.id);
-    }
-    for (const u of baseline.units) {
-      if (u.side === "rival" && u.kind === "rider") seenBaselineRiders.add(u.id);
-    }
-  }
-  expect(adaptive.buildings.some(b => b.side === "rival" && b.kind === "rangeStable" && b.status === "built")).toBe(true);
-  expect(seenAdaptiveRiders.size).toBeGreaterThanOrEqual(3);
-  expect(seenAdaptiveRiders.size).toBeGreaterThan(seenBaselineRiders.size);
-
-  // Against an idle player, every AI tendency decisively finishes the Run within 4 minutes.
-  for (const tendency of AI_TENDENCIES) {
-    const skirmish = createSkirmish(findSeedForTendency(tendency));
-    advanceSeconds(skirmish, 240);
-    expect(skirmish.result, `AI ${tendency} should win against an idle player`).toBe("defeat");
-    expect(["sacredShrines", "keepRaze"]).toContain(skirmish.victoryReason);
-  }
-
-  // Verify shared affordability helper matches rules.
-  expect(canAfford({ food: 60, gold: 25 }, BUILDING_STATS.rangeStable.cost)).toBe(true);
-  expect(canAfford({ food: 59, gold: 25 }, BUILDING_STATS.rangeStable.cost)).toBe(false);
-});
-
-test("AI reduced to a single Villager gathers Food to recover instead of trapping its worker on Gold", () => {
-  const rushSeed = findSeedForTendency("rush");
-  const state = createSkirmish(rushSeed);
-  const lone = state.units.find(u => u.side === "rival" && u.kind === "villager")!;
-  lone.order = { type: "idle" };
-  state.units = [lone];
-  state.sides.rival.resources = { food: 20, gold: 200 };
-
-  advanceSeconds(state, 30);
-  const villagers = state.units.filter(u => u.side === "rival" && u.kind === "villager").length;
-  expect(state.sides.rival.resources.food > 20 || villagers > 1).toBe(true);
-});
-
-test("Tech AI replaces raided Villagers instead of freezing macro while saving for Steel Upgrade", () => {
-  const techSeed = findSeedForTendency("tech");
-  const state = createSkirmish(techSeed);
-  for (let i = 0; i < 600; i++) {
-    stepSkirmish(state, FIXED_DT);
-    if (state.buildings.some(b => b.side === "rival" && b.kind === "forge" && b.status === "built")) break;
-  }
-  state.units = state.units.filter(u => !(u.side === "rival" && u.kind === "villager"));
-  const rivalKeep = state.buildings.find(b => b.side === "rival" && b.kind === "keep")!;
-  rivalKeep.queue = [];
-  state.sides.rival.resources = { food: 100, gold: 50 };
-  state.sides.rival.upgrading = false;
-  state.sides.rival.upgradeTier = 0;
-
-  advanceSeconds(state, 20);
-  const villagers = state.units.filter(u => u.side === "rival" && u.kind === "villager").length;
-  expect(villagers > 0 || rivalKeep.queue.length > 0).toBe(true);
-});
-
-test("rival AI commands do not emit player-click visual confirmation markers onto the battlefield", () => {
-  const state = createSkirmish("frontier-alpha");
-  let markers = 0;
-  for (let i = 0; i < 60 * 20; i++) {
-    stepSkirmish(state, FIXED_DT);
-    for (const fx of state.effects) {
-      if (fx.age <= FIXED_DT + 1e-6 && ["move", "attackMove", "attackTarget", "gather"].includes(fx.kind)) {
-        markers++;
-      }
-    }
-  }
-  expect(markers).toBe(0);
-
-  // Player commands still emit visual confirmation markers.
-  const fresh = createSkirmish("frontier-alpha");
-  const playerUnit = fresh.units.find(u => u.side === "player" && u.kind !== "villager")!;
-  expect(applyCommand(fresh, {
-    type: "move",
-    side: "player",
-    unitIds: [playerUnit.id],
-    target: { x: 400, y: 400 },
-  })).toBe(true);
-  expect(fresh.effects.some(fx => fx.kind === "move")).toBe(true);
-});
-
 test("every obstacle has an exactly mirrored partner across Seeds", () => {
   for (let s = 0; s < 300; s++) {
     const state = createSkirmish(`probe-${s}`);
@@ -820,20 +503,33 @@ test("every obstacle has an exactly mirrored partner across Seeds", () => {
   }
 });
 
-test("shrineDisplayState classifies contested, owned, capturing, and neutral shrines for HUD and renderer", () => {
-  const state = createSkirmish("shrine-display", { aiEnabled: false });
-  const shrine = state.shrines[0];
-  expect(shrineDisplayState(shrine)).toEqual({ kind: "neutral" });
+test("finishing the War Forge Steel Upgrade emits a techUpgrade effect instead of a burst", () => {
+  const state = createSkirmish("forge-effect", { aiEnabled: false });
+  const rivalKeep = state.buildings.find(b => b.side === "rival" && b.kind === "keep")!;
+  state.sides.rival.resources = { food: 400, gold: 400 };
 
-  shrine.captureProgress = 0.4;
-  expect(shrineDisplayState(shrine)).toEqual({ kind: "capturing", side: "player" });
-  shrine.captureProgress = -0.4;
-  expect(shrineDisplayState(shrine)).toEqual({ kind: "capturing", side: "rival" });
+  expect(applyCommand(state, {
+    type: "buildStructure",
+    side: "rival",
+    kind: "forge",
+    target: { x: rivalKeep.x - 160, y: rivalKeep.y + 80 },
+  })).toBe(true);
+  advanceSeconds(state, BUILDING_STATS.forge.buildTime + 0.1);
 
-  shrine.owner = "rival";
-  shrine.captureProgress = -1;
-  expect(shrineDisplayState(shrine)).toEqual({ kind: "owned", side: "rival" });
+  const forge = state.buildings.find(b => b.side === "rival" && b.kind === "forge" && b.status === "built")!;
+  expect(forge).toBeDefined();
+  state.effects = [];
 
-  shrine.contested = true;
-  expect(shrineDisplayState(shrine)).toEqual({ kind: "contested" });
+  expect(applyCommand(state, { type: "researchTech", side: "rival" })).toBe(true);
+  let sawTechEvent = false;
+  for (let i = 0; i < Math.ceil((TECH_UPGRADE_TIME + 1) / FIXED_DT); i++) {
+    stepSkirmish(state, FIXED_DT);
+    if (state.events.some(e => e.type === "techResearched" && e.side === "rival")) {
+      sawTechEvent = true;
+      break;
+    }
+  }
+  expect(sawTechEvent).toBe(true);
+  expect(state.effects.some(fx => fx.kind === "techUpgrade" && fx.x === forge.x && fx.y === forge.y)).toBe(true);
+  expect(state.effects.some(fx => fx.kind === "burst")).toBe(false);
 });

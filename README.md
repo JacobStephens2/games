@@ -70,6 +70,14 @@ For a new weapon using the existing firing rules, add one entry to `weapons` in 
 
 Breach Line is turn-based, so its simulation steps once per command instead of on the fixed `1/60` timestep, as ADR 0002 allows for turn-based slices. Spec #36 asks for that: "Pure fixed-state turn engine decoupled from Canvas rendering". The simulation stays pure and apart from the renderer, and all chance comes from the Seed.
 
+### Crown & Frontier
+
+Crown & Frontier uses 2D Canvas at `/crown-and-frontier/?seed=frontier-alpha` (`Laptop + Mouse`). Drag to box-select (`setPointerCapture`), right-click to move, gather or focus-fire (`contextmenu` suppressed, never requiring `Shift+Right-Click`), press `A` + click to Attack-Move or `M` + click to Move, assign control groups `1–3` with `Shift+1..3` or `Alt+1..3` (leaving `Ctrl+1..3` and `Cmd+1..9` to the browser), build with `B`/`N` and queue units with `Q/W/E/R` without moving the camera. Raze the rival Keep or hold at least 2 of the 3 central Sacred Shrines uncontested for 90 cumulative seconds to win.
+
+Player and AI build options differ by design. The player uses a tight three-building loop: the starting Keep, plus Barracks (`B`, Spearmen) and Range-Stable (`N`, Archers and Riders) built on pre-placed footprints. The AI opponent alone constructs one Signature Building tied to its seeded AI Tendency - Forward Barracks (Rush), Field Mill (`econDepot`, Boom, an expansion Food drop-off) or War Forge (`forge`, Tech, which researches the Steel Upgrade for +20% combat damage and +15% combat HP). Because the single-screen map has no fog of war and the HUD never names the AI Tendency mid-Run, these AI-only structures act as readable on-map scouting tells that let the player read and counter the rival's strategy without adding three more buttons to the player's command bar.
+
+The pure fixed-timestep (`1/60`) simulation is split across `rules.ts`, `map.ts`, `ai.ts`, `shrines.ts`, `units.ts` and `simulation.ts`. Canvas drawing is orchestrated by `renderer.ts` with `camera.ts`, `render-primitives.ts`, `render-shrines.ts`, `render-buildings.ts`, `render-units.ts` and `render-overlay.ts`, paired with `input.ts`, `audio.ts` and `main.ts`. Terms are in `src/crown-and-frontier/GLOSSARY.md`.
+
 ## Round 1
 
 To graduate a game, add `src/<slug>/index.html` and its TypeScript entry, keep the existing `playable` entry and restart Vite. That page takes over the same URL in development and production, even if the original directory still exists. Links without a trailing slash keep their Seed. Vite serves and copies only the remaining games from `prototypes/`, including `shared/` until the last graduation. To run the original zero-build site independently, run `node tests/e2e/serve-prototypes.js` and open `http://127.0.0.1:8000/`.
