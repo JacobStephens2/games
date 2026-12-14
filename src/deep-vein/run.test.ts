@@ -229,7 +229,7 @@ test("a Charger signals its rush, commits to a line and recovers after impact", 
   run.enemies.push(createEnemy("Charger", { x: 0, z: -3 }));
   const windup = advance(run, 30);
   expect(windup.enemies[0].z).toBe(-3);
-  expect(windup.enemies[0].charge).toBeTruthy();
+  expect(windup.enemies[0].chargeTarget).toEqual({ x: run.player.x, z: run.player.z });
   const hit = advance(windup, 60);
   expect(hit.player.shield).toBe(22);
   expect(advance(hit, 30).player.shield).toBe(hit.player.shield);

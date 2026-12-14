@@ -50,8 +50,11 @@ test("Deep Vein swaps weapons and exports the completed Run for its Seed", async
   await expect(page.getByText("Pulse Carbine", { exact: true })).toBeVisible();
   await page.keyboard.press("2");
   await expect(ammo).toHaveText("6");
-  await page.mouse.wheel(0, 100);
+  await page.keyboard.press("1");
   await expect(ammo).toHaveText("24");
+  await page.mouse.wheel(0, 100);
+  await expect(ammo).toHaveText("6");
+  await expect(page.getByText("Scattergun", { exact: true })).toBeVisible();
 
   // Leave the player idle to let the seeded wave end the Run naturally.
   const result = page.getByRole("heading", { name: "Overrun" });

@@ -10,12 +10,12 @@ export interface Enemy extends Point {
   flash: number;
   hitstop: number;
   cooldown: number;
-  charge: Point | null;
+  chargeTarget: Point | null;
   path: Point[];
 }
 
 export function createEnemy(kind: Archetype, point: Point): Enemy {
-  return { ...point, kind, health: bodies[kind].health, flash: 0, hitstop: 0, cooldown: 0, charge: null, path: [] };
+  return { ...point, kind, health: bodies[kind].health, flash: 0, hitstop: 0, cooldown: 0, chargeTarget: null, path: [] };
 }
 
 export interface Acid extends Point {
@@ -113,15 +113,14 @@ function pursue(run: Run, enemy: Enemy) {
   if (!moved || distance(enemy, target) < 0.01) enemy.path = enemy.path.slice(1);
 }
 
-function rush(run: Run, enemy: Enemy, charge: Charge) {
-  const target = enemy.charge!;
+function rush(run: Run, enemy: Enemy, charge: Charge, target: Point) {
   if (enemy.cooldown) return;
   if (distance(enemy, run.player) <= charge.reach) {
     hurt(run, charge.damage, enemy);
   } else if (distance(enemy, target) > 0.1) {
     if (approach(run, enemy, target, charge.speed)) return;
   }
-  enemy.charge = null;
+  enemy.chargeTarget = null;
   enemy.cooldown = charge.cooldown;
 }
 
@@ -139,13 +138,13 @@ function attack(run: Run) {
     if (enemy.cooldown) enemy.cooldown--;
     const { radius, charge, acid, melee }: Body = bodies[enemy.kind];
     const range = distance(enemy, player);
-    if (charge && enemy.charge) {
-      rush(run, enemy, charge);
+    if (charge && enemy.chargeTarget) {
+      rush(run, enemy, charge, enemy.chargeTarget);
       continue;
     }
     if (charge && range <= charge.range && canReach(run, enemy, radius)) {
       if (!enemy.cooldown) {
-        enemy.charge = { x: player.x, z: player.z };
+        enemy.chargeTarget = { x: player.x, z: player.z };
         enemy.cooldown = charge.windup;
       }
       continue;

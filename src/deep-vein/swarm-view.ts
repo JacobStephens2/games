@@ -92,11 +92,11 @@ export function swarmView(scene: THREE.Scene, glow: THREE.Texture) {
       const actor = reuse(actors, i, mesh);
       actor.visible = playing || distance(enemy, run.player) > 3;
       actor.geometry = mesh.geometry;
-      actor.material = enemy.flash ? flash : enemy.charge && enemy.cooldown % 12 < 6 ? warning : mesh.material;
-      const target = enemy.charge ?? enemy.path[0] ?? run.player;
+      actor.material = enemy.flash ? flash : enemy.chargeTarget && enemy.cooldown % 12 < 6 ? warning : mesh.material;
+      const target = enemy.chargeTarget ?? enemy.path[0] ?? run.player;
       const sway = Math.sin(run.ticks * stride + i);
       actor.position.set(enemy.x, 0.06 * Math.abs(sway), enemy.z);
-      actor.rotation.set(enemy.charge ? 0.2 : 0, Math.atan2(target.x - enemy.x, target.z - enemy.z), sway * 0.05, "YXZ");
+      actor.rotation.set(enemy.chargeTarget ? 0.2 : 0, Math.atan2(target.x - enemy.x, target.z - enemy.z), sway * 0.05, "YXZ");
     });
     run.acid.forEach(({ x, z }, i) => reuse(shots, i, acid).position.set(x, 1.4, z));
     run.shards.forEach(({ x, z }, i) => {
