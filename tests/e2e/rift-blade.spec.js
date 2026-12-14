@@ -1,3 +1,4 @@
+import { createServer } from "vite";
 import { expect, expectFreshSeed, test } from "./browser.js";
 
 test.beforeEach(async ({ page, origin }) => {
@@ -161,9 +162,9 @@ async function clearStarfall(page, activate, throws) {
   await advanceTo(103);
 }
 
-async function expectGiantBladeBadge(container, stacks) {
+async function expectRelicBadge(container, name, stacks) {
   const badge = container.getByRole("listitem");
-  await expect(badge).toHaveText(`Giant Blade ×${stacks}`);
+  await expect(badge).toHaveText(`${name} ×${stacks}`);
   await expect(badge).toBeInViewport({ ratio: 1 });
   expect((await badge.boundingBox()).height).toBeGreaterThanOrEqual(44);
 }
@@ -176,14 +177,15 @@ test("draft one Relic and export the finished Run as a seeded Share Card", async
   await expect(draft.getByRole("button")).toHaveCount(3);
   await page.keyboard.press("Escape");
   await page.clock.fastForward(1000);
-  const giant = draft.getByRole("button", { name: /Giant Blade/ });
-  await expect(giant).toBeInViewport({ ratio: 1 });
-  expect((await giant.boundingBox()).height).toBeGreaterThanOrEqual(44);
-  if (hasTouch) await giant.tap();
-  else await giant.press("Enter");
+  const choice = draft.getByRole("button").first();
+  await expect(choice).toBeInViewport({ ratio: 1 });
+  expect((await choice.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  const name = await choice.locator("strong").innerText();
+  if (hasTouch) await choice.tap();
+  else await choice.press("Enter");
   await expect(draft).toBeHidden();
   await expect(page.getByRole("status", { name: "Round", exact: true })).toHaveText("2 / 7");
-  await expectGiantBladeBadge(page.getByRole("group", { name: "Relics" }), 1);
+  await expectRelicBadge(page.getByRole("group", { name: "Relics" }), name, 1);
   await expect(page.getByText("Move or throw to start.")).toBeVisible();
 
   if (hasTouch) await activate(page.getByRole("button", { name: "Dash" }));
@@ -191,13 +193,13 @@ test("draft one Relic and export the finished Run as a seeded Share Card", async
   await page.clock.runFor(4000);
   const result = page.getByRole("dialog", { name: "Defeat" });
   await expect(result.getByText("1 / 7")).toBeVisible();
-  await expectGiantBladeBadge(result, 1);
+  await expectRelicBadge(result, name, 1);
   await activate(result.getByRole("button", { name: "Copy Share Card" }));
   await expect(result.getByText("Share Card copied.")).toBeVisible();
   const card = await page.evaluate(() => navigator.clipboard.readText());
   expect(card.split("\n")).toEqual([
     "Rift Blade", "Seed: starfall", "Defeat", "Rounds cleared: 1 / 7",
-    "Kills: 7", "Deflections: 0", "Relics: Giant Blade", page.url(),
+    "Kills: 7", "Deflections: 0", `Relics: ${name}`, page.url(),
   ]);
   const link = await result.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href");
   expect(new URL(link).searchParams.get("text")).toBe(card);
@@ -206,16 +208,55 @@ test("draft one Relic and export the finished Run as a seeded Share Card", async
   await expect(page.getByRole("group", { name: "Relics" })).toBeEmpty();
 });
 
-test("drafting the same Relic twice shows one stacked badge on the HUD and scorecard", async ({ page, activate }) => {
-  const draft = page.getByRole("dialog", { name: "Choose a Relic" });
-  for (const throws of [firstRound, secondRoundWithGiantBlade]) {
-    await clearStarfall(page, activate, throws);
-    await activate(draft.getByRole("button", { name: /Giant Blade/ }));
-  }
-  await expectGiantBladeBadge(page.getByRole("group", { name: "Relics" }), 2);
-  await activate(page.getByRole("img", { name: "Rift Blade arena" }));
-  await page.clock.runFor(4000);
-  await expectGiantBladeBadge(page.getByRole("dialog", { name: "Defeat" }), 2);
+// Use Vite's modules to fix the pool in this page only. New Relics can change
+// the seeded offers without taking Giant Blade out of the repeat-pick test.
+test.describe("fixed Relic pool", () => {
+  const draftTest = test.extend({
+    origin: [async ({}, use) => {
+      const server = await createServer({ server: { host: "127.0.0.1", port: 0, hmr: false } });
+      await server.listen();
+      try {
+        await use(server.resolvedUrls.local[0]);
+      } finally {
+        await server.close();
+      }
+    }, { scope: "worker" }],
+  });
+
+  draftTest.beforeEach(async ({ page }) => {
+    await page.evaluate(async () => {
+      const { relics, relicDetails } = await import("/rift-blade/relics.ts");
+      relicDetails.Bastion = {
+        description: "Block two rival blades per round.",
+        color: "#ffe387", path: "M0 0h16v16H0Z",
+        onRoundStart(run, stacks) { run.shields += 2 * stacks; },
+      };
+      relics.splice(0, relics.length, "Bastion", "Giant Blade", "Frost Trail");
+    });
+  });
+
+  draftTest("drafting the same Relic twice shows one stacked badge on the HUD and scorecard", async ({ page, activate }) => {
+    draftTest.slow();
+    const draft = page.getByRole("dialog", { name: "Choose a Relic" });
+    for (const throws of [firstRound, secondRoundWithGiantBlade]) {
+      await clearStarfall(page, activate, throws);
+      await activate(draft.getByRole("button", { name: /Giant Blade/ }));
+    }
+    await expectRelicBadge(page.getByRole("group", { name: "Relics" }), "Giant Blade", 2);
+    await activate(page.getByRole("img", { name: "Rift Blade arena" }));
+    await page.clock.runFor(4000);
+    await expectRelicBadge(page.getByRole("dialog", { name: "Defeat" }), "Giant Blade", 2);
+  });
+
+  draftTest("Bastion does not claim the player equipped Guard Shield", async ({ page, activate }) => {
+    await clearStarfall(page, activate, firstRound);
+    await activate(page.getByRole("button", { name: /Bastion/ }));
+    await expect(page.getByRole("group", { name: "Relics" })).toHaveText("Bastion ×1");
+    await page.keyboard.press("Space");
+    await page.clock.runFor(100);
+    await expect(page.locator("#tip")).not.toContainText("Guard Shield");
+    await expect(page.locator("#tip")).toContainText("Shields ×2");
+  });
 });
 
 test("WASD resumes control after keyboard Replay", async ({ page, hasTouch }) => {

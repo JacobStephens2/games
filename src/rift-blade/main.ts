@@ -74,7 +74,7 @@ function showStatus() {
   if (dash.value !== charge) dash.value = charge;
   if (rivals.value !== String(run.rivals.length)) rivals.value = String(run.rivals.length);
   const hint = !playing ? "Move or throw to start." :
-    run.shields ? `Guard Shield ×${run.shields}` : "One hit is lethal.";
+    run.shields ? `Shields ×${run.shields}` : "One hit is lethal.";
   if (tip.textContent !== hint) tip.textContent = hint;
 }
 

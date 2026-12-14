@@ -59,24 +59,23 @@ export function showScorecard(dialog: HTMLDialogElement, run: Run) {
   dialog.querySelector("h2")!.textContent = result;
   dialog.querySelector("p")!.textContent = run.cause ? losses[run.cause] : "All seven rounds cleared.";
 
-  const scores = {
-    "Rounds cleared": `${won ? rounds : run.round - 1} / ${rounds}`,
-    Kills: String(run.kills),
-    Deflections: String(run.deflections),
-    Relics: Object.entries(run.relics).map(([name, level]) => relicLabel(name, level)).join(", ") || "No Relics",
-  };
   const list = dialog.querySelector("dl")!;
   const metrics = [result];
   list.replaceChildren();
-  for (const [label, value] of Object.entries(scores)) {
+  function appendScore(label: string, value: string, display?: HTMLElement | null) {
     const name = document.createElement("dt");
     name.textContent = label;
     const score = document.createElement("dd");
-    const badges = label === "Relics" && relicBadges(run);
-    score.append(badges || value);
+    score.append(display ?? value);
     list.append(name, score);
     metrics.push(`${label}: ${value}`);
   }
+  appendScore("Rounds cleared", `${won ? rounds : run.round - 1} / ${rounds}`);
+  appendScore("Kills", String(run.kills));
+  appendScore("Deflections", String(run.deflections));
+  const labels = Object.entries(run.relics).map(([name, level]) => relicLabel(name, level));
+  appendScore("Relics", labels.join(", ") || "No Relics", relicBadges(run));
+
   const share = dialog.querySelector<HTMLElement>("#share")!;
   share.replaceChildren();
   mountShareCard(share, { title: "Rift Blade", seed: run.seed, metrics, url: location.href });

@@ -13,7 +13,7 @@ type RelicDefinition = Partial<Record<Bonus, (stacks: number) => number>> & {
   color: string;
   path: string;
   onRoundStart?(run: Run, stacks: number): void;
-  onDash?(run: Run, from: Point, stacks: number): void;
+  onDashTick?(run: Run, from: Point, stacks: number): void;
   onFirstRecall?(run: Run, blade: Point, stacks: number): void;
 };
 
@@ -33,7 +33,7 @@ export const relicDetails = {
   },
   "Frost Trail": {
     frostSlow: stacks => stacks,
-    onDash(run, from) {
+    onDashTick(run, from) {
       run.frost = { from: run.frost?.from ?? from, to: run.player };
     },
     description: "Dash leaves a slowing trail until recharged. Stacks slow rivals further.",

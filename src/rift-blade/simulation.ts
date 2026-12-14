@@ -415,7 +415,7 @@ export function step(run: Run, input: Input): Run {
   const blinked = next.blades.length < run.blades.length;
   const player = { from: blinked ? next.player : run.player, to: next.player };
   if (!next.cooldown) next.frost = null;
-  if (dashing(next)) forEachRelic(next, (relic, stacks) => relic.onDash?.(next, player.from, stacks));
+  if (dashing(next)) forEachRelic(next, (relic, stacks) => relic.onDashTick?.(next, player.from, stacks));
   const { shots, reflected: strikes, defeated } = resolveShots(next, player);
   const throwing = input.blade && !blinked && !next.blades.length;
   const recall = !!input.blade && !blinked && !throwing;
