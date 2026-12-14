@@ -86,7 +86,7 @@ ul {
   list-style: none;
 }
 
-#playable { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+#playable, #upcoming { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 a {
   color: inherit;
