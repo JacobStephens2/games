@@ -1,17 +1,6 @@
-import { preview } from "vite";
 import { expect, expectFreshSeed, test } from "./browser.js";
 
-let server;
-let origin;
-
-test.beforeAll(async () => {
-  server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
-  origin = server.resolvedUrls.local[0];
-});
-
-test.afterAll(async () => server?.close());
-
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, origin }) => {
   // Every synth cue starts one oscillator, so the frequencies started are the cues heard.
   await page.addInitScript(() => {
     window.tones = [];
@@ -191,7 +180,7 @@ test("the Recipes toolbar and E switch what a Processor crafts", async ({ page }
   await expect(await at(6, 8)).toHaveText("Circuit Processor facing east");
 });
 
-test("Space and the speed toggle double the simulation, and an unfilled Contract 1 ends the Run out of time", async ({ page }) => {
+test("Space and the speed toggle double the simulation, and an unfilled Contract 1 ends the Run out of time", async ({ page, origin }) => {
   test.setTimeout(90_000);
   // A clock the test steps by hand: each simulated second is exactly sixty ticks at 1× speed.
   await page.clock.install();
@@ -271,7 +260,7 @@ test("placing, a stalled Extractor and the Mute toggle are heard through the Sli
   await expect(unmute).toBeVisible();
 });
 
-test("a factory rebuilt for each Contract wins the Run, and its result shares and replays the Seed", async ({ page, context }) => {
+test("a factory rebuilt for each Contract wins the Run, and its result shares and replays the Seed", async ({ page, context, origin }) => {
   test.setTimeout(150_000);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const { at, progress } = readouts(page);
