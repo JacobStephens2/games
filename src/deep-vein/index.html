@@ -26,10 +26,10 @@
             <li><kbd>R</kbd> Reload</li>
             <li><kbd>F</kbd> Throw Flare</li>
             <li><kbd>Esc</kbd> Pause</li>
-            <li><kbd>1 / 2</kbd> Select weapon</li>
+            <li><kbd id="weapon-keys"></kbd> Select weapon</li>
             <li><kbd>Wheel</kbd> Swap</li>
           </ul>
-          <p class="tip">Close kills drop shield and ammo. Move in to collect.</p>
+          <p class="tip">Move in after close kills for health, shield and ammo.</p>
           <label id="sensitivity" hidden>Mouse sensitivity
             <input type="range" aria-label="Mouse sensitivity" min="25" max="200" step="5" value="100">
             <output>100%</output>
@@ -58,20 +58,20 @@
       </div>
       <svg id="map" viewBox="-37 -59 74 74" aria-label="Cavern map"></svg>
       <div id="reticle"></div>
-      <p id="pickup" hidden>+ Shield &amp; reserve ammo</p>
+      <p id="pickup" hidden>+ Health, shield &amp; reserve ammo</p>
       <div id="mining" hidden>
         Hold <kbd>E</kbd> to mine
         <progress aria-label="Core Vein"></progress>
       </div>
       <div id="suit">
         <p id="flare"></p>
-        <label>Health <output></output><progress max="100" aria-label="Health"></progress></label>
+        <label>Health <output></output><progress aria-label="Health"></progress></label>
         <label>Shield <output></output><progress aria-label="Shield"></progress></label>
         Stamina
         <progress aria-label="Stamina"></progress>
       </div>
       <div id="weapon">
-        <p class="tag">Pulse Carbine</p>
+        <p class="tag"></p>
         <output aria-label="Ammo"></output>
         <span id="reserve"></span>
         <span id="reload"></span>

@@ -5,7 +5,7 @@ import { laptopRequired, touchOnly } from "../kit/touch";
 import { controls, graphicsInterrupted } from "./controls";
 import { instruments } from "./instruments";
 import { createRun, stepRun, veinCount, type Run } from "./run";
-import { extractionTicks, ticksPerSecond, urgentTicks } from "./rules";
+import { extractionTicks, ticksPerSecond, urgentTicks, weapons } from "./rules";
 import "./style.css";
 
 const menu = document.querySelector<HTMLElement>("#menu")!;
@@ -68,14 +68,15 @@ if (unsupported) {
   });
 
   function tick() {
+    if (run.result) return;
     const next = stepRun(run, input.read());
     if (next.weapons[next.weapon].ammo < run.weapons[next.weapon].ammo) {
-      const scatter = next.weapon === "scattergun";
-      hud.playTone(scatter ? 75 : 145, scatter ? 0.18 : 0.09, "sawtooth");
-      hud.playTone(scatter ? 190 : 610, 0.045, "square");
+      const { frequency, seconds, accent } = weapons[next.weapon].sound;
+      hud.playTone(frequency, seconds, "sawtooth");
+      hud.playTone(accent, 0.045, "square");
     }
-    if (next.hitstop > run.hitstop) hud.playTone(next.kills > run.kills ? 940 : 350, 0.07, "triangle");
-    if (next.damageFlash > run.damageFlash) hud.playTone(93, 0.15, "square");
+    if (next.hitMarker > run.hitMarker) hud.playTone(next.kills > run.kills ? 940 : 350, 0.07, "triangle");
+    for (const pan of next.damagePans) hud.playTone(93, 0.15, "square", pan);
     if (next.pickup > run.pickup) hud.playTone(730, 0.15);
     if (next.extraction !== null && next.extraction !== run.extraction) {
       const interval = next.extraction <= urgentTicks ? 1 : 5;

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { flareLifetime, flareRecharge, type Run } from "./run";
-import { reloadTicks, ticksPerSecond } from "./rules";
+import { reloadTicks, ticksPerSecond, weaponOrder } from "./rules";
 
 export function glowSprite(map: THREE.Texture, color: number, size: number) {
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -58,9 +58,15 @@ function weaponModel(scatter: boolean) {
 }
 
 export function effects(scene: THREE.Scene, camera: THREE.Camera, glow: THREE.Texture) {
-  const carbine = weaponModel(false);
-  const scattergun = weaponModel(true);
-  camera.add(carbine, scattergun);
+  const models = {
+    carbine: {
+      mesh: weaponModel(false), x: 0.108, y: -0.094, kick: 0.012, beamColor: 0xc0ffff, sparkColor: 0x1dffff,
+    },
+    scattergun: {
+      mesh: weaponModel(true), x: 0.125, y: -0.114, kick: 0.03, beamColor: 0xffb24e, sparkColor: 0xff9a1a,
+    },
+  };
+  for (const weapon of weaponOrder) camera.add(models[weapon].mesh);
   function createTrail() {
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.018, 1, 6),
       new THREE.MeshBasicMaterial());
@@ -88,20 +94,18 @@ export function effects(scene: THREE.Scene, camera: THREE.Camera, glow: THREE.Te
       if (flare) light.position.set(flare.x, flare.y, flare.z);
     });
     const dip = Math.sin(Math.PI * run.reload / reloadTicks);
-    const scatter = run.weapon === "scattergun";
-    const active = scatter ? scattergun : carbine;
-    scattergun.visible = playing && scatter;
-    carbine.visible = playing && !scatter;
-    const kick = run.flash * (scatter ? 0.03 : 0.012);
-    active.rotation.set(kick, 0.15, -0.55 * dip);
-    active.position.set(scatter ? 0.125 : 0.108, (scatter ? -0.114 : -0.094) - 0.075 * dip, -0.1 + kick * 0.23);
+    for (const weapon of weaponOrder) models[weapon].mesh.visible = playing && weapon === run.weapon;
+    const active = models[run.weapon];
+    const kick = run.flash * active.kick;
+    active.mesh.rotation.set(kick, 0.15, -0.55 * dip);
+    active.mesh.position.set(active.x, active.y - 0.075 * dip, -0.1 + kick * 0.23);
     while (trails.length < run.impacts.length) trails.push(createTrail());
     trails.forEach(({ beam, spark }, i) => {
       beam.visible = spark.visible = playing && !!run.impacts[i];
       if (!beam.visible) return;
-      beam.material.color.setHex(scatter ? 0xffb24e : 0xc0ffff);
-      spark.material.color.setHex(scatter ? 0xff9a1a : 0x1dffff);
-      const start = active.localToWorld(new THREE.Vector3(0, 0, -0.46));
+      beam.material.color.setHex(active.beamColor);
+      spark.material.color.setHex(active.sparkColor);
+      const start = active.mesh.localToWorld(new THREE.Vector3(0, 0, -0.46));
       const end = spark.position.copy(run.impacts[i]);
       beam.position.lerpVectors(start, end, 0.5);
       beam.scale.y = start.distanceTo(end);

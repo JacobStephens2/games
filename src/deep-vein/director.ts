@@ -1,8 +1,10 @@
 import { createRandom } from "../kit/seed";
-import { extractionTicks, ticksPerSecond } from "./rules";
+import { bodies, extractionTicks, ticksPerSecond, type Archetype } from "./rules";
 
-export type Archetype = "Runner" | "Spitter" | "Charger";
-const wave: Archetype[] = ["Runner", "Spitter", "Runner", "Charger"];
+const wave = (Object.keys(bodies) as Archetype[])
+  .flatMap(kind => bodies[kind].waveSlots.map(slot => ({ slot, kind })))
+  .sort((a, b) => a.slot - b.slot)
+  .map(entry => entry.kind);
 
 interface Director {
   seed: string;

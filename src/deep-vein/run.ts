@@ -1,5 +1,5 @@
 import { clear, createCavern, distance, type Point, type Position } from "./cavern";
-import { extractionTicks, eyeHeight, maxShield, ticksPerSecond, type Weapon } from "./rules";
+import { extractionTicks, eyeHeight, maxHealth, maxShield, ticksPerSecond, weaponOrder, type Weapon } from "./rules";
 import { aim, collectShards, loadout, updateWeapon } from "./combat";
 import { createDirector } from "./director";
 import { updateSwarm, type Enemy, type Acid } from "./swarm";
@@ -36,7 +36,8 @@ export function createRun(seed: string) {
     enemies: [] as Enemy[],
     acid: [] as Acid[],
     damageFlash: 0,
-    hitstop: 0,
+    damagePans: [] as number[],
+    hitMarker: 0,
     kills: 0,
     shards: [] as (Point & { life: number })[],
     pickup: 0,
@@ -45,12 +46,12 @@ export function createRun(seed: string) {
     progress: cave.veins.map(() => 0),
     flares: [] as Flare[],
     recharge: 0,
-    weapon: "carbine" as Weapon,
+    weapon: weaponOrder[0],
     weapons: loadout(),
     reload: 0,
     impacts: [] as Position[],
     flash: 0,
-    player: { x: 0, z: 5, yaw: 0, pitch: -0.07, stamina: fullStamina, exhausted: false, health: 100, shield: maxShield },
+    player: { x: 0, z: 5, yaw: 0, pitch: -0.07, stamina: fullStamina, exhausted: false, health: maxHealth, shield: maxShield },
   };
 }
 
@@ -103,9 +104,12 @@ function fly(run: Run, flare: Flare): Flare {
 export function stepRun(run: Run, input: Input): Run {
   if (run.result) return run;
   const next = { ...run, ticks: run.ticks + 1, player: move(run, input), progress: [...run.progress] };
-  next.enemies = run.enemies.map(enemy => ({ ...enemy, flash: Math.max(0, enemy.flash - 1) }));
-  next.hitstop = Math.max(0, run.hitstop - 1);
+  next.enemies = run.enemies.map(enemy => ({
+    ...enemy, flash: Math.max(0, enemy.flash - 1), hitstop: Math.max(0, enemy.hitstop - 1),
+  }));
+  next.hitMarker = Math.max(0, run.hitMarker - 1);
   next.damageFlash = Math.max(0, run.damageFlash - 1);
+  next.damagePans = [];
   next.shards = run.shards.filter(shard => shard.life > 1).map(shard => ({ ...shard, life: shard.life - 1 }));
   updateWeapon(next, input);
   collectShards(next);

@@ -3,7 +3,7 @@ import { Raycaster, Vector3 } from "three";
 import { rock } from "./geometry";
 import { clear, veinHeight, veinRadius } from "./cavern";
 import { createRun, stepRun, type Input } from "./run";
-import { bodies, eyeHeight } from "./rules";
+import { bodies, eyeHeight, weapons } from "./rules";
 import { createEnemy } from "./swarm";
 
 function advance(run: ReturnType<typeof createRun>, ticks: number, input: Input = {}) {
@@ -92,6 +92,17 @@ test("the Pulse Carbine hits rock in the aim direction, runs dry and cannot fire
   expect(advance(waiting, 30).weapons.carbine.ammo).toBe(24);
 });
 
+test("the wheel cycles through every weapon in table order and wraps to the first", () => {
+  let run = createRun("mica");
+  const first = run.weapon;
+  for (const name of Object.keys(weapons)) {
+    expect(run.weapon).toBe(name);
+    expect(run.weapons[run.weapon].ammo).toBeGreaterThan(0);
+    run = stepRun(run, { swapWeapon: true });
+  }
+  expect(run.weapon).toBe(first);
+});
+
 test("swapping to the Scattergun fires a spread and preserves both magazines and reserves", () => {
   const first = advance(createRun("mica"), 1, { fire: true });
   const second = advance(first, 1, { weapon: "scattergun", fire: true });
@@ -173,6 +184,17 @@ test("a seeded Runner rushes into melee, breaks the shield and can end an idle R
   expect(advance(wave, 1200).result).toBe("Overrun");
 });
 
+test("damage alerts follow the player's facing and clear on a quiet tick", () => {
+  const run = createRun("quartz");
+  run.enemies.push(createEnemy("Runner", { x: 1, z: 5 }));
+  const right = stepRun(run, {});
+  expect(right.player.shield).toBe(38);
+  expect(right.damagePans).toEqual([1]);
+  expect(stepRun(run, { turn: Math.PI }).damagePans).toEqual([-1]);
+  expect(stepRun(run, { turn: Math.PI / 2 }).damagePans[0]).toBeCloseTo(0);
+  expect(stepRun(right, {}).damagePans).toEqual([]);
+});
+
 test("Spitters hold range and launch dodgeable acid that stops on a Core Vein", () => {
   const run = createRun("amber");
   const enemy = createEnemy("Spitter", { x: 0, z: -3 });
@@ -185,8 +207,21 @@ test("Spitters hold range and launch dodgeable acid that stops on a Core Vein", 
   expect(advance(fired, 90, { right: -1 }).player.shield).toBe(run.player.shield);
 
   const { x, z } = run.cave.veins[0];
-  const blocked = advance({ ...fired, acid: [{ x, z: z - 2, dx: 0, dz: 0.1 }] }, 20);
+  const blocked = advance({ ...fired, acid: [{ ...fired.acid[0], x, z: z - 2, dx: 0, dz: 0.1 }] }, 20);
   expect(blocked.acid).toHaveLength(0);
+});
+
+test("acid alerts point to the launch site even after the Spitter is gone", () => {
+  const run = createRun("amber");
+  run.enemies.push(createEnemy("Spitter", { x: 0, z: -3 }));
+  let incoming = stepRun(run, {});
+  incoming.enemies = [];
+  // Step slightly off the line of flight and turn right before impact.
+  incoming.player.x = 0.4;
+  incoming.player.yaw = Math.PI / 2;
+  for (let i = 0; i < 90 && incoming.acid.length; i++) incoming = stepRun(incoming, {});
+  expect(incoming.player.shield).toBe(40);
+  expect(incoming.damagePans[0]).toBeCloseTo(-1);
 });
 
 test("a Charger signals its rush, commits to a line and recovers after impact", () => {
@@ -196,7 +231,7 @@ test("a Charger signals its rush, commits to a line and recovers after impact", 
   expect(windup.enemies[0].z).toBe(-3);
   expect(windup.enemies[0].charge).toBeTruthy();
   const hit = advance(windup, 60);
-  expect(hit.player.shield).toBeLessThan(30);
+  expect(hit.player.shield).toBe(22);
   expect(advance(hit, 30).player.shield).toBe(hit.player.shield);
   const sidestep = advance(windup, 60, { right: -1 });
   expect(sidestep.enemies[0].x).toBeCloseTo(0);
@@ -211,14 +246,24 @@ test("a Runner detours around the solid Drop Pod to reach the player", () => {
   expect(attacked.player.shield).toBeLessThan(run.player.shield);
 });
 
-test("hits flash and briefly stop the swarm, while armor resists a close Scattergun blast", () => {
+test("hitstop pauses only the struck Runner while other enemies and acid keep moving", () => {
+  const run = createRun("mica");
+  run.enemies.push(createEnemy("Runner", { x: 0, z: 2 }), createEnemy("Runner", { x: 2, z: 2 }));
+  run.acid.push({ x: -1, z: 2, origin: { x: -1, z: 2 }, damage: 10, dx: 0, dz: 0.1 });
+  const hit = stepRun(run, { fire: true });
+  const stopped = advance(hit, 2);
+  expect(stopped.enemies[0].z).toBe(2);
+  expect(stopped.enemies[1].z).toBeGreaterThan(2);
+  expect(stopped.acid[0].z).toBeCloseTo(2.3);
+  expect(stepRun(stopped, {}).enemies[0].z).toBeGreaterThan(2);
+});
+
+test("hits flash and armor resists a close Scattergun blast", () => {
   const run = createRun("mica");
   run.enemies.push(createEnemy("Runner", { x: 0, z: 2 }));
   const hit = advance(run, 1, { fire: true });
   expect(hit.enemies[0].flash).toBeGreaterThan(0);
   expect(hit.enemies[0].health).toBeLessThan(run.enemies[0].health);
-  expect(advance(hit, 2).enemies[0].z).toBe(hit.enemies[0].z);
-  expect(advance(hit, 10).enemies[0].z).toBeGreaterThan(hit.enemies[0].z);
   const blast = { weapon: "scattergun", fire: true } as const;
   expect(advance(run, 1, blast).kills).toBe(1);
   const armored = createEnemy("Charger", { x: 0, z: 2 });
@@ -227,19 +272,24 @@ test("hits flash and briefly stop the swarm, while armor resists a close Scatter
   expect(survivor.enemies[0].health).toBeLessThan(armored.health);
 });
 
-test("only close defeats leave shield and reserve ammo shards to collect by moving forward", () => {
+test("only close defeats leave health, shield and reserve ammo shards to collect by moving forward", () => {
   const run = createRun("quartz");
+  run.player.health = 60;
   run.player.shield = 10;
   const enemy = createEnemy("Runner", { x: 0, z: 2 });
   run.enemies.push(enemy);
   const kill = advance(run, 1, { weapon: "scattergun", fire: true });
   expect(kill.shards).toHaveLength(1);
+  expect(kill.player.health).toBe(60);
   expect(kill.player.shield).toBe(10);
   const collected = advance(kill, 35, { forward: 1 });
   expect(collected.shards).toHaveLength(0);
-  expect(collected.player.shield).toBeGreaterThan(10);
-  expect(collected.weapons.scattergun.reserve).toBeGreaterThan(kill.weapons.scattergun.reserve);
+  expect(collected.player).toMatchObject({ health: 75, shield: 25 });
+  expect(collected.weapons.carbine.reserve).toBe(80);
+  expect(collected.weapons.scattergun.reserve).toBe(20);
   expect(collected.weapons.scattergun.ammo).toBe(5);
+  const nearlyFull = { ...kill, player: { ...kill.player, health: 99, shield: 48 } };
+  expect(advance(nearlyFull, 35, { forward: 1 }).player).toMatchObject({ health: 100, shield: 50 });
   const distant = advance({ ...run, enemies: [{ ...enemy, z: -4 }] }, 10, { fire: true });
   expect(distant.kills).toBe(1);
   expect(distant.shards).toHaveLength(0);

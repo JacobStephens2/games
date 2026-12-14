@@ -1,26 +1,32 @@
 import { createRandom } from "../kit/seed";
 import { clear, clearPath, distance, neighbors, tileSize, type Point } from "./cavern";
-import { stepDirector, type Archetype } from "./director";
-import { bodies, ticksPerSecond } from "./rules";
+import { stepDirector } from "./director";
+import { bodies, ticksPerSecond, type Archetype, type Body, type Charge } from "./rules";
 import type { Run } from "./run";
 
 export interface Enemy extends Point {
   kind: Archetype;
   health: number;
   flash: number;
+  hitstop: number;
   cooldown: number;
   charge: Point | null;
   path: Point[];
 }
 
 export function createEnemy(kind: Archetype, point: Point): Enemy {
-  return { ...point, kind, health: bodies[kind].health, flash: 0, cooldown: 0, charge: null, path: [] };
+  return { ...point, kind, health: bodies[kind].health, flash: 0, hitstop: 0, cooldown: 0, charge: null, path: [] };
 }
 
 export interface Acid extends Point {
+  origin: Point;
+  damage: number;
   dx: number;
   dz: number;
 }
+
+const acidRadius = 0.15;
+const acidContact = 0.65;
 
 function spawn(run: Run, kind: Archetype) {
   const { seed, spawned } = run.director;
@@ -34,8 +40,12 @@ function spawn(run: Run, kind: Archetype) {
   run.enemies.push(createEnemy(kind, site));
 }
 
-function hurt(run: Run, damage: number) {
+function hurt(run: Run, damage: number, source: Point) {
   const { player } = run;
+  // Project the direction to the threat onto the player's right axis.
+  const range = distance(player, source);
+  const right = (source.x - player.x) * Math.cos(player.yaw) + (source.z - player.z) * Math.sin(player.yaw);
+  run.damagePans.push(range ? right / range : 0);
   const absorbed = Math.min(damage, player.shield);
   player.shield -= absorbed;
   player.health = Math.max(0, player.health - (damage - absorbed));
@@ -103,53 +113,59 @@ function pursue(run: Run, enemy: Enemy) {
   if (!moved || distance(enemy, target) < 0.01) enemy.path = enemy.path.slice(1);
 }
 
-function rush(run: Run, enemy: Enemy) {
+function rush(run: Run, enemy: Enemy, charge: Charge) {
   const target = enemy.charge!;
   if (enemy.cooldown) return;
-  if (distance(enemy, run.player) <= 1.5) {
-    hurt(run, 28);
+  if (distance(enemy, run.player) <= charge.reach) {
+    hurt(run, charge.damage, enemy);
   } else if (distance(enemy, target) > 0.1) {
-    if (approach(run, enemy, target, 14)) return;
+    if (approach(run, enemy, target, charge.speed)) return;
   }
   enemy.charge = null;
-  enemy.cooldown = 105;
+  enemy.cooldown = charge.cooldown;
 }
 
 function attack(run: Run) {
   const { player } = run;
   run.acid = run.acid.flatMap(shot => {
     const next = { ...shot, x: shot.x + shot.dx, z: shot.z + shot.dz };
-    if (!clear(run, next.x, next.z, 0.15)) return [];
-    if (distance(next, player) > 0.65) return [next];
-    hurt(run, 10);
+    if (!clear(run, next.x, next.z, acidRadius)) return [];
+    if (distance(next, player) > acidContact) return [next];
+    hurt(run, shot.damage, shot.origin);
     return [];
   });
   for (const enemy of run.enemies) {
+    if (enemy.hitstop) continue;
     if (enemy.cooldown) enemy.cooldown--;
+    const { radius, charge, acid, melee }: Body = bodies[enemy.kind];
     const range = distance(enemy, player);
-    if (enemy.charge) {
-      rush(run, enemy);
+    if (charge && enemy.charge) {
+      rush(run, enemy, charge);
       continue;
     }
-    if (enemy.kind === "Charger" && range <= 10 && canReach(run, enemy, bodies[enemy.kind].radius)) {
+    if (charge && range <= charge.range && canReach(run, enemy, radius)) {
       if (!enemy.cooldown) {
         enemy.charge = { x: player.x, z: player.z };
-        enemy.cooldown = 40;
+        enemy.cooldown = charge.windup;
       }
       continue;
     }
-    if (enemy.kind === "Spitter" && range <= 12 && clearPath(run, enemy, player, 0.15)) {
+    if (acid && range <= acid.range && clearPath(run, enemy, player, acidRadius)) {
       if (enemy.cooldown) continue;
-      if (range < 0.65) hurt(run, 10);
+      if (range < acidContact) hurt(run, acid.damage, enemy);
       else {
-        const scale = 8 / ticksPerSecond / range;
-        run.acid.push({ x: enemy.x, z: enemy.z, dx: (player.x - enemy.x) * scale, dz: (player.z - enemy.z) * scale });
+        const scale = acid.speed / ticksPerSecond / range;
+        const origin = { x: enemy.x, z: enemy.z };
+        run.acid.push({
+          ...origin, origin, damage: acid.damage,
+          dx: (player.x - enemy.x) * scale, dz: (player.z - enemy.z) * scale,
+        });
       }
-      enemy.cooldown = 135;
-    } else if (range > 1.6 || !clearPath(run, enemy, player, 0)) pursue(run, enemy);
+      enemy.cooldown = acid.cooldown;
+    } else if (range > melee.range || !clearPath(run, enemy, player, 0)) pursue(run, enemy);
     else if (!enemy.cooldown) {
-      hurt(run, 12);
-      enemy.cooldown = 60;
+      hurt(run, melee.damage, enemy);
+      enemy.cooldown = melee.cooldown;
     }
   }
 }
@@ -157,7 +173,7 @@ function attack(run: Run) {
 export function updateSwarm(run: Run, newKills: number) {
   const { player } = run;
   const before = player.health + player.shield;
-  if (!run.hitstop) attack(run);
+  attack(run);
   const nearby = run.enemies.filter(enemy => distance(enemy, player) < 7).length;
   const pressure = nearby * 0.35 + newKills * 18 + 2 * (before - player.health - player.shield);
   run.director = stepDirector(run.director, pressure, run.extraction);

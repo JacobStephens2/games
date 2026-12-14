@@ -1,5 +1,31 @@
 import { expect, expectFreshSeed, test } from "./browser.js";
 
+test("Deep Vein pans the first Runner's damage alert to the right on Seed quartz", async ({ page, hasTouch, origin }) => {
+  test.skip(hasTouch, "Laptop + Mouse");
+  test.setTimeout(60_000);
+  // Render the game's Web Audio graph into two buffers so this works without speakers.
+  await page.addInitScript(() => {
+    window.AudioContext = class extends OfflineAudioContext {
+      constructor() {
+        super(2, 44100, 44100);
+        window.mix = this;
+      }
+      get state() { return "running"; }
+      async resume() {}
+    };
+  });
+  await page.goto(origin + "deep-vein/?seed=quartz");
+  await page.getByRole("button", { name: "Enter cavern" }).click();
+  const shield = page.getByRole("progressbar", { name: "Shield" });
+  await expect(shield).toHaveJSProperty("value", 50, { timeout: 15_000 });
+  await expect(shield).not.toHaveJSProperty("value", 50, { timeout: 35_000 });
+  const [left, right] = await page.evaluate(async () => {
+    const buffer = await window.mix.startRendering();
+    return [0, 1].map(channel => buffer.getChannelData(channel).reduce((sum, v) => sum + v * v, 0));
+  });
+  expect(right).toBeGreaterThan(left);
+});
+
 test("Deep Vein swaps weapons and exports the completed Run for its Seed", async ({ page, hasTouch, context, origin }) => {
   test.skip(hasTouch, "Laptop + Mouse");
   test.setTimeout(120_000);
