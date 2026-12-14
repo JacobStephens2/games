@@ -1,6 +1,7 @@
 import { clear, clearPath, distance, type Position } from "./cavern";
+import { stepsPerSecond } from "../kit/timestep";
 import {
-  bodies, eyeHeight, maxHealth, maxShield, reloadTicks, ticksPerSecond, weaponOrder, weapons, type Weapon,
+  bodies, eyeHeight, maxHealth, maxShield, reloadTicks, weaponOrder, weapons, type Weapon,
 } from "./rules";
 import type { Input, Run } from "./run";
 
@@ -41,7 +42,7 @@ function trace(run: Run, direction: Position): Position {
       if (enemy.health <= 0) {
         run.kills++;
         if (distance(enemy, run.player) <= 5) {
-          run.shards.push({ x: enemy.x, z: enemy.z, life: 12 * ticksPerSecond });
+          run.shards.push({ x: enemy.x, z: enemy.z, life: 12 * stepsPerSecond });
         }
       }
       return { x, y, z };
@@ -60,7 +61,7 @@ export function collectShards(run: Run) {
     run.player.health = Math.min(maxHealth, run.player.health + 15);
     run.player.shield = Math.min(maxShield, run.player.shield + 15);
     for (const weapon of weaponOrder) run.weapons[weapon].reserve += weapons[weapon].reservePickup;
-    run.pickup = ticksPerSecond;
+    run.pickup = stepsPerSecond;
     return false;
   });
 }

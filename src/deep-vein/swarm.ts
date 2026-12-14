@@ -1,7 +1,8 @@
 import { createRandom } from "../kit/seed";
+import { stepsPerSecond } from "../kit/timestep";
 import { clear, clearPath, distance, neighbors, tileSize, type Point } from "./cavern";
 import { stepDirector } from "./director";
-import { bodies, ticksPerSecond, type Archetype, type Body, type Charge } from "./rules";
+import { bodies, type Archetype, type Body, type Charge } from "./rules";
 import type { Run } from "./run";
 
 export interface Enemy extends Point {
@@ -91,7 +92,7 @@ function detour(run: Run, enemy: Enemy) {
 }
 
 function approach(run: Run, enemy: Enemy, target: Point, speed: number) {
-  const step = Math.min(1, speed / ticksPerSecond / distance(enemy, target));
+  const step = Math.min(1, speed / stepsPerSecond / distance(enemy, target));
   const x = enemy.x + (target.x - enemy.x) * step;
   const z = enemy.z + (target.z - enemy.z) * step;
   if (!clearPath(run, enemy, { x, z }, bodies[enemy.kind].radius)) return false;
@@ -153,7 +154,7 @@ function attack(run: Run) {
       if (enemy.cooldown) continue;
       if (range < acidContact) hurt(run, acid.damage, enemy);
       else {
-        const scale = acid.speed / ticksPerSecond / range;
+        const scale = acid.speed / stepsPerSecond / range;
         const origin = { x: enemy.x, z: enemy.z };
         run.acid.push({
           ...origin, origin, damage: acid.damage,

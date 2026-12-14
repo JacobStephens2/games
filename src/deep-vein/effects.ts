@@ -1,6 +1,7 @@
 import * as THREE from "three";
+import { stepsPerSecond } from "../kit/timestep";
 import { flareLifetime, flareRecharge, type Run } from "./run";
-import { reloadTicks, ticksPerSecond, weaponOrder } from "./rules";
+import { reloadTicks, weaponOrder } from "./rules";
 
 export function glowSprite(map: THREE.Texture, color: number, size: number) {
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -90,7 +91,7 @@ export function effects(scene: THREE.Scene, camera: THREE.Camera, glow: THREE.Te
     lights.forEach((light, i) => {
       const flare = run.flares[i];
       light.children.forEach(child => child.visible = !!flare);
-      light.intensity = flare ? 180 * Math.min(1, flare.life / ticksPerSecond) : 0;
+      light.intensity = flare ? 180 * Math.min(1, flare.life / stepsPerSecond) : 0;
       if (flare) light.position.set(flare.x, flare.y, flare.z);
     });
     const dip = Math.sin(Math.PI * run.reload / reloadTicks);

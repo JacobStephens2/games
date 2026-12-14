@@ -1,6 +1,7 @@
 import { fullStamina, nearbyVein, veinCount, type Run } from "./run";
+import { stepsPerSecond } from "../kit/timestep";
 import { distance } from "./cavern";
-import { maxHealth, maxShield, ticksPerSecond, urgentTicks, weapons } from "./rules";
+import { maxHealth, maxShield, urgentTicks, weapons } from "./rules";
 
 export function instruments() {
   const map = document.querySelector("#map")!;
@@ -56,7 +57,7 @@ export function instruments() {
       const angle = Math.atan2(pod.x - player.x, player.z - pod.z) - player.yaw;
       bearing.style.transform = `rotate(${angle}rad)`;
       range.textContent = `${Math.ceil(distance(player, pod))} m`;
-      countdown.value = `${Math.ceil(extraction / ticksPerSecond)}s`;
+      countdown.value = `${Math.ceil(extraction / stepsPerSecond)}s`;
       escape.classList.toggle("urgent", extraction <= urgentTicks);
     }
     const index = nearbyVein(run);
@@ -64,7 +65,7 @@ export function instruments() {
     if (index >= 0) mining.querySelector("progress")!.value = progress[index];
     count.textContent = veinCount(run);
     kills.textContent = `${run.kills} ${run.kills === 1 ? "kill" : "kills"}`;
-    flare.textContent = recharge ? `Flare · ${Math.ceil(recharge / ticksPerSecond)}s` : "F · Flare ready";
+    flare.textContent = recharge ? `Flare · ${Math.ceil(recharge / stepsPerSecond)}s` : "F · Flare ready";
     health.value = player.health;
     shield.value = player.shield;
     healthValue.value = String(player.health);

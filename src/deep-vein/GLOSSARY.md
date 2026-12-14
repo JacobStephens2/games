@@ -27,3 +27,7 @@ _Avoid_: Turret, ranged enemy
 **Charger**:
 The armored archetype that signals, then rushes in a straight line.
 _Avoid_: Brute, tank
+
+**Hitstop**:
+The brief freeze of one struck enemy after a hit lands, which sells the impact. Other enemies, acid and the player keep moving.
+_Avoid_: hit pause, freeze frame

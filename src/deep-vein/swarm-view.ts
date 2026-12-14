@@ -24,8 +24,8 @@ function creature({ height, radius }: Body, accent: number, shape: "claws" | "sa
   }
 
   const armored = shape === "armor";
-  const spitter = shape === "sacs";
-  const face = spitter ? 0.66 : 0.58;
+  const sacs = shape === "sacs";
+  const face = sacs ? 0.66 : 0.58;
   plate([0, 0.48, 0], 1, 0.4, 1, shell);
   plate([0, face, 0.52], 0.95, 0.26, 0.66, accent);
   for (const s of [-1, 1]) {
@@ -39,14 +39,14 @@ function creature({ height, radius }: Body, accent: number, shape: "claws" | "sa
     if (armored) {
       plate([s * 0.86, 0.62, 0], 0.76, 0.36, 0.84, 0x8751ea, s * 0.28);
       plate([s * 0.79, 0.66, 0.73], 0.23, 0.34, 0.28, 0xffd084, s * 0.37);
-    } else if (spitter) {
+    } else if (sacs) {
       plate([s * 0.56, 0.8, -0.24], 0.44, 0.22, 0.52, accent, s * 0.18);
     } else {
       plate([s * 0.57, 0.78, 0], 0.24, 0.23, 0.55, accent, s * 0.27);
       plate([s * 0.53, 0.42, 0.92], 0.17, 0.16, 0.24, 0xffcc82, s * 0.18);
     }
   }
-  if (spitter) plate([0, 0.42, 0.9], 0.57, 0.2, 0.52, accent);
+  if (sacs) plate([0, 0.42, 0.9], 0.57, 0.2, 0.52, accent);
   const mesh = facets.mesh(true);
   mesh.geometry.scale(radius, height, radius);
   return mesh;

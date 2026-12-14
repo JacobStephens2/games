@@ -1,9 +1,8 @@
 // One stepRun call per Slice Kit tick. All simulation timers count ticks.
-import { stepsPerSecond as ticksPerSecond } from "../kit/timestep";
+import { stepsPerSecond } from "../kit/timestep";
 
-export { ticksPerSecond };
-export const extractionTicks = 60 * ticksPerSecond;
-export const urgentTicks = 10 * ticksPerSecond;
+export const extractionTicks = 60 * stepsPerSecond;
+export const urgentTicks = 10 * stepsPerSecond;
 export const eyeHeight = 1.65;
 export const maxHealth = 100;
 export const maxShield = 50;
