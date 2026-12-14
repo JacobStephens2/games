@@ -107,7 +107,31 @@ test("a seeded Run boots inside the viewport on a HiDPI canvas with 44px tiles a
   }
 });
 
-test("a pointer or a finger plays a full turn: explore, harvest, build, Nightfall and the next Daylight", async ({ page, island }) => {
+test("a short laptop window and a narrow phone keep the board and the tools in reach", async ({ page, island, hasTouch }) => {
+  // Under the two-column breakpoint the board gives up width before it pushes past the fold.
+  await page.setViewportSize(hasTouch ? { width: 360, height: 740 } : { width: 800, height: 600 });
+  const box = await island.canvas.boundingBox();
+  expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize().height);
+  expect(layoutFor(box.width).tile).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize().width);
+  // No tool's name or cost spills out of its button.
+  const spills = await page.getByRole("group", { name: "Tools" }).getByRole("button")
+    .evaluateAll(buttons => buttons.filter(button => button.scrollWidth > button.clientWidth).length);
+  expect(spills).toBe(0);
+});
+
+test("the page behind the board turns from sunset to midnight at Nightfall", async ({ page, island: _, activate }) => {
+  // Reduced motion drops the 1.1s fade, so the sky is sampled at rest.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // The left edge of the page, outside the board and the panel on both viewports: nothing but sky.
+  const sky = () => page.screenshot({ clip: { x: 0, y: 300, width: 2, height: 2 } });
+  const sunset = await sky();
+  await activate(page.getByRole("button", { name: "End Day" }));
+  await expect(phase(page)).toHaveText("Nightfall 1 of 5");
+  expect((await sky()).equals(sunset)).toBe(false);
+});
+
+test("a pointer or a finger plays a full day: explore, harvest, build, Nightfall and the next Daylight", async ({ page, island }) => {
   const report = status(page, "Field report");
   let run = createIsland(seed);
   const play = async (tile, tool = "Gather") => {
@@ -159,7 +183,7 @@ test("a pointer or a finger plays a full turn: explore, harvest, build, Nightfal
   expect(await page.evaluate(() => window.canvasText)).toBe(0);
 });
 
-test("the keyboard plays a full turn: 1 to 4 pick a tool, arrows and WASD move the cursor, Enter and Space act, E ends the day", async ({ page, island, hasTouch }) => {
+test("the keyboard plays a full day: 1 to 4 pick a tool, arrows and WASD move the cursor, Enter and Space act, E ends the day", async ({ page, island, hasTouch }) => {
   test.skip(hasTouch, "a phone has no keyboard");
   const cursor = status(page, "Cursor tile");
   let run = createIsland(seed);
@@ -212,7 +236,7 @@ test("the keyboard plays a full turn: 1 to 4 pick a tool, arrows and WASD move t
   await expectStock(page, run);
 });
 
-test("a lost Run opens the result with its scorecard, Replay, New Seed and a Copy and WhatsApp Share Card", async ({ page, island, context, origin, activate }) => {
+test("a lost Run opens a result that Escape cannot put away, with its scorecard, Replay, New Seed, a Copy and WhatsApp Share Card and a link back to the Catalog", async ({ page, island, context, origin, activate }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   const endDayButton = page.getByRole("button", { name: "End Day" });
   // Undefended, the Campfire loses 2 health on Night 1 and goes out on Night 2.
@@ -233,8 +257,8 @@ test("a lost Run opens the result with its scorecard, Replay, New Seed and a Cop
 
   const card = formatShareCard({ title: "Sunset Claim", seed, metrics: shareMetrics(run), url: page.url() });
   expect(card.split("\n")).toEqual([
-    "Sunset Claim", "Seed: ember", "Defeat on Night 2: 1/5 Nights survived",
-    "Relics: 1 · Structures standing: 0 · Campfire: 0/3", "Score: 150", `${origin}sunset-claim/?seed=ember`,
+    "Sunset Claim", "Seed: ember", "Defeat on Night 2", "Nights survived: 1/5", "Relics: 1",
+    "Structures standing: 0", "Campfire: 0/3", "Score: 150", `${origin}sunset-claim/?seed=ember`,
   ]);
   await activate(result.getByRole("button", { name: "Copy Share Card" }));
   await expect(result.getByText("Share Card copied.")).toBeVisible();
@@ -242,6 +266,20 @@ test("a lost Run opens the result with its scorecard, Replay, New Seed and a Cop
   const whatsapp = result.getByRole("link", { name: "Share on WhatsApp" });
   await expect(whatsapp).toHaveAttribute("href", `https://wa.me/?text=${encodeURIComponent(card)}`);
   await expect(whatsapp).toHaveAttribute("target", "_blank");
+
+  // The result holds the Run's only scorecard and Share Card. A browser lets a second Escape close a
+  // dialog without asking, so the result opens again while the Run is still over.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(result.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
+  await expect(whatsapp).toBeVisible();
+  // The modal result makes the Run HUD inert, so it carries its own way back to the Catalog.
+  const reachable = await page.evaluate(() => [...document.querySelectorAll('a[href="/"]')].some(link => {
+    const box = link.getBoundingClientRect();
+    return link.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  }));
+  expect(reachable).toBe(true);
+  await expect(result.getByRole("link", { name: "Back to Catalog" })).toHaveAttribute("href", "/");
 
   // Replay keeps the Seed and its island. New Seed deals another.
   await activate(result.getByRole("button", { name: "Replay" }));

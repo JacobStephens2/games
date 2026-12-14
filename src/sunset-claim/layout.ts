@@ -1,4 +1,4 @@
-import { boardSize } from "./rules";
+import { boardSize, columnOf, rowOf, tileAt } from "./rules";
 
 /** The square board in CSS pixels: 7 tiles across with a strip of shore on every side. */
 export interface Layout {
@@ -21,12 +21,12 @@ export function tileAtPoint({ tile, shore }: Layout, x: number, y: number) {
   const column = Math.floor((x - shore) / tile);
   const row = Math.floor((y - shore) / tile);
   const inside = column >= 0 && column < boardSize && row >= 0 && row < boardSize;
-  return inside ? row * boardSize + column : null;
+  return inside ? tileAt(row, column) : null;
 }
 
 export function tileCenter({ tile, shore }: Layout, index: number): [x: number, y: number] {
   return [
-    shore + (index % boardSize + 0.5) * tile,
-    shore + (Math.floor(index / boardSize) + 0.5) * tile,
+    shore + (columnOf(index) + 0.5) * tile,
+    shore + (rowOf(index) + 0.5) * tile,
   ];
 }

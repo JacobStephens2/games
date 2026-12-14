@@ -1,7 +1,8 @@
 import { createRandom } from "../kit/seed";
 import {
-  boardSize, campfireTile, fullCampfire, fullDaylight, harvests, middle, nightCount, nights, raiders, scoring,
-  structures, terrainDeck, type RaiderKind, type Resource, type StructureKind, type Terrain,
+  boardSize, campfireTile, columnOf, fullCampfire, fullDaylight, harvests, middle, nightCount, nights, raiderKinds,
+  raiders, rowOf, scoring, structures, terrainDeck, tileAt, type RaiderKind, type Resource, type StructureKind,
+  type Terrain,
 } from "./rules";
 
 export { campfireTile };
@@ -41,7 +42,7 @@ export type IslandEvent =
   /** A raid hits the structure in its way. */
   | { type: "strike"; raid: number; tile: number; structure: StructureKind; broke: boolean }
   /** A Watchtower looses at the raid on `tile`. Armor can turn the whole volley, routing none. */
-  | { type: "volley"; tower: number; raid: number; tile: number; routed: number; lit: boolean }
+  | { type: "volley"; watchtower: number; raid: number; tile: number; routed: number; lit: boolean }
   /** A raid's survivors reach the Campfire. */
   | { type: "breach"; raid: number; damage: number }
   | { type: "dawn" };
@@ -81,9 +82,9 @@ export interface Island {
   result: RunResult | null;
 }
 
-const rowOf = (tile: number) => Math.floor(tile / boardSize);
-const columnOf = (tile: number) => tile % boardSize;
-const tileAt = (row: number, column: number) => row * boardSize + column;
+/** One value for each raider archetype in `raiders`, so a new row needs no change here. */
+const perRaider = <Value>(value: (kind: RaiderKind) => Value) =>
+  Object.fromEntries(raiderKinds.map(kind => [kind, value(kind)])) as Record<RaiderKind, Value>;
 
 /** The tiles a tile shares an edge with. */
 export function neighbors(tile: number) {
@@ -128,7 +129,7 @@ function vectorFrom(entry: number) {
 }
 
 function planRaids(vectors: Island["vectors"], night: number): Raid[] {
-  const used: Record<RaiderKind, number> = { Skirmisher: 0, Ram: 0 };
+  const used = perRaider(() => 0);
   return nights[night - 1].map(({ kind, count }) => ({ kind, path: vectors[kind][used[kind]++], step: -1, count }));
 }
 
@@ -147,14 +148,9 @@ export function createIsland(seed: string): Island {
   const shore = tiles.flatMap((_, tile) =>
     [rowOf(tile), columnOf(tile)].some(line => line === 0 || line === last) ? [tile] : []);
   // Rams land mid-shore and march straight in. Skirmishers land anywhere else and zigzag.
-  const landings: Record<RaiderKind, number[]> = { Skirmisher: [], Ram: [] };
-  for (const tile of shore) {
-    landings[rowOf(tile) === middle || columnOf(tile) === middle ? "Ram" : "Skirmisher"].push(tile);
-  }
-  const vectors = {
-    Skirmisher: random.shuffle(landings.Skirmisher).map(vectorFrom),
-    Ram: random.shuffle(landings.Ram).map(vectorFrom),
-  };
+  const landingOf = (tile: number) => rowOf(tile) === middle || columnOf(tile) === middle ? "mid-shore" : "off-center";
+  const vectors = perRaider(kind =>
+    random.shuffle(shore.filter(tile => landingOf(tile) === raiders[kind].landing)).map(vectorFrom));
 
   return {
     seed,
@@ -189,8 +185,15 @@ function empowerment(tiles: Tile[], tile: number) {
 }
 
 /** Whether a Watchtower stands in a Brazier's light, which strengthens its volley. */
-export function isLit({ tiles }: Island, tile: number) {
-  return tiles[tile].structure?.kind === "Watchtower" && empowerment(tiles, tile) > 0;
+export function isLit({ tiles }: Pick<Island, "tiles">, tile: number) {
+  const { structure } = tiles[tile];
+  return !!structure && structures[structure.kind].range > 0 && empowerment(tiles, tile) > 0;
+}
+
+/** Raiders one volley from the structure on a tile routs before armor, with any Brazier's light on it. */
+export function volleyStrength({ tiles }: Pick<Island, "tiles">, tile: number) {
+  const { structure } = tiles[tile];
+  return structure ? structures[structure.kind].volley + empowerment(tiles, tile) : 0;
 }
 
 /** What the tool would do to a tile right now, or null when it would do nothing. */
@@ -214,23 +217,22 @@ export function act(island: Island, tile: number, tool: Tool): Island {
   tiles[tile] = target;
   const stock = { ...island.stock };
   let event: IslandEvent;
-  if (action === "Explore") {
+  if (tool !== "Gather") {
+    const { cost, health, aura } = structures[tool];
+    stock.Wood -= cost.Wood;
+    stock.Stone -= cost.Stone;
+    target.structure = { kind: tool, health };
+    const cleared = tilesAround(tile, aura).filter(lit => !tiles[lit].revealed);
+    for (const lit of cleared) tiles[lit] = { ...tiles[lit], revealed: true };
+    event = { type: "build", tile, structure: tool, cleared };
+  } else if (action === "Explore") {
     target.revealed = true;
     event = { type: "explore", tile, terrain: target.terrain };
-  } else if (action === "Harvest") {
+  } else {
     const { resource, amount } = harvests[target.terrain]!;
     stock[resource] += amount;
     target.terrain = "Meadow";
     event = { type: "harvest", tile, resource, amount };
-  } else {
-    const kind = tool as StructureKind;
-    const { cost, health } = structures[kind];
-    stock.Wood -= cost.Wood;
-    stock.Stone -= cost.Stone;
-    target.structure = { kind, health };
-    const cleared = tilesAround(tile, structures[kind].aura).filter(lit => !tiles[lit].revealed);
-    for (const lit of cleared) tiles[lit] = { ...tiles[lit], revealed: true };
-    event = { type: "build", tile, structure: kind, cleared };
   }
 
   const next = { ...island, tiles, stock, daylight: island.daylight - 1, events: [event] };
@@ -274,16 +276,16 @@ function advance(raid: Raid, index: number, tiles: Tile[], events: IslandEvent[]
 
 /** Each Watchtower looses one volley, at the raid nearest the Campfire among those it can see and wound. */
 function volley(raids: Raid[], tiles: Tile[], events: IslandEvent[]) {
-  tiles.forEach(({ structure }, tower) => {
+  tiles.forEach(({ structure }, watchtower) => {
     if (!structure) return;
-    const { range, volley: strength } = structures[structure.kind];
+    const { range } = structures[structure.kind];
     if (!range) return;
-    const bonus = empowerment(tiles, tower);
-    const wound = (raid: Raid) => Math.max(0, strength + bonus - raiders[raid.kind].armor);
+    const strength = volleyStrength({ tiles }, watchtower);
+    const wound = (raid: Raid) => Math.max(0, strength - raiders[raid.kind].armor);
     let target = -1;
     raids.forEach((raid, index) => {
       const tile = raidTile(raid);
-      if (!raid.count || tile === null || !tiles[tile].revealed || walk(tower, tile) > range) return;
+      if (!raid.count || tile === null || !tiles[tile].revealed || walk(watchtower, tile) > range) return;
       const best = raids[target];
       const better = !best
         || Math.sign(wound(raid)) > Math.sign(wound(best))
@@ -294,7 +296,8 @@ function volley(raids: Raid[], tiles: Tile[], events: IslandEvent[]) {
     const raid = raids[target];
     const routed = Math.min(raid.count, wound(raid));
     raids[target] = { ...raid, count: raid.count - routed };
-    events.push({ type: "volley", tower, raid: target, tile: raidTile(raid)!, routed, lit: bonus > 0 });
+    const lit = isLit({ tiles }, watchtower);
+    events.push({ type: "volley", watchtower, raid: target, tile: raidTile(raid)!, routed, lit });
   });
 }
 

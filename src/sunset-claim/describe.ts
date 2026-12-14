@@ -1,14 +1,14 @@
-import { campfireTile, isLit, tileAction, type Island, type IslandEvent, type Raid, type Tool } from "./island";
 import {
-  boardSize, fullCampfire, harvests, nightCount, structures, type StructureKind,
+  campfireTile, isLit, tileAction, volleyStrength, type Island, type IslandEvent, type Raid, type Tool,
+} from "./island";
+import {
+  boardSize, columnOf, fullCampfire, harvests, nightCount, rowOf, structures, type StructureKind,
 } from "./rules";
 
 /** Joins the sentences that have something to say. */
-export const sentences = (parts: readonly string[]) => parts.filter(Boolean).join(" ");
+const sentences = (parts: readonly string[]) => parts.filter(Boolean).join(" ");
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
-const rowOf = (tile: number) => Math.floor(tile / boardSize);
-const columnOf = (tile: number) => tile % boardSize;
 const place = (tile: number) => `row ${rowOf(tile) + 1}, column ${columnOf(tile) + 1}`;
 
 /** Where on the shore a raid lands: its corner, or its shore and the row or column it lands in. */
@@ -37,12 +37,10 @@ const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 function describeStructure(island: Island, tile: number) {
   const { kind, health } = island.tiles[tile].structure!;
-  const { range, volley, empower } = structures[kind];
-  if (kind === "Watchtower") {
-    const lit = isLit(island, tile);
-    const routed = plural(volley + (lit ? structures.Brazier.empower : 0), "raider");
-    const where = `Watchtower at ${place(tile)}${lit ? ", lit by a Brazier" : ""}.`;
-    return [where, `Volleys rout ${routed} within ${range} tiles.`];
+  const { range, empower } = structures[kind];
+  if (range) {
+    const where = `${kind} at ${place(tile)}${isLit(island, tile) ? ", lit by a Brazier" : ""}.`;
+    return [where, `Volleys rout ${plural(volleyStrength(island, tile), "raider")} within ${range} tiles.`];
   }
   if (empower) return [`${kind} at ${place(tile)}.`, "Lights the Watchtowers around it."];
   return [`${kind} at ${place(tile)}.`, `Stands ${plural(health, "more strike")}.`];
@@ -137,13 +135,21 @@ export function outcomeLine({ phase, night, result }: Island) {
     : `The Campfire went out on Night ${night}.`;
 }
 
-/** The Share Card's metric lines for a finished Run. */
-export function shareMetrics({ phase, night, campfire, result }: Island) {
+/** A finished Run's scorecard as label and value rows. */
+export function scorecardRows({ campfire, result }: Island): [label: string, value: string][] {
   if (!result) return [];
-  const outcome = phase === "Victory" ? "Victory" : `Defeat on Night ${night}`;
   return [
-    `${outcome}: ${result.nightsSurvived}/${nightCount} Nights survived`,
-    `Relics: ${result.relics} · Structures standing: ${result.structures} · Campfire: ${campfire}/${fullCampfire}`,
-    `Score: ${result.score}`,
+    ["Nights survived", `${result.nightsSurvived}/${nightCount}`],
+    ["Relics", `${result.relics}`],
+    ["Structures standing", `${result.structures}`],
+    ["Campfire", `${campfire}/${fullCampfire}`],
+    ["Score", `${result.score}`],
   ];
+}
+
+/** The Share Card's metric lines for a finished Run: how it ended, then the scorecard a line per row. */
+export function shareMetrics(island: Island) {
+  if (!island.result) return [];
+  const outcome = island.phase === "Victory" ? "Victory" : `Defeat on Night ${island.night}`;
+  return [outcome, ...scorecardRows(island).map(([label, value]) => `${label}: ${value}`)];
 }

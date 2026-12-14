@@ -4,13 +4,17 @@ import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { createStepper, stepsPerSecond } from "../kit/timestep";
 import { cueFor, cues, type Cue } from "./cues";
-import { describeEvents, describeTile, forecast, outcomeLine, shareMetrics, shortfall, whyNot } from "./describe";
+import {
+  describeEvents, describeTile, forecast, outcomeLine, scorecardRows, shareMetrics, shortfall, whyNot,
+} from "./describe";
 import {
   act, campfireTile, canAfford, createIsland, endDay, tickNight, tileAction, type Island, type Tool,
 } from "./island";
 import { layoutFor, tileAtPoint, type Layout } from "./layout";
 import { drawIsland } from "./render";
-import { boardSize, fullCampfire, fullDaylight, nightCount, structureKinds, structures } from "./rules";
+import {
+  boardSize, columnOf, fullCampfire, fullDaylight, nightCount, rowOf, structureKinds, structures, tileAt,
+} from "./rules";
 
 const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const main = find("main");
@@ -113,27 +117,18 @@ function finishDay() {
 }
 
 function moveCursor(rows: number, columns: number) {
-  const row = Math.min(boardSize - 1, Math.max(0, Math.floor(cursor / boardSize) + rows));
-  const column = Math.min(boardSize - 1, Math.max(0, cursor % boardSize + columns));
-  cursor = row * boardSize + column;
+  const onBoard = (line: number) => Math.min(boardSize - 1, Math.max(0, line));
+  cursor = tileAt(onBoard(rowOf(cursor) + rows), onBoard(columnOf(cursor) + columns));
   notice = "";
   render();
 }
 
 function showResult() {
   play(island.phase === "Victory" ? cues.victory : cues.defeat);
-  const outcome = island.result!;
   result.dataset.result = island.phase.toLowerCase();
   find("#result-title").textContent = island.phase;
   find("#result-summary").textContent = outcomeLine(island);
-  const rows = [
-    ["Nights survived", `${outcome.nightsSurvived}/${nightCount}`],
-    ["Relics", `${outcome.relics}`],
-    ["Structures standing", `${outcome.structures}`],
-    ["Campfire", `${island.campfire}/${fullCampfire}`],
-    ["Score", `${outcome.score}`],
-  ];
-  find("#scorecard").replaceChildren(...rows.flatMap(([label, value]) => {
+  find("#scorecard").replaceChildren(...scorecardRows(island).flatMap(([label, value]) => {
     const term = document.createElement("dt");
     term.textContent = label;
     const detail = document.createElement("dd");
@@ -221,13 +216,20 @@ new ResizeObserver(resize).observe(frame);
 resize();
 
 const hud = mountHud(document.body, seed => {
-  result.close();
   tool = "Gather";
   cursor = campfireTile;
   dusk = 0;
   settle(createIsland(seed), null);
+  // After the new Run is dealt, so the close handler below sees a Run that is no longer over.
+  result.close();
 });
-hud.mountReplayControls(result);
+hud.mountReplayControls(find("#restart"));
+// The result holds the Run's only scorecard and Share Card, so Escape must not put it away. A browser lets a
+// second Escape through without asking, so a result that closes while its Run is still over opens again.
+result.addEventListener("cancel", event => event.preventDefault());
+result.addEventListener("close", () => {
+  if (island.result) result.showModal();
+});
 requestAnimationFrame(animate);
 
 // As in the Run HUD: a button pressed with a mouse or finger gives focus back, so Space and Enter still

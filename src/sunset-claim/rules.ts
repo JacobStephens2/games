@@ -2,7 +2,10 @@
 
 export const boardSize = 7;
 export const middle = Math.floor(boardSize / 2);
-export const campfireTile = middle * boardSize + middle;
+export const rowOf = (tile: number) => Math.floor(tile / boardSize);
+export const columnOf = (tile: number) => tile % boardSize;
+export const tileAt = (row: number, column: number) => row * boardSize + column;
+export const campfireTile = tileAt(middle, middle);
 /** Daylight actions in one day. */
 export const fullDaylight = 6;
 export const fullCampfire = 3;
@@ -45,6 +48,8 @@ export const structures: Record<StructureKind, StructureRule> = {
 export const structureKinds = Object.keys(structures) as StructureKind[];
 
 export interface RaiderRule {
+  /** Where on the shore it lands: the middle of a side, to march straight in, or anywhere else, to zigzag. */
+  landing: "mid-shore" | "off-center";
   /** Tiles marched each Night tick. */
   speed: number;
   /** Damage one strike deals to the structure in its way. */
@@ -54,20 +59,22 @@ export interface RaiderRule {
 }
 
 export const raiders: Record<RaiderKind, RaiderRule> = {
-  Skirmisher: { speed: 2, strike: 1, armor: 0 },
-  Ram: { speed: 1, strike: 2, armor: 1 },
+  Skirmisher: { landing: "off-center", speed: 2, strike: 1, armor: 0 },
+  Ram: { landing: "mid-shore", speed: 1, strike: 2, armor: 1 },
 };
+export const raiderKinds = Object.keys(raiders) as RaiderKind[];
 
-export interface Wave {
+/** One raid of a Night: how many raiders of which archetype. */
+export interface RaidRule {
   kind: RaiderKind;
   count: number;
 }
 
 /**
- * The raids of each Night. The nth wave of a kind always lands on that kind's nth attack vector,
+ * The raids of each Night. The nth raid of a kind always lands on that kind's nth attack vector,
  * so a vector raided on one Night is raided on every later Night too.
  */
-export const nights: readonly (readonly Wave[])[] = [
+export const nights: readonly (readonly RaidRule[])[] = [
   [{ kind: "Skirmisher", count: 2 }],
   [{ kind: "Skirmisher", count: 2 }, { kind: "Ram", count: 1 }],
   [{ kind: "Skirmisher", count: 3 }, { kind: "Ram", count: 2 }],

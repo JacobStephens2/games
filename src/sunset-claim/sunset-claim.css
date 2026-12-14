@@ -19,6 +19,8 @@
 body {
   margin: 0;
   min-height: 100dvh;
+  /* Its own stacking context, so the night sky below paints over this sunset and under the page. */
+  isolation: isolate;
   /* The sunset behind the island. It cools to midnight at Nightfall. */
   background:
     radial-gradient(ellipse at 50% -10rem, #b4474f, transparent 46rem),
@@ -37,9 +39,6 @@ body::before {
 body:has(main:is([data-phase="Nightfall"], [data-phase="Defeat"]))::before { opacity: 1; }
 
 main {
-  /* Above the night sky that fades in behind the page. */
-  position: relative;
-  z-index: 0;
   display: grid;
   /* Content may never widen the column past the viewport. */
   grid-template-columns: minmax(0, 1fr);
@@ -83,7 +82,8 @@ h1 {
 
 .board {
   position: relative;
-  width: 100%;
+  /* As wide as the column, unless a short window would push the tools below the fold. Never under 7 tiles of 44px. */
+  width: min(100%, max(19.25rem, 100dvh - 7.5rem));
   aspect-ratio: 1;
   justify-self: center;
   overflow: hidden;
@@ -212,6 +212,19 @@ dialog .run-actions { justify-content: center; }
 }
 #scorecard dt { color: var(--muted); font-weight: 700; }
 #scorecard dd { margin: 0; text-align: right; font-family: ui-monospace, monospace; }
+
+.result-catalog {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 0.85rem;
+  color: var(--sunset);
+  font-weight: 650;
+  text-decoration: none;
+}
+.result-catalog:hover { text-decoration: underline; }
+.result-catalog:focus-visible { outline: 3px solid var(--ember); outline-offset: 1px; }
 
 #share {
   display: grid;

@@ -1,5 +1,5 @@
 import { type Structure } from "./island";
-import { structures, type Terrain } from "./rules";
+import { structures, type StructureKind, type Terrain } from "./rules";
 
 // How each thing on the island looks. Every shape is drawn in CSS pixels with no text and no glyphs, so the
 // art is the same on every device.
@@ -225,7 +225,7 @@ function drawPalisade(plot: Plot, health: number) {
   context.fillRect(x + size * 0.1, y + size * 0.56, size * 0.8, size * 0.07);
 }
 
-/** A braced timber tower under a red roof. Its lantern burns as a flame while a Brazier lights it. */
+/** A braced timber frame under a red roof. Its lantern burns as a flame while a Brazier lights it. */
 function drawWatchtower(plot: Plot, lit: boolean) {
   const { context, tile, x, y, size, seconds } = plot;
   context.strokeStyle = "#6b4424";
@@ -276,11 +276,16 @@ function drawBrazier(plot: Plot) {
   drawFlame(context, within(plot, 0.5, 0.53), size * 0.34, seconds, tile);
 }
 
-export function drawStructure(plot: Plot, { kind, health }: Structure, lit: boolean) {
+/** One drawing for every row of `structures`. `lit` says a Brazier's light is on it. */
+const structureArt: Record<StructureKind, (plot: Plot, structure: Structure, lit: boolean) => void> = {
+  Palisade: (plot, { health }) => drawPalisade(plot, health),
+  Watchtower: (plot, _, lit) => drawWatchtower(plot, lit),
+  Brazier: drawBrazier,
+};
+
+export function drawStructure(plot: Plot, structure: Structure, lit: boolean) {
   plot.context.lineCap = "round";
-  if (kind === "Palisade") drawPalisade(plot, health);
-  else if (kind === "Watchtower") drawWatchtower(plot, lit);
-  else drawBrazier(plot);
+  structureArt[structure.kind](plot, structure, lit);
 }
 
 /** A tile still in the Fog: banks of mist that drift a little each way. */

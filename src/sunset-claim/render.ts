@@ -7,7 +7,7 @@ import {
   type Structure, type Tool,
 } from "./island";
 import { tileCenter, type Layout } from "./layout";
-import { boardSize, structures, type RaiderKind } from "./rules";
+import { boardSize, columnOf, rowOf, structures, type RaiderKind } from "./rules";
 
 export interface IslandView {
   island: Island;
@@ -45,8 +45,8 @@ function reachOf(kind: Structure["kind"], tile: number) {
 function offshore(layout: Layout, landing: number): Point {
   const [x, y] = tileCenter(layout, landing);
   const last = boardSize - 1;
-  const row = Math.floor(landing / boardSize);
-  const column = landing % boardSize;
+  const row = rowOf(landing);
+  const column = columnOf(landing);
   const reach = layout.tile * 0.5 + Math.min(layout.shore * 0.55, layout.tile * 0.3);
   return [
     x + (column === 0 ? -reach : column === last ? reach : 0),
@@ -184,7 +184,7 @@ function drawRaids(context: Context, layout: Layout, { island, before }: IslandV
 }
 
 /** Night laid over the island, cut away by every fire and lantern. */
-function drawDarkness(context: Context, shade: Context, layout: Layout, view: IslandView, seconds: number | null) {
+function drawNight(context: Context, shade: Context, layout: Layout, view: IslandView, seconds: number | null) {
   const { size, tile } = layout;
   const { island, dusk } = view;
   const time = seconds ?? 0;
@@ -194,9 +194,12 @@ function drawDarkness(context: Context, shade: Context, layout: Layout, view: Is
     const at = tileCenter(layout, index);
     if (index === campfireTile) {
       if (island.campfire) lights.push({ at, radius: tile * (1.5 + 0.3 * island.campfire) * flicker });
-    } else if (structure?.kind === "Brazier") lights.push({ at, radius: tile * 2 * flicker });
-    else if (structure?.kind === "Watchtower") lights.push({ at, radius: tile * (isLit(island, index) ? 1.1 : 0.7) });
-    else if (revealed && island.tiles[index].terrain === "Relic Shrine") lights.push({ at, radius: tile * 0.55 });
+    } else if (structure) {
+      // A structure with an aura burns like a Brazier. One with a range carries a Watchtower's lantern.
+      const { aura, range } = structures[structure.kind];
+      if (aura) lights.push({ at, radius: tile * (1 + aura) * flicker });
+      else if (range) lights.push({ at, radius: tile * (isLit(island, index) ? 1.1 : 0.7) });
+    } else if (revealed && island.tiles[index].terrain === "Relic Shrine") lights.push({ at, radius: tile * 0.55 });
   });
 
   shade.save();
@@ -235,8 +238,8 @@ function drawEffects(context: Context, layout: Layout, { island }: IslandView, e
   // At rest every effect holds the frame that reads best.
   const age = elapsed ?? 240;
   const draw: { [Type in IslandEvent["type"]]?: (event: Extract<IslandEvent, { type: Type }>) => void } = {
-    volley({ tower, tile, routed }) {
-      const [fromX, fromY] = tileCenter(layout, tower);
+    volley({ watchtower, tile, routed }) {
+      const [fromX, fromY] = tileCenter(layout, watchtower);
       const from: Point = [fromX, fromY - size * 0.14];
       const to = tileCenter(layout, tile);
       const flight = clamp(age / 200);
@@ -294,7 +297,7 @@ function drawEffects(context: Context, layout: Layout, { island }: IslandView, e
 
 /**
  * Draws the island at a moment in time, in CSS pixels. `shade` is a scratch canvas of the same size for the
- * night's darkness. Pass `null` for the time and every animation is drawn at rest, which is what
+ * shade of night. Pass `null` for the time and every animation is drawn at rest, which is what
  * `prefers-reduced-motion` gets.
  */
 export function drawIsland(context: Context, shade: Context, layout: Layout, view: IslandView, now: number | null) {
@@ -369,8 +372,9 @@ export function drawIsland(context: Context, shade: Context, layout: Layout, vie
   const standing = island.tiles[cursor].structure?.kind;
   const planned = tool !== "Gather" && tileAction(island, cursor, tool) ? tool : undefined;
   const reaching = standing ?? planned;
-  if (reaching && reaching !== "Palisade") {
-    context.fillStyle = reaching === "Brazier" ? "rgb(255 190 90 / 0.24)" : "rgb(150 225 255 / 0.22)";
+  if (reaching) {
+    // Firelight previews warm and a volley's range cool. A Palisade reaches nothing.
+    context.fillStyle = structures[reaching].aura ? "rgb(255 190 90 / 0.24)" : "rgb(150 225 255 / 0.22)";
     for (const index of reachOf(reaching, cursor)) {
       const [x, y] = corner(index);
       roundedRect(context, x, y, inner, inner, inner * 0.12);
@@ -384,7 +388,7 @@ export function drawIsland(context: Context, shade: Context, layout: Layout, vie
   sunset.addColorStop(1, `rgb(190 70 120 / ${0.14 * (1 - dusk)})`);
   context.fillStyle = sunset;
   context.fillRect(0, 0, size, size);
-  drawDarkness(context, shade, layout, view, seconds);
+  drawNight(context, shade, layout, view, seconds);
 
   drawVectors(context, layout, view, seconds);
   drawRaids(context, layout, view, elapsed);

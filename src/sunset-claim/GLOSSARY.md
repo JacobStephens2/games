@@ -25,7 +25,7 @@ A structure (1 Wood, 1 Stone) that raiders must break before they pass. It stand
 _Avoid_: Wall, fence, barricade
 
 **Watchtower**:
-A structure (2 Wood, 1 Stone) that looses one volley each Night tick at the **Raid** nearest the **Campfire** within 2 tiles walked. A volley routs 1 raider, or 2 while a **Brazier** lights the Watchtower.
+A structure (2 Wood, 1 Stone) that looses one volley each Night tick at a **Raid** within 2 tiles walked: the one nearest the **Campfire** among those its volley can wound, or the nearest of all when it can wound none. A volley routs 1 raider, or 2 while a **Brazier** lights the Watchtower.
 _Avoid_: Tower, archer, turret
 
 **Brazier**:

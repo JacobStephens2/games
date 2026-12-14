@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { describeEvents, describeTile, forecast, landing, shareMetrics, whyNot } from "./describe";
+import { describeEvents, describeTile, forecast, landing, scorecardRows, shareMetrics, whyNot } from "./describe";
 import { act, createIsland, endDay, tickNight, type Island } from "./island";
 
 // Seed "ember": Relic Shrine north of the Campfire (17), Quarry west (23), Meadow east (25), Forest south (31).
@@ -46,8 +46,8 @@ test("the cursor tile reads as what is there and what the tool in hand would do"
     .toBe("Watchtower at row 4, column 5, lit by a Brazier. Volleys rout 2 raiders within 2 tiles.");
   expect(describeTile(lit, 31, "Gather"))
     .toBe("Brazier at row 5, column 4. Lights the Watchtowers around it. On tonight's Skirmisher vector.");
-  const walled = act(lit, 23, "Gather");
-  expect(describeTile(act(walled, 23, "Palisade"), 23, "Gather"))
+  const cleared = act(lit, 23, "Gather");
+  expect(describeTile(act(cleared, 23, "Palisade"), 23, "Gather"))
     .toBe("Palisade at row 4, column 3. Stands 2 more strikes.");
 });
 
@@ -72,12 +72,12 @@ test("events read as short sentences, and a quiet Night tick still reports the m
   const event = (...events: Island["events"]): Island => ({ ...night, events });
   expect(describeEvents(event(
     { type: "strike", raid: 0, tile: 30, structure: "Palisade", broke: false },
-    { type: "volley", tower: 25, raid: 0, tile: 37, routed: 1, lit: false },
+    { type: "volley", watchtower: 25, raid: 0, tile: 37, routed: 1, lit: false },
   ))).toBe("Skirmishers strike a Palisade. A volley routs 1 Skirmisher.");
   const rams: Island = { ...night, raids: [{ kind: "Ram", path: [27, 26, 25, 24], step: 1, count: 2 }] };
   expect(describeEvents({ ...rams, events: [
     { type: "strike", raid: 0, tile: 25, structure: "Watchtower", broke: true },
-    { type: "volley", tower: 31, raid: 0, tile: 26, routed: 0, lit: false },
+    { type: "volley", watchtower: 31, raid: 0, tile: 26, routed: 0, lit: false },
     { type: "breach", raid: 0, damage: 2 },
   ] })).toBe("Rams smash a Watchtower. A volley glances off the Rams' armor. The Campfire takes 2 damage.");
   expect(describeEvents({ ...island, night: 2, events: [{ type: "dawn" }] })).toBe("The Campfire held. Daylight 2 of 5.");
@@ -88,14 +88,17 @@ test("the Share Card's metrics give the outcome, the haul and the score", () => 
     ...ember(), phase: "Victory", night: 5, campfire: 2,
     result: { relics: 3, nightsSurvived: 5, structures: 4, score: 690 },
   };
+  expect(scorecardRows(victory)).toEqual([
+    ["Nights survived", "5/5"], ["Relics", "3"], ["Structures standing", "4"], ["Campfire", "2/3"], ["Score", "690"],
+  ]);
   expect(shareMetrics(victory)).toEqual([
-    "Victory: 5/5 Nights survived",
-    "Relics: 3 · Structures standing: 4 · Campfire: 2/3",
-    "Score: 690",
+    "Victory", "Nights survived: 5/5", "Relics: 3", "Structures standing: 4", "Campfire: 2/3", "Score: 690",
   ]);
   const defeat: Island = {
     ...ember(), phase: "Defeat", night: 2, campfire: 0,
     result: { relics: 1, nightsSurvived: 1, structures: 1, score: 160 },
   };
-  expect(shareMetrics(defeat)[0]).toBe("Defeat on Night 2: 1/5 Nights survived");
+  expect(shareMetrics(defeat).slice(0, 2)).toEqual(["Defeat on Night 2", "Nights survived: 1/5"]);
+  expect(scorecardRows(ember())).toEqual([]);
+  expect(shareMetrics(ember())).toEqual([]);
 });

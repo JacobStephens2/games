@@ -22,7 +22,7 @@ test("a Night tick sounds its gravest event, and a quiet march sounds nothing", 
   const night = endDay(ember());
   expect(cueFor(tickNight(night))).toBeNull();
   const tick = (...events: Island["events"]) => cueFor({ ...night, events });
-  const glance = { type: "volley", tower: 25, raid: 0, tile: 31, routed: 0, lit: false } as const;
+  const glance = { type: "volley", watchtower: 25, raid: 0, tile: 31, routed: 0, lit: false } as const;
   const volley = { ...glance, routed: 1 };
   const strike = { type: "strike", raid: 0, tile: 31, structure: "Palisade", broke: false } as const;
   const smash = { ...strike, broke: true };
