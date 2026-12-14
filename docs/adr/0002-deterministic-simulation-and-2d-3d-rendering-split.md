@@ -10,4 +10,5 @@ Every **Genre Slice** separates a pure, deterministic fixed-timestep (`dt = 1/60
 ## Consequences
 
 - Pure fixed-`dt` simulation modules stay fast and deterministic in Vitest across 60Hz/120Hz/144Hz displays.
+- A turn-based slice such as *Breach Line* steps its pure simulation once per player command instead of through the `dt = 1/60` accumulator. It keeps the rest of this decision: a seeded, deterministic simulation split from its renderer and tested in Vitest without a browser. (Amended 2026-12-14, #61.)
 - *Deep Vein* must explicitly handle browser Pointer Lock and WebGL edge cases: absorbing the `Esc`-unlock re-lock cooldown in its pause UI, retrying `requestPointerLock` without `unadjustedMovement` on `NotSupportedError`, recovering via `webglcontextlost`/`webglcontextrestored`, and showing a polite laptop-required notice on touch/iOS browsers lacking Pointer Lock.

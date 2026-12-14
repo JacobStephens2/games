@@ -4,7 +4,6 @@ import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { createStepper } from "../kit/timestep";
 import { mountLaptopNotice, touchOnly } from "../kit/touch";
-import { AI_PROFILES } from "./ai";
 import { createAudioCues } from "./audio";
 import { computeViewport, createCamera, resetCamera, type ViewportTransform } from "./camera";
 import { mountInput } from "./input";
@@ -94,7 +93,6 @@ if (touchOnly()) {
   const rivalShrinePill = document.getElementById("rival-shrine-pill") as HTMLElement;
   const playerShrineClockOut = document.getElementById("player-shrine-clock") as HTMLOutputElement;
   const rivalShrineClockOut = document.getElementById("rival-shrine-clock") as HTMLOutputElement;
-  const rivalIntelOut = document.getElementById("rival-intel") as HTMLOutputElement;
   const selectionOut = document.getElementById("selection-out") as HTMLOutputElement;
   const orderStatusOut = document.getElementById("order-status") as HTMLOutputElement;
   const attackMoveBtn = document.getElementById("btn-attack-move") as HTMLButtonElement;
@@ -183,14 +181,6 @@ if (touchOnly()) {
       entry.output.value = status.text;
     }
 
-    if (state.ai.scouted) {
-      const profile = AI_PROFILES[state.ai.tendency];
-      const signatureLabel = BUILDING_STATS[profile.signatureBuilding].label;
-      const upgraded = state.sides.rival.upgradeTier > 0 ? " · Upgraded" : "";
-      rivalIntelOut.value = `${AI_TENDENCY_LABELS[state.ai.tendency]} · ${signatureLabel}${upgraded}`;
-    } else {
-      rivalIntelOut.value = "Scouting…";
-    }
 
     const selectedCount = input.overlay.selectedUnitIds.size;
     selectionOut.value = `${selectedCount} selected`;

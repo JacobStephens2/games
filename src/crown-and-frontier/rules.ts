@@ -368,7 +368,6 @@ export interface AiState {
   tendency: AiTendency;
   nextMacroTick: number;
   nextTacticTick: number;
-  scouted: boolean;
 }
 
 export interface SideState {

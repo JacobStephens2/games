@@ -43,7 +43,6 @@ export interface AiProfile {
   minVillagersBeforePrimary: number;
   primaryBuildTimeoutSeconds: number;
   researchesTech: boolean;
-  scoutVillagerThreshold: number | null;
   shrineOrder: readonly ShrineLabel[];
 }
 
@@ -65,7 +64,6 @@ export const AI_PROFILES: Readonly<Record<AiTendency, AiProfile>> = {
     minVillagersBeforePrimary: 0,
     primaryBuildTimeoutSeconds: 0,
     researchesTech: false,
-    scoutVillagerThreshold: null,
     shrineOrder: ["Center", "South", "North"],
   },
   boom: {
@@ -85,7 +83,6 @@ export const AI_PROFILES: Readonly<Record<AiTendency, AiProfile>> = {
     minVillagersBeforePrimary: 5,
     primaryBuildTimeoutSeconds: 12,
     researchesTech: false,
-    scoutVillagerThreshold: 5,
     shrineOrder: ["North", "South", "Center"],
   },
   tech: {
@@ -105,7 +102,6 @@ export const AI_PROFILES: Readonly<Record<AiTendency, AiProfile>> = {
     minVillagersBeforePrimary: 0,
     primaryBuildTimeoutSeconds: 0,
     researchesTech: true,
-    scoutVillagerThreshold: null,
     shrineOrder: ["Center", "North", "South"],
   },
 };
@@ -162,7 +158,6 @@ export function createAiState(seed: string, enabled = true): AiState {
     tendency: chooseAiTendency(seed),
     nextMacroTick: MACRO_INTERVAL_TICKS,
     nextTacticTick: TACTIC_INTERVAL_TICKS,
-    scouted: false,
   };
 }
 
@@ -358,17 +353,6 @@ function stepMacro(state: SkirmishState, profile: AiProfile, dispatch: (command:
         && resources.food >= UNIT_STATS.villager.cost.food + TECH_UPGRADE_COST.food) {
         dispatch({ type: "queue", side: "rival", kind: "villager" });
       }
-    }
-  }
-
-  // 4. Mark AI as scouted once its signature structure or villager tell is visible on the map.
-  if (!state.ai.scouted) {
-    const signatureStarted = state.buildings.some(
-      b => b.side === "rival" && b.kind === profile.signatureBuilding && b.status !== "footprint",
-    );
-    const villagerTell = profile.scoutVillagerThreshold !== null && villagers >= profile.scoutVillagerThreshold;
-    if (signatureStarted || villagerTell) {
-      state.ai.scouted = true;
     }
   }
 

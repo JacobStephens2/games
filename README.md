@@ -46,7 +46,7 @@ Call `result.showModal()` at the end of a Run. The dialog and the HUD share the 
 
 `perks.ts` is the Perk table. A Perk is one row with a `bonus` to a stat the Encounter reads through `bonusOf`, so adding a Perk needs no change to `encounter.ts` unless it touches a new stat. `describe.ts` turns events, tiles and the scorecard into the status line, the board callout and the Share Card's metric lines (`shareMetrics`). `cues.ts` picks the one tone a command sounds. `board-view.ts` draws a board at a moment in time: pass it `null` for the time and it draws every animation at rest, which is what `prefers-reduced-motion` gets. Terms are in `src/breach-line/GLOSSARY.md`.
 
-Breach Line is turn-based, so its simulation steps once per command instead of on the fixed `1/60` timestep ADR 0002 describes. Spec #36 asks for that: "Pure fixed-state turn engine decoupled from Canvas rendering". The ADR's other two rules hold: the simulation is pure and apart from the renderer, and all chance comes from the Seed.
+Breach Line is turn-based, so its simulation steps once per command instead of on the fixed `1/60` timestep, as ADR 0002 allows for turn-based slices. Spec #36 asks for that: "Pure fixed-state turn engine decoupled from Canvas rendering". The simulation stays pure and apart from the renderer, and all chance comes from the Seed.
 
 ## Round 1
 

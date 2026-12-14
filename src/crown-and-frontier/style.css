@@ -257,24 +257,6 @@ body {
   background: var(--gold);
 }
 
-.intel-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.16rem 0.58rem;
-  border-radius: 0.42rem;
-  border: 1px solid var(--border);
-  background: var(--panel-hi);
-  color: var(--violet);
-  font-size: 0.72rem;
-  white-space: nowrap;
-}
-
-.intel-pill output {
-  color: var(--text);
-  font-weight: 700;
-}
-
 .battlefield-shell {
   position: relative;
   flex: 1;
