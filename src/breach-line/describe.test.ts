@@ -31,8 +31,8 @@ test("a Pull reads as a pull, and a two-tile push says how far the unit went", (
 test("a Relay Node hit names the Grid Integrity it costs, and a pit or a kill names the loss", () => {
   expect(describeEvents([
     { type: "hit", at: at(1, 4), target: "Relay Node", amount: 1, cause: "attack" },
-    { type: "down", unit: "Skitter", at: at(4, 4), cause: "pit" },
-    { type: "down", unit: "Marksman", at: at(2, 2), cause: "damage" },
+    { type: "down", id: "skitter-1", unit: "Skitter", at: at(4, 4), cause: "pit" },
+    { type: "down", id: "marksman", unit: "Marksman", at: at(2, 2), cause: "damage" },
     { type: "deploy", at: at(5, 5) },
   ])).toBe("Relay Node hit, Grid Integrity −1. Skitter falls into the pit. Marksman is neutralized. Cover goes up.");
 });
@@ -61,12 +61,12 @@ test("the board callout totals a preview's damage per target and names what else
     { type: "push", unit: "Ram", from: at(3, 6), to: at(3, 5), blocked: false },
     { type: "hit", at: at(3, 5), target: "Ram", amount: 1, cause: "fire" },
     { type: "hit", at: at(6, 1), target: "Ram", amount: 3, cause: "attack" },
-    { type: "down", unit: "Ram", at: at(6, 1), cause: "damage" },
+    { type: "down", id: "ram-1", unit: "Ram", at: at(6, 1), cause: "damage" },
   ])).toEqual(["Ram −2", "Ram −3", "Ram neutralized"]);
   expect(summarizeEvents([
     { type: "hit", at: at(1, 4), target: "Relay Node", amount: 1, cause: "attack" },
     { type: "hit", at: at(5, 4), target: "Relay Node", amount: 1, cause: "bump" },
-    { type: "down", unit: "Skitter", at: at(4, 4), cause: "pit" },
+    { type: "down", id: "skitter-1", unit: "Skitter", at: at(4, 4), cause: "pit" },
     { type: "deploy", at: at(5, 5) },
   ])).toEqual(["Grid Integrity −2", "Skitter falls", "Cover up"]);
   expect(summarizeEvents([

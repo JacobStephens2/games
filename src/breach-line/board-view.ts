@@ -1,5 +1,5 @@
 import {
-  boardSize, coverHp, distance, fullHp, isShove, nameOf, terrainAt,
+  boardSize, coverHp, fullHp, isShove, nameOf, terrainAt,
   type Encounter, type EncounterEvent, type IntentForecast, type SquadRole, type Tile, type Unit,
 } from "./encounter";
 
@@ -302,10 +302,7 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     if (slide === 1) return;
     for (const unit of view.before?.units ?? []) {
       if (encounter.units.some(standing => standing.id === unit.id)) continue;
-      const falls = view.events.flatMap(event => event.type === "down" && event.unit === nameOf(unit) ? [event.at] : []);
-      const fell = falls.reduce((nearest, at) => (
-        distance(at, unit) < distance(nearest, unit) ? at : nearest
-      ), falls[0] ?? unit);
+      const fell = view.events.flatMap(event => event.type === "down" && event.id === unit.id ? [event.at] : [])[0] ?? unit;
       drawUnit(unit, between(unit, fell), 1 - slide);
     }
   }

@@ -384,6 +384,22 @@ test("ending every turn loses the Operation the way the Seed dictates, and Repla
   await expect(result.getByRole("button", { name: "Copy Share Card" })).toHaveCount(1);
 });
 
+test("the Share Card link keeps non-Seed URL parameters", async ({ page, origin, activate }) => {
+  await page.goto(`${origin}breach-line/?seed=${seed}&probe=kept`);
+  let operation = createOperation(seed);
+  let turns = 0;
+  for (; !operation.outcome && !operation.offer; turns++) {
+    operation = progress(operation, endTurn(operation.encounter));
+  }
+  for (let i = 0; i < turns; i++) {
+    await activate(page.getByRole("button", { name: "End Turn" }));
+  }
+  const href = await page.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href");
+  const shared = new URL(new URL(href).searchParams.get("text").split("\n").at(-1));
+  expect(shared.searchParams.get("probe")).toBe("kept");
+  expect(shared.searchParams.get("seed")).toBe(seed);
+});
+
 test.describe("tactical cues", () => {
   test.beforeEach(async ({ page }) => {
     // Record every tone the page starts, by frequency.

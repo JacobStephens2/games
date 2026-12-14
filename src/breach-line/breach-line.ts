@@ -7,7 +7,7 @@ import { cueFor, cues, type Cue } from "./cues";
 import { describeEvents, describeTile, scorecardRows, sentences, shareMetrics, summarizeEvents } from "./describe";
 import {
   abilities, abilityTargets, endTurn, forecastIntents, fullGridIntegrity, moveUnit, nameOf, reachableTiles,
-  sameTile, squadRoles, squadUnit, swarmOf, turnLimit, undoMove, unitAt, useAbility,
+  sameTile, squadRoleIds, squadRoles, squadUnit, swarmOf, turnLimit, undoMove, unitAt, useAbility,
   type AbilityId, type Encounter, type EncounterEvent, type Outcome, type SquadRole, type Tile,
 } from "./encounter";
 import { createOperation, draftPerk, encounterCount, progress, scorecard, type Operation } from "./operation";
@@ -25,7 +25,6 @@ const result = find<HTMLDialogElement>("#result");
 const draftDialog = find<HTMLDialogElement>("#draft");
 const command = find(".command");
 
-const roles = Object.keys(squadRoles) as SquadRole[];
 const modes: Mode[] = ["move", ...Object.keys(abilities) as AbilityId[]];
 const isOption = (options: Tile[], tile: Tile) => options.some(option => sameTile(option, tile));
 const stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -67,7 +66,7 @@ function clearFeedback() {
   notice = "";
 }
 
-const rosterButtons = addButtons(find(".roster"), roles, role => {
+const rosterButtons = addButtons(find(".roster"), squadRoleIds, role => {
   notice = "";
   select(role);
   hud.playTone(...cues.select);
@@ -103,7 +102,7 @@ function select(role: SquadRole | null) {
 }
 
 function selectNextReady() {
-  select(roles.find(role => squadUnit(operation.encounter, role)?.acted === false) ?? null);
+  select(squadRoleIds.find(role => squadUnit(operation.encounter, role)?.acted === false) ?? null);
 }
 
 /** Takes the Encounter a command produced, plays its cue and opens whichever dialog its outcome calls for. */
@@ -175,7 +174,7 @@ function selectByKey(role: SquadRole) {
 function undoLastMove() {
   const { encounter } = operation;
   if (!encounter.undo || encounter.outcome) return;
-  const moved = roles.filter(role => squadUnit(encounter, role)?.moved);
+  const moved = squadRoleIds.filter(role => squadUnit(encounter, role)?.moved);
   advance(undoMove(encounter), cues.undo);
   recent = [];
   notice = "";
@@ -214,7 +213,11 @@ function showDraft(offer: PerkId[]) {
   find("#draft-perks").replaceChildren(...offer.map(id => {
     const button = document.createElement("button");
     button.type = "button";
-    button.innerHTML = `<b>${perks[id].name}</b><small>${perks[id].effect}</small>`;
+    const name = document.createElement("b");
+    name.textContent = perks[id].name;
+    const effect = document.createElement("small");
+    effect.textContent = perks[id].effect;
+    button.append(name, effect);
     button.addEventListener("click", () => {
       operation = draftPerk(operation, id);
       draftDialog.close();
@@ -252,7 +255,7 @@ function showResult() {
     title: "Breach Line",
     seed: operation.seed,
     metrics: shareMetrics(card),
-    url: location.origin + location.pathname,
+    url: location.href,
   });
   result.showModal();
 }
@@ -405,7 +408,7 @@ document.fonts.ready.then(resize);
 
 window.addEventListener("keydown", event => {
   if (event.ctrlKey || event.metaKey || event.altKey || result.open || draftDialog.open || !operation) return;
-  const role = roles[Number(event.key) - 1];
+  const role = squadRoleIds[Number(event.key) - 1];
   if (role) {
     selectByKey(role);
   } else if (event.key.toLowerCase() === "z") {

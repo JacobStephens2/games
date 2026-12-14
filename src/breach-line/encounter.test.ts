@@ -222,7 +222,7 @@ test("the board edge bumps, a pit neutralizes and fire burns a pushed unit", () 
 
   const intoPit = bashAlong(".r", "o.");
   expect(intoPit.units.map(unit => unit.id)).toEqual(["vanguard"]);
-  expect(intoPit.events).toContainEqual({ type: "down", unit: "Ram", at: at(3, 5), cause: "pit" });
+  expect(intoPit.events).toContainEqual({ type: "down", id: "ram-1", unit: "Ram", at: at(3, 5), cause: "pit" });
 
   const intoFire = bashAlong(".r", "*.");
   expect(hpAt(intoFire, 3, 5)).toBe(swarmRoles.ram.hp - 2);
@@ -255,7 +255,7 @@ test("from low ground a Line Shot deals 2 to the first thing in its path and sto
   expect(hpAt(shot, 3, 3)).toBe(swarmRoles.ram.hp);
   expect(shot.events).toEqual([
     { type: "hit", at: at(2, 3), target: "Skitter", amount: 2, cause: "attack" },
-    { type: "down", unit: "Skitter", at: at(2, 3), cause: "damage" },
+    { type: "down", id: "skitter-1", unit: "Skitter", at: at(2, 3), cause: "damage" },
   ]);
 });
 
@@ -274,6 +274,19 @@ test("from high ground a Line Shot deals 3 and pierces every unit and Cover unti
   expect(terrainAt(shot, at(4, 3)).cover).toBe(0);
   expect(shot.gridIntegrity).toBe(fullGridIntegrity - 1);
   expect(hpAt(shot, 6, 3)).toBe(swarmRoles.spitter.hp);
+});
+
+test("down events say which unit fell, when two of one archetype fall to one shot", () => {
+  const shot = useAbility(drawn(`
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    ^M .. .r .r .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..
+    .. .. .. .. .. .. .. ..`), "marksman", "shot", at(2, 3));
+  expect(shot.events.flatMap(event => event.type === "down" ? [event.id] : [])).toEqual(["ram-1", "ram-2"]);
 });
 
 test("Swap trades places with any unit within 3 tiles, and fire burns whoever lands in it", () => {
@@ -347,7 +360,7 @@ test("a Pull into Cover or a Relay Node causes a Bump", () => {
 
   // A pit between them takes the unit pulled, as it would a unit pushed.
   const intoPit = useAbility(encounter, "tactician", "pull", at(3, 6));
-  expect(intoPit.events.at(-1)).toEqual({ type: "down", unit: "Skitter", at: at(3, 5), cause: "pit" });
+  expect(intoPit.events.at(-1)).toEqual({ type: "down", id: "skitter-3", unit: "Skitter", at: at(3, 5), cause: "pit" });
 });
 
 test("Deploy Cover raises full Cover on a clear tile within 2, twice an Encounter", () => {
@@ -406,7 +419,7 @@ test("Breaching Bash pushes its target 2 tiles, and whatever stops it short stil
   ]);
 
   // A pit takes the unit as it crosses. Fire burns only the unit that stops in it.
-  expect(column(".r", "o.").events.at(-1)).toEqual({ type: "down", unit: "Ram", at: at(3, 5), cause: "pit" });
+  expect(column(".r", "o.").events.at(-1)).toEqual({ type: "down", id: "ram-1", unit: "Ram", at: at(3, 5), cause: "pit" });
   expect(hpAt(column(".r", "*."), 3, 4)).toBe(swarmRoles.ram.hp - 1);
   expect(hpAt(column(".r", "..", "*."), 3, 4)).toBe(swarmRoles.ram.hp - 2);
 });
@@ -424,7 +437,7 @@ test("Overcharged Rounds adds 1 to every Line Shot, on low ground and high", () 
   const shot = useAbility(withPerks(drawn(low), "overcharged-rounds"), "marksman", "shot", at(2, 3));
   expect(shot.events).toEqual([
     { type: "hit", at: at(2, 3), target: "Ram", amount: 3, cause: "attack" },
-    { type: "down", unit: "Ram", at: at(2, 3), cause: "damage" },
+    { type: "down", id: "ram-1", unit: "Ram", at: at(2, 3), cause: "damage" },
   ]);
   const high = useAbility(withPerks(drawn(low.replace(".M", "^M")), "overcharged-rounds"), "marksman", "shot", at(2, 3));
   expect(high.events.filter(event => event.type === "hit").map(event => event.amount)).toEqual([4, 4]);
@@ -582,7 +595,7 @@ test("a Ram's slam pushes a squad unit, with the same bump and hazard rules as S
     .. .. .. .. .. .. .. ..`, ["east", "east"]);
   const next = endTurn(encounter);
   expect(next.units.some(unit => unit.id === "marksman")).toBe(false);
-  expect(next.events).toContainEqual({ type: "down", unit: "Marksman", at: at(4, 2), cause: "pit" });
+  expect(next.events).toContainEqual({ type: "down", id: "marksman", unit: "Marksman", at: at(4, 2), cause: "pit" });
   expect(reachableTiles(next, "marksman")).toEqual([]);
   expect(abilityTargets(next, "marksman", "shot")).toEqual([]);
   expect(next.units.find(unit => unit.id === "tactician"))
@@ -717,7 +730,7 @@ test("a swarm unit slammed into a pit during End Turn takes its Intent with it",
   expect(forecastIntents(swapped).map(intent => intent.id)).toEqual(["ram-1"]);
   const next = endTurn(swapped);
   expect(next.units.some(unit => unit.id === "skitter-2")).toBe(false);
-  expect(next.events.at(-1)).toEqual({ type: "down", unit: "Skitter", at: at(4, 4), cause: "pit" });
+  expect(next.events.at(-1)).toEqual({ type: "down", id: "skitter-2", unit: "Skitter", at: at(4, 4), cause: "pit" });
   expect(next.units.find(unit => unit.id === "marksman")).toMatchObject({ hp: squadRoles.marksman.hp });
 });
 
@@ -735,7 +748,7 @@ test("the forecast shows what End Turn does when one Intent feeds the next", () 
   const forecast = forecastIntents(encounter);
   expect(forecast[1].events).toEqual([
     { type: "hit", at: at(3, 4), target: "Tactician", amount: 2, cause: "attack" },
-    { type: "down", unit: "Tactician", at: at(3, 4), cause: "damage" },
+    { type: "down", id: "tactician", unit: "Tactician", at: at(3, 4), cause: "damage" },
   ]);
   expect(forecast.flatMap(intent => intent.events)).toEqual(endTurn(encounter).events);
 });

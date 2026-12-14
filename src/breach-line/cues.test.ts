@@ -6,7 +6,7 @@ const at = (x: number, y: number): Tile => ({ x, y });
 const attack: EncounterEvent = { type: "hit", at: at(3, 6), target: "Ram", amount: 1, cause: "attack" };
 const bump: EncounterEvent = { type: "hit", at: at(3, 6), target: "Ram", amount: 1, cause: "bump" };
 const relay: EncounterEvent = { type: "hit", at: at(3, 5), target: "Relay Node", amount: 1, cause: "bump" };
-const down: EncounterEvent = { type: "down", unit: "Ram", at: at(3, 6), cause: "damage" };
+const down: EncounterEvent = { type: "down", id: "ram-1", unit: "Ram", at: at(3, 6), cause: "damage" };
 const move: EncounterEvent = { type: "move", unit: "Vanguard", from: at(1, 4), to: at(2, 4) };
 
 test("a command sounds one cue: its gravest event, with a Relay Node hit above all", () => {

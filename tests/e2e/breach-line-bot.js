@@ -1,5 +1,5 @@
 import {
-  abilityTargets, forecastIntents, isWon, moveUnit, reachableTiles, squadOf, squadRoles, swarmOf, useAbility,
+  abilityTargets, forecastIntents, isWon, moveUnit, reachableTiles, squadOf, squadRoleIds, squadRoles, swarmOf, useAbility,
 } from "../../src/breach-line/encounter.ts";
 
 const squadNames = Object.values(squadRoles).map(role => role.name);
@@ -54,7 +54,7 @@ function bestCommand(encounter, role) {
 /** The commands a greedy squad gives this turn, in order, and the Encounter they leave before End Turn. */
 export function planTurn(encounter) {
   const commands = [];
-  for (const role of Object.keys(squadRoles)) {
+  for (const role of squadRoleIds) {
     if (encounter.outcome) break;
     const command = bestCommand(encounter, role);
     if (!command.role) continue;
