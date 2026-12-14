@@ -8,6 +8,7 @@ import { openVotes, type Vote } from "./votes.ts";
 
 const slugs = new Set([...playable, ...externalGames].map(game => game.slug));
 const feedbackLimit = 500;
+const authorNameLimit = 100;
 const maxBodyBytes = 16 * 1024;
 
 export interface VoteServerOptions {
@@ -50,7 +51,7 @@ function parseVote(body: string): Vote | undefined {
   // Match SQLite's UTF-8 representation before comparing a retry to the saved note.
   return {
     voterId, vote,
-    authorName: authorName === undefined ? undefined : toUSVString(authorName),
+    authorName: authorName === undefined ? undefined : [...toUSVString(authorName)].slice(0, authorNameLimit).join(""),
     feedback: feedback === undefined ? undefined : [...toUSVString(feedback)].slice(0, feedbackLimit).join(""),
   };
 }

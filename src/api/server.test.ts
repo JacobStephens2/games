@@ -171,7 +171,7 @@ test("Feedback keeps at most 500 Unicode characters, including a final emoji", a
   expect(notes[0].feedback).toBe(limit);
 });
 
-test("retries and flips preserve the note and submission time, edits replace it and clearing withdraws it", async () => {
+test("retries, flips and a cleared Vote preserve the note and submission time, and only an empty note withdraws it", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime("2026-01-01T10:00:00Z");
   const api = await start({ feedbackToken: "owner" });
@@ -188,8 +188,21 @@ test("retries and flips preserve the note and submission time, edits replace it 
   expect(await ownerNotes(api)).toEqual([
     { slug: "clave", vote: 1, feedback: "Good", authorName: null, timestamp: "2026-01-01T10:05:00.000Z" },
   ]);
+  // Un-thumbing must not throw away what the voter wrote.
   await put(api, "clave", { voterId: "lou", vote: 0 });
+  expect(await ownerNotes(api)).toEqual([
+    { slug: "clave", vote: 0, feedback: "Good", authorName: null, timestamp: "2026-01-01T10:05:00.000Z" },
+  ]);
+  expect((await summaries(api, "lou")).clave).toEqual({ up: 0, down: 0, net: 0, vote: 0, hasFeedback: true });
+  await put(api, "clave", { voterId: "lou", vote: 0, feedback: "" });
   expect(await ownerNotes(api)).toEqual([]);
+  expect((await summaries(api, "lou")).clave).toEqual({ up: 0, down: 0, net: 0, vote: 0, hasFeedback: false });
+});
+
+test("an author name keeps at most 100 Unicode characters", async () => {
+  const api = await start({ feedbackToken: "owner" });
+  await put(api, "clave", { voterId: "kit", vote: 1, feedback: "Fun", authorName: "k".repeat(99) + "🎮" + "extra" });
+  expect((await ownerNotes(api))[0].authorName).toBe("k".repeat(99) + "🎮");
 });
 
 test("the per-IP limit slides over the last minute across voters and games", async () => {
@@ -268,11 +281,13 @@ test.each(["feedback", "authorName"])("retrying a split emoji in %s keeps the Fe
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime("2026-01-01T10:00:00Z");
   const api = await start({ feedbackToken: "owner" });
-  const splitEmoji = ("a".repeat(499) + "🎮").slice(0, 500);
+  // Cut each field mid-emoji at its own limit: 500 for Feedback, 100 for a name.
+  const limit = field === "feedback" ? 500 : 100;
+  const splitEmoji = ("a".repeat(limit - 1) + "🎮").slice(0, limit);
   const body = { voterId: "lou", vote: 1, feedback: "Great!", [field]: splitEmoji };
   expect((await put(api, "clave", body)).status).toBe(200);
   const before = await ownerNotes(api);
-  expect(before[0][field]).toBe("a".repeat(499) + "\uFFFD");
+  expect(before[0][field]).toBe("a".repeat(limit - 1) + "\uFFFD");
 
   vi.setSystemTime("2026-01-01T10:05:00Z");
   expect((await put(api, "clave", body)).status).toBe(200);

@@ -117,7 +117,7 @@ Send a JSON body to set the desired Vote. Use a random per-browser `voterId` of 
 { "voterId": "example-player", "vote": 1, "feedback": "Great final round", "authorName": "Sam" }
 ```
 
-Use `1` or `-1` to cast or flip a Vote. Retrying the same body has no effect. Omit `feedback` and `authorName` to keep them on a flip. Feedback is limited to the first 500 Unicode code points. An empty name removes the name, and an empty note removes both fields. Send `vote: 0` to clear the Vote and its Feedback. Only the owner export returns notes and names.
+Use `1` or `-1` to cast or flip a Vote. Retrying the same body has no effect. Omit `feedback` and `authorName` to keep them on a flip. Feedback is limited to the first 500 Unicode code points. An empty name removes the name, and an empty note removes both fields. Send `vote: 0` to clear the Vote. Its Feedback stays until an empty `feedback` removes it, so un-thumbing never loses a note. Names are limited to 100 Unicode code points. Only the owner export returns notes and names.
 
 ## Tests
 

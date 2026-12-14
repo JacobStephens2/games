@@ -13,7 +13,7 @@ export function openVotes(databasePath: string) {
     CREATE TABLE IF NOT EXISTS votes (
       slug TEXT NOT NULL,
       voter_id TEXT NOT NULL,
-      vote INTEGER NOT NULL CHECK (vote IN (-1, 1)),
+      vote INTEGER NOT NULL CHECK (vote IN (-1, 0, 1)),
       feedback_text TEXT,
       author_name TEXT,
       feedback_at TEXT,
@@ -50,12 +50,13 @@ export function openVotes(databasePath: string) {
 
   return {
     cast(slug: string, { voterId, vote, feedback, authorName }: Vote) {
-      if (vote === 0) {
+      const prior = previous.get(slug, voterId);
+      const text = (feedback?.trim() ?? prior?.feedback_text) || null;
+      // Clearing a Vote keeps its note: the row stays at 0 until the note is removed too.
+      if (vote === 0 && !text) {
         clear.run(slug, voterId);
         return;
       }
-      const prior = previous.get(slug, voterId);
-      const text = (feedback?.trim() ?? prior?.feedback_text) || null;
       const name = text ? (authorName?.trim() ?? prior?.author_name) || null : null;
       const edited = text !== prior?.feedback_text || name !== prior?.author_name;
       if (!edited && prior?.vote === vote) return;
