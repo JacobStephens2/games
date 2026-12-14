@@ -1,17 +1,6 @@
-import { preview } from "vite";
 import { expect, test } from "./browser.js";
 
-let server;
-let origin;
-
-test.beforeAll(async () => {
-  server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
-  origin = server.resolvedUrls.local[0];
-});
-
-test.afterAll(async () => server?.close());
-
-test("Crown & Frontier desktop smoke: marquee box-select, suppressed right-click move, Q/W/E queueing, control groups, and attack-move", async ({ page, hasTouch }) => {
+test("Crown & Frontier desktop smoke: marquee box-select, suppressed right-click move, Q/W/E queueing, control groups, and attack-move", async ({ page, hasTouch, origin }) => {
   test.skip(hasTouch, "Crown & Frontier targets Laptop + Mouse desktop");
 
   await page.goto(`${origin}crown-and-frontier/?seed=frontier-alpha`);
@@ -115,7 +104,7 @@ test("Crown & Frontier desktop smoke: marquee box-select, suppressed right-click
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
-test("explicit Move mode (M) on a resource node moves selected Villagers instead of gathering", async ({ page, hasTouch }) => {
+test("explicit Move mode (M) on a resource node moves selected Villagers instead of gathering", async ({ page, hasTouch, origin }) => {
   test.skip(hasTouch, "Crown & Frontier targets Laptop + Mouse desktop");
   await page.goto(`${origin}crown-and-frontier/?seed=frontier-alpha`);
   const canvas = page.getByRole("img", { name: "Crown & Frontier battlefield" });
@@ -142,7 +131,7 @@ test("explicit Move mode (M) on a resource node moves selected Villagers instead
   await expect(page.getByRole("status", { name: "Order status" })).toHaveText(/^Move ordered for /);
 });
 
-test("mixed selection right-clicking a node also moves its combat units", async ({ page, hasTouch }) => {
+test("mixed selection right-clicking a node also moves its combat units", async ({ page, hasTouch, origin }) => {
   test.skip(hasTouch, "Crown & Frontier targets Laptop + Mouse desktop");
   await page.goto(`${origin}crown-and-frontier/?seed=frontier-alpha`);
   const canvas = page.getByRole("img", { name: "Crown & Frontier battlefield" });

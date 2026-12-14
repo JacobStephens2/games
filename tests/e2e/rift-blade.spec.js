@@ -1,16 +1,9 @@
-import { preview } from "vite";
 import { expect, expectFreshSeed, test } from "./browser.js";
 
-let server;
-test.beforeAll(async () => {
-  server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
-});
-test.afterAll(async () => server?.close());
-
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, origin }) => {
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
-  await page.goto(server.resolvedUrls.local[0] + "rift-blade/?seed=starfall");
+  await page.goto(origin + "rift-blade/?seed=starfall");
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("starfall");
 });
 

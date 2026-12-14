@@ -21,10 +21,8 @@ const deepVein = { title: "Deep Vein", slug: "deep-vein", profile: "Laptop + Mou
 const beltline = { title: "Beltline", slug: "beltline", profile: "Laptop + Mouse" };
 const riftBlade = { title: "Rift Blade", slug: "rift-blade", profile: "Either" };
 const liveSlices = [
-  { title: "Crown & Frontier", slug: "crown-and-frontier", profile: "Laptop + Mouse" },
-];
-const upcoming = [
   { title: "Breach Line", slug: "breach-line", profile: "Either" },
+  { title: "Crown & Frontier", slug: "crown-and-frontier", profile: "Laptop + Mouse" },
 ];
 
 test("dev and preview redirect Round 1 links without a trailing slash and preserve the Seed", async ({ request }) => {
@@ -51,7 +49,7 @@ test("the built Catalog lists all nine games with Input Profiles and hooks", asy
   expect(await page.evaluate(() => navigator.maxTouchPoints > 0)).toBe(hasTouch);
 
   await expect(page.getByRole("link")).toHaveCount(9);
-  for (const { title, profile } of [...roundOne, riftBlade, ...liveSlices, deepVein, beltline, ...upcoming]) {
+  for (const { title, profile } of [...roundOne, riftBlade, ...liveSlices, deepVein, beltline]) {
     const game = page.getByRole("link", { name: title, exact: true });
     await expect(game.getByText(profile, { exact: true })).toBeVisible();
     await expect(game).toHaveAccessibleDescription(/^.+\. (Laptop \+ Mouse|Phone|Either)$/);
@@ -260,19 +258,15 @@ test("live Genre Slices boot from Play now and return to the Catalog", async ({ 
   for (const game of liveSlices) {
     await openGame(page, "Play now", game, hasTouch);
     await expect(page.locator("canvas")).toBeVisible();
-    await activate(page.getByRole("link", { name: "Back to Catalog" }));
+    await activate(page.getByRole("group", { name: "Run controls" }).getByRole("link", { name: "Back to Catalog" }));
     await expect(page).toHaveURL(origin);
   }
 });
 
-test("each upcoming Genre Slice has a working coming-soon page", async ({ page, hasTouch }) => {
+test("the Catalog hides Coming soon once every Genre Slice is live", async ({ page }) => {
   await page.goto(origin);
-  for (const game of upcoming) {
-    await openGame(page, "Coming soon", game, hasTouch);
-    await expect(page.getByText("Coming soon", { exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "Back to Catalog" }).click();
-    await expect(page).toHaveURL(origin);
-  }
+  await expect(page.getByRole("heading", { name: "Coming soon" })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Play now" })).toBeVisible();
 });
 
 test("the Rift Blade HUD shows the Seed, remembers mute and returns to the Catalog", async ({ page, activate }) => {

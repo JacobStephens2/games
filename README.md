@@ -35,6 +35,12 @@ hud.mountReplayControls(result);
 
 Call `result.showModal()` at the end of a Run. The dialog and the HUD share the same Seed. For a page without a result dialog, use `mountHud(document.body, startRun)` alone.
 
+### Breach Line
+
+`src/breach-line/encounter.ts` is the whole simulation: `createEncounter(seed)` deals a board, and `moveUnit`, `useAbility`, `undoMove` and `endTurn` each return a new Encounter with the `events` that command caused. Nothing rolls dice after the deal, so a preview is the command itself run on the current Encounter and drawn without being kept. `forecastIntents(encounter)` runs the swarm's Intents in End Turn order for the Intent arrows, so the board shows exactly what End Turn will do. `describe.ts` turns events and tiles into the status line. Terms are in `src/breach-line/GLOSSARY.md`.
+
+Breach Line is turn-based, so its simulation steps once per command instead of on the fixed `1/60` timestep ADR 0002 describes. Spec #36 asks for that: "Pure fixed-state turn engine decoupled from Canvas rendering". The ADR's other two rules hold: the simulation is pure and apart from the renderer, and all chance comes from the Seed.
+
 ## Round 1
 
 Vite serves the four games and `shared/` directly from `prototypes/` in development and copies those directories verbatim into `dist/` on build. To run the original zero-build site independently, run `node tests/e2e/serve-prototypes.js` and open `http://127.0.0.1:8000/`.
