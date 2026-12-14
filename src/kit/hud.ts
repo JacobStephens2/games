@@ -10,17 +10,17 @@ export function mountHud(container: HTMLElement, startRun: (seed: string) => voi
   hud.innerHTML = `
     <a href="/" aria-label="Back to Catalog">← <span>Catalog</span></a>
     <label>Seed <output></output></label>`;
-  const seed = hud.querySelector("output")!;
-  seed.value = getSeed();
+  const seedOutput = hud.querySelector("output")!;
+  seedOutput.value = getSeed();
   container.append(hud);
   const audio = mountAudio(hud);
 
-  function restart(value: string) {
+  function restart(seed: string) {
     const url = new URL(location.href);
-    url.searchParams.set("seed", value);
+    url.searchParams.set("seed", seed);
     history.replaceState(history.state, "", url);
-    seed.value = value;
-    startRun(value);
+    seedOutput.value = seed;
+    startRun(seed);
   }
 
   function mountReplayControls(target: HTMLElement) {
@@ -29,12 +29,12 @@ export function mountHud(container: HTMLElement, startRun: (seed: string) => voi
     actions.innerHTML = `
       <button type="button" class="replay">Replay</button>
       <button type="button" class="new-seed">New Seed</button>`;
-    actions.querySelector(".replay")!.addEventListener("click", () => restart(seed.value));
+    actions.querySelector(".replay")!.addEventListener("click", () => restart(seedOutput.value));
     actions.querySelector(".new-seed")!.addEventListener("click", () => restart(freshSeed()));
     target.append(actions);
   }
 
   mountReplayControls(hud);
-  startRun(seed.value);
+  startRun(seedOutput.value);
   return { ...audio, mountReplayControls };
 }
