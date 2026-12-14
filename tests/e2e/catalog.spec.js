@@ -13,7 +13,7 @@ test.afterAll(async () => server?.close());
 
 const roundOne = [
   { title: "Sunset Claim", slug: "sunset-claim", profile: "Either" },
-  { title: "Supply Line", slug: "supply-line", profile: "Phone" },
+  { title: "Supply Line", slug: "supply-line", profile: "Either" },
   { title: "Ice Cut", slug: "ice-cut", profile: "Phone" },
   { title: "Order Ledger", slug: "order-ledger", profile: "Either" },
 ];

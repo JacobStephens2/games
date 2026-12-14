@@ -86,7 +86,13 @@ Sunset Claim uses 2D Canvas at `/sunset-claim/?seed=ember` (`Either`). Keep the 
 
 `describe.ts` turns events and tiles into the field report, the cursor line, the forecast, the result's scorecard (`scorecardRows`) and the Share Card's metric lines (`shareMetrics`, built from the same rows). `cues.ts` picks the one cue a command or a Night tick sounds through `hud.playNotes` and `hud.playPluck`. `layout.ts` sizes the board, 7 tiles and a strip of shore with tiles never under 44px on a phone 320px wide or more, and maps points to tiles. `render.ts` draws the island at a moment in time, with the terrain and structure art in `art.ts`: pass it `null` for the time and it draws every animation at rest, which is what `prefers-reduced-motion` gets. Terms are in `src/sunset-claim/GLOSSARY.md`.
 
-Sunset Claim steps its simulation once per Daylight command, as ADR 0002 allows for a turn-based slice, and once per Night tick. A Night tick is not a player command, and ADR 0002 does not name that case: `main.ts` paces it on the Slice Kit's `createStepper`, one `tickNight` every 37 fixed `1/60` steps, so the Night still runs on the clamped fixed timestep and a hidden tab pauses the raid. The count to 37 lives in `main.ts`, not in the simulation. It is the first Round 1 game to graduate (ADR 0003). The original stays in `prototypes/sunset-claim/` for the zero-build server until #102 retires the harness.
+Sunset Claim steps its simulation once per Daylight command, as ADR 0002 allows for a turn-based slice, and once per Night tick. A Night tick is not a player command, and ADR 0002 does not name that case: `main.ts` paces it on the Slice Kit's `createStepper`, one `tickNight` every 37 fixed `1/60` steps, so the Night still runs on the clamped fixed timestep and a hidden tab pauses the raid. The count to 37 lives in `main.ts`, not in the simulation. It graduates from Round 1 under ADR 0003. The original stays in `prototypes/sunset-claim/` for the zero-build server until #102 retires the harness.
+
+### Supply Line
+
+Supply Line uses a vertical 60Hz HiDPI 2D Canvas lane at `/supply-line/?seed=advance` (`Either`). Tap the four portrait order buttons or press `1–4` on a laptop to order **Mill** (`1`), **Skirmisher** (`2`), **Vanguard** (`3`), or **Fortify** (`4`). Contest three **Milepost Flags** to grow **Supply** income, counter the seeded **Rush**, **Boom**, or **Turtle** commander, and destroy the Enemy **Keep** before your **Base** falls.
+
+The pure fixed-timestep (`1/60`) simulation lives in `src/supply-line/simulation.ts`, paired with `renderer.ts`, `effects.ts`, `input.ts`, `audio.ts`, and `main.ts`. Terms are in `src/supply-line/GLOSSARY.md`.
 
 ## Round 1
 
@@ -99,6 +105,29 @@ To graduate a game, add `src/<slug>/index.html` and its TypeScript entry, keep t
 - Load `/shared/index.css` for the mobile viewport and canvas touch rules.
 - Call `mountAudio(container)` from `/shared/audio.js` once per game page to add the mute toggle to a toolbar or other container. Omit `container` to pin the toggle to the bottom-right of the page. It returns `playTone(frequency, seconds)`, `playNotes([{ frequency, seconds }])`, and `playPluck(frequency, seconds)` for a short triangle-wave pluck. Use frequencies in hertz and positive durations in seconds. Each helper returns a promise for whether playback was scheduled.
 - Build a result with `formatWhatsAppResult({ title, seed, scores, url })` from `/shared/share.js`, giving it an absolute game URL and an array of score lines. For direct WhatsApp sharing, use the result as the `text` query parameter of a `https://wa.me/` link. For a clipboard action, call `copyWhatsAppResult(result, { status, fallback })` in a click handler with a visible `role="status"` region and an initially hidden, labeled `textarea` for manual copying. Pass an optional `AbortSignal` as `signal` to suppress status and fallback updates when a share attempt is abandoned. An in-flight clipboard write can still complete.
+
+## Vote and private Feedback API
+
+Run `npm run api` with Node.js 22.12+ to listen on `127.0.0.1:8787`. The service uses Node's built-in SQLite and reads the playable and External Game slugs from `src/games.ts`. It runs separately from Vite and the static deploy.
+
+- `PORT` changes the listening port. `VOTES_DB_PATH` sets the SQLite file, which defaults to `~/.fun-game-votes.sqlite`. Use a persistent, writable directory outside the web root.
+- Set `FEEDBACK_TOKEN` in the service environment to enable owner export. Without it, the export stays closed and voting still works.
+- By default the service limits each socket address to 30 PUT attempts in a rolling 60 seconds. A blocked request returns `429` and `Retry-After` in seconds. Set `TRUST_PROXY=1` only behind a local Apache proxy that appends the client IP to `X-Forwarded-For`. The service then uses the last address from that header.
+
+| Request | JSON response |
+| --- | --- |
+| `GET /api/health` | `{"ok":true}` |
+| `GET /api/votes` | An object keyed by all 15 slugs. Each entry has `up`, `down` and `net`. Send `X-Voter-Id` or `?voterId=…` to include `vote` (zero if absent) and `hasFeedback` for that player. |
+| `PUT /api/votes/:slug` | The updated entry for that game, including the caller's state. Unknown games return `404`, invalid Votes return `400` and request bodies over 16 KiB return `413`. |
+| `GET /api/feedback` | With `Authorization: Bearer <FEEDBACK_TOKEN>`, an array of notes ordered by most recent edit, each with `slug`, `vote`, `feedback`, `authorName` (nullable) and an ISO `timestamp`. Missing authorization returns `401` and an invalid token returns `403`. |
+
+Send a JSON body to set the desired Vote. Use a random per-browser `voterId` of 1–128 ASCII letters, digits, dots, underscores or hyphens.
+
+```json
+{ "voterId": "example-player", "vote": 1, "feedback": "Great final round", "authorName": "Sam" }
+```
+
+Use `1` or `-1` to cast or flip a Vote. Retrying the same body has no effect. Omit `feedback` and `authorName` to keep them on a flip. Feedback is limited to the first 500 Unicode code points. An empty name removes the name, and an empty note removes both fields. Send `vote: 0` to clear the Vote. Its Feedback stays until an empty `feedback` removes it, so un-thumbing never loses a note. Names are limited to 100 Unicode code points. Only the owner export returns notes and names.
 
 ## Tests
 
