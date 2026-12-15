@@ -1,23 +1,47 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { extname, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { externalGames, playable } from "../src/games.ts";
 import { generatedAssets, manifestPath, releaseAssets, releasePages } from "./bundle-files.js";
 
 const [origin = "https://games.stephens.page/", dist = fileURLToPath(new URL("../dist/", import.meta.url))] = process.argv.slice(2);
+const retryableStatuses = new Set([408, 429, 500, 502, 503, 504]);
+const browserContentTypes = {
+  ".html": ["text/html"],
+  ".css": ["text/css"],
+  ".js": ["text/javascript", "application/javascript"],
+};
 
-async function expectStatus(path, status) {
-  const response = await fetch(new URL(path, origin), { redirect: "manual", signal: AbortSignal.timeout(10_000) });
-  if (response.status !== status) {
+async function expectStatus(path, expectedStatus) {
+  const url = new URL(path, origin);
+  for (let retries = 5; ; retries--) {
+    let response;
+    try {
+      response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
+    } catch (error) {
+      if (retries === 0) throw new Error(`${path}: ${error.message}`, { cause: error });
+      await delay(2_000);
+      continue;
+    }
+    if (response.status === expectedStatus) return response;
     await response.body?.cancel();
-    throw new Error(`${path} returned HTTP ${response.status}, expected ${status}`);
+    if (retries === 0 || !retryableStatuses.has(response.status)) {
+      throw new Error(`${path} returned HTTP ${response.status}, expected ${expectedStatus}`);
+    }
+    await delay(2_000);
   }
-  return response;
 }
 
 async function verifyFile(file, path = `/${file}`) {
   const local = await readFile(join(dist, file));
   const response = await expectStatus(path, 200);
+  const expectedTypes = browserContentTypes[extname(file)];
+  const contentType = response.headers.get("Content-Type")?.split(";", 1)[0].trim().toLowerCase();
+  if (expectedTypes && !expectedTypes.includes(contentType)) {
+    await response.body?.cancel();
+    throw new Error(`${path} has Content-Type ${contentType ?? "missing"}, expected ${expectedTypes.join(" or ")}`);
+  }
   const published = Buffer.from(await response.arrayBuffer());
   if (!published.equals(local)) throw new Error(`${path} does not match ${file} in the built bundle`);
 }
@@ -38,16 +62,22 @@ try {
   const health = await (await expectStatus("/api/health", 200)).json();
   if (health?.ok !== true) throw new Error("/api/health did not report a healthy Vote API");
   const tallies = await (await expectStatus("/api/votes", 200)).json();
-  for (const { slug } of [...playable, ...externalGames]) {
-    const { up, down, launches, net } = tallies?.[slug] ?? {};
+  const games = [...playable, ...externalGames];
+  for (const { slug } of games) {
+    const tally = tallies?.[slug] ?? {};
+    const { up, down, launches, net } = tally;
     const validCounts = [up, down, launches].every(count => Number.isSafeInteger(count) && count >= 0);
     if (!validCounts || net !== up - down) {
       throw new Error(`/api/votes has no valid tally for ${slug}`);
     }
+    if (Object.keys(tally).length !== 4) {
+      throw new Error(`/api/votes has unexpected tally fields for ${slug}`);
+    }
   }
+  if (Object.keys(tallies).length !== games.length) throw new Error("/api/votes has unexpected public entries");
   const feedback = await expectStatus("/api/feedback", 401);
   await feedback.body?.cancel();
-  console.log("Verified the live Vote API, all Catalog tallies and the owner-only Feedback boundary");
+  console.log("Verified live Vote API health, anonymous Catalog tallies and unauthenticated Feedback rejection");
 } catch (error) {
   console.error(`Release verification failed: ${error.message}`);
   process.exitCode = 1;

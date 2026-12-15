@@ -125,11 +125,11 @@ body {
 }
 
 /*
- * The Slice Kit sizes its own Run controls. Every other control on the ledger is a parchment
- * button. :where() keeps this rule as weak as a plain `.ledger button`, so terrain and
+ * The Slice Kit sizes its own Run and Vote controls. Every other control on the ledger is a
+ * parchment button. :where() keeps this rule as weak as a plain `.ledger button`, so terrain and
  * primary colors still override it.
  */
-.ledger button:where(:not(.run-hud button, .run-actions button)),
+.ledger button:where(:not(.run-hud button, .run-actions button, .vote button)),
 #result-share a {
   box-sizing: border-box;
   min-width: 44px;
@@ -500,6 +500,16 @@ body {
 #result-share textarea {
   box-sizing: border-box;
   width: 100%;
+}
+
+#result-vote .vote {
+  --vote-align: start;
+  --vote-up: #38603b;
+  --vote-down: #a03f31;
+}
+
+#result-vote .thumb[aria-pressed="true"] {
+  border-color: var(--vote-edge);
 }
 
 #result-actions {

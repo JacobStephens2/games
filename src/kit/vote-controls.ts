@@ -26,10 +26,10 @@ export function mountVote(
     <span role="status"></span>
     <form id="${formId}" hidden>
       <label>Feedback for the owner
-        <textarea name="feedback" rows="3" maxlength="500" required></textarea>
+        <textarea name="feedback" rows="3" required></textarea>
       </label>
       <label>Name (optional)
-        <input name="authorName" maxlength="100" autocomplete="nickname">
+        <input name="authorName" autocomplete="nickname">
       </label>
       <small>Only the owner reads Feedback. It never shows on this site.</small>
       <button type="submit">Send Feedback</button>
@@ -42,6 +42,18 @@ export function mountVote(
   const name = form.querySelector("input")!;
   const send = form.querySelector("button")!;
   const status = group.querySelector<HTMLElement>("[role=status]")!;
+
+  // Match the Vote API's Unicode code point limits and let IME composition finish first.
+  for (const [field, limit] of [[text, 500], [name, 100]] as const) {
+    const truncate = () => {
+      const characters = Array.from(field.value);
+      if (characters.length > limit) field.value = characters.slice(0, limit).join("");
+    };
+    field.addEventListener("input", event => {
+      if (!(event instanceof InputEvent) || !event.isComposing) truncate();
+    });
+    field.addEventListener("compositionend", truncate);
+  }
 
   function render() {
     const tally = votes.tally(slug);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -12,7 +12,7 @@ import { externalGames, playable, previewPath } from "../src/games.ts";
 import { stems } from "../src/sunset-claim/stems.ts";
 
 const pages = ["index.html", ...playable.map(({ slug }) => `${slug}/index.html`)];
-const assets = ["api/votes", "audio/sunset-claim/day-calm.mp3", "audio/sunset-claim/night-raid.mp3"];
+const assets = ["api/votes", ...Object.values(stems).map(url => url.slice(1))];
 
 // A throwaway repo holding the deploy scripts, a dist/ with the given files, and an
 // rsync stub that prints its arguments, so no test touches the real bundle or the network.
@@ -137,11 +137,22 @@ test("release verification checks the deployed bundle and the live Vote API", as
   const tallies = Object.fromEntries([...playable, ...externalGames].map(({ slug }) => [slug, { up: 0, down: 0, net: 0, launches: 0 }]));
   let staleIceCut = false;
   let missingEntry = false;
+  let wrongScriptType = false;
+  let transientCatalogFailure = false;
   let staticFallback = false;
   let feedbackStatus = 401;
   const server = createServer((request, response) => {
-    if (request.url === "/ice-cut/" && staleIceCut) return response.end("Stale Ice Cut");
+    if (request.url === "/" && transientCatalogFailure) {
+      transientCatalogFailure = false;
+      return response.writeHead(503).end();
+    }
+    if (request.url === "/ice-cut/" && staleIceCut) {
+      return response.writeHead(200, { "Content-Type": "text/html" }).end("Stale Ice Cut");
+    }
     if (request.url === "/assets/entry.js" && missingEntry) return response.writeHead(404).end();
+    if (request.url === "/assets/entry.js" && wrongScriptType) {
+      return response.writeHead(200, { "Content-Type": "text/plain" }).end(readFileSync(join(dist, "assets/entry.js")));
+    }
     if (request.url === "/api/health") return response.end('{"ok":true}');
     if (request.url === "/api/votes" && !staticFallback) return response.end(JSON.stringify(tallies));
     if (request.url === "/api/feedback") return response.writeHead(feedbackStatus).end();
@@ -154,6 +165,13 @@ test("release verification checks the deployed bundle and the live Vote API", as
   const verify = () => promisify(execFile)(process.execPath, ["--experimental-strip-types", script, origin, dist]);
 
   await verify();
+  transientCatalogFailure = true;
+  await verify();
+
+  wrongScriptType = true;
+  await assert.rejects(verify(), /\/assets\/entry\.js has Content-Type text\/plain/);
+  wrongScriptType = false;
+
   staleIceCut = true;
   await assert.rejects(verify(), /\/ice-cut\/ does not match/);
   staleIceCut = false;
@@ -176,6 +194,8 @@ test("release verification checks the deployed bundle and the live Vote API", as
     tallies["sunset-claim"] = malformed;
     await assert.rejects(verify(), /\/api\/votes has no valid tally for sunset-claim/);
   }
+  tallies["sunset-claim"] = { ...tally, feedback: "Private fixture note", authorName: "Sam" };
+  await assert.rejects(verify(), /\/api\/votes has unexpected tally fields for sunset-claim/);
   tallies["sunset-claim"] = tally;
   feedbackStatus = 200;
   await assert.rejects(verify(), /\/api\/feedback returned HTTP 200.*401/);
