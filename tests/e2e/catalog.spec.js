@@ -20,11 +20,9 @@ const roundOne = [
 const deepVein = { title: "Deep Vein", slug: "deep-vein", profile: "Laptop + Mouse" };
 const beltline = { title: "Beltline", slug: "beltline", profile: "Laptop + Mouse" };
 const riftBlade = { title: "Rift Blade", slug: "rift-blade", profile: "Either" };
-const liveSlices = [
-  { title: "Breach Line", slug: "breach-line", profile: "Either" },
-  { title: "Crown & Frontier", slug: "crown-and-frontier", profile: "Laptop + Mouse" },
-];
-const allGames = [...roundOne, riftBlade, ...liveSlices, deepVein, beltline];
+const breachLine = { title: "Breach Line", slug: "breach-line", profile: "Either" };
+const crownAndFrontier = { title: "Crown & Frontier", slug: "crown-and-frontier", profile: "Laptop + Mouse" };
+const allGames = [...roundOne, riftBlade, breachLine, crownAndFrontier, deepVein, beltline];
 
 test("dev and preview redirect Round 1 links without a trailing slash and preserve the Seed", async ({ request }) => {
   const dev = await createServer({ server: { host: "127.0.0.1", port: 0, hmr: false } });
@@ -202,15 +200,23 @@ async function openGame(page, section, { title, slug }, hasTouch) {
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
 }
 
-test("all four Round 1 links boot the game and return to the Catalog", async ({ page, hasTouch }) => {
-  await page.goto(origin);
-  for (const game of roundOne) {
+for (const game of [...roundOne, riftBlade, breachLine, crownAndFrontier]) {
+  test(`${game.title} opens from Play now and returns to the Catalog`, async ({ page, hasTouch, activate }) => {
+    await page.goto(origin);
     await openGame(page, "Play now", game, hasTouch);
-    await expect(page.getByRole("button", { name: "Mute", exact: true })).toBeVisible();
-    await page.getByRole("link", { name: /^(All prototypes|Back to Catalog)$/ }).click();
+    const hud = page.getByRole("group", { name: "Run controls" });
+    if (hasTouch && game.profile === "Laptop + Mouse") {
+      await expect(page.getByText(/requires a laptop and mouse/i)).toBeVisible();
+      await expect(page.locator("canvas")).toBeHidden();
+      await activate(page.getByRole("link", { name: "Back to Catalog", exact: true }));
+    } else {
+      await expect(hud.getByRole("status", { name: "Seed" })).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
+      await expect(hud.getByRole("button", { name: "Mute", exact: true })).toBeVisible();
+      await activate(hud.getByRole("link", { name: "Back to Catalog", exact: true }));
+    }
     await expect(page).toHaveURL(origin);
-  }
-});
+  });
+}
 
 test("Deep Vein launches from Play now and offers a one-tap return on touch devices", async ({ page, hasTouch, activate }) => {
   await page.goto(origin);
@@ -426,28 +432,6 @@ test("Beltline opens from the Catalog and its HUD returns there", async ({ page,
   }
   await activate(page.getByRole("group", { name: "Run controls" }).getByRole("link", { name: "Back to Catalog" }));
   await expect(page).toHaveURL(origin);
-});
-
-test("Rift Blade launches from Play now", async ({ page, hasTouch }) => {
-  await page.goto(origin);
-  await openGame(page, "Play now", riftBlade, hasTouch);
-  await expect(page.getByRole("img", { name: "Rift Blade arena" })).toBeVisible();
-});
-
-test("live Genre Slices boot from Play now and return to the Catalog", async ({ page, hasTouch, activate }) => {
-  await page.goto(origin);
-  for (const game of liveSlices) {
-    await openGame(page, "Play now", game, hasTouch);
-    if (hasTouch && game.profile === "Laptop + Mouse") {
-      await expect(page.getByText(/requires a laptop and mouse/i)).toBeVisible();
-      await expect(page.locator("canvas")).toBeHidden();
-      await activate(page.getByRole("link", { name: "Back to Catalog" }));
-    } else {
-      await expect(page.locator("canvas")).toBeVisible();
-      await activate(page.getByRole("group", { name: "Run controls" }).getByRole("link", { name: "Back to Catalog" }));
-    }
-    await expect(page).toHaveURL(origin);
-  }
 });
 
 test("the Catalog hides Coming soon once every Genre Slice is live", async ({ page }) => {

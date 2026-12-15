@@ -91,7 +91,7 @@ Sunset Claim uses 2D Canvas at `/sunset-claim/?seed=ember` (`Either`). Keep the 
 
 `describe.ts` turns events and tiles into the field report, the cursor line, the forecast, the result's scorecard (`scorecardRows`) and the Share Card's metric lines (`shareMetrics`, built from the same rows). `cues.ts` picks the one cue a command or a Night tick sounds through `hud.playNotes` and `hud.playPluck`. `layout.ts` sizes the board, 7 tiles and a strip of shore with tiles never under 44px on a phone 320px wide or more, and maps points to tiles. `render.ts` draws the island at a moment in time, with the terrain and structure art in `art.ts`: pass it `null` for the time and it draws every animation at rest, which is what `prefers-reduced-motion` gets. Terms are in `src/sunset-claim/GLOSSARY.md`.
 
-Sunset Claim steps its simulation once per Daylight command, as ADR 0002 allows for a turn-based slice. Nightfall runs on ADR 0002's fixed timestep: `main.ts` feeds the Slice Kit's `createStepper` into `step(island)`, and the simulation counts its own beat, resolving one Night tick on every 37th fixed `1/60` step (`beatSteps` in `rules.ts`). A hidden tab pauses the raid. It graduates from Round 1 under ADR 0003. The original stays in `prototypes/sunset-claim/` for the zero-build server until #102 retires the harness.
+Sunset Claim steps its simulation once per Daylight command, as ADR 0002 allows for a turn-based slice. Nightfall runs on ADR 0002's fixed timestep: `main.ts` feeds the Slice Kit's `createStepper` into `step(island)`, and the simulation counts its own beat, resolving one Night tick on every 37th fixed `1/60` step (`beatSteps` in `rules.ts`). A hidden tab pauses the raid.
 
 ### Supply Line
 
@@ -101,7 +101,7 @@ The pure fixed-timestep (`1/60`) simulation lives in `src/supply-line/simulation
 
 ### Ice Cut
 
-Ice Cut supports touch and mouse at `/ice-cut/?seed=first+snow`. Drag from snow to snow to cut off a Chunk. Trap Golden Fish for points and keep the Crack away from patrolling Pike and dashing Muskie. Clear 80% of each of three Ponds, choosing a Pond Perk between them. The [Ice Cut glossary](src/ice-cut/GLOSSARY.md) covers scoring and how Perks stack.
+Ice Cut supports touch and mouse at `/ice-cut/?seed=first+snow` (`Either`). Drag from snow to snow to cut off a Chunk. Trap Golden Fish for points and keep the Crack away from patrolling Pike and dashing Muskie. Clear 80% of each of three Ponds, choosing a Pond Perk between them. The [Ice Cut glossary](src/ice-cut/GLOSSARY.md) covers scoring and how Perks stack.
 
 `src/ice-cut/clock.ts` feeds timestamped pointer samples into the Slice Kit stepper. `simulation.ts` resolves each tick with polygon operations in `geometry.ts` and predator sweeps in `patrol.ts`. The renderer and pointer controls share a square coordinate system.
 
@@ -115,15 +115,7 @@ On a laptop, `1–3` pick a Holding from the Draft Hand, `R` redraws, `H` harves
 
 ## Round 1
 
-To graduate a game, add `src/<slug>/index.html` and its TypeScript entry, keep the existing `playable` entry and restart Vite. That page takes over the same URL in development and production, even if the original directory still exists. Links without a trailing slash keep their Seed. Vite serves and copies only the remaining games from `prototypes/`, including `shared/` until the last graduation. To run the original zero-build site independently, run `node tests/e2e/serve-prototypes.js` and open `http://127.0.0.1:8000/`.
-
-### Shared harness
-
-- Import `getSeed()` and `createRandom(seed)` from `/shared/seed.js` to start a reproducible run from the URL seed or local date. The generator returns a value in `[0, 1)` when called directly. Use `random.int(min, max)` for inclusive integer bounds, `random.range(min, max)` for a half-open numeric range, and `random.shuffle(items)` for a shuffled copy. All share the same seeded stream.
-- Call `mountSeedControls(container, startRun)` from `/shared/seed-controls.js` once per game page. It calls `startRun(seed)` immediately and on each replay or new run. It creates replay and New Seed buttons by default. Pass `{ replayLabel, daily }` as the third argument to customize the generated replay button or add a generated Daily Seed button. To place the controls in your own layout, supply buttons with `data-seed-action="replay"`, `"new"`, or `"daily"`. New Seed adds a random seed to the URL, and Daily Seed removes the parameter to use the current local date.
-- Load `/shared/index.css` for the mobile viewport and canvas touch rules.
-- Call `mountAudio(container)` from `/shared/audio.js` once per game page to add the mute toggle to a toolbar or other container. Omit `container` to pin the toggle to the bottom-right of the page. It returns `playTone(frequency, seconds)`, `playNotes([{ frequency, seconds }])`, and `playPluck(frequency, seconds)` for a short triangle-wave pluck. Use frequencies in hertz and positive durations in seconds. Each helper returns a promise for whether playback was scheduled.
-- Build a result with `formatWhatsAppResult({ title, seed, scores, url })` from `/shared/share.js`, giving it an absolute game URL and an array of score lines. For direct WhatsApp sharing, use the result as the `text` query parameter of a `https://wa.me/` link. For a clipboard action, call `copyWhatsAppResult(result, { status, fallback })` in a click handler with a visible `role="status"` region and an initially hidden, labeled `textarea` for manual copying. Pass an optional `AbortSignal` as `signal` to suppress status and fallback updates when a share attempt is abandoned. An in-flight clipboard write can still complete.
+Sunset Claim, Ice Cut, Supply Line, and Order Ledger run on the Slice Kit at their existing URLs. They have the `Either` Input Profile and return to the Catalog through the Run HUD. Round 1 links without a trailing slash keep their Seed when Vite redirects them.
 
 ## Vote and private Feedback API
 
@@ -155,13 +147,13 @@ Use `1` or `-1` to cast or flip a Vote. Retrying the same body has no effect. Om
 
 ## Tests
 
-The Game tests workflow runs these checks on pull requests to `main`.
+The Game tests workflow runs these checks on pull requests.
 
-1. `npm test` runs the Round 1 Node tests and deploy checks.
-2. `npm run build` typechecks the workspace, captures Previews and builds the site. CI checks every Round 1 page and compares the remaining copied directories with their originals.
+1. `npm test` exercises the deploy guard with a disposable bundle and an `rsync` stub.
+2. `npm run build` typechecks the workspace, captures Previews, builds the site and checks `dist/`.
 3. `npm run test:unit` runs Vitest in `src/` after the build or `npm run capture`, so it can check Preview coverage.
-4. `npm run test:e2e` exercises the built Catalog and routes at 1280×800 and 390×844 with touch on mobile. Playwright loads the Slice Kit through Vite and runs the original mobile gameplay tests against the zero-build server. `tests/e2e/votes.spec.js` drives Voting and Feedback against `mockVoteApi` in `tests/e2e/vote-api.js`, against the static preview, against `dist/` on a plain static server and with the API dropped mid-visit. `src/kit/votes.test.ts` runs the same client against the real Vote API. Beltline is `Laptop + Mouse`, so `tests/e2e/beltline.spec.js` drives its mouse and keyboard controls at 1280×800 only.
+4. `npm run test:e2e` exercises the built Catalog and all nine Genre Slices at 1280×800 and 390×844 with touch on mobile. The mobile project checks the laptop-required notices for `Laptop + Mouse` slices. Their gameplay runs on desktop. `tests/e2e/votes.spec.js` drives Voting and Feedback against `mockVoteApi` in `tests/e2e/vote-api.js`, against the static preview, against `dist/` on a plain static server and with the API dropped mid-visit. `src/kit/votes.test.ts` runs the same client against the real Vote API.
 
 ## Deploy
 
-Run `npm run deploy` to build and mirror the contents of `dist/` to `jacob@stephens.page:/var/www/fun.stephens.page/` over SSH. This requires `rsync` and SSH access to the host. On the web host itself, which has no SSH key for its own login, run `DEPLOY_TARGET=/var/www/fun.stephens.page/ npm run deploy` to sync locally. The `--delete` flag removes files from the dedicated web root when they are absent from the bundle, so the script requires all four Round 1 pages, every Play now Preview and `shared/` while any game still uses it.
+Run `npm run deploy` to build and mirror the contents of `dist/` to `jacob@stephens.page:/var/www/fun.stephens.page/` over SSH. This requires `rsync` and SSH access to the host. On the web host itself, which has no SSH key for its own login, run `DEPLOY_TARGET=/var/www/fun.stephens.page/ npm run deploy` to sync locally. Before `rsync --delete` can remove files from the web root, the deploy guard checks for the Catalog, all nine Genre Slice pages, the generated assets listed by Vite, every Play now Preview, the Sunset Claim Adaptive Stems and the static Vote fallback. Run `npm run check:bundle` to check `dist/` on its own.

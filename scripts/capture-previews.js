@@ -17,12 +17,12 @@ async function stepScene(page, milliseconds) {
   }
 }
 
-// Drive the public routes. The Round 1 controls below cover the markup on both sides of graduation.
+// Drive the built routes to capture each Genre Slice in play.
 const scenes = {
   "sunset-claim": { seed: "ember", async play(page) {
     await button(page, "End Day").click();
     await page.clock.runFor(1400);
-    await expect(page.getByText(/^Night(?:fall)? 1 (?:of|\/) 5$/)).toBeVisible();
+    await expect(page.getByText("Nightfall 1 of 5", { exact: true })).toBeVisible();
   } },
   "supply-line": { seed: "advance", async play(page) {
     await button(page, /^Mill /).click();
