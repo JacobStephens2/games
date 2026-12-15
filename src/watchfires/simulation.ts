@@ -1,6 +1,6 @@
 import { createRandom } from "../kit/seed";
 import { createRidge } from "./ridge";
-import { avenues, second, sides, type Action, type Clock, type Craft, type Night, type Player, type Side } from "./rules";
+import { avenues, crafts, second, sides, type Action, type Clock, type Craft, type Night, type Player, type Side } from "./rules";
 import { supply } from "./supply";
 
 const watchTicks = 90 * second;
@@ -78,6 +78,7 @@ export function preview(night: Night, side: Side, action: Action) {
     if (site.fire) return null;
     return { avenue: "Hearth", cost: 3 * hearth, windup: 4 * second, cooldown: 12 * second } as const;
   }
+  if (!(crafts as readonly string[]).includes(action.kind)) return null;
   if (site.craft || site.fire?.kind === "Camp") return null;
   const built = night.hexes.filter(hex => hex.craft?.kind === action.kind);
   if (built.some(hex => hex.craft?.side === side)) return null;
