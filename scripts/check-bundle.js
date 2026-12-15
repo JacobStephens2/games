@@ -1,5 +1,7 @@
-import { readFileSync, statSync } from "node:fs";
-import { generatedAssets, manifestPath, releaseAssets, releasePages } from "./bundle-files.js";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  audioBudgetBytes, audioExtensions, generatedAssets, manifestPath, releaseAssets, releasePages,
+} from "./bundle-files.js";
 
 const dist = new URL("../dist/", import.meta.url);
 const site = new URL("https://bundle.invalid/");
@@ -46,4 +48,19 @@ if (requireFile(manifestPath)) {
     process.exitCode = 1;
   }
   for (const path of generatedAssets(manifest)) requireFile(path);
+}
+
+// Each Genre Slice's audio folder, including any subfolders, must fit the ADR 0005 budget.
+const audioRoot = new URL("audio/", dist);
+const audioFolders = statSync(audioRoot, { throwIfNoEntry: false })?.isDirectory()
+  ? readdirSync(audioRoot, { withFileTypes: true }).filter(entry => entry.isDirectory())
+  : [];
+for (const game of audioFolders) {
+  const files = readdirSync(new URL(`${game.name}/`, audioRoot), { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && audioExtensions.test(entry.name));
+  const bytes = files.reduce((sum, entry) => sum + statSync(`${entry.parentPath}/${entry.name}`).size, 0);
+  if (bytes <= audioBudgetBytes) continue;
+  const megabytes = (bytes / 1024 / 1024).toFixed(2);
+  console.error(`dist/audio/${game.name}/ holds ${megabytes} MB of audio, over the 1.5 MB budget (ADR 0005)`);
+  process.exitCode = 1;
 }

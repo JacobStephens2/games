@@ -44,7 +44,7 @@ test.each(["constructor", "resume"])("a refused AudioContext %s leaves the same 
   vi.stubGlobal("document", {
     body: { append() {} },
     addEventListener() {},
-    createElement() { return { style: {}, addEventListener() {} }; },
+    createElement() { return { style: {}, addEventListener() {}, before() {}, setAttribute() {} }; },
   });
   const audio = mountAudio();
   // The documented setup calls playMusic once, so that same player must
@@ -66,7 +66,7 @@ test("stem readiness settles false when no AudioContext implementation exists", 
   vi.stubGlobal("document", {
     body: { append() {} },
     addEventListener() {},
-    createElement() { return { style: {}, addEventListener() {} }; },
+    createElement() { return { style: {}, addEventListener() {}, before() {}, setAttribute() {} }; },
   });
   const audio = mountAudio();
   expect(await audio.playMusic(stems, "day").ready).toBe(false);

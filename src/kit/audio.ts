@@ -1,7 +1,37 @@
 import { createStemPlayer } from "./music";
+import { createSampleBank } from "./samples";
 
 // The key predates the Slice Kit: keeping it lets players' earlier mute choices carry over.
 const muteKey = "fun-prototypes:muted";
+const musicOffKey = "games:music-off";
+
+/**
+ * `?audio=classic` plays a Genre Slice as it sounded before ADR 0005: synthesized Cues only,
+ * with no Adaptive Stems or Sampled Cues, so the two can be compared by ear.
+ */
+/** The Feedback prompt for a Genre Slice that plays Adaptive Stems or Sampled Cues. */
+export const audioFeedbackPrompt = "How do the music and sound feel?";
+
+export function isClassicAudio(search = globalThis.location?.search ?? "") {
+  return new URLSearchParams(search).get("audio") === "classic";
+}
+
+function readFlag(key: string) {
+  try {
+    return localStorage.getItem(key) === "true";
+  } catch {
+    // Storage may be disabled. Keep the preference for this page.
+    return false;
+  }
+}
+
+function writeFlag(key: string, value: boolean) {
+  try {
+    localStorage.setItem(key, String(value));
+  } catch {
+    // The toggle still works when storage is unavailable.
+  }
+}
 
 export interface Note {
   frequency: number;
@@ -14,17 +44,19 @@ export interface Note {
 export function mountAudio(container = document.body) {
   const AudioCtor = window.AudioContext
     ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  let muted = false;
-  try {
-    muted = localStorage.getItem(muteKey) === "true";
-  } catch {
-    // Storage may be disabled. Keep the preference for this page.
-  }
+  const classic = isClassicAudio();
+  let muted = readFlag(muteKey);
+  let musicOff = readFlag(musicOffKey);
 
   let context: AudioContext | undefined;
   let output: GainNode | undefined;
-  let unlockMusic: ((output: GainNode | undefined) => void) | undefined;
+  // Mute silences the master output. The Music toggle silences only the music bus, so
+  // Adaptive Stems keep their place underneath and Cues stay audible.
+  let musicBus: GainNode | undefined;
+  let cueBus: GainNode | undefined;
+  let waiting: ((buses: { music: GainNode; cues: GainNode } | undefined) => void)[] = [];
   let stopMusic: (() => void) | undefined;
+  let musicToggle: HTMLButtonElement | undefined;
   let ready: Promise<boolean> | undefined;
   let finishTouch: ((result: boolean | Promise<boolean>) => void) | undefined;
   const toggle = document.createElement("button");
@@ -42,12 +74,38 @@ export function mountAudio(container = document.body) {
   toggle.addEventListener("click", () => {
     muted = !muted;
     applyMute();
-    try {
-      localStorage.setItem(muteKey, String(muted));
-    } catch {
-      // The toggle still works when storage is unavailable.
-    }
+    writeFlag(muteKey, muted);
   });
+
+  function applyMusic() {
+    musicToggle?.setAttribute("aria-pressed", String(!musicOff));
+    if (musicBus) musicBus.gain.setTargetAtTime(musicOff ? 0 : 1, musicBus.context.currentTime, 0.005);
+  }
+
+  // Only a Genre Slice with a soundtrack shows the Music toggle, beside Mute.
+  function mountMusicToggle() {
+    if (musicToggle) return;
+    musicToggle = document.createElement("button");
+    musicToggle.type = "button";
+    musicToggle.className = "music-toggle";
+    musicToggle.textContent = "Music";
+    toggle.before(musicToggle);
+    musicToggle.addEventListener("click", () => {
+      musicOff = !musicOff;
+      applyMusic();
+      writeFlag(musicOffKey, musicOff);
+    });
+    applyMusic();
+  }
+
+  /** Resolves with the music and Cue buses once a gesture unlocks audio, or undefined without Web Audio. */
+  function buses() {
+    return new Promise<{ music: GainNode; cues: GainNode } | undefined>(resolve => {
+      if (!AudioCtor) resolve(undefined);
+      else if (context?.state === "running" && musicBus && cueBus) resolve({ music: musicBus, cues: cueBus });
+      else waiting.push(resolve);
+    });
+  }
 
   function unlock(event: Event) {
     if (!event.isTrusted || !AudioCtor || context?.state === "running") return;
@@ -71,6 +129,11 @@ export function mountAudio(container = document.body) {
         output = context.createGain();
         output.gain.value = muted ? 0 : 1;
         output.connect(context.destination);
+        musicBus = context.createGain();
+        musicBus.gain.value = musicOff ? 0 : 1;
+        musicBus.connect(output);
+        cueBus = context.createGain();
+        cueBus.connect(output);
       }
       ready = context.resume().then(() => true, () => false);
     } catch {
@@ -78,12 +141,13 @@ export function mountAudio(container = document.body) {
       ready = Promise.resolve(false);
     }
     ready.then(ok => {
-      // A refused unlock is not final for music: playMusic is called once at
-      // setup, so keep its resolver for the next gesture instead of settling
-      // that player silent. Tones already retry this way via a fresh `ready`.
-      if (!ok) return;
-      unlockMusic?.(output);
-      unlockMusic = undefined;
+      // A refused unlock is not final for music or samples: playMusic and loadSamples
+      // are called once at setup, so keep their resolvers for the next gesture instead
+      // of settling them silent. Tones already retry this way via a fresh `ready`.
+      if (!ok || !musicBus || !cueBus) return;
+      const unlocked = { music: musicBus, cues: cueBus };
+      for (const resolve of waiting) resolve(unlocked);
+      waiting = [];
     });
     finishTouch?.(ready);
     finishTouch = undefined;
@@ -108,13 +172,13 @@ export function mountAudio(container = document.body) {
   async function playNotes(notes: readonly Note[], { waitForActivation = true, pluck = false, pan = 0 } = {}) {
     if (!notes.length || muted || !ready) return false;
     if (!waitForActivation && context?.state !== "running") return false;
-    if (!(await ready) || muted || context?.state !== "running" || !output) return false;
+    if (!(await ready) || muted || context?.state !== "running" || !cueBus) return false;
 
-    let destination: AudioNode = output;
+    let destination: AudioNode = cueBus;
     if (pan && context.createStereoPanner) {
       const stereo = context.createStereoPanner();
       stereo.pan.value = pan;
-      stereo.connect(output);
+      stereo.connect(cueBus);
       destination = stereo;
     }
     let start = context.currentTime;
@@ -155,14 +219,28 @@ export function mountAudio(container = document.body) {
 
   function playMusic<Stem extends string>(urls: Record<Stem, string>, initial: NoInfer<Stem>) {
     stopMusic?.();
-    const unlocked = new Promise<GainNode | undefined>(resolve => {
-      if (!AudioCtor || context?.state === "running") resolve(output);
-      else unlockMusic = resolve;
-    });
+    if (!classic) mountMusicToggle();
+    const unlocked = classic ? Promise.resolve(undefined) : buses().then(bus => bus?.music);
     const music = createStemPlayer(unlocked, urls, initial);
     stopMusic = music.stop;
     return music;
   }
 
-  return { playTone, playNotes, playPluck, playMusic };
+  /**
+   * Pre-decodes a Genre Slice's Sampled Cues once audio unlocks. `play` falls back to the
+   * synthesized Cue while a sample is loading, missing, undecodable or under `?audio=classic`.
+   */
+  function loadSamples<Name extends string>(urls: Record<Name, string>) {
+    const unlocked = classic ? Promise.resolve(undefined) : buses().then(bus => bus?.cues);
+    const bank = createSampleBank(unlocked, urls);
+    return {
+      ready: bank.ready,
+      play(name: Name, fallback: readonly Note[], { pan = 0 } = {}) {
+        if (!muted && context?.state === "running" && bank.play(name, pan)) return Promise.resolve(true);
+        return playNotes(fallback, { pan });
+      },
+    };
+  }
+
+  return { playTone, playNotes, playPluck, playMusic, loadSamples };
 }
