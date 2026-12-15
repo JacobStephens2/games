@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { chromium, expect } from "@playwright/test";
 import { build, preview } from "vite";
 import { playable, previewPath } from "../src/games.ts";
+import { beltTileCenter, pondCutLine, selectStartingVanguard } from "./playwright-game-input.js";
 
 const viewport = { width: 1280, height: 800 };
 const button = (page, name) => page.getByRole("button", { name, exact: typeof name === "string" });
@@ -31,11 +32,10 @@ const scenes = {
   "ice-cut": { seed: "first snow", async play(page) {
     const pond = page.getByRole("img", { name: "Frozen pond" });
     await pond.waitFor();
-    const { x, y, width, height } = await pond.boundingBox();
-    const cut = y + height * 26 / 112;
-    await page.mouse.move(x + 8, cut);
+    const { left, right, y } = pondCutLine(await pond.boundingBox(), 20);
+    await page.mouse.move(left, y);
     await page.mouse.down();
-    await page.mouse.move(x + width - 8, cut, { steps: 8 });
+    await page.mouse.move(right, y, { steps: 8 });
     await page.mouse.up();
     await page.clock.runFor(280);
     await expect(page.locator("#cleared")).not.toHaveText("0%");
@@ -48,21 +48,21 @@ const scenes = {
     await expect(button(page, /Quarry, Tier 2/)).toBeVisible();
   } },
   "rift-blade": { seed: "starfall", async play(page) {
-    await page.getByRole("img", { name: "Rift Blade arena" }).click({ position: { x: 410, y: 145 } });
-    await page.clock.runFor(550);
-    await expect(page.getByRole("status", { name: "Blade" })).toHaveText(/Flying|Stuck/);
+    await page.keyboard.down("d");
+    await page.clock.runFor(560);
+    await page.keyboard.press("Space");
+    await page.clock.runFor(80);
+    await page.keyboard.up("d");
+    await expect(page.getByRole("status", { name: "Dash" })).toHaveText("Slice");
   } },
   "crown-and-frontier": { seed: "frontier-alpha", async play(page) {
     const battlefield = page.getByRole("img", { name: "Crown & Frontier battlefield" });
     await battlefield.waitFor();
-    const { x, y, width, height } = await battlefield.boundingBox();
-    await page.mouse.move(x + width * 0.22, y + height * 0.44);
-    await page.mouse.down();
-    await page.mouse.move(x + width * 0.40, y + height * 0.78);
-    await page.mouse.up();
+    const bounds = await battlefield.boundingBox();
+    await selectStartingVanguard(page, bounds);
     await expect(page.getByRole("status", { name: "Selection" })).toHaveText("4 selected");
     await page.keyboard.press("a");
-    await page.mouse.click(x + width * 0.70, y + height * 0.34);
+    await page.mouse.click(bounds.x + bounds.width * 0.70, bounds.y + bounds.height * 0.34);
     await stepScene(page, 1200);
   } },
   "deep-vein": { seed: "quartz", async play(page) {
@@ -76,19 +76,18 @@ const scenes = {
   } },
   beltline: { seed: "first snow", async play(page) {
     // Seeded Iron Ore Vein at (14, 5). Feed an Extractor south into Belts and a west-facing Processor.
-    const center = (x, y) => [180 + x * 40, 100 + y * 40];
     await page.keyboard.press("1");
     await page.keyboard.press("r");
-    await page.mouse.click(...center(14, 5));
+    await page.mouse.click(...beltTileCenter(14, 5));
     await page.keyboard.press("4");
-    await page.mouse.move(...center(8, 11));
+    await page.mouse.move(...beltTileCenter(8, 11));
     await page.keyboard.press("r");
-    await page.mouse.click(...center(13, 7));
+    await page.mouse.click(...beltTileCenter(13, 7));
     await page.keyboard.press("2");
-    await page.mouse.move(...center(14, 6));
+    await page.mouse.move(...beltTileCenter(14, 6));
     await page.mouse.down();
-    await page.mouse.move(...center(14, 7), { steps: 3 });
-    await page.mouse.move(...center(13, 7), { steps: 3 });
+    await page.mouse.move(...beltTileCenter(14, 7), { steps: 3 });
+    await page.mouse.move(...beltTileCenter(13, 7), { steps: 3 });
     await page.mouse.up();
     await stepScene(page, 6500);
     await expect(page.getByRole("status", { name: "Contract progress" })).toHaveText(/^[1-9]\d* \/ 72 Iron Plates$/);
@@ -99,6 +98,30 @@ const scenes = {
   } },
 };
 
+async function loadSeededRoute(page, url) {
+  const time = new Date("2026-12-14T12:00:00Z");
+  await page.clock.install({ time });
+  await page.clock.pauseAt(new Date(+time + 60_000));
+  let releaseScripts;
+  const clockReady = new Promise(resolve => { releaseScripts = resolve; });
+  await page.route("**/*", async route => {
+    if (route.request().resourceType() === "script") await clockReady;
+    await route.continue();
+  });
+  try {
+    const response = await page.goto(url.href, { waitUntil: "commit" });
+    if (!response?.ok()) throw new Error(`could not load ${url.pathname}`);
+    // Clock installation and pause are separate calls. Align the animation clock
+    // before game code runs so their real-time gap cannot shift the simulated frames.
+    const elapsed = await page.evaluate(() => performance.now());
+    await page.clock.runFor(120_000 - elapsed);
+    await page.clock.setSystemTime(time);
+  } finally {
+    releaseScripts();
+  }
+  await page.waitForLoadState("load");
+}
+
 async function capture(browser, origin, { slug }) {
   const { seed, play } = scenes[slug];
   const page = await browser.newPage({ viewport, reducedMotion: "reduce" });
@@ -107,16 +130,13 @@ async function capture(browser, origin, { slug }) {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
-    const time = new Date("2026-12-14T12:00:00Z");
-    await page.clock.install({ time });
-    await page.clock.pauseAt(new Date(+time + 60_000));
     const url = new URL(`/${slug}/`, origin);
     url.searchParams.set("seed", seed);
-    const response = await page.goto(url.href);
-    if (!response?.ok()) throw new Error(`could not load ${url.pathname}`);
+    await loadSeededRoute(page, url);
     await page.clock.runFor(100);
     await page.evaluate(() => document.fonts.ready);
     await play(page);
+    await page.mouse.move(0, 0);
     await page.evaluate(() => document.fonts.ready);
     const png = await page.screenshot({ animations: "disabled", timeout: 30_000 });
     if (errors.length) throw new Error(errors.join("\n"));
@@ -148,6 +168,8 @@ const bundle = { outDir: join(scratch, "dist") };
 let server;
 let browser;
 try {
+  // Use the static Vote fallback regardless of the caller's live API settings.
+  delete process.env.VOTE_API;
   await build({ build: bundle, logLevel: "warn" });
   server = await preview({ build: bundle, preview: { host: "127.0.0.1", port: 0 } });
   browser = await chromium.launch();

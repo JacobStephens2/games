@@ -7,7 +7,7 @@ repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 target=${DEPLOY_TARGET:-jacob@stephens.page:/var/www/fun.stephens.page/}
 
 # --delete must keep every live URL, its Preview and the harness while any page still uses it.
-if ! (cd "$repo_root" && sh scripts/check-round-one.sh && node scripts/check-previews.js); then
+if ! (cd "$repo_root" && sh scripts/check-round-one.sh && node --experimental-strip-types scripts/check-previews.js); then
   echo "deploy: incomplete bundle, refusing to sync to $target" >&2
   exit 1
 fi
