@@ -36,3 +36,9 @@ test("guard checks tolerate out-of-range targets and sides", () => {
   expect(preview(night, 2 as Side, { kind: "douse", target: 5 })).toBeNull();
   expect(order(night, 2 as Side, { kind: "douse", target: 5 })).toBe(false);
 });
+
+test("empty orders are refused instead of throwing", () => {
+  const night = createNight("gold");
+  expect(preview(night, 0, null as unknown as Action)).toBeNull();
+  expect(order(night, 0, undefined as unknown as Action)).toBe(false);
+});

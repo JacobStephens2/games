@@ -55,7 +55,7 @@ export function guarded(night: Night, side: Side, target: number) {
 }
 
 export function preview(night: Night, side: Side, action: Action) {
-  const site = night.hexes[action.target];
+  const site = action ? night.hexes[action.target] : undefined;
   if (night.result || !site || (side !== 0 && side !== 1) || site.charredUntil > night.tick) return null;
   if (action.kind === "douse") {
     const enemy = night.sides[1 - side];
