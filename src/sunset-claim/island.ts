@@ -75,7 +75,7 @@ export interface Island {
   vectors: Record<RaiderKind, number[][]>;
   /** Tonight's raids. They wait offshore through Daylight, which is what the board telegraphs. */
   raids: Raid[];
-  /** Fixed steps Nightfall has counted since it began or since its latest Night tick. */
+  /** Nightfall's beat: the fixed steps counted since it began or since its latest Night tick. */
   beat: number;
   nightsSurvived: number;
   /** What the latest command or Night tick did. */
@@ -318,9 +318,8 @@ export function step(island: Island): Island {
  * One Night tick: every raid lands or marches, every Watchtower volleys, then the survivors standing on
  * the Campfire burn it down by 1 each. The beat starts over.
  */
-export function tickNight(night: Island): Island {
-  if (night.phase !== "Nightfall") return night;
-  const island = { ...night, beat: 0 };
+export function tickNight(island: Island): Island {
+  if (island.phase !== "Nightfall") return island;
   if (!island.campfire || !island.raids.some(raid => raid.count)) return endNight(island);
   const tiles = [...island.tiles];
   const events: IslandEvent[] = [];
@@ -334,7 +333,7 @@ export function tickNight(night: Island): Island {
     events.push({ type: "breach", raid: index, damage: raid.count });
     raids[index] = { ...raid, count: 0 };
   });
-  return { ...island, tiles, raids, campfire, events };
+  return { ...island, tiles, raids, campfire, events, beat: 0 };
 }
 
 /** Closes a Night with no raiders left or no Campfire: the next Daylight, or the end of the Run. */
@@ -344,7 +343,7 @@ function endNight(island: Island): Island {
   if (survived && island.night < nightCount) {
     const night = island.night + 1;
     return {
-      ...island, phase: "Daylight", night, nightsSurvived, daylight: fullDaylight,
+      ...island, phase: "Daylight", night, nightsSurvived, daylight: fullDaylight, beat: 0,
       raids: planRaids(island.vectors, night), events: [{ type: "dawn" }],
     };
   }
@@ -353,7 +352,7 @@ function endNight(island: Island): Island {
   const score = relics * scoring.relic + nightsSurvived * scoring.night + standing * scoring.structure
     + (survived ? scoring.victory : 0);
   return {
-    ...island, phase: survived ? "Victory" : "Defeat", nightsSurvived, events: [],
+    ...island, phase: survived ? "Victory" : "Defeat", nightsSurvived, events: [], beat: 0,
     result: { relics, nightsSurvived, structures: standing, score },
   };
 }
