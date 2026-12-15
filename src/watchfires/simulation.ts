@@ -1,0 +1,201 @@
+import { createRandom } from "../kit/seed";
+import { createRidge } from "./ridge";
+import { avenues, second, sides, type Action, type Clock, type Craft, type Night, type Player, type Side } from "./rules";
+import { supply } from "./supply";
+
+const watchTicks = 90 * second;
+
+export function watch(night: Night) {
+  const number = Math.min(4, 1 + Math.floor(night.tick / watchTicks));
+  const ticksToHorn = number * watchTicks - night.tick;
+  const warning = ticksToHorn > 0 && ticksToHorn <= 10 * second;
+  return { number, ticksToHorn, warning, preDawnWarning: number === 3 && warning };
+}
+
+// Keep both picks private until they can be revealed in one operation.
+export function createNight(seed: string, picks?: [number, number]): Night {
+  const { candidates, hexes, hills } = createRidge(seed);
+  const [west, east] = picks ?? [candidates[0][0], candidates[1][0]];
+  if (!candidates[0].includes(west) || !candidates[1].includes(east)) {
+    throw new RangeError("Choose each Camp from its First Spark candidates");
+  }
+  const clock = (): Clock => ({ readyAt: 0, tell: null });
+  const player = (camp: number): Player => ({
+    camp, fuel: 10, income: 2, feats: 0, guard: null, controlled: 0, milestones: [],
+    clocks: { Hearth: clock(), Torch: clock(), Forge: clock() },
+  });
+  const night: Night = {
+    seed, tick: 0, nextChange: Infinity, result: null, hills, sides: [player(west), player(east)],
+    hexes: hexes.map(hex => ({
+      ...hex, owner: null, linked: false, push: [0, 0], fire: null, craft: null, charredUntil: 0, flareUntil: 0,
+    })),
+  };
+  for (const side of sides) {
+    night.hexes[night.sides[side].camp].fire = { kind: "Camp", side, darkSince: null };
+  }
+  supply(night);
+  scoreHearth(night);
+  return night;
+}
+
+export function postGuard(night: Night, side: Side, target: number) {
+  const player = night.sides[side];
+  if (night.result || night.hexes[target]?.owner !== side || (player.guard && player.guard.readyAt > night.tick)) return false;
+  player.guard = { target, readyAt: night.tick + 10 * second };
+  return true;
+}
+
+export function guarded(night: Night, side: Side, target: number) {
+  const guard = night.sides[side].guard;
+  if (!guard) return false;
+  const site = night.hexes[target];
+  return guard.target === target || (site.linked && site.owner === side && site.neighbors.includes(guard.target));
+}
+
+export function preview(night: Night, side: Side, action: Action) {
+  const site = night.hexes[action.target];
+  if (night.result || !site || site.charredUntil > night.tick) return null;
+  if (action.kind === "douse") {
+    const enemy = night.sides[1 - side];
+    if (enemy.feats < 2 && site.neighbors.includes(enemy.camp)) return null;
+    if (site.fire) {
+      if (site.fire.kind !== "Watchfire" || site.fire.side === side) return null;
+    } else if (!site.linked || site.owner === side) return null;
+    const border = site.push[side] > 0 || site.neighbors.some(id => night.hexes[id].owner === side);
+    const [cost, seconds] = site.owner === side ? [2, 3] : border ? [3, 5] : [4, 8];
+    return { avenue: "Torch", cost, windup: seconds * second, cooldown: 12 * second } as const;
+  }
+  if (!site.linked || site.owner !== side) return null;
+  const hearth = night.tick >= 3 * watchTicks ? 2 : 1;
+  if (action.kind === "stoke" || action.kind === "flare") {
+    if (site.fire?.kind !== "Watchfire" || site.fire.side !== side) return null;
+    if (action.kind === "flare") {
+      return { avenue: "Torch", cost: 2, windup: 3 * second, cooldown: 10 * second } as const;
+    }
+    return { avenue: "Hearth", cost: 5 * hearth, windup: 8 * second, cooldown: 14 * second } as const;
+  }
+  if (action.kind === "light") {
+    if (site.fire) return null;
+    return { avenue: "Hearth", cost: 3 * hearth, windup: 4 * second, cooldown: 12 * second } as const;
+  }
+  if (site.craft || site.fire?.kind === "Camp") return null;
+  const built = night.hexes.filter(hex => hex.craft?.kind === action.kind);
+  if (built.some(hex => hex.craft?.side === side)) return null;
+  return { avenue: "Forge", cost: built.length ? 6 : 10, windup: 20 * second, cooldown: 24 * second } as const;
+}
+
+export function order(night: Night, side: Side, action: Action) {
+  const terms = preview(night, side, action);
+  const player = night.sides[side];
+  if (!terms || player.fuel < terms.cost) return false;
+  const clock = player.clocks[terms.avenue];
+  if (clock.readyAt > night.tick) return false;
+  player.fuel -= terms.cost;
+  clock.readyAt = night.tick + terms.cooldown;
+  clock.tell = { ...action, start: night.tick, end: night.tick + terms.windup, cost: terms.cost };
+  night.nextChange = Math.min(night.nextChange, clock.tell.end);
+  return true;
+}
+
+function activeCraft(night: Night, side: Side, kind: Craft) {
+  return night.hexes.some(({ craft }) => craft?.side === side && craft.kind === kind && !craft.dark);
+}
+
+function scoreHearth(night: Night) {
+  for (const side of sides) {
+    const player = night.sides[side];
+    player.controlled = night.hexes.filter(site => site.owner === side).length;
+    const bonfires = night.hexes.filter(({ fire }) =>
+      fire?.side === side && fire.kind === "Bonfire" && fire.darkSince === null,
+    ).length;
+    const awards: [string, boolean][] = [
+      ["12 hexes", player.controlled >= 12], ["18 hexes", player.controlled >= 18],
+      ["2 Bonfires", bonfires >= 2], ["4 Bonfires", bonfires >= 4],
+    ];
+    for (const [milestone, earned] of awards) {
+      if (earned && !player.milestones.includes(milestone)) {
+        player.milestones.push(milestone);
+        player.feats++;
+      }
+    }
+  }
+}
+
+function resolve(night: Night) {
+  night.nextChange = Infinity;
+  // Resolve both players' Hearth before Torch. Break same-tick Forge ties
+  // with the Seed so command submission order never buys the premium.
+  const priority = createRandom(`${night.seed}:forge:${night.tick}`).shuffle(sides);
+  for (const avenue of avenues) {
+    for (const side of avenue === "Forge" ? priority : sides) {
+      const clock = night.sides[side].clocks[avenue];
+      const tell = clock.tell;
+      if (!tell) continue;
+      if (tell.end > night.tick) {
+        night.nextChange = Math.min(night.nextChange, tell.end);
+        continue;
+      }
+      clock.tell = null;
+      const terms = preview(night, side, tell);
+      if (!terms) continue;
+      const site = night.hexes[tell.target];
+      if (tell.kind === "douse") {
+        const defender = side === 0 ? 1 : 0;
+        if (guarded(night, defender, tell.target)) {
+          const attacker = night.sides[side];
+          const fine = activeCraft(night, defender, "Stone Rings") ? 4 : 2;
+          attacker.fuel = Math.max(0, attacker.fuel - fine);
+          continue;
+        }
+        site.fire = null;
+        site.flareUntil = 0;
+        site.charredUntil = night.tick + 15 * second;
+      } else if (tell.kind === "flare") {
+        site.flareUntil = night.tick + (activeCraft(night, side, "Pitch") ? 18 : 12) * second;
+      } else if (tell.kind === "light" || tell.kind === "stoke") {
+        site.flareUntil = 0;
+        site.fire = { kind: tell.kind === "light" ? "Watchfire" : "Bonfire", side, darkSince: null };
+      } else {
+        site.craft = { kind: tell.kind, side, dark: false };
+        night.sides[side].fuel += tell.cost - terms.cost;
+        if (terms.cost === 10) night.sides[side].feats++;
+      }
+    }
+  }
+  supply(night);
+  scoreHearth(night);
+  for (const site of night.hexes) {
+    const fire = site.fire;
+    if (fire?.kind === "Bonfire" && fire.darkSince !== null) {
+      const collapse = fire.darkSince + 10 * second;
+      if (night.tick >= collapse) {
+        night.sides[1 - fire.side].feats++;
+        site.fire = null;
+      } else night.nextChange = Math.min(night.nextChange, collapse);
+    }
+    if (site.charredUntil > night.tick) night.nextChange = Math.min(night.nextChange, site.charredUntil);
+    if (site.flareUntil > night.tick) night.nextChange = Math.min(night.nextChange, site.flareUntil);
+  }
+}
+
+// One Slice Kit step. Income is measured in twelfths of a Fuel per second.
+export function step(night: Night) {
+  if (night.result) return;
+  night.tick++;
+  for (const player of night.sides) {
+    player.fuel = (Math.round(player.fuel * 12 * second) + player.income) / (12 * second);
+  }
+  if (night.tick === night.nextChange) resolve(night);
+  if (night.tick % watchTicks === 0) {
+    for (const side of sides) {
+      const held = night.hills.filter(id => night.hexes[id].owner === side);
+      if (held.length >= 2) night.sides[side].feats++;
+    }
+  }
+  const [west, east] = night.sides;
+  const won = west.feats >= 5 || east.feats >= 5;
+  if (won || night.tick === 4 * watchTicks) {
+    const lead = west.feats - east.feats || west.controlled - east.controlled;
+    night.result = { winner: lead > 0 ? 0 : lead < 0 ? 1 : null, reason: won ? "five Feats" : "Dawn" };
+  }
+}

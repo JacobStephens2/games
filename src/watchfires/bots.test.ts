@@ -1,0 +1,78 @@
+import { expect, test } from "vitest";
+import { createStepper } from "../kit/timestep";
+import { createBot, strategies, temperaments } from "./bots";
+import { createNight, order, step } from "./simulation";
+
+test("the Seed hides a repeatable Temperament through the Night and allows explicit practice", () => {
+  const revealed = new Set();
+  for (const seed of ["dusk", "gold", "ash", "smoke", "dawn"]) {
+    const night = createNight(seed);
+    const rival = createBot(seed, 1);
+    expect(rival.temperament(night)).toBeNull();
+    for (const choice of temperaments) {
+      expect(createBot(seed, 1, choice).temperament(night)).toBe(choice);
+    }
+    for (let i = 0; i < 21600; i++) step(night);
+    const choice = rival.temperament(night);
+    expect(temperaments).toContain(choice);
+    expect(createBot(seed, 1).temperament(night)).toBe(choice);
+    revealed.add(choice);
+  }
+  expect(revealed.size).toBeGreaterThan(1);
+});
+
+test("the five Temperaments make distinct commitments against the same opening", () => {
+  const openings = strategies.map(choice => {
+    const night = createNight("gold");
+    const bot = createBot("gold", 1, choice);
+    order(night, 0, { kind: "light", target: 5 });
+    const commitments = new Set<string>();
+    for (let tick = 0; tick < 60 * 60; tick++) {
+      if (tick === 720) order(night, 0, { kind: "light", target: 11 });
+      bot.play(night);
+      for (const { tell } of Object.values(night.sides[1].clocks)) {
+        if (tell) commitments.add(tell.kind);
+      }
+      step(night);
+    }
+    return { commitments, controlled: night.sides[1].controlled };
+  });
+  const [sprawl, tall, raid, spike, bank] = openings;
+  expect(sprawl.controlled).toBeGreaterThanOrEqual(12);
+  expect(tall.commitments.has("stoke")).toBe(true);
+  expect(raid.commitments.has("douse")).toBe(true);
+  expect(spike.commitments.has("Bellows")).toBe(true);
+  expect(bank.commitments.size).toBe(0);
+  expect(new Set(openings.map(opening => [...opening.commitments].join())).size).toBe(5);
+});
+
+test("Rival reads a public Forge tell and cuts its site before completion", () => {
+  const night = createNight("gold");
+  order(night, 0, { kind: "light", target: 5 });
+  for (let i = 0; i < 24 * 60; i++) step(night);
+  expect(order(night, 0, { kind: "Pitch", target: 11 })).toBe(true);
+  createBot("gold", 1, "Rival").play(night);
+  expect(night.sides[1].clocks.Torch.tell).toMatchObject({ kind: "douse", target: 11 });
+  for (let i = 0; i < 20 * 60; i++) step(night);
+  expect(night.hexes[11].craft).toBeNull();
+});
+
+test("identical Seed and orders replay the same Night across frame rates", () => {
+  function replay(hz: number) {
+    const night = createNight("gold");
+    const rival = createBot("gold", 1, "Rival");
+    const frame = createStepper(() => {
+      if (night.tick === 0) order(night, 0, { kind: "light", target: 5 });
+      if (night.tick === 720) order(night, 0, { kind: "light", target: 11 });
+      if (night.tick === 1800) order(night, 0, { kind: "Pitch", target: 5 });
+      rival.play(night);
+      step(night);
+    });
+    for (let i = 0; i < hz * 90; i++) frame(1 / hz);
+    return night;
+  }
+  const baseline = replay(60);
+  expect(baseline.tick).toBe(5400);
+  expect(baseline.hexes[5].craft?.kind).toBe("Pitch");
+  expect(replay(144)).toEqual(baseline);
+});
