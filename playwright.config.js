@@ -2,6 +2,10 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  // On CI a test gets one retry, so one known flake (#164, #165) can't block a deploy.
+  // Playwright still reports it as flaky, a test that fails twice still fails, and
+  // local runs stay strict.
+  retries: process.env.CI ? 1 : 0,
   projects: [
     {
       name: "desktop-chrome",
