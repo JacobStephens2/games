@@ -1,25 +1,32 @@
 /** A thumbs-up or a thumbs-down. */
 export type Thumb = 1 | -1;
 
-/** One game's Vote counts, with this browser's own Vote (0 for none) and whether it left Feedback. */
+/** One game's Vote and launch counts, with this browser's own Vote and Feedback state. */
 export interface Tally {
   up: number;
   down: number;
+  /** Absent on Vote APIs that do not support recording Catalog launches. */
+  launches?: number;
   vote: Thumb | 0;
   hasFeedback: boolean;
 }
 
 type Tallies = Record<string, Tally>;
 
-/** Highest net Votes first, then most thumbs-up. Ties, and games with no tally, keep registry order. */
+/** Highest net Votes first, then most thumbs-up, then most launches. */
 export function rankByVotes<Game extends { slug: string }>(
   games: readonly Game[],
   tallyOf: (slug: string) => Tally | undefined,
 ) {
-  const net = ({ slug }: Game) => (tallyOf(slug)?.up ?? 0) - (tallyOf(slug)?.down ?? 0);
-  const up = ({ slug }: Game) => tallyOf(slug)?.up ?? 0;
+  const net = (tally?: Tally) => (tally?.up ?? 0) - (tally?.down ?? 0);
   // Array.prototype.sort is stable, so equal games stay in registry order.
-  return [...games].sort((a, b) => net(b) - net(a) || up(b) - up(a));
+  return [...games].sort((a, b) => {
+    const first = tallyOf(a.slug);
+    const second = tallyOf(b.slug);
+    return net(second) - net(first)
+      || (second?.up ?? 0) - (first?.up ?? 0)
+      || (second?.launches ?? 0) - (first?.launches ?? 0);
+  });
 }
 
 /** The tally after the player presses a thumb: pressing their own Vote again clears it. */
@@ -43,11 +50,12 @@ interface VoteOptions {
 
 function parseTally(value: unknown): Tally | undefined {
   if (!value || typeof value !== "object") return;
-  const { up, down, vote, hasFeedback } = value as Record<string, unknown>;
+  const { up, down, launches, vote, hasFeedback } = value as Record<string, unknown>;
   if (!Number.isSafeInteger(up) || !Number.isSafeInteger(down)) return;
   return {
     up: up as number,
     down: down as number,
+    launches: typeof launches === "number" && Number.isSafeInteger(launches) && launches >= 0 ? launches : undefined,
     vote: vote === 1 || vote === -1 ? vote : 0,
     hasFeedback: hasFeedback === true,
   };
@@ -115,10 +123,22 @@ export function connectVotes({ api = "/api", storage }: VoteOptions = {}) {
     return result;
   }
 
+  const ready = load();
   return {
     /** Resolves true once the tallies have loaded, or false when there is no Vote API. */
-    ready: load(),
+    ready,
     tally: (slug: string): Tally | undefined => shown[slug],
+    /** Reports a Catalog activation without holding up the link. */
+    async recordLaunch(slug: string) {
+      if (!shown[slug]) await ready;
+      // The static fallback and older APIs never advertise a launch count.
+      if (shown[slug]?.launches === undefined) return;
+      try {
+        await fetch(`${api}/launches/${slug}`, { method: "POST", keepalive: true });
+      } catch {
+        // The link still works if the API goes away after the tallies load.
+      }
+    },
     /** Presses a thumb, which shows at once, and resolves whether the Vote API saved it. */
     cast(slug: string, thumb: Thumb) {
       const tally = shown[slug];

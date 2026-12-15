@@ -39,7 +39,7 @@ function gameCard(game: CatalogEntry | ExternalGame) {
   const described = `${genre ? `${slug}-genre ` : ""}${slug}-hook ${slug}-profile${note}`;
   return `
     <li>
-      <a ${link} aria-labelledby="${slug}" aria-describedby="${described}">
+      <a ${link} data-game-slug="${slug}" aria-labelledby="${slug}" aria-describedby="${described}">
         ${coverArt(slug)}
         <div class="info">${genre}${gameInfo(game, host)}</div>
       </a>
@@ -49,7 +49,7 @@ function gameCard(game: CatalogEntry | ExternalGame) {
 const releases = document.getElementById("releases")!;
 releases.innerHTML = newReleases.map(({ slug, title }) => `
   <li>
-    <a href="/${slug}/" aria-describedby="${slug}-hook ${slug}-profile">
+    <a href="/${slug}/" data-game-slug="${slug}" aria-describedby="${slug}-hook ${slug}-profile">
       ${coverArt(slug)}
       <h3 class="title">${title}</h3>
     </a>
@@ -68,6 +68,17 @@ const grid = document.getElementById("playable")!;
 grid.innerHTML = games.map(gameCard).join("");
 const cards = new Map(games.map((game, index) => [game, grid.children[index] as HTMLElement]));
 const votes = connectVotes();
+function recordCardLaunch(event: MouseEvent) {
+  // Click covers pointer, touch and keyboard activation. Middle-click opens a background tab.
+  const activationButton = event.type === "auxclick" ? 1 : 0;
+  if (event.defaultPrevented || event.button !== activationButton || !(event.target instanceof Element)) return;
+  const slug = event.target.closest<HTMLElement>("a[data-game-slug]")?.dataset.gameSlug;
+  if (slug) void votes.recordLaunch(slug);
+}
+for (const list of [releases, grid]) {
+  list.addEventListener("click", recordCardLaunch);
+  list.addEventListener("auxclick", recordCardLaunch);
+}
 for (const [game, card] of cards) mountVote(card, game, votes);
 // Rank once, as the Vote tallies arrive. A Vote cast afterwards changes its counts in place and
 // the order on the next visit, so a card never moves out from under the pointer that pressed it.

@@ -113,6 +113,15 @@ export function createVoteServer(options: VoteServerOptions) {
       if (voterId !== undefined && !validVoterId(voterId)) return send(400, { error: "Invalid voterId" });
       return send(200, Object.fromEntries([...slugs].map(slug => [slug, votes.summary(slug, voterId)])));
     }
+    const launchSlug = path.match(/^\/api\/launches\/([^/]+)$/)?.[1];
+    if (request.method === "POST" && launchSlug) {
+      if (!slugs.has(launchSlug)) return send(404, { error: "Unknown game" });
+      const body = await readBody(request);
+      if (body === undefined) return send(413, { error: "Request too large" });
+      if (body !== "") return send(400, { error: "A launch takes no body" });
+      votes.recordLaunch(launchSlug);
+      return response.writeHead(204).end();
+    }
     const slug = path.match(/^\/api\/votes\/([^/]+)$/)?.[1];
     if (request.method === "PUT" && slug) {
       const wait = retryAfterSeconds(clientIp(request, options.trustProxy));

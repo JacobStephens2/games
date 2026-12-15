@@ -5,21 +5,22 @@ const slugs = [...playable, ...externalGames].map(game => game.slug);
 
 /**
  * Answers `/api/votes` on this page from memory, as the Vote API does. `others` seeds the
- * thumbs of other players as `{ slug: { up, down } }`. Returns the PUT bodies received.
+ * thumbs of other players and Catalog launches as `{ slug: { up, down, launches } }`.
+ * Returns the PUT bodies received.
  */
 export async function mockVoteApi(page, others = {}) {
   const rows = new Map();
   const puts = [];
 
   function summary(slug, voterId) {
-    let { up = 0, down = 0 } = others[slug] ?? {};
+    let { up = 0, down = 0, launches = 0 } = others[slug] ?? {};
     for (const [key, row] of rows) {
       if (!key.startsWith(`${slug} `)) continue;
       up += row.vote === 1;
       down += row.vote === -1;
     }
     const own = rows.get(`${slug} ${voterId}`);
-    return { up, down, net: up - down, vote: own?.vote ?? 0, hasFeedback: Boolean(own?.feedback) };
+    return { up, down, net: up - down, launches, vote: own?.vote ?? 0, hasFeedback: Boolean(own?.feedback) };
   }
 
   await page.route(/\/api\/votes(\/[^/?]+)?$/, async route => {

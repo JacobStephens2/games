@@ -8,7 +8,7 @@ Vite builds each `src/**/index.html` as an independent page. A Genre Slice lives
 
 Add a playable entry's slug to `newSlugs` in `src/games.ts` to highlight it in New, at the front for the newest release. The row follows that list's order, so a graduated Round 1 game can lead New while keeping its Play now place. Each stays in Play now at its original URL. Play now lists the `externalGames` after the Genre Slices, each with its own cover in `src/art.svg`, a genre, an Input Profile and its destination host. An External Game opens in a new tab, marked ↗. `src/games.test.ts` fails if any Catalog entry has no cover.
 
-Each Play now card carries its 👍 and 👎 Vote counts and a private Feedback box. When the Vote API answers, Play now ranks by net Votes (`up - down`), then by thumbs-up, then by the order in `src/games.ts`. New keeps its own order above the grid. The Catalog ranks once per visit, so a card never moves under the pointer that voted on it. The new rank shows on the next visit.
+Each Play now card carries its 👍 and 👎 Vote counts and a private Feedback box. When the Vote API answers, Play now ranks by net Votes (`up - down`), then by thumbs-up, Catalog launches and the order in `src/games.ts`. New keeps its own order above the grid. The Catalog ranks once per visit, so a card never moves under the pointer that voted on it. The new rank shows on the next visit.
 
 Deep Vein uses Three.js WebGL at `/deep-vein/?seed=quartz`. On a laptop with a mouse, choose Enter cavern to capture the pointer. Hold E by each turquoise Core Vein on the map. Switch between the Pulse Carbine and Scattergun with 1, 2 or the mouse wheel. Close kills leave shards that restore health, shield and reserve ammo. After the fourth Core Vein, hold Shift to sprint back to the amber Drop Pod within 60 seconds. Press Esc to pause, adjust mouse sensitivity or return to the Catalog. Copy the Share Card at the end of the Run to share your result and Seed.
 
@@ -144,12 +144,15 @@ VOTE_API=http://127.0.0.1:8787 npm run dev
 
 The pages treat a 404, a non-JSON answer or a lost connection the same way as the empty file. Feedback is never rendered: the browser gets back only `hasFeedback`.
 
-| Request | JSON response |
+| Request | Response |
 | --- | --- |
 | `GET /api/health` | `{"ok":true}` |
-| `GET /api/votes` | An object keyed by all 16 slugs. Each entry has `up`, `down` and `net`. Send `X-Voter-Id` or `?voterId=…` to include `vote` (zero if absent) and `hasFeedback` for that player. |
+| `GET /api/votes` | An object keyed by all 16 slugs. Each entry has `up`, `down`, `net` and `launches`. Send `X-Voter-Id` or `?voterId=…` to include `vote` (zero if absent) and `hasFeedback` for that player. |
 | `PUT /api/votes/:slug` | The updated entry for that game, including the caller's state. Unknown games return `404`, invalid Votes return `400` and request bodies over 16 KiB return `413`. |
+| `POST /api/launches/:slug` | Adds one Catalog launch and returns `204`. Unknown games return `404`. Send no body or voter identifier. A body returns `400`, or `413` over 16 KiB. |
 | `GET /api/feedback` | With `Authorization: Bearer <FEEDBACK_TOKEN>`, an array of notes ordered by most recent edit, each with `slug`, `vote`, `feedback`, `authorName` (nullable) and an ISO `timestamp`. Missing authorization returns `401` and an invalid token returns `403`. |
+
+The Catalog records a launch when a player activates a card in New or Play now for a Genre Slice or an External Game. Direct visits, in-game Replay or New Seed and completed Runs are outside this count. SQLite stores one aggregate count per launched game. The Catalog sends launch requests when the Vote API provides launch counts and leaves navigation to the link.
 
 Send a JSON body to set the desired Vote. Use a random per-browser `voterId` of 1–128 ASCII letters, digits, dots, underscores or hyphens.
 
