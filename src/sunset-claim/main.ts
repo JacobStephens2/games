@@ -8,7 +8,7 @@ import {
   describeEvents, describeTile, forecast, outcomeLine, scorecardRows, shareMetrics, shortfall, whyNot,
 } from "./describe";
 import {
-  act, campfireTile, canAfford, createIsland, endDay, tickNight, tileAction, type Island, type Tool,
+  act, campfireTile, canAfford, createIsland, endDay, step, tileAction, type Island, type Tool,
 } from "./island";
 import { layoutFor, tileAtPoint, type Layout } from "./layout";
 import { drawIsland } from "./render";
@@ -25,8 +25,6 @@ const endDayButton = find<HTMLButtonElement>("#end-day");
 const result = find<HTMLDialogElement>("#result");
 const stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-/** Fixed steps between Night ticks: long enough to read a volley, short enough to keep the raid tense. */
-const beatSteps = Math.round(0.62 * stepsPerSecond);
 /** Fixed steps the sky takes to turn between sunset and midnight. */
 const duskSteps = 1.1 * stepsPerSecond;
 
@@ -56,8 +54,6 @@ let before: Island | null = null;
 let since = 0;
 /** Why the latest press did nothing, shown until the next command. */
 let notice = "";
-/** Fixed steps since the last Night tick. */
-let beat = 0;
 /** 0 under the Daylight sunset, 1 at midnight. */
 let dusk = 0;
 let layout: Layout;
@@ -79,7 +75,6 @@ function settle(next: Island, earlier: Island | null) {
   island = next;
   since = performance.now();
   notice = "";
-  beat = 0;
   play(cueFor(island));
   if (island.result) showResult();
   render();
@@ -185,12 +180,16 @@ function draw(now: number) {
   drawIsland(context, shade, layout, { island, before, since, tool, cursor, dusk }, stillMotion.matches ? null : now);
 }
 
-/** One fixed step of presentation time: the sky turns, and at Nightfall the raid keeps its beat. */
-const step = createStepper(() => {
+/** One fixed step: the sky turns and the simulation steps. A Night tick it resolves settles like a command. */
+const advance = createStepper(() => {
   const target = midnight();
   dusk = target > dusk ? Math.min(target, dusk + 1 / duskSteps) : Math.max(target, dusk - 1 / duskSteps);
-  if (island.phase !== "Nightfall" || ++beat < beatSteps) return;
-  const next = tickNight(island);
+  const next = step(island);
+  // Between Night ticks a step moves only the simulation's own count, which nothing on the page shows.
+  if (next === island || next.beat) {
+    island = next;
+    return;
+  }
   // Each new Daylight starts with Explore / Gather in hand.
   if (next.phase === "Daylight") tool = "Gather";
   settle(next, island);
@@ -198,7 +197,7 @@ const step = createStepper(() => {
 
 let lastFrame = performance.now();
 function animate(now: number) {
-  if (island) step((now - lastFrame) / 1000);
+  if (island) advance((now - lastFrame) / 1000);
   lastFrame = now;
   draw(now);
   requestAnimationFrame(animate);
