@@ -1,19 +1,19 @@
 # Order Ledger
 
-A 5x5 seasonal valley-building prototype where limited actions, spatial adjacency, and rule-bending modifiers combine to clear escalating quotas across two years of seasons.
+A 5x5 seasonal valley-building **Genre Slice** (`Either` **Input Profile**) where four scarce **Orders** a **Season**, spatial adjacency, and rule-bending **Charters** combine to clear escalating **Quotas** across two years of **Seasons**.
 
 ## Language
 
 **Valley**:
-The 5x5 seeded grid of **Plots** that makes up the playable board for a run.
+The 5x5 seeded grid of **Plots** that makes up the playable board for a **Run**.
 _Avoid_: Board, map, grid, field
 
 **Plot**:
-A single terrain cell in the **Valley**—such as Meadow, River, Hill, or Brambles—that governs placement and adjacency bonuses.
+A single terrain cell in the **Valley** - such as Meadow, River, Hill, or Brambles - that governs placement and adjacency bonuses.
 _Avoid_: Tile, cell, square, space
 
 **Holding**:
-A player-built structure—either a **Producer** or a **Multiplier**—placed onto an eligible **Plot** to contribute to the **Harvest**.
+A player-built structure - either a **Producer** or a **Multiplier** - placed onto an eligible **Plot** to contribute to the **Harvest**.
 _Avoid_: Building, structure, tile, card
 
 **Producer**:
@@ -37,7 +37,7 @@ The three offered **Holdings** available to build during the current **Season**,
 _Avoid_: Shop, deck, tray, pool
 
 **Season**:
-One turn of play (Spring, Summer, Autumn, or Winter) across an eight-turn two-year run, carrying its own global rule modifier and ending in a **Harvest**.
+One turn of play (Spring, Summer, Autumn, or Winter) across an eight-turn two-year **Run**, carrying its own global rule modifier and ending in a **Harvest**.
 _Avoid_: Turn, round, wave
 
 **Harvest**:
@@ -45,7 +45,7 @@ The total valley output scored at the close of a **Season** by running the **Har
 _Avoid_: Score, payout, yield total
 
 **Harvest Cascade**:
-The animated tile-by-tile resolution across the **Valley** at the close of a **Season** that totals **Producers** and **Multipliers** into the **Harvest**.
+The animated **Plot**-by-**Plot** resolution across the **Valley** at the close of a **Season** that totals **Producers** and **Multipliers** into the **Harvest**.
 _Avoid_: Scoring animation, payout loop
 
 **Quota**:
