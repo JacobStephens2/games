@@ -1,5 +1,6 @@
 import { mountHud } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
+import { mountVote } from "../kit/vote-controls";
 import { createCues } from "./audio";
 import { createRunClock } from "./clock";
 import { captureFeedback, type Reward } from "./feedback";
@@ -13,6 +14,7 @@ const renderer = createRenderer(canvas);
 const drag = bindDrag(canvas, (time, input) => advance(time, input));
 const draft = document.querySelector<HTMLDialogElement>("#draft")!;
 const result = document.querySelector<HTMLDialogElement>("#result")!;
+mountVote(document.querySelector<HTMLElement>("#vote")!, { slug: "ice-cut", title: "Ice Cut" });
 const active = document.querySelector<HTMLElement>("#active")!;
 const rewards = document.querySelector<HTMLElement>("#rewards")!;
 const descriptions: Record<Perk, string> = {

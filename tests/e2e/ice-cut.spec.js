@@ -1,4 +1,5 @@
 import { expect, expectFreshSeed, test } from "./browser.js";
+import { mockRunEndVote } from "./vote-api.js";
 
 const route = "ice-cut/?seed=first+snow";
 
@@ -63,8 +64,9 @@ test("a canceled drag leaves the Pond intact, then mouse or thumb cuts exactly 2
   await expect(page).toHaveURL(origin + route);
 });
 
-test("clear three Ponds, draft twice and share the Victory with its exact Seed", async ({ page, context, origin, activate, hasTouch }) => {
+test("clear three Ponds, draft twice, share the Victory with its exact Seed and Vote on Ice Cut", async ({ page, context, origin, activate, hasTouch }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const expectRunEndVote = await mockRunEndVote(page, { title: "Ice Cut", slug: "ice-cut" });
   await page.goto(origin + route);
   const cut = await horizontalCut(page, hasTouch);
   for (const number of [1, 2, 3]) {
@@ -93,8 +95,10 @@ test("clear three Ponds, draft twice and share the Victory with its exact Seed",
   expect(card).toContain("Muskie trapped: 1");
   expect(card).toContain(origin + route);
   await activate(result.getByRole("button", { name: "Copy Share Card" }));
-  await expect(result.getByRole("status")).toHaveText("Share Card copied.");
+  await expect(result.locator("#share").getByRole("status")).toHaveText("Share Card copied.");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(card);
+  await expectRunEndVote();
+  await expect(result.getByRole("group", { name: "Vote on Ice Cut" })).toBeInViewport({ ratio: 1 });
   await activate(result.getByRole("button", { name: "Replay" }));
   await expect(result).toBeHidden();
   await expect(page.locator("#active")).toBeHidden();

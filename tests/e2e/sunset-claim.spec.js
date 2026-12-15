@@ -3,6 +3,7 @@ import { describeEvents, describeTile, forecast, shareMetrics } from "../../src/
 import { act, createIsland, endDay, tickNight } from "../../src/sunset-claim/island.ts";
 import { layoutFor, tileCenter } from "../../src/sunset-claim/layout.ts";
 import { expect, expectFreshSeed, test as base } from "./browser.js";
+import { mockRunEndVote } from "./vote-api.js";
 
 // Seed "ember" deals a Relic Shrine north of the Campfire (tile 17), a Quarry west (23), Meadow east (25) and
 // a Forest south (31), and lands Night 1's Skirmishers on the south shore to zigzag in through 30 and 31.
@@ -31,6 +32,8 @@ const test = base.extend({
         return start.apply(this, when);
       };
     });
+    // The Vote API has to answer before the page loads for the result to offer a Vote.
+    const expectVote = await mockRunEndVote(page, { title: "Sunset Claim", slug: "sunset-claim" });
     await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
     await page.clock.pauseAt(new Date("2026-12-14T12:00:01Z"));
     await page.goto(`${origin}sunset-claim/?seed=${seed}`);
@@ -43,7 +46,7 @@ const test = base.extend({
     };
     const tool = name => page.getByRole("group", { name: "Tools" }).getByRole("button", { name: new RegExp(`^${name}`) });
     await use({
-      canvas, point, tool,
+      canvas, point, tool, expectVote,
       press: async tile => hasTouch ? page.touchscreen.tap(...await point(tile)) : page.mouse.click(...await point(tile)),
       pick: name => activate(tool(name)),
       /** Runs the clock through the Night the simulation plays from `night`, and returns the island it ends on. */
@@ -254,7 +257,7 @@ test("holding Enter acts once: auto-repeat does not spend a second action", asyn
   await expectStock(page, run);
 });
 
-test("a lost Run opens a result that Escape cannot put away, with its scorecard, Replay, New Seed, a Copy and WhatsApp Share Card and a link back to the Catalog", async ({ page, island, context, origin, activate }) => {
+test("a lost Run opens a result that Escape cannot put away, with its scorecard, Replay, New Seed, a Copy and WhatsApp Share Card, a Vote and a link back to the Catalog", async ({ page, island, context, origin, activate }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   const endDayButton = page.getByRole("button", { name: "End Day" });
   // Undefended, the Campfire loses 2 health on Night 1 and goes out on Night 2.
@@ -284,6 +287,8 @@ test("a lost Run opens a result that Escape cannot put away, with its scorecard,
   const whatsapp = result.getByRole("link", { name: "Share on WhatsApp" });
   await expect(whatsapp).toHaveAttribute("href", `https://wa.me/?text=${encodeURIComponent(card)}`);
   await expect(whatsapp).toHaveAttribute("target", "_blank");
+  await island.expectVote();
+  await expect(result.getByRole("group", { name: "Vote on Sunset Claim" })).toBeInViewport({ ratio: 1 });
 
   // The result holds the Run's only scorecard and Share Card. A browser lets a second Escape close a
   // dialog without asking, so the result opens again while the Run is still over.

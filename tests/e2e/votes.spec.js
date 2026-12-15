@@ -56,7 +56,7 @@ test("every Catalog card shows its Vote counts, and Play now ranks by net Votes 
   // New keeps its own order and its place above the ranked grid.
   const band = page.getByRole("region", { name: "New", exact: true });
   expect(await band.getByRole("heading", { level: 3 }).allTextContents())
-    .toEqual(["Breach Line", "Beltline", "Deep Vein", "Crown & Frontier", "Rift Blade"]);
+    .toEqual(["Sunset Claim", "Ice Cut", "Breach Line", "Beltline", "Deep Vein", "Crown & Frontier", "Rift Blade"]);
   await expect(band.getByRole("button")).toHaveCount(0);
   const { y, height } = await band.boundingBox();
   expect(y + height).toBeLessThanOrEqual((await playNow(page).boundingBox()).y);
