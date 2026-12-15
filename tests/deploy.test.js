@@ -30,7 +30,10 @@ function fakeRepo(t, missing) {
     writeFileSync(file, content);
   }
   for (const game of [...playable, ...externalGames]) writeBundleFile(previewPath(game).slice(1), "Preview");
-  for (const path of [...pages, ...assets, "assets/entry.js", "assets/game.css", "assets/font.woff2"]) {
+  for (const path of pages) {
+    if (path !== missing) writeBundleFile(path, '<script type="module" src="/assets/entry.js"></script><a href="/">Catalog</a>');
+  }
+  for (const path of [...assets, "assets/entry.js", "assets/game.css", "assets/font.woff2"]) {
     if (path !== missing) writeBundleFile(path, path);
   }
   const manifest = Object.fromEntries(pages.map(path => [path, { file: "assets/entry.js", isEntry: true }]));
@@ -83,6 +86,20 @@ test("deploy refuses to sync a bundle missing Beltline", t => {
   assert.match(result.stderr, /dist\/beltline\/index\.html is missing/);
   assert.equal(result.stdout, "", "rsync must not run");
 });
+
+for (const [markup, missing] of [
+  ['<script type="module" src="/shared/seed-controls.js"></script>', "shared/seed-controls.js"],
+  ["<a href='../prototypes/?seed=snow'>All prototypes</a>", "prototypes/index.html"],
+]) {
+  test(`deploy refuses to sync a page that links to missing ${missing}`, t => {
+    const { root, run } = fakeRepo(t);
+    writeFileSync(join(root, "dist", "sunset-claim", "index.html"), markup);
+    const result = run();
+    assert.equal(result.status, 1, result.stdout);
+    assert.ok(result.stderr.includes(`dist/${missing} is missing`), result.stderr);
+    assert.equal(result.stdout, "", "rsync must not run");
+  });
+}
 
 for (const missing of ["index.html", "sunset-claim/index.html", ...assets, "assets/entry.js", "assets/game.css", "assets/font.woff2"]) {
   test(`deploy refuses to sync a bundle missing ${missing}`, (t) => {

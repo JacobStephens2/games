@@ -4,7 +4,7 @@ Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite
 
 ## Genre Slices
 
-Vite builds each `src/**/index.html` as an independent page. A Genre Slice lives in its own directory under `src/` and is listed in `playable` in `src/games.ts`; an entry in `upcoming` shows under Coming soon on the Catalog, which hides that section while the list is empty. Keep simulation, rendering and Vitest tests in that directory. Playwright discovers browser tests under `tests/e2e/`, where the desktop and mobile projects exercise the built routes.
+Vite builds the Catalog at `src/index.html` and an HTML entry at `src/<slug>/index.html` for each Genre Slice listed in `playable` in `src/games.ts`. An entry in `upcoming` shows under Coming soon on the Catalog, which hides that section while the list is empty. Keep each Genre Slice's simulation, rendering and Vitest tests in its directory. Playwright discovers browser tests under `tests/e2e/`, where the desktop and mobile projects exercise the built routes.
 
 Add a playable entry's slug to `newSlugs` in `src/games.ts` to highlight it in New, at the front for the newest release. The row follows that list's order, so a graduated Round 1 game can lead New while keeping its Play now place. Each stays in Play now at its original URL. Play now lists the `externalGames` after the Genre Slices, each with its own cover in `src/art.svg`, a genre, an Input Profile and its destination host. An External Game opens in a new tab, marked ↗. `src/games.test.ts` fails if any Catalog entry has no cover.
 
@@ -156,4 +156,4 @@ The Game tests workflow runs these checks on pull requests.
 
 ## Deploy
 
-Run `npm run deploy` to build and mirror the contents of `dist/` to `jacob@stephens.page:/var/www/fun.stephens.page/` over SSH. This requires `rsync` and SSH access to the host. On the web host itself, which has no SSH key for its own login, run `DEPLOY_TARGET=/var/www/fun.stephens.page/ npm run deploy` to sync locally. Before `rsync --delete` can remove files from the web root, the deploy guard checks for the Catalog, all nine Genre Slice pages, the generated assets listed by Vite, every Play now Preview, the Sunset Claim Adaptive Stems and the static Vote fallback. Run `npm run check:bundle` to check `dist/` on its own.
+Run `npm run deploy` to build and mirror the contents of `dist/` to `jacob@stephens.page:/var/www/fun.stephens.page/` over SSH. This requires `rsync` and SSH access to the host. On the web host itself, which has no SSH key for its own login, run `DEPLOY_TARGET=/var/www/fun.stephens.page/ npm run deploy` to sync locally. Before `rsync --delete` can remove files from the web root, the deploy guard checks the Catalog and all nine Genre Slice pages, their local HTML URLs, the generated assets listed by Vite, every Play now Preview, the Sunset Claim Adaptive Stems and the static Vote fallback. Run `npm run check:bundle` to check `dist/` on its own.

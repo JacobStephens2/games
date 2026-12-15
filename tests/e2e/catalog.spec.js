@@ -22,7 +22,7 @@ const beltline = { title: "Beltline", slug: "beltline", profile: "Laptop + Mouse
 const riftBlade = { title: "Rift Blade", slug: "rift-blade", profile: "Either" };
 const breachLine = { title: "Breach Line", slug: "breach-line", profile: "Either" };
 const crownAndFrontier = { title: "Crown & Frontier", slug: "crown-and-frontier", profile: "Laptop + Mouse" };
-const allGames = [...roundOne, riftBlade, breachLine, crownAndFrontier, deepVein, beltline];
+const genreSlices = [...roundOne, riftBlade, breachLine, crownAndFrontier, deepVein, beltline];
 
 test("dev and preview redirect Round 1 links without a trailing slash and preserve the Seed", async ({ request }) => {
   const dev = await createServer({ server: { host: "127.0.0.1", port: 0, hmr: false } });
@@ -51,7 +51,7 @@ test("the built Catalog lists all fifteen games with covers, and the nine Genre 
   // Nine Genre Slices and six External Games share one grid.
   await expect(grid.getByRole("link")).toHaveCount(15);
   for (const card of await grid.getByRole("link").all()) await expect(card.locator("svg.art")).toBeVisible();
-  for (const { title, profile } of allGames) {
+  for (const { title, profile } of genreSlices) {
     const game = grid.getByRole("link", { name: title, exact: true });
     await expect(game.getByText(profile, { exact: true })).toBeVisible();
     await expect(game).toHaveAccessibleDescription(/^.+\. (Laptop \+ Mouse|Phone|Either)$/);
@@ -141,7 +141,7 @@ test("New is one row of playable Genre Slices above Play now", async ({ page, ha
   }
   expect(titles).toEqual(["Sunset Claim", "Ice Cut", "Breach Line", "Beltline", "Deep Vein", "Crown & Frontier", "Rift Blade"]);
   const firstTitle = await links[0].getByRole("heading").textContent();
-  await openGame(page, "New", allGames.find(game => game.title === firstTitle), hasTouch);
+  await openGame(page, "New", genreSlices.find(game => game.title === firstTitle), hasTouch);
 });
 
 test("tabbing through New brings each highlighted game fully into view", async ({ page }) => {
@@ -168,7 +168,7 @@ test("Play now lists the six External Games after the Genre Slices and opens the
     ["Princess Rosie", "https://rosie.stephens.page"],
   ];
   const titles = await grid.getByRole("heading", { level: 3 }).allTextContents();
-  expect(titles.slice(allGames.length)).toEqual(destinations.map(([title]) => title));
+  expect(titles.slice(genreSlices.length)).toEqual(destinations.map(([title]) => title));
   for (const [title, href] of destinations) {
     const link = grid.getByRole("link", { name: title, exact: true });
     await expect(link).toHaveAttribute("href", href);
