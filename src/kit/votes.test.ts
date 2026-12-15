@@ -77,7 +77,7 @@ test("a thumb casts a Vote, the same thumb clears it and the other thumb flips i
   expect(castVote({ ...flipped, hasFeedback: true }, 1)).toEqual({ up: 4, down: 1, vote: 1, hasFeedback: true });
 });
 
-test("two activations of the same card survive navigation while tallies load", async () => {
+test("pending launches survive navigation and a restored Catalog can launch again", async () => {
   const items = new Map<string, string>();
   const storage = {
     getItem: (key: string) => items.get(key) ?? null,
@@ -85,10 +85,13 @@ test("two activations of the same card survive navigation while tallies load", a
     removeItem: (key: string) => void items.delete(key),
   };
   const page = new EventTarget();
+  let answerCatalog!: (response: Response) => void;
+  const catalogTally = new Promise<Response>(resolve => { answerCatalog = resolve; });
+  const tallyResponse = () => Response.json({ "rift-blade": { up: 0, down: 0, launches: 0 } });
   const sendBeacon = vi.fn();
   const loadTally = vi.fn()
-    .mockImplementationOnce(() => new Promise(() => {}))
-    .mockResolvedValueOnce(Response.json({ "rift-blade": { up: 0, down: 0, launches: 0 } }));
+    .mockReturnValueOnce(catalogTally)
+    .mockResolvedValueOnce(tallyResponse());
   vi.stubGlobal("window", page);
   vi.stubGlobal("sessionStorage", storage);
   vi.stubGlobal("navigator", { sendBeacon });
@@ -97,9 +100,17 @@ test("two activations of the same card survive navigation while tallies load", a
     const catalog = connectVotes({ storage });
     void catalog.recordLaunch("rift-blade");
     void catalog.recordLaunch("rift-blade");
-    page.dispatchEvent(new Event("pagehide"));
+    page.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: true }));
+    vi.stubGlobal("window", new EventTarget());
     await connectVotes({ storage }).ready;
     expect(sendBeacon.mock.calls).toEqual([["/api/launches/rift-blade"], ["/api/launches/rift-blade"]]);
+
+    vi.stubGlobal("window", page);
+    page.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    const nextLaunch = catalog.recordLaunch("rift-blade");
+    answerCatalog(tallyResponse());
+    await nextLaunch;
+    expect(sendBeacon).toHaveBeenCalledTimes(3);
   } finally {
     vi.unstubAllGlobals();
   }

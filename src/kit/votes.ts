@@ -43,14 +43,23 @@ export function castVote(tally: Tally, thumb: Thumb): Tally {
 const voterKey = "fun-game:voter-id";
 const pendingLaunchKey = "fun-game:catalog-launch";
 
+function storedLaunches(): string[] {
+  const stored = sessionStorage.getItem(pendingLaunchKey);
+  if (!stored) return [];
+  try {
+    const slugs: unknown = JSON.parse(stored);
+    return Array.isArray(slugs) ? slugs.filter((slug): slug is string => typeof slug === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 function takePendingLaunches(): string[] {
   if (typeof window === "undefined") return [];
   try {
-    const stored = sessionStorage.getItem(pendingLaunchKey);
-    if (!stored) return [];
-    sessionStorage.removeItem(pendingLaunchKey);
-    const slugs: unknown = JSON.parse(stored);
-    return Array.isArray(slugs) ? slugs.filter((slug): slug is string => typeof slug === "string") : [];
+    const slugs = storedLaunches();
+    if (slugs.length) sessionStorage.removeItem(pendingLaunchKey);
+    return slugs;
   } catch {
     return [];
   }
@@ -137,12 +146,13 @@ export function connectVotes({ api = "/api", storage }: VoteOptions = {}) {
     return result;
   }
 
-  const waitingLaunches: string[] = [];
-  let handedOff = false;
+  let waitingLaunches: { slugs: string[]; handedOff: boolean } | undefined;
   function handOff() {
+    if (!waitingLaunches) return;
     try {
-      sessionStorage.setItem(pendingLaunchKey, JSON.stringify(waitingLaunches));
-      handedOff = true;
+      sessionStorage.setItem(pendingLaunchKey, JSON.stringify([...storedLaunches(), ...waitingLaunches.slugs]));
+      waitingLaunches.handedOff = true;
+      waitingLaunches = undefined;
     } catch {
       // The browser may block session storage.
     }
@@ -151,18 +161,22 @@ export function connectVotes({ api = "/api", storage }: VoteOptions = {}) {
   let loading = true;
   const ready = load().finally(() => {
     loading = false;
-    if (waitingLaunches.length) window.removeEventListener("pagehide", handOff);
-    waitingLaunches.length = 0;
+    if (waitingLaunches) window.removeEventListener("pagehide", handOff);
+    waitingLaunches = undefined;
   });
 
   /** Reports a Catalog activation without holding up the link. */
   async function recordLaunch(slug: string) {
     if (loading) {
       // A navigation can replace the Catalog before its tally arrives.
-      if (waitingLaunches.length === 0) window.addEventListener("pagehide", handOff, { once: true });
-      waitingLaunches.push(slug);
+      if (!waitingLaunches) {
+        waitingLaunches = { slugs: [], handedOff: false };
+        window.addEventListener("pagehide", handOff, { once: true });
+      }
+      const batch = waitingLaunches;
+      batch.slugs.push(slug);
       await ready;
-      if (handedOff) return;
+      if (batch.handedOff) return;
     }
     // The static fallback and older APIs never advertise a launch count.
     if (shown[slug]?.launches === undefined) return;

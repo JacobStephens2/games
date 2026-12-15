@@ -164,18 +164,23 @@ for (const [slug, title] of [["rift-blade", "Rift Blade"], ["order-ledger", "Ord
     const firstTally = Promise.withResolvers();
     const launches = [];
     const endpoint = `/api/launches/${slug}`;
+    const expected = slug === "rift-blade" ? ["/api/launches/clave", endpoint] : [endpoint];
     let first = true;
     await withCatalogHost(async origin => {
       await page.goto(origin);
       await firstTally.promise;
+      const replies = expected.map(path => page.waitForResponse(response => response.url() === origin + path.slice(1)));
       if (slug === "rift-blade") await openClave(page, activate);
       await activate(playNow(page).getByRole("link", { name: title, exact: true }));
       await expect(page).toHaveURL(`${origin}${slug}/`);
-      const expected = slug === "rift-blade" ? ["/api/launches/clave", endpoint] : [endpoint];
-      await expect.poll(() => launches).toEqual(expected);
+      for (const reply of await Promise.all(replies)) {
+        expect(reply.status()).toBe(204);
+        expect(await reply.finished()).toBeNull();
+      }
+      expect([...launches].sort()).toEqual(expected);
 
       await page.reload();
-      expect(launches).toEqual(expected);
+      expect([...launches].sort()).toEqual(expected);
     }, (request, response) => {
       if (request.url === "/api/votes") {
         if (first) {
