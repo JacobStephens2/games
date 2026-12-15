@@ -1,7 +1,8 @@
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import sirv from "sirv";
 import { playable } from "../../src/games.ts";
-import { expect, test } from "./browser.js";
+import { assertNoBrowserErrors, expect, test } from "./browser.js";
 import { mockVoteApi } from "./vote-api.js";
 
 const registryOrder = [
@@ -14,6 +15,7 @@ const titles = page => playNow(page).getByRole("heading", { level: 3 }).allTextC
 const voteOn = (page, title) => page.getByRole("group", { name: `Vote on ${title}`, exact: true });
 const thumbsUp = group => group.getByRole("button", { name: /^Thumbs up/ });
 const thumbsDown = group => group.getByRole("button", { name: /^Thumbs down/ });
+const fontAbortedDuringNavigation = (url, error) => url.endsWith(".woff2") && error.endsWith("net::ERR_ABORTED");
 
 async function openClave(page, activate, link = playNow(page).getByRole("link", { name: "Clave" })) {
   const url = "https://clave.dance/";
@@ -90,7 +92,7 @@ test("each Catalog card activation reports one launch and follows the link", asy
   // Chromium can report an aborted response when the Catalog document unloads.
   // The server below verifies delivery for both same-tab launches. A launch can
   // also leave before the Catalog's web fonts finish, which aborts those fetches.
-  expectedFailures.push("/api/launches/sunset-claim", "/api/launches/rift-blade", ".woff2");
+  expectedFailures.push("/api/launches/sunset-claim", "/api/launches/rift-blade", fontAbortedDuringNavigation);
   const serve = sirv("dist");
   const launches = [];
   await withCatalogHost(async origin => {
@@ -143,6 +145,18 @@ test("each Catalog card activation reports one launch and follows the link", asy
       response.writeHead(204).end();
     });
   });
+});
+
+test("the Catalog launch test allows a canceled font request and reports a connection reset", async () => {
+  const url = "http://127.0.0.1:3000/assets/jersey-10-latin-400-normal-test.woff2";
+  const check = (errorText) => {
+    const page = new EventEmitter();
+    return assertNoBrowserErrors({ page, expectedFailures: [fontAbortedDuringNavigation] }, async () => {
+      page.emit("requestfailed", { url: () => url, failure: () => ({ errorText }) });
+    });
+  };
+  await check("net::ERR_ABORTED");
+  await expect(check("net::ERR_CONNECTION_RESET")).rejects.toThrow("net::ERR_CONNECTION_RESET");
 });
 
 test("Catalog links still navigate when the Vote API drops after tallies load", async ({ page, origin, activate, dropVoteApi }) => {
