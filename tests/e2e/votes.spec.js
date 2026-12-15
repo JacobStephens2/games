@@ -204,6 +204,8 @@ test("the built site on a plain static host shows the Catalog without Vote contr
     expect(await titles(page)).toEqual(registryOrder);
     await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(0);
   } finally {
+    // The page keeps its connection alive, and close() alone waits for it.
+    host.closeAllConnections();
     await new Promise(resolve => host.close(resolve));
   }
 });
