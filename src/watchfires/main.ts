@@ -21,7 +21,6 @@ const find = <T extends HTMLElement>(selector: string) => document.querySelector
 const main = find("main");
 const canvas = find<HTMLCanvasElement>("canvas");
 const frame = find(".board");
-const panel = find(".panel");
 const firstSpark = find("#first-spark");
 const inspect = find("#inspect");
 const toolBar = find(".tools");
@@ -101,9 +100,6 @@ function play(cue: Cue | null) {
   else void hud.playNotes(cue.notes);
 }
 
-/** The player's Camp candidates down the west edge, north to south: First Spark's `1` to `3`. */
-const campChoices = () => [...ridge.candidates[player]].sort((a, b) => ridge.hexes[a].r - ridge.hexes[b].r);
-
 function chooseCamp(target: number) {
   pick = cursor = target;
   play(cues.tool);
@@ -134,7 +130,7 @@ function selectTool(tool: Tool) {
 /** Gives the order in hand on a hex, or says why nothing happened. */
 function press(target: number) {
   if (!night) {
-    if (ridge.candidates[player].includes(target)) chooseCamp(target);
+    if (camps.includes(target)) chooseCamp(target);
     return;
   }
   cursor = target;
@@ -235,11 +231,14 @@ function render() {
   }
 }
 
+/** The player's Camp candidates down the west edge, north to south: First Spark's `1` to `3`. */
+let camps: number[] = [];
 let campButtons: (readonly [number, HTMLButtonElement])[] = [];
 
 /** Deals the First Spark candidates for a new Seed. */
 function dealCamps() {
-  campButtons = campChoices().map((choice, index) => {
+  camps = [...ridge.candidates[player]].sort((a, b) => ridge.hexes[a].r - ridge.hexes[b].r);
+  campButtons = camps.map((choice, index) => {
     const button = document.createElement("button");
     button.type = "button";
     const key = String(index + 1);
@@ -254,7 +253,7 @@ function dealCamps() {
 /** Draws the ridge at a moment in time. Without motion it draws every animation at rest. */
 function draw(now: number) {
   if (!ridge || !context) return;
-  const spark = night ? null : { candidates: ridge.candidates[player], rivalCandidates: ridge.candidates[rival], pick };
+  const spark = night ? null : { candidates: camps, rivalCandidates: ridge.candidates[rival], pick };
   drawRidge(context, layout, { hexes: ridge.hexes, hills: ridge.hills, night, spark, hand, cursor }, stillMotion.matches ? null : now / 1000);
 }
 
@@ -303,8 +302,10 @@ requestAnimationFrame(animate);
 
 // As in the Run HUD: a button pressed with a mouse or finger gives focus back, so Space and Enter still
 // act on the cursor hex and never press the order again. Keyboard activation (detail 0) keeps focus.
-releasePointerFocus(panel);
-find("#light-camp").addEventListener("click", lightCamp);
+// The Temperament list is left out: a clicked list keeps its focus, and with it its own arrows and Enter.
+const lightButton = find("#light-camp");
+for (const buttons of [toolBar, find(".camps"), lightButton]) releasePointerFocus(buttons);
+lightButton.addEventListener("click", lightCamp);
 
 const hexUnder = (event: MouseEvent) => {
   const bounds = canvas.getBoundingClientRect();
@@ -315,6 +316,12 @@ canvas.addEventListener("pointermove", event => {
   const target = hexUnder(event);
   if (target === cursor) return;
   cursor = target;
+  notice = "";
+});
+// A mouse that leaves the ridge takes its preview with it, so Enter or Space gives no order on a hex left behind.
+canvas.addEventListener("pointerleave", event => {
+  if (event.pointerType !== "mouse") return;
+  cursor = null;
   notice = "";
 });
 canvas.addEventListener("click", event => {
@@ -329,8 +336,8 @@ window.addEventListener("keydown", event => {
   if (control instanceof HTMLSelectElement) return;
   const confirms = (event.key === "Enter" || event.key === " ") && !event.repeat && !control;
   if (!night) {
-    const camp = digitFor(event, campButtons.length);
-    if (camp) chooseCamp(campButtons[camp - 1][0]);
+    const camp = digitFor(event, camps.length);
+    if (camp) chooseCamp(camps[camp - 1]);
     else if (confirms && event.key === "Enter") lightCamp();
     return;
   }

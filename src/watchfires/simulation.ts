@@ -1,9 +1,12 @@
 import { createRandom } from "../kit/seed";
 import { createRidge } from "./ridge";
-import { avenues, crafts, second, sides, type Action, type Clock, type Craft, type Night, type Player, type Side } from "./rules";
+import {
+  avenues, charSeconds, crafts, graceSeconds, guardSeconds, second, shelterFeats, sides, watchSeconds,
+  type Action, type Clock, type Craft, type Milestone, type Night, type Player, type Side,
+} from "./rules";
 import { supply } from "./supply";
 
-const watchTicks = 90 * second;
+const watchTicks = watchSeconds * second;
 
 export function watch(night: Night) {
   const number = Math.min(4, 1 + Math.floor(night.tick / watchTicks));
@@ -48,7 +51,7 @@ export function guardWait(night: Night, side: Side, target: number) {
 
 export function postGuard(night: Night, side: Side, target: number) {
   if (guardWait(night, side, target) !== 0) return false;
-  night.sides[side].guard = { target, readyAt: night.tick + 10 * second };
+  night.sides[side].guard = { target, readyAt: night.tick + guardSeconds * second };
   return true;
 }
 
@@ -65,7 +68,7 @@ export function preview(night: Night, side: Side, action: Action) {
   if (night.result || !site || (side !== 0 && side !== 1) || site.charredUntil > night.tick) return null;
   if (action.kind === "douse") {
     const enemy = night.sides[1 - side];
-    if (enemy.feats < 2 && site.neighbors.includes(enemy.camp)) return null;
+    if (enemy.feats < shelterFeats && site.neighbors.includes(enemy.camp)) return null;
     if (site.fire) {
       if (site.fire.kind !== "Watchfire" || site.fire.side === side) return null;
     } else if (site.craft || !site.linked || site.owner === side) return null;
@@ -118,7 +121,7 @@ function scoreHearth(night: Night) {
     const bonfires = night.hexes.filter(({ fire }) =>
       fire?.side === side && fire.kind === "Bonfire" && fire.darkSince === null,
     ).length;
-    const awards: [string, boolean][] = [
+    const awards: [Milestone, boolean][] = [
       ["12 hexes", player.controlled >= 12], ["18 hexes", player.controlled >= 18],
       ["2 Bonfires", bonfires >= 2], ["4 Bonfires", bonfires >= 4],
     ];
@@ -169,7 +172,7 @@ function resolve(night: Night) {
         }
         site.fire = null;
         site.flareUntil = 0;
-        site.charredUntil = night.tick + 15 * second;
+        site.charredUntil = night.tick + charSeconds * second;
         night.events.push({ type: "doused", side, target });
       } else if (tell.kind === "flare") {
         site.flareUntil = night.tick + (activeCraft(night, side, "Pitch") ? 18 : 12) * second;
@@ -185,7 +188,7 @@ function resolve(night: Night) {
         night.events.push({ type: "crafted", side, target, craft: tell.kind });
         if (terms.avenue === "Forge" && terms.first) {
           night.sides[side].feats++;
-          night.events.push({ type: "feat", side, by: `first ${tell.kind}` });
+          night.events.push({ type: "feat", side, by: tell.kind });
         }
       }
     }
@@ -195,12 +198,12 @@ function resolve(night: Night) {
   for (const site of night.hexes) {
     const fire = site.fire;
     if (fire?.kind === "Bonfire" && fire.darkSince !== null) {
-      const collapse = fire.darkSince + 10 * second;
+      const collapse = fire.darkSince + graceSeconds * second;
       if (night.tick >= collapse) {
         const rival = fire.side === 0 ? 1 : 0;
         night.sides[rival].feats++;
         site.fire = null;
-        night.events.push({ type: "collapsed", side: fire.side, target: site.id }, { type: "feat", side: rival, by: "a starved Bonfire" });
+        night.events.push({ type: "collapsed", side: fire.side, target: site.id }, { type: "feat", side: rival, by: "collapse" });
       } else night.nextChange = Math.min(night.nextChange, collapse);
     }
     if (site.charredUntil > night.tick) night.nextChange = Math.min(night.nextChange, site.charredUntil);
@@ -223,7 +226,7 @@ export function step(night: Night) {
       const held = night.hills.filter(id => night.hexes[id].owner === side);
       if (held.length >= 2) {
         night.sides[side].feats++;
-        night.events.push({ type: "feat", side, by: "Beacon Hills" });
+        night.events.push({ type: "feat", side, by: "hills" });
       }
     }
   }

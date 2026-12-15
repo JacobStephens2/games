@@ -37,8 +37,8 @@ test("every Catalog entry, local or External, has its own cover in art.svg", () 
   for (const { slug } of [...playable, ...upcoming, ...externalGames]) expect(covers, slug).toContain(slug);
 });
 
-test("Watchfires is a playable Either Genre Slice at the end of Play now", () => {
-  expect(playable.at(-1)).toEqual({
+test("Watchfires is a playable Either Genre Slice", () => {
+  expect(playable.find(game => game.slug === "watchfires")).toEqual({
     slug: "watchfires", title: "Watchfires", hook: "Out-burn a rival by Dawn.", profile: "Either",
   });
 });

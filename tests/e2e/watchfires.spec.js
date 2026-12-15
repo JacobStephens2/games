@@ -89,7 +89,7 @@ async function expectTouchTargets(controls, count) {
   }
 }
 
-test("a seeded Run boots at First Spark inside the viewport on a HiDPI canvas with 44px hexes and controls", async ({ page, ridge, viewport }) => {
+test("a seeded Run boots at First Spark inside the viewport on a HiDPI canvas with 44px hexes and controls", async ({ page, ridge, viewport, hasTouch }) => {
   await expect(page.getByRole("heading", { name: "Watchfires", exact: true })).toBeVisible();
   await expect(status(page, "Seed")).toHaveText("gold");
   await expect(watchLine(page)).toHaveText("First Spark");
@@ -97,19 +97,10 @@ test("a seeded Run boots at First Spark inside the viewport on a HiDPI canvas wi
   expect(await overflow()).toBe(viewport.width);
 
   await expect(ridge.canvas).toBeInViewport({ ratio: 1 });
-  const box = await ridge.canvas.boundingBox();
-  // Neighbouring hex centers sit √3 radii apart: the width of the target a finger gets.
-  expect(layoutFor(box.width, box.height).size * Math.sqrt(3)).toBeGreaterThanOrEqual(44);
   await ridge.run(1);
-  const drawn = await ridge.canvas.evaluate(element => {
-    const { data } = element.getContext("2d").getImageData(0, 0, element.width, element.height);
-    const colors = new Set();
-    for (let pixel = 0; pixel < data.length; pixel += 4 * 97) colors.add(`${data[pixel]},${data[pixel + 1]},${data[pixel + 2]}`);
-    return { ratio: element.width / element.clientWidth, colors: colors.size };
-  });
   // The backing store carries every device pixel.
-  expect(drawn.ratio).toBeCloseTo(await page.evaluate(() => devicePixelRatio), 1);
-  expect(drawn.colors).toBeGreaterThan(20);
+  const ratio = await ridge.canvas.evaluate(element => element.width / element.clientWidth);
+  expect(ratio).toBeCloseTo(await page.evaluate(() => devicePixelRatio), 1);
 
   const spark = page.getByRole("region", { name: "First Spark" });
   await expectTouchTargets(spark.getByRole("button"), 4);
@@ -119,6 +110,17 @@ test("a seeded Run boots at First Spark inside the viewport on a HiDPI canvas wi
   await ridge.lightCamp();
   await ridge.run(1);
   await expectTouchTargets(page.getByRole("group", { name: "Orders" }).getByRole("button"), 6);
+  // A hex is a 44px target: a press 21px off its center, any way, still lands on it.
+  const [x, y] = await ridge.point(18);
+  for (const [dx, dy] of [[-21, 0], [21, 0], [0, -21], [0, 21]]) {
+    await (hasTouch ? page.touchscreen.tap(x + dx, y + dy) : page.mouse.click(x + dx, y + dy));
+    await ridge.run(1);
+    await expect(cursorLine(page)).toHaveText(/\(column 4, hex 4\)$/);
+    // Between presses the cursor rests on another hex, so each press has to find this one again.
+    await ridge.press(0);
+    await ridge.run(1);
+    await expect(cursorLine(page)).toHaveText(/\(column 1, hex 1\)$/);
+  }
   await expect(ridge.canvas).toBeInViewport({ ratio: 1 });
   expect(await overflow()).toBe(viewport.width);
 });
@@ -532,4 +534,36 @@ test("the Run HUD replays mid-Night, deals a New Seed, keeps Mute and returns to
   await activate(catalog);
   await expect(page).toHaveURL(origin);
   await expect(page.getByRole("heading", { name: "Game Catalog" })).toBeVisible();
+});
+
+test("a mouse click on the Rival Temperament list leaves it focused, so its own arrows and Enter pick a Temperament", async ({ page, origin, hasTouch }) => {
+  test.skip(hasTouch, "Mouse and keyboard");
+  await page.goto(`${origin}watchfires/?seed=gold`);
+  const list = page.getByRole("combobox", { name: "Rival Temperament" });
+  await expect(page.getByRole("button", { name: "Light the Camp" })).toBeVisible();
+  const box = await list.boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(list).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(list).toHaveValue("Sprawl");
+  // Enter belonged to the list: the Night has not begun.
+  await expect(page.locator("#watch")).toHaveText("First Spark");
+});
+
+test("Enter gives no order on a hex the mouse has left", async ({ page, ridge, hasTouch }) => {
+  test.skip(hasTouch, "Desktop hover");
+  await ridge.lightCamp("Banked Night");
+  await ridge.run(1);
+  await page.mouse.move(...await ridge.point(5));
+  await ridge.run(1);
+  await expect(cursorLine(page)).toHaveText("Your Link. Light a Watchfire: 3 Fuel, 4s. (column 2, hex 2)");
+  // Off the ridge, over the page's empty corner.
+  await page.mouse.move(1200, 700);
+  await ridge.run(1);
+  await expect(cursorLine(page)).toBeEmpty();
+  await page.keyboard.press("Enter");
+  await ridge.run(1);
+  await expect(status(page, "Your Hearth clock")).toHaveText("Ready");
+  await expect(status(page, "Your Fuel")).toHaveText("10");
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import {
-  campName, clockText, describeEvents, describeHex, guardText, holdUp, ordered, outcome, place, scorecardRows,
+  campName, clockText, describeEvents, describeHex, holdUp, ordered, outcome, place, scorecardRows,
   shareMetrics, toolLine, watchNote, watchText, whyNot,
 } from "./describe";
 import { issue, quote, type Hand } from "./input";
@@ -144,11 +144,11 @@ test("the Forge and the Guard say what stands in their way", () => {
   expect(holdUp(night, quote(night, hand("light"), 1)!)).toBe("");
   expect(whyNot(night, hand("forge", "Pitch"), 5)).toBe("A Craft already stands here.");
   expect(whyNot(night, hand("forge", "Bellows"), 1)).toBe("You have already built the Bellows.");
-  expect(guardText(night)).toBe("Unposted");
+  expect(toolLine(night, hand("guard"))).toEqual({ text: "Unposted", ready: true });
   expect(postGuard(night, 0, 5)).toBe(true);
-  expect(guardText(night)).toBe("Moves in 10s");
+  expect(toolLine(night, hand("guard"))).toEqual({ text: "Moves in 10s", ready: false });
   ticks(night, 600);
-  expect(guardText(night)).toBe("Posted");
+  expect(toolLine(night, hand("guard"))).toEqual({ text: "Posted", ready: true });
 });
 
 test("First Spark names its candidates down the west edge", () => {
@@ -167,13 +167,13 @@ test("a step's events read from the player's seat, the Horn first", () => {
   expect(describeEvents([{ type: "flared", side: 0, target: 5 }])).toBe("Your Watchfire flares at double push.");
   expect(describeEvents([{ type: "fizzled", side: 0, target: 5, kind: "Pitch" }])).toBe("Your Forge order fizzles: its ground changed under it.");
   expect(describeEvents([
-    { type: "crafted", side: 1, target: 31, craft: "Stone Rings" }, { type: "feat", side: 1, by: "first Stone Rings" },
+    { type: "crafted", side: 1, target: 31, craft: "Stone Rings" }, { type: "feat", side: 1, by: "Stone Rings" },
   ])).toBe("The rival finishes the Stone Rings. A Feat for the rival: first Stone Rings.");
   expect(describeEvents([
-    { type: "collapsed", side: 1, target: 30 }, { type: "feat", side: 0, by: "a starved Bonfire" },
+    { type: "collapsed", side: 1, target: 30 }, { type: "feat", side: 0, by: "collapse" },
   ])).toBe("A rival Bonfire starves in the Dark and collapses. A Feat for you: a starved Bonfire.");
   expect(describeEvents([
-    { type: "feat", side: 0, by: "12 hexes" }, { type: "horn", watch: 2 }, { type: "feat", side: 0, by: "Beacon Hills" },
+    { type: "feat", side: 0, by: "12 hexes" }, { type: "horn", watch: 2 }, { type: "feat", side: 0, by: "hills" },
   ])).toBe("The Horn ends Watch 2. A Feat for you: 12 hexes. A Feat for you: Beacon Hills.");
   expect(describeEvents([{ type: "horn", watch: 4 }])).toBe("The last Horn sounds: Dawn.");
 });

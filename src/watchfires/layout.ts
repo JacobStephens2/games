@@ -13,9 +13,6 @@ const root3 = Math.sqrt(3);
 const margin = 0.3;
 const radiiAcross = 11 + 2 * margin;
 const radiiDown = 7 * root3 + 2 * margin;
-/** The frame shape the ridge fills exactly. */
-export const aspectRatio = radiiAcross / radiiDown;
-
 export function layoutFor(width: number, height: number): Layout {
   return { width, height, size: Math.min(width / radiiAcross, height / radiiDown) };
 }

@@ -1,8 +1,7 @@
 import { player, quote, rival, type Hand } from "./input";
 import { hexCenter, type Layout } from "./layout";
 import type { Hex } from "./ridge";
-import { avenues, sides, type Action, type Craft, type Night, type Side, type Site } from "./rules";
-import { second } from "./rules";
+import { avenues, charSeconds, graceSeconds, second, sides, type Action, type Craft, type Night, type Side, type Site } from "./rules";
 import { watch } from "./simulation";
 
 type Context = CanvasRenderingContext2D;
@@ -10,6 +9,7 @@ type Point = [x: number, y: number];
 
 /** First Spark, before the Night exists: the Camp candidates on both edges and the player's pick. */
 export interface SparkView {
+  /** The player's candidates in hotkey order: the first is `1`. */
   candidates: readonly number[];
   rivalCandidates: readonly number[];
   pick: number;
@@ -97,7 +97,7 @@ function drawFire(context: Context, at: Point, size: number, site: Site, night: 
     context.stroke();
     context.setLineDash([]);
     if (fire.kind === "Bonfire") {
-      const left = 1 - (night.tick - fire.darkSince) / (10 * second);
+      const left = 1 - (night.tick - fire.darkSince) / (graceSeconds * second);
       context.strokeStyle = refused;
       context.lineWidth = size * 0.09;
       context.beginPath();
@@ -338,7 +338,7 @@ function drawGround(context: Context, layout: Layout, { hexes, night }: RidgeVie
       context.stroke();
     }
     context.beginPath();
-    context.arc(...at, size * 0.56, -tau / 4, -tau / 4 + tau * (site.charredUntil - night!.tick) / (15 * second));
+    context.arc(...at, size * 0.56, -tau / 4, -tau / 4 + tau * (site.charredUntil - night!.tick) / (charSeconds * second));
     context.stroke();
   }
 }
@@ -381,7 +381,7 @@ function drawSpark(context: Context, layout: Layout, { hexes }: RidgeView, spark
   context.textAlign = "center";
   context.textBaseline = "middle";
   context.font = `700 ${size * 0.6}px "Space Grotesk Variable", system-ui, sans-serif`;
-  [...spark.candidates].sort((a, b) => hexes[a].r - hexes[b].r).forEach((id, index) => {
+  spark.candidates.forEach((id, index) => {
     const at = hexCenter(layout, hexes[id]);
     const picked = id === spark.pick;
     if (picked) glow(context, at, size * 1.2, palette[player].glow, 0.5);

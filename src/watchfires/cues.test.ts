@@ -29,7 +29,7 @@ test("a step sounds its gravest event: the Night's end, then a Feat, then the Ho
   const doused = { type: "doused", side: 0, target: 31 } as const;
   const horn = { type: "horn", watch: 2 } as const;
   const feat = { type: "feat", side: 0, by: "12 hexes" } as const;
-  const rivalFeat = { type: "feat", side: 1, by: "Beacon Hills" } as const;
+  const rivalFeat = { type: "feat", side: 1, by: "hills" } as const;
   expect(sound(lit, doused)).toBe(cues.douse);
   expect(sound(lit, horn)).toBe(cues.horn);
   expect(sound(horn, rivalFeat)).toBe(cues.horn);

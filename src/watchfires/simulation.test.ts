@@ -469,7 +469,7 @@ test("every Feat names its path, and each Horn sounds once at the bell", () => {
   ticks(night, 20 * 60);
   expect(night.events).toEqual([
     { type: "crafted", side: 0, target: 5, craft: "Bellows" },
-    { type: "feat", side: 0, by: "first Bellows" },
+    { type: "feat", side: 0, by: "Bellows" },
   ]);
   light(night, 0, -2, 0);
   light(night, 0, -1, 0);
@@ -482,7 +482,7 @@ test("every Feat names its path, and each Horn sounds once at the bell", () => {
   ticks(night, 90 * 60 - night.tick - 1);
   expect(night.events).toEqual([]);
   step(night);
-  expect(night.events).toEqual([{ type: "horn", watch: 1 }, { type: "feat", side: 0, by: "Beacon Hills" }]);
+  expect(night.events).toEqual([{ type: "horn", watch: 1 }, { type: "feat", side: 0, by: "hills" }]);
 });
 
 test("a starved Bonfire reports its collapse and the rival's Torch Feat", () => {
@@ -491,7 +491,7 @@ test("a starved Bonfire reports its collapse and the rival's Torch Feat", () => 
   ticks(night, 600);
   expect(night.events).toEqual([
     { type: "collapsed", side: 0, target: peak.id },
-    { type: "feat", side: 1, by: "a starved Bonfire" },
+    { type: "feat", side: 1, by: "collapse" },
   ]);
 });
 

@@ -1,7 +1,7 @@
 import type { Temperament } from "./bots";
 import { player, quote, rival, type Hand, type Quote, type Tool } from "./input";
 import type { Hex } from "./ridge";
-import { second, type Action, type Clock, type Night, type NightEvent, type Side } from "./rules";
+import { charSeconds, second, shelterFeats, type Action, type Clock, type FeatCause, type Night, type NightEvent, type Side } from "./rules";
 import { guarded, watch } from "./simulation";
 
 /** Joins the sentences that have something to say. */
@@ -20,13 +20,6 @@ const tellVerbs: Record<Action["kind"], string> = {
 export function clockText({ readyAt, tell }: Clock, tick: number) {
   if (tell && tell.end > tick) return `${tellVerbs[tell.kind]} ${secondsLeft(tell.end - tick)}s`;
   return readyAt > tick ? `${secondsLeft(readyAt - tick)}s` : "Ready";
-}
-
-/** The Guard's line under its order button: where it stands and when it may move. */
-export function guardText(night: Night) {
-  const guard = night.sides[player].guard;
-  if (!guard) return "Unposted";
-  return guard.readyAt > night.tick ? `Moves in ${secondsLeft(guard.readyAt - night.tick)}s` : "Posted";
 }
 
 export function watchText(night: Night) {
@@ -83,7 +76,7 @@ function standing(night: Night, target: number) {
 const orderLines: Record<Tool, (hand: Hand, terms: Quote) => string> = {
   light: (_, { cost, windup }) => `Light a Watchfire: ${cost} Fuel, ${secondsLeft(windup)}s.`,
   stoke: (_, { cost, windup }) => `Stoke it into a Bonfire: ${cost} Fuel, ${secondsLeft(windup)}s.`,
-  douse: (_, { cost, windup }) => `Douse it: ${cost} Fuel, ${secondsLeft(windup)}s, then Charred for 15s.`,
+  douse: (_, { cost, windup }) => `Douse it: ${cost} Fuel, ${secondsLeft(windup)}s, then Charred for ${charSeconds}s.`,
   flare: (_, { cost, windup }) => `Flare it to double its push: ${cost} Fuel, ${secondsLeft(windup)}s.`,
   forge: ({ craft }, { cost, windup, first }) =>
     `Build the ${craft}: ${cost} Fuel, ${secondsLeft(windup)}s${first ? ", and a Feat for building it first" : ""}.`,
@@ -105,9 +98,13 @@ export const ordered = (hand: Hand, terms: Quote) => orderedLines[hand.tool](han
 /** The line under an order button: its Guard, its busy clock, or its Fuel price across the hexes it fits. */
 export function toolLine(night: Night, hand: Hand) {
   const { fuel, guard } = night.sides[player];
-  if (hand.tool === "guard") return { text: guardText(night), ready: !guard || guard.readyAt <= night.tick };
-  const craft = hand.tool === "forge" ? `${hand.craft}: ` : "";
   const quotes = night.hexes.flatMap(site => quote(night, hand, site.id) ?? []);
+  if (hand.tool === "guard") {
+    // The Guard's wait is the same on every hex it may stand on.
+    const wait = quotes[0]?.wait ?? 0;
+    return { text: !guard ? "Unposted" : wait > 0 ? `Moves in ${secondsLeft(wait)}s` : "Posted", ready: wait === 0 };
+  }
+  const craft = hand.tool === "forge" ? `${hand.craft}: ` : "";
   if (!quotes.length) return { text: `${craft}no target`, ready: false };
   if (quotes[0].wait > 0) return { text: `${craft}${secondsLeft(quotes[0].wait)}s`, ready: false };
   const costs = quotes.map(terms => terms.cost);
@@ -142,8 +139,8 @@ export function whyNot(night: Night, { tool, craft }: Hand, target: number) {
     }
     case "douse": {
       const enemy = night.sides[rival];
-      if (enemy.feats < 2 && site.neighbors.includes(enemy.camp)) {
-        return "The rival Camp shelters this hex until the rival holds 2 Feats.";
+      if (enemy.feats < shelterFeats && site.neighbors.includes(enemy.camp)) {
+        return `The rival Camp shelters this hex until the rival holds ${shelterFeats} Feats.`;
       }
       if (fire?.side === player) return "Douse rival fires and Links, not your own.";
       if (fire) return fire.kind === "Camp" ? "A Camp cannot be doused." : "A Bonfire resists a Douse. Cut its Link instead.";
@@ -167,6 +164,12 @@ export function describeHex(night: Night, target: number, hand: Hand) {
 
 const who = (side: Side) => side === player ? "you" : "the rival";
 
+const featWords: Record<FeatCause, string> = {
+  "12 hexes": "12 hexes", "18 hexes": "18 hexes", "2 Bonfires": "2 Bonfires", "4 Bonfires": "4 Bonfires",
+  Bellows: "first Bellows", "Stone Rings": "first Stone Rings", Pitch: "first Pitch",
+  collapse: "a starved Bonfire", hills: "Beacon Hills",
+};
+
 function describeEvent(event: NightEvent) {
   if (event.type === "horn") return event.watch === 4 ? "The last Horn sounds: Dawn." : `The Horn ends Watch ${event.watch}.`;
   const mine = event.side === player;
@@ -174,7 +177,7 @@ function describeEvent(event: NightEvent) {
     case "lit": return event.fire === "Bonfire"
       ? `${mine ? "Your" : "A rival"} Bonfire roars up.`
       : `${mine ? "Your" : "A rival"} Watchfire catches.`;
-    case "doused": return mine ? "Your Douse leaves rival ground Charred for 15s." : "A rival Douse leaves your ground Charred for 15s.";
+    case "doused": return `${mine ? "Your Douse leaves rival" : "A rival Douse leaves your"} ground Charred for ${charSeconds}s.`;
     case "caught": return mine
       ? `The rival Guard caught your Douse: you pay ${event.fine} Fuel.`
       : `Your Guard caught a rival Douse: the rival pays ${event.fine} Fuel.`;
@@ -182,7 +185,7 @@ function describeEvent(event: NightEvent) {
     case "crafted": return `${mine ? "You finish" : "The rival finishes"} the ${event.craft}.`;
     case "collapsed": return `${mine ? "Your" : "A rival"} Bonfire starves in the Dark and collapses.`;
     case "fizzled": return `${mine ? "Your" : "A rival"} ${tellVerbs[event.kind]} order fizzles: its ground changed under it.`;
-    case "feat": return `A Feat for ${who(event.side)}: ${event.by}.`;
+    case "feat": return `A Feat for ${who(event.side)}: ${featWords[event.by]}.`;
   }
 }
 

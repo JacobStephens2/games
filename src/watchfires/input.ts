@@ -1,4 +1,4 @@
-import { crafts, type Avenue, type Craft, type Night, type Side } from "./rules";
+import { crafts, type Action, type Avenue, type Craft, type Night, type Side } from "./rules";
 import { guardWait, order, postGuard, preview } from "./simulation";
 
 /** The seats at this page: the player holds the west Camp and the Temperament bot the east. */
@@ -25,13 +25,17 @@ export interface Quote {
   first: boolean;
 }
 
+/** The simulation's order for a tool on a hex: the Forge orders the Craft in hand. */
+const action = (tool: Exclude<Tool, "guard">, craft: Craft, target: number): Action =>
+  ({ kind: tool === "forge" ? craft : tool, target });
+
 /** The terms for the tool in hand on a hex, or null where the simulation refuses it outright. */
 export function quote(night: Night, { tool, craft }: Hand, target: number): Quote | null {
   if (tool === "guard") {
     const wait = guardWait(night, player, target);
     return wait === null ? null : { clock: "Guard", cost: 0, windup: 0, wait, first: false };
   }
-  const terms = preview(night, player, { kind: tool === "forge" ? craft : tool, target });
+  const terms = preview(night, player, action(tool, craft, target));
   if (!terms) return null;
   const wait = Math.max(0, night.sides[player].clocks[terms.avenue].readyAt - night.tick);
   return { clock: terms.avenue, cost: terms.cost, windup: terms.windup, wait, first: terms.avenue === "Forge" && terms.first };
@@ -40,7 +44,7 @@ export function quote(night: Night, { tool, craft }: Hand, target: number): Quot
 /** Gives the order in hand on a hex. False when the simulation refuses it. */
 export function issue(night: Night, { tool, craft }: Hand, target: number) {
   if (tool === "guard") return postGuard(night, player, target);
-  return order(night, player, { kind: tool === "forge" ? craft : tool, target });
+  return order(night, player, action(tool, craft, target));
 }
 
 const built = (night: Night, craft: Craft) =>
