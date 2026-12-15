@@ -54,8 +54,13 @@ test("the built Catalog lists all sixteen games with covers, and the ten Genre S
   for (const card of await grid.getByRole("link").all()) await expect(card.locator("svg.art")).toBeVisible();
   for (const { title, profile } of genreSlices) {
     const game = grid.getByRole("link", { name: title, exact: true });
+    await expect(game.locator(".genre")).toBeVisible();
+    const chipCount = await game.locator(".tech .tech-chip").count();
+    expect(chipCount).toBeGreaterThanOrEqual(1);
+    expect(chipCount).toBeLessThanOrEqual(3);
+    await expect(game.locator(".tech .tech-chip").first()).toBeVisible();
     await expect(game.getByText(profile, { exact: true })).toBeVisible();
-    await expect(game).toHaveAccessibleDescription(/^.+\. (Laptop \+ Mouse|Phone|Either)$/);
+    await expect(game).toHaveAccessibleDescription(/^.+ .+\. Built with .+ (Laptop \+ Mouse|Phone|Either)$/);
   }
 });
 
@@ -128,6 +133,7 @@ test("New is one row of playable Genre Slices above Play now", async ({ page, ha
   const row = page.getByRole("region", { name: "New", exact: true });
   const grid = page.getByRole("region", { name: "Play now" });
   await expect(row).toBeVisible();
+  await expect(row.locator(".genre, .tech-chip")).toHaveCount(0);
   const band = await row.boundingBox();
   expect(band.y + band.height).toBeLessThanOrEqual((await grid.boundingBox()).y);
   const links = await row.getByRole("link").all();
@@ -177,11 +183,18 @@ test("Play now lists the six External Games after the Genre Slices and opens the
     await expect(link).toHaveAttribute("href", href);
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", "noopener");
-    await expect(link).toHaveAccessibleDescription(/.+\. (Laptop \+ Mouse|Phone|Either) .+new tab/i);
+    await expect(link).toHaveAccessibleDescription(/^.+ .+\. Built with .+ (Laptop \+ Mouse|Phone|Either) .+new tab/i);
     await expect(link.getByText(new URL(href).host)).toBeVisible();
     await expect(link.locator("svg.art")).toBeVisible();
     await expect(link.locator(".genre")).toBeVisible();
+    const chipCount = await link.locator(".tech .tech-chip").count();
+    expect(chipCount).toBeGreaterThanOrEqual(1);
+    expect(chipCount).toBeLessThanOrEqual(3);
+    await expect(link.locator(".tech .tech-chip").first()).toBeVisible();
   }
+  const wireReport = grid.getByRole("link", { name: "Wire Report", exact: true });
+  await expect(wireReport.locator(".genre")).toHaveText("Real-Time Strategy");
+  await expect(wireReport.locator(".tech-chip")).toHaveText(["Three.js", "WebSockets"]);
 
   // Check real navigation without depending on the availability of the destination.
   await context.route("https://thereish.app/game", route => route.fulfill({ contentType: "text/html", body: "Thereish" }));

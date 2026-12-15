@@ -9,7 +9,7 @@ A self-contained, single-loop game capturing one genre's core fantasy in a short
 _Avoid_: MVP, prototype, minigame, simple version
 
 **Catalog**:
-The landing showcase listing every playable **Genre Slice** and **External Game** alongside its target **Input Profile**, **New** highlight band, and net **Vote** standing.
+The landing showcase listing every playable **Genre Slice** and **External Game** alongside its **Genre**, **Tech Stack**, target **Input Profile**, **New** highlight band, and net **Vote** standing.
 _Avoid_: Hub, launcher, menu, arcade, index
 
 **External Game**:
@@ -34,6 +34,14 @@ _Avoid_: Audio track, BGM layer, loop file
 **Input Profile**:
 The device and control class a **Genre Slice** is designed around: `Laptop + Mouse`, `Phone`, or `Either`.
 _Avoid_: Platform, control scheme, device mode
+
+**Genre**:
+The single standard player-facing sub-genre assigned to a **Genre Slice** or **External Game** in the **Catalog**, drawn from a controlled Steam-aligned vocabulary.
+_Avoid_: Category, tag, game type
+
+**Tech Stack**:
+The one to three defining runtime, rendering, backend, or AI technologies that characterize how a **Genre Slice** or **External Game** is built, surfaced in the **Catalog** without shared build boilerplate.
+_Avoid_: Tech chip, tech badge, framework tag, stack pill
 
 **Seed**:
 A deterministic string or calendar date identifier that fixes procedural generation so every player using the same **Seed** faces the same **Run**.
