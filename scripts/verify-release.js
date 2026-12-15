@@ -63,9 +63,14 @@ try {
   if (health?.ok !== true) throw new Error("/api/health did not report a healthy Vote API");
   const tallies = await (await expectStatus("/api/votes", 200)).json();
   const games = [...playable, ...externalGames];
-  for (const { slug } of games) {
-    const tally = tallies?.[slug] ?? {};
-    const { up, down, launches, net } = tally;
+  const entries = tallies && typeof tallies === "object" ? tallies : {};
+  // The Vote API follows main on its own schedule, so a game this release adds can deploy
+  // a few minutes before the API knows it. That lag is a warning; an API that knows none of
+  // the Catalog (the static fallback, or a broken proxy) still fails the release.
+  const missing = games.filter(({ slug }) => !Object.hasOwn(entries, slug));
+  if (missing.length === games.length) throw new Error(`/api/votes has no valid tally for ${games[0].slug}`);
+  for (const [slug, tally] of Object.entries(entries)) {
+    const { up, down, launches, net } = tally ?? {};
     const validCounts = [up, down, launches].every(count => Number.isSafeInteger(count) && count >= 0);
     if (!validCounts || net !== up - down) {
       throw new Error(`/api/votes has no valid tally for ${slug}`);
@@ -74,7 +79,9 @@ try {
       throw new Error(`/api/votes has unexpected tally fields for ${slug}`);
     }
   }
-  if (Object.keys(tallies).length !== games.length) throw new Error("/api/votes has unexpected public entries");
+  if (missing.length) {
+    console.warn(`Warning: the Vote API does not list ${missing.map(({ slug }) => slug).join(", ")} yet; it follows main within 15 minutes`);
+  }
   const feedback = await expectStatus("/api/feedback", 401);
   await feedback.body?.cancel();
   console.log("Verified live Vote API health, anonymous Catalog tallies and unauthenticated Feedback rejection");

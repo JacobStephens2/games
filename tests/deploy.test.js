@@ -197,6 +197,13 @@ test("release verification checks the deployed bundle and the live Vote API", as
   tallies["sunset-claim"] = { ...tally, feedback: "Private fixture note", authorName: "Sam" };
   await assert.rejects(verify(), /\/api\/votes has unexpected tally fields for sunset-claim/);
   tallies["sunset-claim"] = tally;
+
+  // A game this release adds can reach the site before the Vote API follows main.
+  delete tallies["watchfires"];
+  const lagging = await verify();
+  assert.match(lagging.stderr, /does not list watchfires yet/);
+  tallies["watchfires"] = { up: 0, down: 0, net: 0, launches: 0 };
+
   feedbackStatus = 200;
   await assert.rejects(verify(), /\/api\/feedback returned HTTP 200.*401/);
 });
