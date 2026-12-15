@@ -35,6 +35,10 @@
           <h2 id="raids-title">Tonight's raids</h2>
           <ul id="forecast"></ul>
         </section>
+        <section class="boons" aria-labelledby="boons-title" hidden>
+          <h2 id="boons-title">Dawn Boons</h2>
+          <ul id="boons"></ul>
+        </section>
         <details>
           <summary>How to play</summary>
           <ul>
@@ -45,11 +49,22 @@
             <li><b>Brazier</b>: lifts the Fog from the 8 tiles around it for good, and lights the Watchtowers among them so their volleys rout 2.</li>
             <li>Dashed lines mark tonight's attack vectors. Amber chevrons are <b>Skirmishers</b>, who cover 2 tiles a tick. A crimson wedge is a <b>Ram</b>: slow, and armored against any Watchtower no Brazier lights.</li>
             <li>Every raider that reaches the Campfire costs it 1 health.</li>
-            <li>Keys: <kbd>1</kbd> to <kbd>4</kbd> pick a tool, arrows or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move the cursor, <kbd>Enter</kbd> or <kbd>Space</kbd> acts, <kbd>E</kbd> ends the day.</li>
+            <li><b>Dawn Boon</b>: after each of the first four Nights, draft 1 of 3 Dawn Boons. Each changes the rules for the rest of the Run.</li>
+            <li>Keys: <kbd>1</kbd> to <kbd>4</kbd> pick a tool, arrows or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move the cursor, <kbd>Enter</kbd> or <kbd>Space</kbd> acts, <kbd>E</kbd> ends the day. At a draft, <kbd>1</kbd> to <kbd>3</kbd> pick a Dawn Boon.</li>
           </ul>
         </details>
       </section>
     </main>
+    <dialog id="draft" aria-labelledby="draft-title">
+      <!-- Opened without a modal, like the result, so the Run HUD stays in reach. The heading takes focus, so an Enter or Space still held from the Night drafts nothing. -->
+      <h2 id="draft-title" tabindex="-1" autofocus></h2>
+      <p id="draft-summary"></p>
+      <div id="draft-boons" role="group" aria-label="Dawn Boon draft"></div>
+      <section class="raids" aria-labelledby="draft-raids-title">
+        <h3 id="draft-raids-title">Tonight's raids</h3>
+        <ul id="draft-forecast"></ul>
+      </section>
+    </dialog>
     <dialog id="result" aria-labelledby="result-title">
       <h2 id="result-title"></h2>
       <p id="result-summary"></p>

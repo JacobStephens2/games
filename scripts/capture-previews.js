@@ -92,6 +92,10 @@ const scenes = {
     await stepScene(page, 6500);
     await expect(page.getByRole("status", { name: "Contract progress" })).toHaveText(/^[1-9]\d* \/ 72 Iron Plates$/);
   } },
+  watchfires: { seed: "gold", async play(page) {
+    await button(page, "Light the Camp").click();
+    await stepScene(page, 20000);
+  } },
   "breach-line": { seed: "first-snow", async play(page) {
     await button(page, "End Turn").click();
     await page.clock.runFor(800);

@@ -77,6 +77,10 @@ function choose(night: Night, side: Side, style: Temperament): Action | undefine
 export function createBot(seed: string, side: Side, practice?: Temperament) {
   const choice = practice ?? createRandom(`${seed}:temperament:${side}`).pick(temperaments);
   return {
+    /** This side's hidden Camp pick. Practice changes the Temperament, never the opening. */
+    firstSpark(candidates: readonly number[]) {
+      return createRandom(`${seed}:first-spark:${side}`).pick(candidates);
+    },
     play(night: Night) {
       if (night.result || night.tick % (4 * second) !== 0) return;
       if (choice === "Banked Night" && watch(night).number < 4) return;

@@ -1,10 +1,15 @@
 import { expect, test } from "vitest";
-import { describeEvents, describeTile, forecast, landing, scorecardRows, shareMetrics, whyNot } from "./describe";
+import {
+  describeEvents, describeTile, draftSummary, draftTitle, forecast, landing, scorecardRows, shareMetrics, whyNot,
+} from "./describe";
 import { act, createIsland, endDay, tickNight, type Island } from "./island";
+import { type Boon } from "./rules";
 
 // Seed "ember": Relic Shrine north of the Campfire (17), Quarry west (23), Meadow east (25), Forest south (31).
 const ember = () => createIsland("ember");
 const stocked = (island: Island): Island => ({ ...island, stock: { Wood: 20, Stone: 20, Relics: 0 } });
+
+const holding = (island: Island, ...boons: Boon[]): Island => ({ ...island, boons });
 
 test("a landing names its shore, and its row or column unless it is a corner", () => {
   expect([0, 6, 42, 48].map(landing)).toEqual([
@@ -89,11 +94,16 @@ test("the Share Card's metrics give the outcome, the haul and the score", () => 
     result: { relics: 3, nightsSurvived: 5, structures: 4, score: 690 },
   };
   expect(scorecardRows(victory)).toEqual([
-    ["Nights survived", "5/5"], ["Relics", "3"], ["Structures standing", "4"], ["Campfire", "2/3"], ["Score", "690"],
+    ["Nights survived", "5/5"], ["Relics", "3"], ["Structures standing", "4"], ["Campfire", "2/3"],
+    ["Dawn Boons", "None"], ["Score", "690"],
   ]);
   expect(shareMetrics(victory)).toEqual([
-    "Victory", "Nights survived: 5/5", "Relics: 3", "Structures standing: 4", "Campfire: 2/3", "Score: 690",
+    "Victory", "Nights survived: 5/5", "Relics: 3", "Structures standing: 4", "Campfire: 2/3", "Dawn Boons: None",
+    "Score: 690",
   ]);
+  // The Dawn Boons drafted read in the order they were drafted, and Banked Coals shows in the Campfire's limit.
+  expect(shareMetrics(holding(victory, "Far Sight", "Banked Coals")).slice(4, 6))
+    .toEqual(["Campfire: 2/4", "Dawn Boons: Far Sight, Banked Coals"]);
   const defeat: Island = {
     ...ember(), phase: "Defeat", night: 2, campfire: 0,
     result: { relics: 1, nightsSurvived: 1, structures: 1, score: 160 },
@@ -101,4 +111,43 @@ test("the Share Card's metrics give the outcome, the haul and the score", () => 
   expect(shareMetrics(defeat).slice(0, 2)).toEqual(["Defeat on Night 2", "Nights survived: 1/5"]);
   expect(scorecardRows(ember())).toEqual([]);
   expect(shareMetrics(ember())).toEqual([]);
+});
+
+test("the cursor tile reads the rules as the Run's Dawn Boons leave them", () => {
+  const island = ember();
+  expect(describeTile(holding(island, "Rich Harvest"), 31, "Gather"))
+    .toBe("Forest at row 5, column 4. Harvest it for 4 Wood. On tonight's Skirmisher vector.");
+  expect(describeTile({ ...holding(island, "Banked Coals"), campfire: 4 }, 24, "Gather"))
+    .toBe("Campfire at row 4, column 4, 4 of 4 health. Raiders march here.");
+  const built = act(stocked(island), 25, "Watchtower");
+  expect(describeTile(holding(built, "Far Sight"), 25, "Gather"))
+    .toBe("Watchtower at row 4, column 5. Volleys rout 1 raider within 3 tiles.");
+  const lit = act(stocked(island), 25, "Brazier");
+  expect(describeTile(lit, 25, "Gather")).toBe("Brazier at row 4, column 5. Lights the Watchtowers around it.");
+  expect(describeTile(holding(lit, "Ember Splash"), 25, "Gather")).toBe(
+    "Brazier at row 4, column 5. Lights the Watchtowers around it. Its embers rout 1 raider of every raid in its light.",
+  );
+});
+
+test("a draft, falling embers and salvage read as short sentences, and a press before the draft says to draft", () => {
+  const island = ember();
+  expect(describeEvents({ ...island, events: [{ type: "draft", boon: "Long Dawn" }] }))
+    .toBe("Drafted Long Dawn. Every Daylight gives 1 more action.");
+  const night = endDay(island);
+  expect(describeEvents({ ...night, events: [
+    { type: "strike", raid: 0, tile: 30, structure: "Watchtower", broke: true },
+    { type: "salvage", tile: 30, structure: "Watchtower" },
+    { type: "embers", raid: 0, tile: 37, routed: 1 },
+  ] })).toBe("Skirmishers break a Watchtower. Salvaged 2 Wood and 1 Stone. Embers rout 1 Skirmisher.");
+  expect(whyNot({ ...island, offer: ["Long Dawn", "Far Sight", "Salvage"] }, 31, "Gather"))
+    .toBe("Draft a Dawn Boon to start the day.");
+});
+
+test("the draft names the Night survived and says what the Campfire carries into the day", () => {
+  const dawn: Island = { ...ember(), night: 2, campfire: 1, offer: ["Long Dawn", "Far Sight", "Salvage"] };
+  expect(draftTitle(dawn)).toBe("Night 1 survived");
+  expect(draftSummary(dawn))
+    .toBe("The Campfire holds at 1 of 3 health. Draft 1 of 3 Dawn Boons for the rest of the Run.");
+  expect(draftSummary({ ...holding(dawn, "Banked Coals"), night: 5, campfire: 4 }))
+    .toBe("The Campfire holds at 4 of 4 health. Draft 1 of 3 Dawn Boons for the rest of the Run.");
 });

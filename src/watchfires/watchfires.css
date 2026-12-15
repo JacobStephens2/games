@@ -1,0 +1,256 @@
+@import "@fontsource/jersey-10/latin-400.css";
+@import "@fontsource-variable/space-grotesk";
+
+:root {
+  color-scheme: dark;
+  color: #eef0ff;
+  background: #0b0d1a;
+  font-family: "Space Grotesk Variable", system-ui, sans-serif;
+  --amber: #ffb655;
+  --ember: #ffe9a8;
+  --frost: #9fd0ff;
+  --muted: #a9aecd;
+  --panel: #171a2e;
+  --line: #333a61;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  /* The last of dusk behind the ridge. */
+  background:
+    radial-gradient(ellipse at 50% -12rem, #3a2a55, transparent 44rem),
+    linear-gradient(#11142a, #0b0d1a 60%);
+}
+
+main {
+  display: grid;
+  /* Content may never widen the column past the viewport. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+  /* The fixed Run HUD covers the top of the page. */
+  padding: 4.25rem 4px 0.75rem;
+}
+
+h1, h2, p, ul { margin: 0; }
+
+header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-inline: 0.25rem;
+}
+
+h1 {
+  color: var(--amber);
+  font: 400 1.7rem/1 "Jersey 10", monospace;
+  text-shadow: 0 0.06em #7a3a1c;
+}
+
+.watch { color: var(--muted); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.watch output { margin-left: 0.3rem; color: #eef0ff; font: 600 1.05rem/1 ui-monospace, monospace; letter-spacing: normal; }
+main[data-watch="4"] .watch { color: var(--ember); }
+
+.standing {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  border-spacing: 0;
+  background: #121528;
+  table-layout: fixed;
+  font-size: 0.74rem;
+}
+.standing :is(th, td) { padding: 0.16rem 0.2rem; text-align: left; white-space: nowrap; overflow: hidden; }
+.standing thead th {
+  color: var(--muted);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+/* Narrow counts on the left leave the room to the three Avenue clocks. */
+.standing :is(th, td):first-child { width: 2.8rem; padding-left: 0.45rem; }
+.standing :is(th, td):nth-child(2), .standing :is(th, td):nth-child(4) { width: 2.3rem; }
+.standing :is(th, td):nth-child(3) { width: 4.1rem; }
+.standing tbody th { font-weight: 700; }
+/* Tabular figures, so a clock counting down never shifts its column. */
+.standing output { font-weight: 650; font-size: 0.8rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
+[data-side="you"] { color: var(--amber); }
+[data-side="rival"] { color: var(--frost); }
+/* A clock that is winding up or cooling. */
+.standing output.busy { color: #eef0ff; }
+
+/* Five segments toward the fifth Feat. */
+.feats { display: inline-flex; gap: 2px; margin-left: 0.3rem; vertical-align: middle; }
+.feats i { width: 0.42rem; height: 0.7rem; border-radius: 1px; background: #2a2f4f; }
+.feats i.earned { background: currentColor; }
+
+#note { min-height: 1.3em; padding-inline: 0.25rem; color: var(--ember); font-size: 0.82rem; font-weight: 650; line-height: 1.3; }
+
+.board {
+  position: relative;
+  /* As wide as the column, unless a short window would push the orders below the fold. Never under 44px hexes. */
+  width: min(100%, max(18.5rem, (100dvh - 27.5rem) * 0.91));
+  aspect-ratio: 11.6 / 12.724;
+  justify-self: center;
+}
+
+canvas {
+  /* Out of flow, so the frame sets the canvas size and never the reverse. */
+  position: absolute;
+  inset: 0;
+  /* A tap acts at once: never a double-tap zoom. */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+
+.panel { display: grid; gap: 0.35rem; align-content: start; }
+#report, #inspect { min-height: 2.6em; padding-inline: 0.25rem; font-size: 0.82rem; line-height: 1.3; }
+#report { color: #eef0ff; }
+#inspect { color: var(--muted); }
+
+#first-spark { display: grid; gap: 0.35rem; }
+/* A phone names First Spark in the Watch line above and keeps this heading for screen readers. */
+#first-spark h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.camps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; }
+.spark-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0.35rem; }
+
+/* Three columns: Hearth, Torch, then the Forge over the Guard. */
+.tools { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); grid-auto-columns: minmax(0, 1fr); gap: 0.35rem; }
+
+button, select, #share a {
+  min-width: 44px;
+  min-height: 48px;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  color: inherit;
+  background: var(--panel);
+  font: 650 0.82rem/1.2 "Space Grotesk Variable", system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:hover:enabled, #share a:hover { border-color: var(--amber); }
+:is(button, select, #share a, summary):focus-visible { outline: 3px solid var(--ember); outline-offset: 1px; }
+button[aria-pressed="true"] { border-color: var(--ember); box-shadow: inset 0 0 0 1px var(--ember); color: var(--ember); }
+button small { display: block; color: var(--muted); font-size: 0.68rem; font-weight: 500; line-height: 1.3; }
+/* An order whose clock is busy or whose Fuel is short still takes a press: the report says why. */
+.tools .short small { color: #ff8f8f; }
+
+kbd {
+  padding: 0 0.3em;
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  color: var(--muted);
+  font: 0.75rem ui-monospace, monospace;
+}
+/* A phone has no keys to hint at. */
+@media (hover: none) { button kbd { display: none; } }
+
+.temperament {
+  display: grid;
+  gap: 0.15rem;
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+select { width: 100%; color: #eef0ff; font-weight: 500; letter-spacing: normal; text-transform: none; }
+
+#light-camp { padding-inline: 0.9rem; color: #23160a; background: var(--amber); border-color: var(--amber); font-size: 0.95rem; }
+#light-camp kbd { color: inherit; border-color: #23160a66; }
+
+details { color: #cfd3ee; font-size: 0.85rem; line-height: 1.45; }
+summary { min-height: 44px; padding: 0.75rem 0.25rem; color: var(--amber); font-weight: 700; cursor: pointer; }
+details ul { display: grid; gap: 0.35rem; padding-left: 1.2rem; }
+
+dialog {
+  width: min(24rem, calc(100% - 1.5rem));
+  padding: 1.5rem;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--amber);
+  border-radius: 0.9rem;
+  text-align: center;
+}
+dialog::backdrop { background: #05060dcc; }
+dialog h2 { font: 400 3rem/1 "Jersey 10", monospace; color: var(--ember); }
+dialog[data-result="defeat"] h2 { color: var(--frost); }
+dialog p { margin-block: 0.6rem 1rem; color: #cfd3ee; line-height: 1.45; }
+dialog .run-actions { justify-content: center; }
+
+#scorecard {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.3rem 1rem;
+  margin: 0 0 1rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  text-align: left;
+  font-size: 0.9rem;
+}
+#scorecard dt { color: var(--muted); font-weight: 700; }
+#scorecard dd { margin: 0; text-align: right; font-family: ui-monospace, monospace; }
+
+.result-catalog {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 0.85rem;
+  color: var(--amber);
+  font-weight: 650;
+  text-decoration: none;
+}
+.result-catalog:hover { text-decoration: underline; }
+.result-catalog:focus-visible { outline: 3px solid var(--ember); outline-offset: 1px; }
+
+#share { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; margin-bottom: 0.9rem; }
+/* The WhatsApp link wears the button rule above. */
+#share a { display: grid; place-items: center; text-decoration: none; }
+#share p, #share textarea { grid-column: 1 / -1; margin: 0; }
+#share p:empty { display: none; }
+#share textarea {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  color: inherit;
+  background: #0b0d1a;
+  font: 0.8rem/1.4 ui-monospace, monospace;
+  resize: none;
+}
+
+@media (min-width: 56rem) {
+  main {
+    grid-template-columns: auto minmax(20rem, 26rem);
+    grid-template-rows: auto auto auto 1fr;
+    justify-content: center;
+    column-gap: 2rem;
+    row-gap: 0.6rem;
+    padding: 5.5rem 1.5rem 1.5rem;
+  }
+  header { padding: 0; }
+  h1 { font-size: 3.2rem; }
+  .watch { font-size: 0.9rem; }
+  .watch output { font-size: 1.3rem; }
+  .standing { font-size: 0.82rem; }
+  .standing :is(th, td) { padding: 0.3rem 0.35rem; }
+  .standing output { font-size: 0.9rem; }
+  #note { padding: 0; font-size: 0.95rem; }
+  .board {
+    grid-column: 1;
+    grid-row: 1 / 5;
+    width: min((100dvh - 7.5rem) * 0.91, 100vw - 32rem);
+  }
+  #report, #inspect { padding: 0; font-size: 0.95rem; }
+  #first-spark h2 { position: static; width: auto; height: auto; clip-path: none; color: var(--amber); font: 400 1.8rem/1 "Jersey 10", monospace; }
+  button { font-size: 0.9rem; }
+}

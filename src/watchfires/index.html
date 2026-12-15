@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Watchfires</title>
+    <link rel="icon" href="/pad.svg">
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Watchfires</h1>
+        <p class="watch"><span id="watch"></span> <output id="horn" aria-label="Time to the Horn"></output></p>
+      </header>
+      <table class="standing" aria-label="Night standing">
+        <thead>
+          <tr>
+            <td></td>
+            <th scope="col">Fuel</th>
+            <th scope="col">Feats</th>
+            <th scope="col">Hexes</th>
+            <th scope="col">Hearth</th>
+            <th scope="col">Torch</th>
+            <th scope="col">Forge</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p id="note" role="status" aria-label="Watch announcement"></p>
+      <div class="board">
+        <canvas role="img" aria-label="Watchfires ridge, 37 hexes in seven columns. The cursor line below describes the hex under the cursor."></canvas>
+      </div>
+      <section class="panel" aria-label="Commands">
+        <p id="report" role="status" aria-label="Night report"></p>
+        <p id="inspect" role="status" aria-label="Cursor hex"></p>
+        <section id="first-spark" aria-labelledby="spark-title">
+          <h2 id="spark-title">First Spark</h2>
+          <div class="camps" role="group" aria-label="Camp candidates"></div>
+          <div class="spark-row">
+            <label class="temperament">Rival Temperament
+              <select id="temperament">
+                <option value="">Seed-random, hidden</option>
+              </select>
+            </label>
+            <button type="button" id="light-camp" aria-keyshortcuts="Enter"><kbd aria-hidden="true">Enter</kbd> Light the Camp</button>
+          </div>
+        </section>
+        <div class="tools" role="group" aria-label="Orders" hidden></div>
+        <details>
+          <summary>How to play</summary>
+          <ul>
+            <li>Hold more <b>Feats</b> than the rival at Dawn, or reach five first. The Night is four 90-second <b>Watches</b>, each ended by a <b>Horn</b>.</li>
+            <li>Pick an order, then a hex. Every order spends <b>Fuel</b> at once, winds up in plain sight and busies its <b>Avenue</b>'s clock.</li>
+            <li><b>Hearth</b>: <b>Light</b> a Watchfire on your <b>Link</b>, or <b>Stoke</b> one into a Bonfire. 12 and 18 hexes, and 2 and 4 Bonfires, each earn a Feat. Watch 4 doubles Hearth costs.</li>
+            <li><b>Torch</b>: <b>Douse</b> a rival Watchfire or Link hex to leave it Charred for 15s, or <b>Flare</b> your Watchfire to double its push. A Bonfire cut from its Camp for 10s collapses and gives its rival a Feat.</li>
+            <li><b>Forge</b>: build the Bellows (more Fuel), the Stone Rings (a heavier Guard fine) or the Pitch (longer Flares). The first of each on the ridge earns a Feat. Press Forge again for the next Craft.</li>
+            <li><b>Guard</b>: your one watchman catches and fines a Douse on his hex or the Link beside it. He moves every 10s.</li>
+            <li>Hold two of the three <b>Beacon Hills</b> when a Horn sounds for a Feat.</li>
+            <li>Keys: <kbd>1</kbd> to <kbd>6</kbd> pick an order, the arrow keys move the cursor, <kbd>Enter</kbd> or <kbd>Space</kbd> gives the order.</li>
+          </ul>
+        </details>
+      </section>
+    </main>
+    <dialog id="result" aria-labelledby="result-title">
+      <h2 id="result-title"></h2>
+      <p id="result-summary"></p>
+      <dl id="scorecard" aria-label="Run scorecard"></dl>
+      <div id="share"></div>
+      <div id="vote"></div>
+      <div id="restart"></div>
+      <a class="result-catalog" href="/">Back to Catalog</a>
+    </dialog>
+  </body>
+</html>

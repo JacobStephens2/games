@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { createStepper } from "../kit/timestep";
 import { createBot, strategies, temperaments } from "./bots";
+import { createRidge } from "./ridge";
 import { createNight, order, step } from "./simulation";
 
 test("the Seed hides a repeatable Temperament through the Night and allows explicit practice", () => {
@@ -75,4 +76,19 @@ test("identical Seed and orders replay the same Night across frame rates", () =>
   expect(baseline.tick).toBe(5400);
   expect(baseline.hexes[5].craft?.kind).toBe("Pitch");
   expect(replay(144)).toEqual(baseline);
+});
+
+test("a bot's First Spark is a seeded pick from its own side's Camp candidates", () => {
+  const picks = new Set<number>();
+  for (const seed of ["dusk", "gold", "ash", "smoke", "dawn", "ember"]) {
+    const { candidates } = createRidge(seed);
+    const east = createBot(seed, 1).firstSpark(candidates[1]);
+    expect(candidates[1]).toContain(east);
+    expect(createBot(seed, 1, "Night Raid").firstSpark(candidates[1])).toBe(east);
+    expect(candidates[0]).toContain(createBot(seed, 0).firstSpark(candidates[0]));
+    // Mirrored candidates share an index, so the pick's place on the ridge shows how the Seed spreads it.
+    picks.add(candidates[1].indexOf(east));
+    expect(() => createNight(seed, [candidates[0][0], east])).not.toThrow();
+  }
+  expect(picks.size).toBeGreaterThan(1);
 });

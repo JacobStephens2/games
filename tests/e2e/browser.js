@@ -20,8 +20,9 @@ export const test = base.extend({
   activate: async ({ hasTouch }, use) => {
     await use((control, options) => hasTouch ? control.tap(options) : control.click(options));
   },
-  // URL fragments of requests a test makes fail on purpose. The browser logs each lost
-  // request itself, which no page script can prevent, so those lines are not errors.
+  // URL fragments of requests a test makes fail on purpose, or expects the browser to abandon
+  // when the page leaves mid-fetch. The browser logs each lost request itself, which no page
+  // script can prevent, so those lines are not errors.
   expectedFailures: async ({}, use) => use([]),
   // Takes the Vote API away from the page, as on a dropped connection.
   dropVoteApi: async ({ page, expectedFailures }, use) => {
