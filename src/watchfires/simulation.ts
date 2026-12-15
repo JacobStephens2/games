@@ -39,6 +39,7 @@ export function createNight(seed: string, picks?: [number, number]): Night {
 }
 
 export function postGuard(night: Night, side: Side, target: number) {
+  if (side !== 0 && side !== 1) return false;
   const player = night.sides[side];
   if (night.result || night.hexes[target]?.owner !== side || (player.guard && player.guard.readyAt > night.tick)) return false;
   player.guard = { target, readyAt: night.tick + 10 * second };
@@ -46,15 +47,16 @@ export function postGuard(night: Night, side: Side, target: number) {
 }
 
 export function guarded(night: Night, side: Side, target: number) {
-  const guard = night.sides[side].guard;
+  const guard = night.sides[side]?.guard;
   if (!guard) return false;
   const site = night.hexes[target];
+  if (!site) return false;
   return guard.target === target || (site.linked && site.owner === side && site.neighbors.includes(guard.target));
 }
 
 export function preview(night: Night, side: Side, action: Action) {
   const site = night.hexes[action.target];
-  if (night.result || !site || site.charredUntil > night.tick) return null;
+  if (night.result || !site || (side !== 0 && side !== 1) || site.charredUntil > night.tick) return null;
   if (action.kind === "douse") {
     const enemy = night.sides[1 - side];
     if (enemy.feats < 2 && site.neighbors.includes(enemy.camp)) return null;

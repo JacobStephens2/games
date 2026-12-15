@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { createRandom } from "../kit/seed";
-import type { Action } from "./rules";
-import { createNight, order, preview, step } from "./simulation";
+import type { Action, Side } from "./rules";
+import { createNight, guarded, order, postGuard, preview, step } from "./simulation";
 
 // Harmless local payloads only: malformed in-memory orders against the
 // headless simulation. No deployed site or third-party service is touched.
@@ -24,4 +24,15 @@ test("seed and order payloads do not pollute Object.prototype", () => {
   delete (Object.prototype as Record<string, unknown>).polluted;
   expect(polluted).toBeUndefined();
   expect(createRandom("__proto__").pick([1, 2])).toBeGreaterThan(0);
+});
+
+test("guard checks tolerate out-of-range targets and sides", () => {
+  const night = createNight("gold");
+  expect(postGuard(night, 0, night.sides[0].camp)).toBe(true);
+  expect(guarded(night, 0, 999)).toBe(false);
+  expect(guarded(night, 0, -1)).toBe(false);
+  expect(guarded(night, 2 as Side, 5)).toBe(false);
+  expect(postGuard(night, 0, 999)).toBe(false);
+  expect(preview(night, 2 as Side, { kind: "douse", target: 5 })).toBeNull();
+  expect(order(night, 2 as Side, { kind: "douse", target: 5 })).toBe(false);
 });
