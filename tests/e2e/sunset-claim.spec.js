@@ -3,6 +3,7 @@ import { describeEvents, describeTile, forecast, shareMetrics } from "../../src/
 import { act, createIsland, endDay, tickNight } from "../../src/sunset-claim/island.ts";
 import { layoutFor, tileCenter } from "../../src/sunset-claim/layout.ts";
 import { expect, expectFreshSeed, test as base } from "./browser.js";
+import { mockRunEndVote } from "./vote-api.js";
 
 // Seed "ember" deals a Relic Shrine north of the Campfire (tile 17), a Quarry west (23), Meadow east (25) and
 // a Forest south (31), and lands Night 1's Skirmishers on the south shore to zigzag in through 30 and 31.
@@ -13,7 +14,9 @@ const phase = page => page.locator("#phase");
 // The island is a canvas, so the simulation says which tiles to press and the page's own controls and
 // status lines say what happened. The clock is paused, so a Night plays only as far as a test runs it.
 const test = base.extend({
-  island: async ({ page, origin, hasTouch, activate }, use) => {
+  /** Set by a test that Votes on the result: the Vote API has to answer before the page loads. */
+  voteApi: [false, { option: true }],
+  island: async ({ page, origin, hasTouch, activate, voteApi }, use) => {
     await page.addInitScript(() => {
       // Count the text and the tones the page draws and starts.
       window.canvasText = 0;
@@ -31,6 +34,7 @@ const test = base.extend({
         return start.apply(this, when);
       };
     });
+    const expectRunEndVote = voteApi && await mockRunEndVote(page, { title: "Sunset Claim", slug: "sunset-claim" });
     await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
     await page.clock.pauseAt(new Date("2026-12-14T12:00:01Z"));
     await page.goto(`${origin}sunset-claim/?seed=${seed}`);
@@ -43,7 +47,7 @@ const test = base.extend({
     };
     const tool = name => page.getByRole("group", { name: "Tools" }).getByRole("button", { name: new RegExp(`^${name}`) });
     await use({
-      canvas, point, tool,
+      canvas, point, tool, expectRunEndVote,
       press: async tile => hasTouch ? page.touchscreen.tap(...await point(tile)) : page.mouse.click(...await point(tile)),
       pick: name => activate(tool(name)),
       /** Runs the clock through the Night the simulation plays from `night`, and returns the island it ends on. */
@@ -308,6 +312,24 @@ test("a lost Run opens a result that Escape cannot put away, with its scorecard,
   await activate(page.getByRole("group", { name: "Run controls" }).getByRole("button", { name: "New Seed" }));
   const fresh = await expectFreshSeed(page, seed);
   await expectStock(page, createIsland(fresh));
+});
+
+test.describe("with the Vote API answering", () => {
+  test.use({ voteApi: true });
+
+  test("the result of a lost Run takes a Vote on Sunset Claim", async ({ page, island, activate }) => {
+    // Undefended, the Campfire goes out on Night 2.
+    let run = createIsland(seed);
+    for (const _ of [1, 2]) {
+      await activate(page.getByRole("button", { name: "End Day" }));
+      run = await island.sleep(endDay(run));
+    }
+    expect(run.phase).toBe("Defeat");
+    const result = page.getByRole("dialog");
+    await expect(result.getByRole("heading", { name: "Defeat" })).toBeVisible();
+    await island.expectRunEndVote(activate);
+    await expect(result.getByRole("group", { name: "Vote on Sunset Claim" })).toBeInViewport({ ratio: 1 });
+  });
 });
 
 test("a command sounds a cue, Mute silences it, and the Catalog link leaves the Run", async ({ page, island, origin, activate }) => {

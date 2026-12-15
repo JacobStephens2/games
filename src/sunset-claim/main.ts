@@ -3,6 +3,7 @@ import { sizeCanvas } from "../kit/canvas";
 import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { createStepper, stepsPerSecond } from "../kit/timestep";
+import { mountVote } from "../kit/vote-controls";
 import { cueFor, cues, type Cue } from "./cues";
 import {
   describeEvents, describeTile, forecast, outcomeLine, scorecardRows, shareMetrics, shortfall, whyNot,
@@ -23,6 +24,7 @@ const frame = find(".board");
 const panel = find(".panel");
 const endDayButton = find<HTMLButtonElement>("#end-day");
 const result = find<HTMLDialogElement>("#result");
+mountVote(find("#vote"), { slug: "sunset-claim", title: "Sunset Claim" });
 const stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** Fixed steps the sky takes to turn between sunset and midnight. */

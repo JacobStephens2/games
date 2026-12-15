@@ -17,10 +17,17 @@ const redirectGame: Connect.NextHandleFunction = (request, response, next) => {
   response.writeHead(301, { Location: `${path}/${url.slice(path.length)}` }).end();
 };
 
+// Set VOTE_API to the origin of a running Vote API (`npm run api`) to forward /api to it.
+// Without one, /api/votes is the empty file in public/api/, as on any static host.
+const voteApi = process.env.VOTE_API;
+const proxy = voteApi ? { "/api": voteApi } : undefined;
+
 export default defineConfig({
   root: "src",
   publicDir: "../public",
   appType: "mpa",
+  server: { proxy },
+  preview: { proxy },
   build: {
     rolldownOptions: { input },
     outDir: "../dist",

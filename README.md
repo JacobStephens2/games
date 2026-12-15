@@ -8,6 +8,8 @@ Vite builds each `src/**/index.html` as an independent page. A Genre Slice lives
 
 Add a playable entry's slug to `newSlugs` in `src/games.ts` to highlight it in New, at the front for the newest release. The row follows that list's order, so a graduated Round 1 game can lead New while keeping its Play now place. Each stays in Play now at its original URL. Play now lists the `externalGames` after the Genre Slices, each with its own cover in `src/art.svg`, a genre, an Input Profile and its destination host. An External Game opens in a new tab, marked ↗. `src/games.test.ts` fails if any Catalog entry has no cover.
 
+Each Play now card carries its 👍 and 👎 Vote counts and a private Feedback box. When the Vote API answers, Play now ranks by net Votes (`up - down`), then by thumbs-up, then by the order in `src/games.ts`. New keeps its own order above the grid. The Catalog ranks once per visit, so a card never moves under the pointer that voted on it. The new rank shows on the next visit.
+
 Deep Vein uses Three.js WebGL at `/deep-vein/?seed=quartz`. On a laptop with a mouse, choose Enter cavern to capture the pointer. Hold E by each turquoise Core Vein on the map. Switch between the Pulse Carbine and Scattergun with 1, 2 or the mouse wheel. Close kills leave shards that restore health, shield and reserve ammo. After the fourth Core Vein, hold Shift to sprint back to the amber Drop Pod within 60 seconds. Press Esc to pause, adjust mouse sensitivity or return to the Catalog. Copy the Share Card at the end of the Run to share your result and Seed.
 
 Beltline uses 2D Canvas at `/beltline/?seed=first+snow`. On a laptop with a mouse, place Extractors on Ore Veins and drag Belts into Processors and the Hub to clear three Contracts before each deadline: Iron Plates, then Copper Wire and Circuits, then Power Cores. Pick a Recipe from the left-hand toolbar or press `E` over a Processor. `Space` toggles 2× speed. An Overclock Beacon fed Coal doubles the Extractors and Processors around it. The result screen gives the Run's Scorecard, its time and the ore left in the veins, and copies a Share Card.
@@ -21,6 +23,7 @@ Import the TypeScript helpers you need from `src/kit/`.
 - `canvas.ts` provides `sizeCanvas(canvas, width, height)`. Call it on resize with CSS pixel dimensions. Draw with the returned 2D context in CSS pixels.
 - The HUD mounts `audio.ts` once. It exposes `hud.playTone(frequency, seconds, type, pan)`, `hud.playNotes([{ frequency, seconds, type, endFrequency, volume }])` for a sequence, and `hud.playPluck(frequency, seconds)` for a triangle pluck. Only frequency in hertz is required. The optional stereo pan runs from −1 (left) to 1 (right) and defaults to center. Each helper returns a promise for whether playback was scheduled. Pass `{ waitForActivation: false }` as the second argument to `playNotes` to drop cues during a pending touch. Pages without the HUD can call `mountAudio(container)` directly.
 - `share.ts` provides `formatShareCard({ title, seed, metrics, url })` for metric lines and an absolute game URL. `mountShareCard(container, card)` takes the same data and adds clipboard, manual copy and WhatsApp controls.
+- `vote-controls.ts` provides `mountVote(container, { slug, title })`. Call it once per page, on an element beside the Share Card, to add the game's 👍 and 👎 Vote counts and its Feedback box (500 characters and an optional name). A thumb casts a Vote, the same thumb clears it and the other thumb flips it. The controls stay hidden until the Vote API answers, so a static preview shows none. Set `--vote-align: start` on the container where the result is not centred. `votes.ts` holds the logic underneath: `connectVotes()` loads every game's Vote tally under the browser's anonymous voter identifier (kept in `localStorage` as `fun-game:voter-id`) and saves Votes and Feedback, `castVote(tally, thumb)` gives the tally after a press and `rankByVotes(games, tallyOf)` orders the Catalog. A page that mounts several games passes one `connectVotes()` as the third argument, as `src/catalog.ts` does.
 - `touch.ts` provides `touchOnly()`, true on a phone or tablet with no mouse or trackpad. A Laptop + Mouse Genre Slice calls `mountLaptopNotice(container, { slug, title })` in that case to show its cover art, the laptop-required sentence and a Back to Catalog link, and hides its own game UI.
 
 ### Adaptive Stems
@@ -124,9 +127,14 @@ To graduate a game, add `src/<slug>/index.html` and its TypeScript entry, keep t
 
 Run `npm run api` with Node.js 22.12+ to listen on `127.0.0.1:8787`. The service uses Node's built-in SQLite and reads the playable and External Game slugs from `src/games.ts`. It runs separately from Vite and the static deploy.
 
-- `PORT` changes the listening port. `VOTES_DB_PATH` sets the SQLite file, which defaults to `~/.fun-game-votes.sqlite`. Use a persistent, writable directory outside the web root.
-- Set `FEEDBACK_TOKEN` in the service environment to enable owner export. Without it, the export stays closed and voting still works.
-- By default the service limits each socket address to 30 PUT attempts in a rolling 60 seconds. A blocked request returns `429` and `Retry-After` in seconds. Set `TRUST_PROXY=1` only behind a local Apache proxy that appends the client IP to `X-Forwarded-For`. The service then uses the last address from that header.
+The Catalog and each Genre Slice ask for `/api/votes` on their own origin. The bundle carries `public/api/votes`, an empty JSON object, so a host with no Vote API answers with no Vote tallies: `npm run dev`, `npm run preview` and the static deploy before Apache proxies `/api/` all hide the Vote controls and keep the console clean. A missing file would do the same to the page, but the browser logs an error line for every 404. Apache's `ProxyPass /api/` takes over from the file once the service is provisioned. To vote locally, start the API and point Vite at it:
+
+```sh
+npm run api
+VOTE_API=http://127.0.0.1:8787 npm run dev
+```
+
+The pages treat a 404, a non-JSON answer or a lost connection the same way as the empty file. Feedback is never rendered: the browser gets back only `hasFeedback`.
 
 | Request | JSON response |
 | --- | --- |
@@ -150,7 +158,7 @@ The Game tests workflow runs these checks on pull requests to `main`.
 1. `npm test` runs the Round 1 Node tests and deploy check.
 2. `npm run test:unit` runs Vitest in `src/`.
 3. `npm run build` typechecks the workspace and builds the site. CI checks every Round 1 page and compares the remaining copied directories with their originals.
-4. Run `npx playwright install chromium` once, then `npm run test:e2e` after building. Playwright checks the built Catalog and routes at 1280×800 and 390×844 with touch on mobile. It loads the Slice Kit through Vite and runs the original mobile gameplay tests against the zero-build server. Beltline is `Laptop + Mouse`, so `tests/e2e/beltline.spec.js` drives its mouse and keyboard controls at 1280×800 only.
+4. Run `npx playwright install chromium` once, then `npm run test:e2e` after building. Playwright checks the built Catalog and routes at 1280×800 and 390×844 with touch on mobile. It loads the Slice Kit through Vite and runs the original mobile gameplay tests against the zero-build server. `tests/e2e/votes.spec.js` drives Voting and Feedback against `mockVoteApi` in `tests/e2e/vote-api.js`, against the static preview, against `dist/` on a plain static server and with the API dropped mid-visit. `src/kit/votes.test.ts` runs the same client against the real Vote API. Beltline is `Laptop + Mouse`, so `tests/e2e/beltline.spec.js` drives its mouse and keyboard controls at 1280×800 only.
 
 ## Deploy
 

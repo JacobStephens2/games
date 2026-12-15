@@ -20,13 +20,26 @@ export const test = base.extend({
   activate: async ({ hasTouch }, use) => {
     await use((control, options) => hasTouch ? control.tap(options) : control.click(options));
   },
-  browserErrors: [async ({ page }, use) => {
+  // URL fragments of requests a test makes fail on purpose. The browser logs each lost
+  // request itself, which no page script can prevent, so those lines are not errors.
+  expectedFailures: async ({}, use) => use([]),
+  // Takes the Vote API away from the page, as on a dropped connection.
+  dropVoteApi: async ({ page, expectedFailures }, use) => {
+    await use(async () => {
+      expectedFailures.push("/api/");
+      await page.route("**/api/**", route => route.abort());
+    });
+  },
+  browserErrors: [async ({ page, expectedFailures }, use) => {
     const errors = [];
+    const expected = url => expectedFailures.some(fragment => url.includes(fragment));
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => {
-      if (message.type() === "error") errors.push(message.text());
+      if (message.type() === "error" && !expected(message.location().url)) errors.push(message.text());
     });
-    page.on("requestfailed", (request) => errors.push(`${request.url()}: ${request.failure().errorText}`));
+    page.on("requestfailed", (request) => {
+      if (!expected(request.url())) errors.push(`${request.url()}: ${request.failure().errorText}`);
+    });
     page.on("response", (response) => {
       if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
     });

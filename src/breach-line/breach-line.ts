@@ -2,6 +2,7 @@ import "./breach-line.css";
 import { sizeCanvas } from "../kit/canvas";
 import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
+import { mountVote } from "../kit/vote-controls";
 import { drawBoard, tileAtPoint, type BoardView } from "./board-view";
 import { cueFor, cues, type Cue } from "./cues";
 import { describeEvents, describeTile, scorecardRows, sentences, shareMetrics, summarizeEvents } from "./describe";
@@ -381,6 +382,7 @@ const hud = mountHud(document.body, seed => {
   readyBoard();
 });
 hud.mountReplayControls(result);
+mountVote(find("#vote"), { slug: "breach-line", title: "Breach Line" });
 requestAnimationFrame(animate);
 
 // As in the Run HUD: a button pressed with a mouse or finger gives focus back, so Space still ends

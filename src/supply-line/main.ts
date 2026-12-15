@@ -2,6 +2,7 @@ import "./style.css";
 import { mountHud } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { createStepper } from "../kit/timestep";
+import { mountVote } from "../kit/vote-controls";
 import { createSupplyAudio } from "./audio";
 import { createBattleEffects } from "./effects";
 import { bindOrderInputs } from "./input";
@@ -158,6 +159,7 @@ function flashHotkeyButton(action: OrderKind): void {
 const hud = mountHud(masthead, startRun);
 const audio = createSupplyAudio(hud.playNotes);
 hud.mountReplayControls(resultActionsEl);
+mountVote(document.querySelector<HTMLElement>("#result-vote")!, { slug: "supply-line", title: "Supply Line" });
 resultDialog.addEventListener("cancel", event => event.preventDefault());
 
 function presentEvents(events: readonly SimEvent[], result: RunResult | null): void {

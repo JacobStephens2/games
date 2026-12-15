@@ -99,10 +99,10 @@ a {
   text-decoration: none;
 }
 
-li a, article {
+/* The card is the list item: its link fills it, above the Vote controls of a Play now game. */
+li, article {
   display: flex;
   flex-direction: column;
-  height: 100%;
   overflow: hidden;
   background: #1d1d2e;
   border: 1px solid #393950;
@@ -110,14 +110,30 @@ li a, article {
   box-shadow: 0 4px #0a0a12;
 }
 
-a:focus-visible { outline: 3px solid var(--lime); outline-offset: 4px; }
+li a {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
 
-li a:is(:hover, :focus-visible) { border-color: var(--violet); }
-#playable a:is(:hover, :focus-visible) { border-color: var(--lime); }
+/* The card clips its link, so the card wears the link's focus ring. */
+a:focus-visible { outline: 3px solid var(--lime); outline-offset: 4px; }
+li a:focus-visible { outline: none; }
+li:has(a:focus-visible) { outline: 3px solid var(--lime); outline-offset: 4px; }
+
+li:has(a:is(:hover, :focus-visible)) { border-color: var(--violet); }
+#playable li:has(a:is(:hover, :focus-visible)) { border-color: var(--lime); }
 
 @media (prefers-reduced-motion: no-preference) {
-  li a { transition: transform 150ms, border-color 150ms; }
-  li a:is(:hover, :focus-visible) { transform: translateY(-3px); }
+  li { transition: transform 150ms, border-color 150ms; }
+  li:has(a:is(:hover, :focus-visible)) { transform: translateY(-3px); }
+}
+
+li .vote {
+  --vote-align: start;
+  margin: 0;
+  padding: 0.5rem clamp(0.75rem, 1.15vw, 1rem);
+  border-top: 1px solid var(--line);
 }
 
 .art {
@@ -198,7 +214,7 @@ li a:is(:hover, :focus-visible) { border-color: var(--violet); }
 
 #releases li { scroll-snap-align: start; }
 #releases a { flex-direction: column; }
-#releases a:is(:hover, :focus-visible) { border-color: var(--gold); }
+#releases li:has(a:is(:hover, :focus-visible)) { border-color: var(--gold); }
 #releases .art { width: 100%; aspect-ratio: 2.3; }
 #releases .title { font-size: 1rem; padding: 0.75rem; }
 

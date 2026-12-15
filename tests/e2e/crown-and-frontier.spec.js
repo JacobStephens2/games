@@ -1,4 +1,5 @@
 import { expect, expectFreshSeed, test } from "./browser.js";
+import { mockRunEndVote } from "./vote-api.js";
 
 test("Crown & Frontier desktop smoke: marquee box-select, suppressed right-click move, Q/W/E queueing, control groups, and attack-move", async ({ page, hasTouch, origin }) => {
   test.skip(hasTouch, "Crown & Frontier targets Laptop + Mouse desktop");
@@ -142,12 +143,13 @@ test("marquee box-selection completes cleanly when dragged past the window edge"
   await expect(page.getByRole("status", { name: "Selection" })).toHaveText("4 selected");
 });
 
-test("completed Run shows scorecard with victory type, duration, AI tendency, and valid Share Card export", async ({ page, context, hasTouch, origin }) => {
+test("completed Run shows scorecard with victory type, duration, AI tendency, and valid Share Card export", async ({ page, context, hasTouch, origin, activate }) => {
   test.skip(hasTouch, "Crown & Frontier targets Laptop + Mouse desktop");
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
   await page.clock.pauseAt(new Date("2026-12-14T12:00:01Z"));
 
+  const expectRunEndVote = await mockRunEndVote(page, { title: "Crown & Frontier", slug: "crown-and-frontier" });
   await page.goto(`${origin}crown-and-frontier/?seed=frontier-alpha`);
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("frontier-alpha");
 
@@ -195,7 +197,7 @@ test("completed Run shows scorecard with victory type, duration, AI tendency, an
   expect(waUrl.searchParams.get("text")).toBe(expectedText);
 
   await dialog.getByRole("button", { name: "Copy Share Card" }).click();
-  await expect(dialog.getByRole("status")).toHaveText("Share Card copied.");
+  await expect(dialog.locator("#result-share").getByRole("status")).toHaveText("Share Card copied.");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expectedText);
 
   // Clipboard failure reveals and keeps focus on the manual-copy Share Card textarea (including on click).
@@ -212,6 +214,9 @@ test("completed Run shows scorecard with victory type, duration, AI tendency, an
   await expect(fallback).toHaveValue(expectedText);
   await fallback.click();
   await expect(fallback).toBeFocused();
+
+  await expectRunEndVote(activate);
+  await expect(dialog.getByRole("group", { name: "Vote on Crown & Frontier" })).toBeInViewport({ ratio: 1 });
 
   // Replay restarts cleanly under the same Seed and clears the dialog.
   await dialog.getByRole("button", { name: "Replay" }).click();
