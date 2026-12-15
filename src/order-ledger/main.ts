@@ -2,6 +2,7 @@ import "./style.css";
 import { mountHud } from "../kit/hud";
 import { mountVote } from "../kit/vote-controls";
 import { mountShareCard } from "../kit/share";
+import { charterSeal, holdingArt, mountArtDefs, plotArt, seasonEmblem } from "./art";
 import { CHARTER_SLOTS, type Charter } from "./charters";
 import { cascadePitch, CHARTER_CUE, DRAFT_HAND_CUE, ORDER_CUES } from "./cues";
 import {
@@ -34,6 +35,9 @@ const charterSlots = byId("charter-slots");
 const cascade = byId("harvest-cascade");
 const projectedHarvest = byId("projected-harvest");
 const centerPlot = Math.floor(VALLEY_WIDTH ** 2 / 2);
+const ledger = document.querySelector<HTMLElement>(".ledger")!;
+const emblem = byId("season-emblem");
+mountArtDefs(ledger);
 
 let run: Run;
 let selectedHolding: HoldingType | null = null;
@@ -150,9 +154,13 @@ function renderValley(harvest: Harvest) {
     button.disabled = run.harvest !== null;
     button.setAttribute("aria-pressed", String(selectedPlot === index));
     button.setAttribute("aria-label", plotLabel(plot, index, dormant.has(index)));
-    button.replaceChildren(textElement("span", holding?.type ?? terrain));
+    button.toggleAttribute("data-dormant", dormant.has(index));
+    button.replaceChildren(plotArt(terrain, holding), textElement("span", holding?.type ?? terrain));
     if (holding) {
-      button.append(textElement("small", dormant.has(index) ? "Dormant" : `Tier ${holding.tier}`), textElement("small", terrain));
+      // The terrain under a Holding still governs its bonuses, so it stays named, tucked into the corner.
+      const ground = textElement("small", terrain);
+      ground.className = "terrain-tag";
+      button.append(textElement("small", dormant.has(index) ? "Dormant" : `Tier ${holding.tier}`), ground);
     }
   }
 }
@@ -164,7 +172,7 @@ function renderDraftHand() {
     offer.setAttribute("aria-pressed", String(selectedHolding === type));
     offer.setAttribute("aria-label", type);
     offer.setAttribute("aria-description", description);
-    offer.replaceChildren(keyHint(String(slot + 1)), textElement("strong", type), textElement("span", description));
+    offer.replaceChildren(keyHint(String(slot + 1)), holdingArt(type), textElement("strong", type), textElement("span", description));
   }
 }
 
@@ -198,7 +206,7 @@ function renderResult(harvest: Harvest) {
 }
 
 function charterLabel(element: Element, charter: Charter) {
-  element.append(textElement("strong", charter.name), textElement("small", charter.description));
+  element.append(charterSeal(charter.effects), textElement("strong", charter.name), textElement("small", charter.description));
 }
 
 function renderCharterDraft() {
@@ -282,6 +290,10 @@ function render(message: string) {
   const { season, orders } = run;
   const upcoming = seasonAt(season.number + 1, run.charters);
   byId("season").textContent = season.name;
+  if (ledger.dataset.season !== season.name.toLowerCase()) {
+    ledger.dataset.season = season.name.toLowerCase();
+    emblem.replaceChildren(seasonEmblem(season.name));
+  }
   byId("quota").textContent = formatHarvest(season.quota);
   byId("orders").textContent = `${orders} / ${ORDERS_PER_SEASON}`;
   projectedHarvest.textContent = formatHarvest(harvest.total);

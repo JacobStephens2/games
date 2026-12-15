@@ -1,20 +1,106 @@
+@import "@fontsource-variable/fraunces";
+
+/*
+ * A woodcut almanac. One near-black key block (--ink) prints over warm paper with a few flat tones,
+ * and the tones change with the Season. main.ts sets data-season on the ledger.
+ */
 :root {
   color-scheme: light;
   font-family: system-ui, sans-serif;
-  color: #292e23;
+  color: #1f1914;
   background: #eee9d9;
   overscroll-behavior-y: none;
+  --ink: #1f1914;
+  --ink-soft: #4a3f33;
 }
 
 body {
   min-height: 100dvh;
   margin: 0;
+  /* One shared paper grain for the whole page, never a filter per element. */
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .24 0 0 0 0 .16 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)' opacity='.55'/%3E%3C/svg%3E"),
+    radial-gradient(120% 80% at 50% 0%, #e8dec4, #cbbd9c);
 }
 
 .ledger {
-  width: min(54rem, calc(100% - 1.5rem));
-  margin-inline: auto;
-  padding-block: 0.75rem 1rem;
+  --paper: #f3ecd6;
+  --paper-deep: #e4d8b8;
+  --meadow: #a9c47a;
+  --bloom: #e7a4a6;
+  --river: #9cc3cc;
+  --hill: #d8c08a;
+  --bramble: #b9a07a;
+  --berry: #8a3b5c;
+  --leaf: #7fa857;
+  --soil: #d9b56c;
+  --accent: #b8473f;
+  --glow: #f2d37a;
+  --band: #1f1914;
+  position: relative;
+  box-sizing: border-box;
+  width: min(56rem, calc(100% - 1rem));
+  margin: 0.5rem auto 1rem;
+  padding: 0.75rem 0.75rem 1rem;
+  border: 3px double var(--ink);
+  border-radius: 0.3rem;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .28 0 0 0 0 .18 0 0 0 .35 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E"),
+    var(--paper);
+  box-shadow: 0 0 0 6px var(--paper), 0 0 0 7px var(--ink), 0 10px 30px rgba(60, 40, 15, 0.35);
+  transition: background-color 400ms ease;
+}
+
+.ledger[data-season="summer"] {
+  --paper: #f6e8c4;
+  --paper-deep: #e9d39d;
+  --meadow: #c8c36a;
+  --bloom: #f0c64a;
+  --river: #7fb5c4;
+  --hill: #e0b866;
+  --bramble: #b99556;
+  --berry: #7a2f3a;
+  --leaf: #6f9a3e;
+  --soil: #e3b54e;
+  --accent: #c4672a;
+  --glow: #ffd56a;
+}
+
+.ledger[data-season="autumn"] {
+  --paper: #f0e0c4;
+  --paper-deep: #e0c69c;
+  --meadow: #c9a65a;
+  --bloom: #d9733a;
+  --river: #8aa9ad;
+  --hill: #c98f52;
+  --bramble: #a8703f;
+  --berry: #5e2a2a;
+  --leaf: #c8692e;
+  --soil: #d59a48;
+  --accent: #9c3a20;
+  --glow: #f0b44e;
+}
+
+.ledger[data-season="winter"] {
+  --paper: #eceee9;
+  --paper-deep: #d7dcd8;
+  --meadow: #cfd8d6;
+  --bloom: #ffffff;
+  --river: #9db6c9;
+  --hill: #d6d3c8;
+  --bramble: #a8a39a;
+  --berry: #a33a3a;
+  --leaf: #6f8f86;
+  --soil: #c8c2b4;
+  --accent: #3f5d78;
+  --glow: #f4dc8a;
+}
+
+.art-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
 }
 
 .ledger-header {
@@ -27,28 +113,53 @@ body {
 
 .ledger h1,
 .ledger h2,
+.ledger h3,
 .season-hud dd,
 .result-total {
-  font-family: Georgia, serif;
+  font-family: "Fraunces Variable", Georgia, serif;
 }
 
 .ledger h1 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
   margin: 0;
-  font-size: clamp(1.85rem, 7vw, 3.25rem);
+  font-size: clamp(2rem, 7.5vw, 3.4rem);
+  font-weight: 800;
   line-height: 1.05;
-  letter-spacing: -0.06em;
+  letter-spacing: -0.03em;
   text-wrap: balance;
 }
 
+.ledger h1 .emblem {
+  display: inline-flex;
+  flex: none;
+  width: 0.95em;
+  height: 0.95em;
+}
+
 .ledger h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
   margin: 0 0 0.5rem;
-  font-size: 1.25rem;
+  font-size: 1.3rem;
+  font-weight: 700;
   line-height: 1.1;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
+}
+
+/* A printer's rule after each panel heading. */
+.ledger h2::after {
+  content: "";
+  flex: 1;
+  height: 0;
+  border-top: 3px double var(--ink);
+  opacity: 0.7;
 }
 
 .ledger :focus-visible {
-  outline: 2px solid #283a8e;
+  outline: 2.5px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -56,9 +167,10 @@ body {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 0.5rem 0;
-  border-radius: 0.65rem;
-  background: #283d32;
-  color: #faf4e6;
+  border-radius: 0.2rem;
+  background: var(--band);
+  color: var(--paper);
+  box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink);
 }
 
 .season-hud div {
@@ -66,19 +178,26 @@ body {
   padding: 0.55rem 0.5rem;
 }
 
+/* A Season's name never breaks mid-word; only long numbers may wrap. */
+.season-hud #season {
+  overflow-wrap: normal;
+}
+
 .season-hud div + div {
-  border-left: 1px solid #627164;
+  border-left: 1px dashed color-mix(in srgb, var(--paper) 45%, transparent);
 }
 
 .season-hud dt {
-  color: #eddaaa;
-  font-size: 0.72rem;
-  font-weight: 650;
+  color: var(--glow);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .season-hud dd {
   margin: 0;
-  font-size: clamp(1rem, 4.6vw, 1.55rem);
+  font-size: clamp(0.95rem, 4.3vw, 1.55rem);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -95,7 +214,7 @@ body {
 }
 
 .season-notes p + p {
-  color: #505c46;
+  color: var(--ink-soft);
 }
 
 .play-area {
@@ -108,10 +227,11 @@ body {
 .orders-panel {
   min-width: 0;
   box-sizing: border-box;
-  border: 1px solid #cfc4a8;
-  border-radius: 0.65rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 0.2rem;
   padding: 0.625rem;
-  background: #faf6e9;
+  background: color-mix(in srgb, var(--paper) 70%, white);
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--ink) 80%, transparent);
 }
 
 .valley,
@@ -134,11 +254,11 @@ body {
   box-sizing: border-box;
   min-width: 44px;
   min-height: 44px;
-  border: 1px solid #a99e83;
-  border-radius: 0.4rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 0.25rem;
   padding: 0.25rem 0.5rem;
   color: inherit;
-  background-color: #f2ebd8;
+  background-color: var(--paper);
   font: inherit;
   font-weight: 650;
   touch-action: manipulation;
@@ -153,81 +273,137 @@ body {
   align-items: center;
   aspect-ratio: 1.1;
   min-width: 0;
-  padding: 0 0 0.32rem;
-  font-size: clamp(0.61rem, 2.65vw, 0.86rem);
-}
-
-.plot::before {
-  content: "";
-  width: 60%;
-  flex: 1;
-  margin-block: 0.36rem 0.25rem;
-  border-radius: 40%;
-}
-
-.plot[data-terrain="meadow"] {
-  background: #d9e3b6;
-  border-color: #a6b384;
-}
-
-.plot[data-terrain="meadow"]::before {
-  background: repeating-linear-gradient(111deg, transparent 0 5px, #708a55 5px 7px, transparent 7px 10px);
-  clip-path: polygon(7% 76%, 31% 33%, 63% 25%, 92% 59%, 78% 83%);
+  overflow: visible;
+  padding: 0 0 0.2rem;
+  border-width: 1.5px;
+  border-radius: 0.15rem;
+  font-size: clamp(0.58rem, 2.5vw, 0.8rem);
+  line-height: 1.05;
+  --tone-1: var(--meadow);
+  --tone-2: var(--bloom);
+  --tone-3: var(--soil);
+  background: color-mix(in srgb, var(--tone-1) 22%, var(--paper));
 }
 
 .plot[data-terrain="river"] {
-  background: #c4e2e3;
-  border-color: #8db9bd;
-}
-
-.plot[data-terrain="river"]::before {
-  background: repeating-linear-gradient(161deg, transparent 0 4px, #4d8c9c 4px 6px, transparent 6px 9px);
-  clip-path: polygon(0 68%, 28% 24%, 64% 25%, 100% 15%, 70% 75%, 38% 81%);
+  --tone-1: var(--river);
 }
 
 .plot[data-terrain="hill"] {
-  background: #e9ddb5;
-  border-color: #c7b785;
-}
-
-.plot[data-terrain="hill"]::before {
-  background: #ac884e;
-  clip-path: polygon(0 83%, 30% 38%, 47% 62%, 67% 19%, 100% 83%);
+  --tone-1: var(--hill);
 }
 
 .plot[data-terrain="brambles"] {
-  background: #ecccb9;
-  border-color: #c9a396;
+  --tone-1: var(--bramble);
+  --tone-2: var(--bramble);
+  --tone-3: var(--berry);
 }
 
-.plot[data-terrain="brambles"]::before {
-  background: repeating-linear-gradient(47deg, transparent 0 5px, #a56351 5px 7px),
-    repeating-linear-gradient(-54deg, transparent 0 6px, #a56351 6px 8px);
-  clip-path: polygon(7% 84%, 14% 38%, 36% 18%, 55% 35%, 70% 23%, 94% 52%, 91% 84%);
-}
-
+/* A Holding prints its own tones over a faint impression of the ground beneath it. */
 .ledger .plot.occupied {
-  justify-content: center;
-  background: #3f5745;
-  border-color: #3f5745;
-  color: #fff7e7;
-  padding-bottom: 0;
+  --tone-1: var(--leaf);
+  --tone-3: var(--soil);
+  background: var(--paper);
 }
 
-.plot.occupied::before {
-  display: none;
+/* The print fills the block; the caption sits over its foot on a paper chip. */
+.plot-art {
+  position: absolute;
+  inset: 0.1rem;
+  width: calc(100% - 0.2rem);
+  height: calc(100% - 0.2rem);
+  overflow: visible;
+}
+
+.plot:not(.occupied) .plot-art {
+  inset-block-end: 0.7rem;
+  height: calc(100% - 0.8rem);
+}
+
+.plot-art .terrain-ghost {
+  opacity: 0.22;
+}
+
+.plot > span,
+.plot > small {
+  position: relative;
+  z-index: 1;
+  padding: 0 0.25rem;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  border-radius: 0.15rem;
+}
+
+.plot > span {
+  font-family: "Fraunces Variable", Georgia, serif;
+  font-weight: 700;
 }
 
 .plot small {
-  color: #f1da9c;
-  font-size: 0.68rem;
-  font-weight: 500;
+  margin-top: 0.05rem;
+  color: var(--ink-soft);
+  font-size: 0.6rem;
+  font-weight: 650;
 }
+
+.ledger .plot > .terrain-tag {
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  margin: 0;
+  padding: 0 0.2rem;
+  border: 1px solid var(--ink);
+  border-radius: 0.1rem;
+  background: color-mix(in srgb, var(--tone-ground, var(--paper)) 60%, var(--paper));
+  color: var(--ink);
+  font-size: 0.5rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.plot[data-dormant] .plot-art {
+  opacity: 0.45;
+}
+
+.plot[data-dormant] small {
+  color: var(--accent);
+}
+
+/* The art's inks and tones. */
+.ink-stroke,
+.ink-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ink-edge {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.ink-fill { fill: var(--ink); }
+.paper-fill { fill: var(--paper); }
+.paper-stroke { fill: none; stroke: var(--paper); stroke-linecap: round; }
+.tone-1 { fill: var(--tone-1, var(--meadow)); }
+.tone-2 { fill: var(--tone-2, var(--bloom)); }
+.tone-3 { fill: var(--tone-3, var(--soil)); }
+.accent { fill: var(--accent); }
+.glow { fill: var(--glow); }
+.hatch { fill: url(#ol-hatch); }
+.hatch-fine { fill: url(#ol-hatch-fine); }
+.seal { fill: var(--accent); stroke: var(--ink); stroke-width: 1.4; }
 
 .ledger button[aria-pressed="true"],
 .ledger .plot.buildable {
-  border-color: #465990;
-  box-shadow: inset 0 0 0 1px #465990;
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.ledger .plot.buildable {
+  border-style: dashed;
 }
 
 .ledger .plot:disabled {
@@ -250,7 +426,7 @@ body {
 }
 
 #gameplay-hint {
-  color: #4f5c45;
+  color: var(--ink-soft);
   font-weight: 600;
 }
 
@@ -265,13 +441,29 @@ body {
   gap: 0.15rem;
   min-width: 0;
   min-height: 66px;
-  border-top: 3px solid #b48d44;
+  border-top: 4px solid var(--ink);
   text-align: left;
   line-height: 1.1;
+  --tone-1: var(--leaf);
+  --tone-3: var(--soil);
+}
+
+.draft-offer strong {
+  font-family: "Fraunces Variable", Georgia, serif;
+  font-size: 0.95rem;
+}
+
+.holding-art {
+  width: 100%;
+  max-width: 3.4rem;
+  height: auto;
+  aspect-ratio: 100 / 90;
+  justify-self: center;
+  margin: -0.1rem 0 0.1rem;
 }
 
 .ledger .draft-offer[aria-pressed="true"] {
-  background: #e8ecf6;
+  background: color-mix(in srgb, var(--glow) 45%, var(--paper));
 }
 
 .draft-offer span {
@@ -281,11 +473,11 @@ body {
 
 /* Shortcut badges for a laptop. A phone has no keys to press, so it never shows them. */
 .hotkey {
-  border: 1px solid #bfb397;
-  border-radius: 0.25rem;
+  border: 1px solid var(--ink);
+  border-radius: 0.2rem;
   padding: 0 0.3rem;
-  background: #faf6e9;
-  color: #505c46;
+  background: var(--paper);
+  color: var(--ink);
   font: 700 0.65rem / 1.4 ui-monospace, monospace;
 }
 
@@ -302,9 +494,9 @@ body {
 }
 
 .ledger .primary .hotkey {
-  border-color: #627164;
-  background: #3f5745;
-  color: #eddaaa;
+  border-color: var(--paper);
+  background: var(--band);
+  color: var(--glow);
 }
 
 @media (any-pointer: coarse) and (hover: none) {
@@ -325,9 +517,14 @@ body {
 }
 
 .ledger .primary {
-  border-color: #283d32;
-  background: #283d32;
-  color: #fff7e7;
+  border-color: var(--band);
+  background: var(--band);
+  color: var(--paper);
+}
+
+.ledger .primary:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .result-total {
@@ -349,15 +546,14 @@ body {
   justify-content: space-between;
   gap: 0.3rem;
   padding: 0.4rem 0;
-  border-top: 1px solid #cfc4a8;
+  border-top: 1px dashed var(--ink-soft);
 }
 
 .ledger .plot.harvesting {
   z-index: 1;
-  outline: 2px solid #b48d44;
+  outline: 3px solid var(--glow);
   outline-offset: 1px;
-  background: #304849;
-  color: #fff7e7;
+  background: color-mix(in srgb, var(--glow) 55%, var(--paper));
 }
 
 .harvest-pop {
@@ -368,30 +564,85 @@ body {
   max-width: 7rem;
   overflow-wrap: anywhere;
   transform: translate(-50%, -40%);
-  padding: 0.15rem 0.4rem;
-  border-radius: 0.35rem;
-  background: #f8e2a4;
-  color: #302514;
-  box-shadow: 0 2px 4px #292e2333;
-  font-size: 0.78rem;
+  padding: 0.15rem 0.45rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 0.2rem;
+  background: var(--glow);
+  color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  font: 700 0.82rem "Fraunces Variable", Georgia, serif;
   pointer-events: none;
-  animation: harvest-pop 120ms ease-out;
+}
+
+/* Ambient motion runs only for players who have not asked to reduce it. */
+@media (prefers-reduced-motion: no-preference) {
+  .harvest-pop {
+    animation: harvest-pop 260ms cubic-bezier(0.2, 1.6, 0.4, 1);
+  }
+
+  .plot.harvesting .plot-art {
+    animation: harvest-stamp 260ms ease-out;
+  }
+
+  .plot-art .sails {
+    animation: sails 9s linear infinite;
+  }
+
+  .plot-art .shimmer {
+    stroke-dasharray: 8 6;
+    animation: shimmer 2.8s linear infinite;
+  }
+
+  .plot-art .smoke {
+    animation: smoke 3.2s ease-in-out infinite;
+  }
+
+  .plot-art .wave {
+    transform-box: fill-box;
+    transform-origin: left center;
+    animation: wave 1.8s ease-in-out infinite alternate;
+  }
+
+  .ledger {
+    transition: background-color 400ms ease;
+  }
 }
 
 @keyframes harvest-pop {
-  from { transform: translate(-50%, 0) scale(0.75); }
-  to { transform: translate(-50%, -40%) scale(1); }
+  from { transform: translate(-50%, 10%) scale(0.6) rotate(-6deg); }
+  to { transform: translate(-50%, -40%) scale(1) rotate(0); }
+}
+
+@keyframes harvest-stamp {
+  40% { transform: scale(1.08); }
+}
+
+@keyframes sails {
+  to { rotate: 360deg; }
+}
+
+@keyframes shimmer {
+  to { stroke-dashoffset: -28; }
+}
+
+@keyframes smoke {
+  0%, 100% { opacity: 0.85; translate: 0 0; }
+  50% { opacity: 0.4; translate: 1.5px -2px; }
+}
+
+@keyframes wave {
+  to { transform: skewY(6deg) scaleX(0.9); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .harvest-pop {
-    animation: none;
+  .ledger {
+    transition: none;
   }
 }
 
 .active-charters,
 #charter-selection {
-  border-top: 1px solid #cfc4a8;
+  border-top: 3px double var(--ink);
   margin-top: 0.75rem;
   padding-top: 0.65rem;
 }
@@ -415,15 +666,45 @@ body {
 }
 
 .charter-slots li {
-  border: 1px dashed #bfb397;
-  border-radius: 0.4rem;
+  border: 1.5px dashed var(--ink-soft);
+  border-radius: 0.2rem;
   padding: 0.35rem 0.5rem;
+  color: var(--ink-soft);
   font-size: 0.76rem;
+}
+
+/* A Charter is a sealed deed: a wax seal bearing its mark beside the name and terms. */
+.charter-offer,
+.charter-slots li:has(> .charter-seal) {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.5rem;
+  align-items: center;
+}
+
+.charter-slots li:has(> .charter-seal) {
+  border-style: solid;
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--paper-deep) 50%, var(--paper));
+  color: var(--ink);
 }
 
 .charter-offer {
   width: 100%;
   text-align: left;
+  background: color-mix(in srgb, var(--paper-deep) 50%, var(--paper));
+}
+
+.charter-seal {
+  grid-row: span 2;
+  width: 2.1rem;
+  height: 2.1rem;
+  filter: drop-shadow(1px 1px 0 var(--ink));
+}
+
+.charter-offer strong,
+.charter-slots strong {
+  font-family: "Fraunces Variable", Georgia, serif;
 }
 
 .charter-slots li:has(button) {
@@ -452,7 +733,7 @@ body {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
-  border-block: 1px solid #cfc4a8;
+  border-block: 3px double var(--ink);
   margin: 0.5rem 0;
   padding: 0.5rem 0;
 }
@@ -531,26 +812,26 @@ body {
   margin: 0;
   min-width: 0;
   max-width: 100%;
-  border-color: #cfc4a8;
-  background: #faf6e9;
-  box-shadow: none;
+  border-color: var(--ink);
+  background: var(--paper);
+  box-shadow: 2px 2px 0 var(--ink);
 }
 
 .ledger .run-hud label {
   flex: 0 1 auto;
   min-width: 0;
-  color: #505c46;
+  color: var(--ink-soft);
   font-family: inherit;
 }
 
 .ledger .run-hud output {
-  color: #292e23;
+  color: var(--ink);
 }
 
 .ledger :is(.run-hud, .run-actions) :is(a, button) {
-  border: 1px solid #a99e83;
-  color: #292e23;
-  background: #f2ebd8;
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+  background: var(--paper);
   font-family: inherit;
 }
 
@@ -560,19 +841,19 @@ body {
 }
 
 .ledger .run-actions .new-seed {
-  border-color: #283d32;
-  background: #283d32;
-  color: #fff7e7;
+  border-color: var(--band);
+  background: var(--band);
+  color: var(--paper);
 }
 
 .ledger :is(.run-hud, .run-actions) :is(a, button):hover {
-  border-color: #465990;
-  background: #e8ecf6;
-  color: #292e23;
+  border-color: var(--ink);
+  background: var(--glow);
+  color: var(--ink);
 }
 
 .ledger :is(.run-hud, .run-actions) :is(a, button):focus-visible {
-  outline: 2px solid #283a8e;
+  outline: 2.5px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -592,7 +873,8 @@ body {
 
 @media (min-width: 46rem) {
   .ledger {
-    padding-block: 2rem;
+    margin-block: 1.5rem 2rem;
+    padding: 1.5rem 1.5rem 1.75rem;
   }
 
   .play-area {
