@@ -15,6 +15,27 @@ const voteOn = (page, title) => page.getByRole("group", { name: `Vote on ${title
 const thumbsUp = group => group.getByRole("button", { name: /^Thumbs up/ });
 const thumbsDown = group => group.getByRole("button", { name: /^Thumbs down/ });
 
+async function openClave(page, activate) {
+  const url = "https://clave.dance/";
+  await page.context().route(url, route => route.fulfill({ body: "Clave" }));
+  const popup = page.waitForEvent("popup");
+  await activate(playNow(page).getByRole("link", { name: "Clave" }));
+  const external = await popup;
+  await expect(external).toHaveURL(url);
+  await external.close();
+}
+
+async function withCatalogHost(run, handler = sirv("dist")) {
+  const host = createServer(handler);
+  await new Promise(resolve => host.listen(0, "127.0.0.1", resolve));
+  try {
+    await run(`http://127.0.0.1:${host.address().port}/`);
+  } finally {
+    host.closeAllConnections();
+    await new Promise(resolve => host.close(resolve));
+  }
+}
+
 /** Plays Rift Blade to its Defeat scorecard, the quickest Run end-screen to reach on any device. */
 async function loseRiftBlade(page, origin, hasTouch) {
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
@@ -64,68 +85,104 @@ test("every Catalog card shows its Vote counts, and Play now ranks by Votes and 
   expect(y + height).toBeLessThanOrEqual((await playNow(page).boundingBox()).y);
 });
 
-test("each Catalog card activation reports one launch and follows the link", async ({ page, context, origin, activate, hasTouch }) => {
+test("each Catalog card activation reports one launch and follows the link", async ({ page, activate, hasTouch, expectedFailures }) => {
   await mockVoteApi(page);
-  await context.route("https://clave.dance/", route => route.fulfill({ body: "Clave" }));
+  // Chromium can report an aborted response when the Catalog document unloads.
+  // The server below verifies delivery for both same-tab launches.
+  expectedFailures.push("/api/launches/sunset-claim", "/api/launches/rift-blade");
+  const serve = sirv("dist");
   const launches = [];
-  await context.route("**/api/launches/*", route => {
-    const request = route.request();
-    launches.push([request.method(), request.postData(), new URL(request.url()).pathname]);
-    return route.fulfill({ status: 204 });
+  await withCatalogHost(async origin => {
+    const directVoteAnswer = page.waitForResponse(/\/api\/votes$/);
+    await page.goto(origin + "rift-blade/");
+    await (await directVoteAnswer).finished();
+    await page.goto(origin);
+    await expect(voteOn(page, "Sunset Claim")).toBeVisible();
+    await activate(thumbsUp(voteOn(page, "Sunset Claim")));
+    await expect(voteOn(page, "Sunset Claim").getByRole("status")).toHaveText("Vote saved.");
+    const release = page.getByRole("region", { name: "New", exact: true }).getByRole("link", { name: "Sunset Claim" });
+    const sunsetVoteAnswer = page.waitForResponse(/\/api\/votes$/);
+    if (hasTouch) await release.tap();
+    else await release.press("Enter");
+    await expect(page).toHaveURL(origin + "sunset-claim/");
+    await (await sunsetVoteAnswer).finished();
+
+    await page.goto(origin);
+    await expect(voteOn(page, "Rift Blade")).toBeVisible();
+    const riftVoteAnswer = page.waitForResponse(/\/api\/votes$/);
+    await activate(playNow(page).getByRole("link", { name: "Rift Blade" }));
+    await expect(page).toHaveURL(origin + "rift-blade/");
+    await (await riftVoteAnswer).finished();
+
+    await page.goto(origin);
+    await expect(voteOn(page, "Clave")).toBeVisible();
+    await openClave(page, activate);
+    await expect.poll(() => launches).toEqual([
+      ["POST", "", "/api/launches/sunset-claim"],
+      ["POST", "", "/api/launches/rift-blade"],
+      ["POST", "", "/api/launches/clave"],
+    ]);
+  }, (request, response) => {
+    // Let keepalive requests reach a server as the page navigates away.
+    if (!request.url.startsWith("/api/launches/")) return serve(request, response);
+    request.setEncoding("utf8");
+    let body = "";
+    request.on("data", chunk => { body += chunk; });
+    request.on("end", () => {
+      launches.push([request.method, body, request.url]);
+      response.writeHead(204).end();
+    });
   });
-
-  const directVoteAnswer = page.waitForResponse(/\/api\/votes$/);
-  await page.goto(origin + "rift-blade/");
-  await directVoteAnswer;
-  await page.goto(origin);
-  await expect(voteOn(page, "Sunset Claim")).toBeVisible();
-  await activate(thumbsUp(voteOn(page, "Sunset Claim")));
-  await expect(voteOn(page, "Sunset Claim").getByRole("status")).toHaveText("Vote saved.");
-  const release = page.getByRole("region", { name: "New", exact: true }).getByRole("link", { name: "Sunset Claim" });
-  const sunsetVoteAnswer = page.waitForResponse(/\/api\/votes$/);
-  if (hasTouch) await release.tap();
-  else await release.press("Enter");
-  await expect(page).toHaveURL(origin + "sunset-claim/");
-  await sunsetVoteAnswer;
-
-  await page.goto(origin);
-  await expect(voteOn(page, "Rift Blade")).toBeVisible();
-  const riftVoteAnswer = page.waitForResponse(/\/api\/votes$/);
-  await activate(playNow(page).getByRole("link", { name: "Rift Blade" }));
-  await expect(page).toHaveURL(origin + "rift-blade/");
-  await riftVoteAnswer;
-
-  await page.goto(origin);
-  await expect(voteOn(page, "Clave")).toBeVisible();
-  const popup = page.waitForEvent("popup");
-  await activate(playNow(page).getByRole("link", { name: "Clave" }));
-  const external = await popup;
-  await expect(external).toHaveURL("https://clave.dance/");
-  await external.close();
-  await expect.poll(() => launches).toEqual([
-    ["POST", null, "/api/launches/sunset-claim"],
-    ["POST", null, "/api/launches/rift-blade"],
-    ["POST", null, "/api/launches/clave"],
-  ]);
 });
 
-test("Catalog links still navigate when the Vote API drops after tallies load", async ({ page, context, origin, activate, dropVoteApi }) => {
+test("Catalog links still navigate when the Vote API drops after tallies load", async ({ page, origin, activate, dropVoteApi }) => {
   await mockVoteApi(page);
-  await context.route("https://clave.dance/", route => route.fulfill({ body: "Clave" }));
   await page.goto(origin);
   await expect(voteOn(page, "Clave")).toBeVisible();
   await dropVoteApi();
 
   const failed = page.waitForEvent("requestfailed", request => request.url().endsWith("/api/launches/clave"));
-  const popup = page.waitForEvent("popup");
-  await activate(playNow(page).getByRole("link", { name: "Clave" }));
-  const external = await popup;
-  await expect(external).toHaveURL("https://clave.dance/");
-  await external.close();
+  await openClave(page, activate);
   await failed;
 
   await activate(playNow(page).getByRole("link", { name: "Rift Blade" }));
   await expect(page).toHaveURL(origin + "rift-blade/");
+});
+
+test("a same-tab launch records once even if the Catalog tally is still loading", async ({ page, activate, expectedFailures }) => {
+  // Leaving the Catalog deliberately interrupts its first GET.
+  expectedFailures.push("/api/votes");
+  const serve = sirv("dist");
+  const firstTally = Promise.withResolvers();
+  const launches = [];
+  let first = true;
+  await withCatalogHost(async origin => {
+    await page.goto(origin);
+    await firstTally.promise;
+    await activate(playNow(page).getByRole("link", { name: "Rift Blade" }));
+    await expect(page).toHaveURL(origin + "rift-blade/");
+    await expect.poll(() => launches).toEqual(["/api/launches/rift-blade"]);
+
+    const reloadTally = page.waitForResponse(/\/api\/votes$/);
+    await page.reload();
+    await (await reloadTally).finished();
+    expect(launches).toEqual(["/api/launches/rift-blade"]);
+  }, (request, response) => {
+    if (request.url === "/api/votes") {
+      if (first) {
+        first = false;
+        firstTally.resolve();
+        return;
+      }
+      response.setHeader("Content-Type", "application/json");
+      return response.end('{"rift-blade":{"up":0,"down":0,"launches":0}}');
+    }
+    if (request.method === "POST" && request.url === "/api/launches/rift-blade") {
+      launches.push(request.url);
+      return response.writeHead(204).end();
+    }
+    serve(request, response);
+  });
 });
 
 test("a thumb casts, flips and clears the player's Vote, and the next visit keeps and ranks it", async ({ page, origin, activate }) => {
@@ -259,36 +316,24 @@ for (const [name, mocked] of [["ranks by net Votes", true], ["finds no Vote API"
 
 test("on a plain static host the Catalog follows links without recording launches or logging errors", async ({ page, context, activate }) => {
   // Neither Vite nor the Vote API: only the files in dist/, as on the web host before /api/ is proxied.
-  const host = createServer(sirv("dist"));
-  await new Promise(resolve => host.listen(0, "127.0.0.1", resolve));
-  try {
+  await withCatalogHost(async address => {
     const launches = [];
     context.on("request", request => {
       if (request.method() === "POST") launches.push(request.url());
     });
-    await context.route("https://clave.dance/", route => route.fulfill({ body: "Clave" }));
     const answered = page.waitForResponse(/\/api\/votes$/);
-    const address = `http://127.0.0.1:${host.address().port}/`;
     await page.goto(address);
     expect((await answered).status()).toBe(200);
     await expect(playNow(page).getByRole("link")).toHaveCount(16);
     expect(await titles(page)).toEqual(registryOrder);
     await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(0);
-    const popup = page.waitForEvent("popup");
-    await activate(playNow(page).getByRole("link", { name: "Clave" }));
-    const external = await popup;
-    await expect(external).toHaveURL("https://clave.dance/");
-    await external.close();
+    await openClave(page, activate);
     const riftVoteAnswer = page.waitForResponse(/\/api\/votes$/);
     await activate(playNow(page).getByRole("link", { name: "Rift Blade" }));
     await expect(page).toHaveURL(address + "rift-blade/");
-    await riftVoteAnswer;
+    await (await riftVoteAnswer).finished();
     expect(launches).toEqual([]);
-  } finally {
-    // The page keeps its connection alive, and close() alone waits for it.
-    host.closeAllConnections();
-    await new Promise(resolve => host.close(resolve));
-  }
+  });
 });
 
 test("a static preview shows the Catalog and a Run end-screen without Vote controls or errors", async ({ page, origin, hasTouch }) => {

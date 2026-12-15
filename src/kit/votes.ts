@@ -41,6 +41,19 @@ export function castVote(tally: Tally, thumb: Thumb): Tally {
 }
 
 const voterKey = "fun-game:voter-id";
+const pendingLaunchKey = "fun-game:catalog-launch";
+
+function takePendingLaunch() {
+  if (typeof window === "undefined") return;
+  try {
+    const slug = sessionStorage.getItem(pendingLaunchKey);
+    if (!slug) return;
+    sessionStorage.removeItem(pendingLaunchKey);
+    if (location.pathname === `/${slug}/`) return slug;
+  } catch {
+    // The browser may block session storage.
+  }
+}
 
 interface VoteOptions {
   /** Where the Vote API answers. A static host has none, and then there are no tallies. */
@@ -123,22 +136,40 @@ export function connectVotes({ api = "/api", storage }: VoteOptions = {}) {
     return result;
   }
 
-  const ready = load();
+  let loading = true;
+  const ready = load().finally(() => { loading = false; });
+
+  /** Reports a Catalog activation without holding up the link. */
+  async function recordLaunch(slug: string, sameTab = false) {
+    let handedOff = false;
+    function handOff() {
+      try {
+        sessionStorage.setItem(pendingLaunchKey, slug);
+        handedOff = true;
+      } catch {
+        // With session storage blocked, only the Catalog can send the launch.
+      }
+    }
+    if (loading) {
+      // A same-tab navigation can replace the Catalog before its tally arrives.
+      // In that case the game sends the launch once its own Vote API request settles.
+      if (sameTab) window.addEventListener("pagehide", handOff, { once: true });
+      await ready;
+      if (sameTab) window.removeEventListener("pagehide", handOff);
+    }
+    // The static fallback and older APIs never advertise a launch count.
+    if (handedOff || shown[slug]?.launches === undefined) return;
+    navigator.sendBeacon(`${api}/launches/${slug}`);
+  }
+
+  const pending = takePendingLaunch();
+  if (pending) void recordLaunch(pending);
+
   return {
     /** Resolves true once the tallies have loaded, or false when there is no Vote API. */
     ready,
     tally: (slug: string): Tally | undefined => shown[slug],
-    /** Reports a Catalog activation without holding up the link. */
-    async recordLaunch(slug: string) {
-      if (!shown[slug]) await ready;
-      // The static fallback and older APIs never advertise a launch count.
-      if (shown[slug]?.launches === undefined) return;
-      try {
-        await fetch(`${api}/launches/${slug}`, { method: "POST", keepalive: true });
-      } catch {
-        // The link still works if the API goes away after the tallies load.
-      }
-    },
+    recordLaunch,
     /** Presses a thumb, which shows at once, and resolves whether the Vote API saved it. */
     cast(slug: string, thumb: Thumb) {
       const tally = shown[slug];

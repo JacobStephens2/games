@@ -16,6 +16,9 @@ _Avoid_: Hub, launcher, menu, arcade, index
 A standalone game hosted outside this repository and linked from the **Catalog** alongside local **Genre Slices**.
 _Avoid_: Off-site game, external link, third-party game
 
+**Catalog launch**:
+One activation of a **Genre Slice** or **External Game** card in New or Play now. The total breaks **Vote** ties in Play now.
+
 **Vote**:
 A player's thumbs-up or thumbs-down endorsement of a **Genre Slice** or **External Game**, used to rank the **Catalog** from highest to lowest net sentiment.
 _Avoid_: Like, rating, upvote, score

@@ -72,8 +72,12 @@ function recordCardLaunch(event: MouseEvent) {
   // Click covers pointer, touch and keyboard activation. Middle-click opens a background tab.
   const activationButton = event.type === "auxclick" ? 1 : 0;
   if (event.defaultPrevented || event.button !== activationButton || !(event.target instanceof Element)) return;
-  const slug = event.target.closest<HTMLElement>("a[data-game-slug]")?.dataset.gameSlug;
-  if (slug) void votes.recordLaunch(slug);
+  const link = event.target.closest<HTMLAnchorElement>("a[data-game-slug]");
+  const slug = link?.dataset.gameSlug;
+  if (!link || !slug) return;
+  const sameTab = event.type === "click" && !link.target
+    && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+  void votes.recordLaunch(slug, sameTab);
 }
 for (const list of [releases, grid]) {
   list.addEventListener("click", recordCardLaunch);
