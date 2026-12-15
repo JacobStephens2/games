@@ -63,17 +63,17 @@ function clear(pond: Run) {
 
 test("80% pauses the Run for one of three Pond Perks, then two tougher Ponds lead to Victory", () => {
   const start = createRun("first snow");
-  expect(start.predators.map(fish => fish.kind)).toEqual(["Pike", "Pike"]);
+  expect(start.predators.map(predator => predator.kind)).toEqual(["Pike", "Pike"]);
   const draft = clear(start);
   expect(draft).toMatchObject({ phase: "draft", cleared: 80, pondsCleared: 1 });
   expect(ticks(across(draft, 90), 60)).toEqual(draft);
   const second = advanceRun(draft, dt, [{ type: "choose", perk: "Golden Lure" }]);
   expect(second).toMatchObject({ pondNumber: 2, phase: "playing", cleared: 0, lives: 3, score: draft.score });
-  expect(second.predators.map(fish => fish.kind)).toEqual(["Pike", "Pike", "Muskie"]);
+  expect(second.predators.map(predator => predator.kind)).toEqual(["Pike", "Pike", "Muskie"]);
   expect(across(second, 20).score - draft.score).toBe(120); // 2 × 150 × 20%, doubled
   const third = advanceRun(clear(second), dt, [{ type: "choose", perk: "Safe Anchor" }]);
   expect(third.perks).toEqual(["Golden Lure", "Safe Anchor"]);
-  expect(third.predators.map(fish => fish.kind)).toEqual(["Pike", "Pike", "Pike", "Muskie"]);
+  expect(third.predators.map(predator => predator.kind)).toEqual(["Pike", "Pike", "Pike", "Muskie"]);
   const won = clear(third);
   expect(won).toMatchObject({ phase: "victory", pondsCleared: 3, muskieTrapped: 1 });
   expect(across(won, 92)).toEqual(won);

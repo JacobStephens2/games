@@ -54,8 +54,10 @@ test("a canceled drag leaves the Pond intact, then mouse or thumb cuts exactly 2
   await cut(20);
   await expect(page.locator("#cleared")).toHaveText("20%");
   await expect(page.locator("#score")).toHaveText(/^(79|80|81)$/);
+  await expect(page.locator("#rewards .reward")).toHaveText(/^\d Golden Fish × [\d.]+%\s+\+(79|80|81)$/);
   expect(await page.evaluate(() => scrollY)).toBe(0);
   await activate(page.getByRole("button", { name: "Replay" }));
+  await expect(page.locator("#rewards .reward")).toHaveCount(0);
   await expect(page.locator("#score")).toHaveText("0");
   await expect(page.locator("#cleared")).toHaveText("0%");
   await expect(page).toHaveURL(origin + route);

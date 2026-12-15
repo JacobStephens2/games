@@ -2,17 +2,19 @@ import { mountHud } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { createCues } from "./audio";
 import { createRunClock } from "./clock";
+import { captureFeedback, type Reward } from "./feedback";
 import { bindDrag } from "./input";
 import { createRenderer } from "./renderer";
 import { clearGoal, perks, pondCount, type Perk, type Run } from "./simulation";
 import "./style.css";
 
 const canvas = document.querySelector("canvas")!;
-const draw = createRenderer(canvas);
+const renderer = createRenderer(canvas);
 const drag = bindDrag(canvas, (time, input) => advance(time, input));
 const draft = document.querySelector<HTMLDialogElement>("#draft")!;
 const result = document.querySelector<HTMLDialogElement>("#result")!;
 const active = document.querySelector<HTMLElement>("#active")!;
+const rewards = document.querySelector<HTMLElement>("#rewards")!;
 const descriptions: Record<Perk, string> = {
   "Golden Lure": "Double Golden Fish points.",
   "Safe Anchor": "Save one life per Pond when a Crack breaks.",
@@ -60,6 +62,14 @@ function updateStats(run: Run) {
   if (run.perks.includes("Safe Anchor")) active.textContent += ` · ${run.anchors} left`;
 }
 
+function addReward({ text, predator }: Reward) {
+  const tag = document.createElement("p");
+  tag.className = predator ? "reward predator" : "reward";
+  tag.textContent = text;
+  tag.addEventListener("animationend", () => tag.remove(), { once: true });
+  rewards.append(tag);
+}
+
 function showResult(run: Run) {
   const title = run.phase === "victory" ? "Victory" : "Game Over";
   document.querySelector("#result-title")!.textContent = title;
@@ -93,6 +103,11 @@ function showResult(run: Run) {
 
 function onStep(before: Run, run: Run) {
   cues(before, run);
+  const feedback = captureFeedback(before, run);
+  if (feedback) {
+    feedback.rewards.forEach(addReward);
+    renderer.capture(feedback, performance.now());
+  }
   if (!!before.hitstop !== !!run.hitstop) canvas.classList.toggle("hit-stop", run.hitstop > 0);
   if (before.notice !== run.notice || before.cleared !== run.cleared || before.hitstop < run.hitstop) {
     updateStats(run);
@@ -110,6 +125,8 @@ const hud = mountHud(document.querySelector("header")!, seed => {
   result.close();
   draft.close();
   canvas.classList.remove("hit-stop");
+  rewards.replaceChildren();
+  renderer.reset();
   cues = createCues(hud.playNotes);
   drag.reset();
   const now = performance.now();
@@ -119,7 +136,7 @@ const hud = mountHud(document.querySelector("header")!, seed => {
 hud.mountReplayControls(result);
 
 function frame(now: number) {
-  draw(advance(now), drag.guide());
+  renderer.draw(advance(now), drag.guide(), now);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

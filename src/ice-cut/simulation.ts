@@ -11,6 +11,7 @@ const ponds = [
 ];
 export const pondCount = ponds.length;
 export const clearGoal = 80;
+export const predatorBonus = 100;
 export const perks = ["Golden Lure", "Safe Anchor", "Cold Snap"] as const;
 export type Perk = typeof perks[number];
 type Drag = ({ type: "start" | "move" | "release" } & Point) | { type: "cancel" };
@@ -104,7 +105,7 @@ function capture(run: Run, points: Point[]): Run {
     ...run, ice, cleared, fish, predators, crack: null, notice: "captured",
     phase: !finished ? "playing" : run.pondNumber === pondCount ? "victory" : "draft",
     pondsCleared: finished ? run.pondNumber : run.pondsCleared,
-    score: run.score + Math.round(caught * run.fishValue * chunk / 100) + (run.predators.length - predators.length) * 100,
+    score: run.score + Math.round(caught * run.fishValue * chunk / 100) + (run.predators.length - predators.length) * predatorBonus,
     pikeTrapped, muskieTrapped,
     biggestSlice: Math.max(run.biggestSlice, chunk),
     fishCaught: run.fishCaught + caught,
@@ -129,7 +130,7 @@ function cut(run: Run, input: Drag): Run {
   const points = crack.points.length ? crack.points : [along(crack.cursor, cursor, entry)];
   const tip = along(crack.cursor, cursor, exit);
   if (crossesCrack(points, tip)) return cancel(run);
-  if (run.predators.some(fish => hitsCrack(fish, points.at(-1)!, tip))) return breakCrack(run);
+  if (run.predators.some(predator => hitsCrack(predator, points.at(-1)!, tip))) return breakCrack(run);
   const path = [...points, tip];
   if (exit < 1 || !insideIce(ice, cursor)) return capture(run, path);
   if (input.type === "release") return cancel(run);
@@ -147,10 +148,10 @@ export function advanceRun(run: Run, dt: number, inputs: readonly Input[] = []):
     };
   }
   if (run.phase !== "playing") return run;
-  const predators = run.predators.map(fish => patrol(fish, dt, run.tick));
+  const predators = run.predators.map(predator => patrol(predator, dt, run.tick));
   let next = { ...run, predators, tick: run.tick + 1 };
   const points = run.crack?.points ?? [];
-  if (predators.some(fish => points.some((point, i) => i > 0 && hitsCrack(fish, points[i - 1], point)))) {
+  if (predators.some(predator => points.some((point, i) => i > 0 && hitsCrack(predator, points[i - 1], point)))) {
     return breakCrack(next);
   }
   for (const input of inputs) {
