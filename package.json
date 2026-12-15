@@ -6,10 +6,11 @@
     "dev": "vite",
     "api": "node --experimental-sqlite --experimental-strip-types src/api/main.ts",
     "typecheck": "tsc --noEmit",
-    "build": "npm run typecheck && vite build",
+    "build": "npm run typecheck && npm run capture && vite build",
+    "capture": "node --experimental-strip-types scripts/capture-previews.js",
     "preview": "vite preview",
     "deploy": "npm run build && ./scripts/deploy.sh",
-    "test": "node --test tests/*.test.js",
+    "test": "node --experimental-strip-types --test tests/*.test.js",
     "test:unit": "vitest run --execArgv=--experimental-sqlite",
     "test:e2e": "playwright test"
   },

@@ -1,5 +1,6 @@
 import { expect, expectFreshSeed, test } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
+import { pondCutLine } from "../../scripts/playwright-game-input.js";
 
 const route = "ice-cut/?seed=first+snow";
 
@@ -26,21 +27,19 @@ test("Ice Cut centers a square HiDPI Pond with the Seed and Run controls in view
 async function horizontalCut(page, hasTouch) {
   const touch = hasTouch ? await page.context().newCDPSession(page) : null;
   return async (percent, cancel = false) => {
-    const bounds = await page.getByLabel("Frozen pond").boundingBox();
-    // The snow bank spans six units on each side of the 100-unit Pond.
-    const y = bounds.y + (percent + 6) * bounds.height / 112 + (hasTouch ? 40 : 0);
-    const left = bounds.x + 8;
-    const right = bounds.x + bounds.width - 8;
+    const line = pondCutLine(await page.getByLabel("Frozen pond").boundingBox(), percent);
+    const { left, halfway, right } = line;
+    const y = line.y + (hasTouch ? 40 : 0);
     if (touch) {
       const send = (type, x) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: x ? [{ x, y }] : [] });
       await send("touchStart", left);
-      await send("touchMove", left + bounds.width / 2);
+      await send("touchMove", halfway);
       if (!cancel) await send("touchMove", right);
       await send(cancel ? "touchCancel" : "touchEnd");
     } else {
       await page.mouse.move(left, y);
       await page.mouse.down();
-      await page.mouse.move(cancel ? left + bounds.width / 2 : right, y, { steps: 3 });
+      await page.mouse.move(cancel ? halfway : right, y, { steps: 3 });
       await page.mouse.up();
     }
   };

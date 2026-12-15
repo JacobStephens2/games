@@ -60,6 +60,70 @@ test("the built Catalog lists all fifteen games with covers, and the nine Genre 
   }
 });
 
+test("each Catalog Preview loads on demand through hover, keyboard focus or touch", async ({ page, viewport, hasTouch }) => {
+  const requests = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname.endsWith(".webp")) requests.push(request.url());
+  });
+  await page.goto(origin, { waitUntil: "networkidle" });
+  expect(requests).toEqual([]);
+
+  const cards = page.getByRole("region", { name: "Play now" }).getByRole("listitem");
+  await expect(cards).toHaveCount(15);
+  const dialog = page.getByRole("dialog");
+  const expectScreenshot = async image => {
+    await expect(image).toBeVisible();
+    await expect.poll(() => image.evaluate(el => el.naturalWidth)).toBe(1280);
+  };
+
+  if (hasTouch) {
+    for (const card of await cards.all()) {
+      const game = card.getByRole("link");
+      const title = await game.getByRole("heading").textContent();
+      const preview = card.getByRole("button", { name: `Preview ${title}`, exact: true });
+      await expect(game.getByRole("button")).toHaveCount(0);
+      await preview.tap();
+      const { width, height } = await preview.boundingBox();
+      expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+      await expect(dialog).toHaveAccessibleName(`${title} Preview`);
+      await expectScreenshot(dialog.getByRole("img", { name: `${title} gameplay` }));
+      const play = dialog.getByRole("link", { name: "Play" });
+      await expect(play).toHaveAttribute("href", await game.getAttribute("href"));
+      if (await game.getAttribute("target") === "_blank") {
+        await expect(play).toHaveAttribute("target", "_blank");
+        await expect(play).toHaveAttribute("rel", "noopener");
+      } else {
+        await expect(play).not.toHaveAttribute("target", "_blank");
+      }
+      const close = dialog.getByRole("button", { name: "Close" });
+      await expect(close).toBeFocused();
+      if (title === "Sunset Claim") await page.keyboard.press("Escape");
+      else await close.tap();
+      await expect(dialog).toBeHidden();
+      await expect(preview).toBeFocused();
+    }
+    expect(await page.locator("html").evaluate(el => el.scrollWidth)).toBe(viewport.width);
+    await expect(page).toHaveURL(origin);
+  } else {
+    for (const card of await cards.all()) {
+      const image = card.locator("img");
+      await card.hover();
+      await expectScreenshot(image);
+      await page.mouse.move(0, 0);
+      await expect(image).toBeHidden();
+    }
+    // Navigate into the grid from the last New shortcut using an actual Tab press.
+    await page.getByRole("region", { name: "New", exact: true }).getByRole("link").last().focus();
+    for (const card of await cards.all()) {
+      await page.keyboard.press("Tab");
+      await expect(card.getByRole("link")).toBeFocused();
+      await expectScreenshot(card.locator("img"));
+    }
+    await expect(cards.first().locator("img")).toBeHidden();
+  }
+  expect(new Set(requests).size).toBe(15);
+});
+
 test("New is one row of playable Genre Slices above Play now", async ({ page, hasTouch }) => {
   await page.goto(origin);
   const row = page.getByRole("region", { name: "New", exact: true });

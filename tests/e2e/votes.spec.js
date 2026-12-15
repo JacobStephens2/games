@@ -217,7 +217,7 @@ test("a static preview shows the Catalog and a Run end-screen without Vote contr
   await expect(playNow(page).getByRole("link")).toHaveCount(15);
   expect(await titles(page)).toEqual(registryOrder);
   await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(0);
-  await expect(page.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Thumbs (up|down)|(?:Send )?Feedback)/ })).toHaveCount(0);
   await expect(page.getByRole("textbox")).toHaveCount(0);
 
   const result = await loseRiftBlade(page, origin, hasTouch);
