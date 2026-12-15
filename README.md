@@ -1,6 +1,6 @@
 # Game Catalog
 
-Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite prints for the Catalog. Run `npx playwright install chromium` once to install the browser used by the build and browser tests. Run `npm run build` to typecheck and build `dist/` with the committed Previews, then `npm run preview` to serve that bundle.
+Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite prints for the Catalog. Run `npx playwright install chromium` once to install the browser used by `npm run capture` and the browser tests. Run `npm run build` to typecheck and build `dist/` with the committed Previews, then `npm run preview` to serve that bundle.
 
 ## Genre Slices
 
