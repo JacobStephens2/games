@@ -230,7 +230,7 @@ test("Feedback reaches the owner with the player's Vote and never comes back to 
   ]));
   expect(notes).toHaveLength(2);
 
-  const everything = await fetch(`${api}/votes`, { headers: { "X-Voter-Id": storage.getItem("fun-game:voter-id")! } });
+  const everything = await fetch(`${api}/votes`, { headers: { "X-Voter-Id": storage.getItem("games:voter-id")! } });
   expect(await everything.text()).not.toMatch(/swarm|Lovely|Sam/);
 });
 

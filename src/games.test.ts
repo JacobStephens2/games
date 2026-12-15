@@ -37,6 +37,21 @@ test("every Catalog entry, local or External, has its own cover in art.svg", () 
   for (const { slug } of [...playable, ...upcoming, ...externalGames]) expect(covers, slug).toContain(slug);
 });
 
+test("every Catalog entry has a Genre and 1 to 3 distinct Tech Stack tags", () => {
+  const games = [...playable, ...upcoming, ...externalGames];
+  for (const game of games) {
+    expect(game.genre.trim(), game.slug).toBeTruthy();
+    expect(game.techStack.length, game.slug).toBeGreaterThanOrEqual(1);
+    expect(game.techStack.length, game.slug).toBeLessThanOrEqual(3);
+    expect(new Set(game.techStack).size, game.slug).toBe(game.techStack.length);
+    for (const tag of game.techStack) expect(tag.trim(), game.slug).toBeTruthy();
+  }
+  expect(externalGames.find(game => game.slug === "wire-report")).toMatchObject({
+    genre: "Real-Time Strategy",
+    techStack: ["Three.js", "WebSockets"],
+  });
+});
+
 test("each playable Genre Slice and External Game has a WebP Preview", () => {
   for (const game of [...playable, ...externalGames]) {
     const file = new URL(`../public${previewPath(game)}`, import.meta.url);
@@ -47,6 +62,11 @@ test("each playable Genre Slice and External Game has a WebP Preview", () => {
 
 test("Watchfires is a playable Either Genre Slice", () => {
   expect(playable.find(game => game.slug === "watchfires")).toEqual({
-    slug: "watchfires", title: "Watchfires", hook: "Out-burn a rival by Dawn.", profile: "Either",
+    slug: "watchfires",
+    title: "Watchfires",
+    genre: "Real-Time Strategy",
+    hook: "Out-burn a rival by Dawn.",
+    techStack: ["2D Canvas"],
+    profile: "Either",
   });
 });

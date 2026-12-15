@@ -56,14 +56,14 @@ test("deploy mirrors the production bundle and removes stale files on the destin
   assert.equal(result.status, 0, result.stderr);
   const args = result.stdout.trimEnd().split("\n");
   assert.ok(args.includes("--delete"), "rsync must receive --delete");
-  assert.deepEqual(args.slice(-2), [`${join(root, "dist")}/`, "jacob@stephens.page:/var/www/fun.stephens.page/"]);
+  assert.deepEqual(args.slice(-2), [`${join(root, "dist")}/`, "jacob@stephens.page:/var/www/games.stephens.page/"]);
 });
 
 test("DEPLOY_TARGET syncs to a local web root on the host itself", (t) => {
   const { root, run } = fakeRepo(t);
-  const result = run({ DEPLOY_TARGET: "/var/www/fun.stephens.page/" });
+  const result = run({ DEPLOY_TARGET: "/var/www/games.stephens.page/" });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(result.stdout.trimEnd().split("\n").slice(-2), [`${join(root, "dist")}/`, "/var/www/fun.stephens.page/"]);
+  assert.deepEqual(result.stdout.trimEnd().split("\n").slice(-2), [`${join(root, "dist")}/`, "/var/www/games.stephens.page/"]);
 });
 
 test("deploy refuses to sync if a local or External Game Preview is missing", t => {
@@ -104,7 +104,7 @@ for (const [markup, missing] of [
 for (const missing of ["index.html", "sunset-claim/index.html", ...assets, "assets/entry.js", "assets/game.css", "assets/font.woff2"]) {
   test(`deploy refuses to sync a bundle missing ${missing}`, (t) => {
     const { run } = fakeRepo(t, missing);
-    const result = run({ DEPLOY_TARGET: "/var/www/fun.stephens.page/" });
+    const result = run({ DEPLOY_TARGET: "/var/www/games.stephens.page/" });
     assert.equal(result.status, 1);
     assert.ok(result.stderr.includes(`dist/${missing} is missing`), result.stderr);
     assert.equal(result.stdout, "", "rsync must not run");

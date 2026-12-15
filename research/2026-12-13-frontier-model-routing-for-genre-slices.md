@@ -1,7 +1,7 @@
 # Frontier Model Routing for Genre Slices (Verified Dec 14, 2026)
 
 *Compiled: 2026-12-13 / Verified against live Dec 14, 2026 UTC leaderboards*
-*Context baseline:* Compared against Jacob's Nov 11, 2026 snapshot (`/Users/jacob/syncthing/obsidian/research/2026-11-11-models-on-artificial-analysis-leaderboard.md`), major late-2026 frontier releases include **Muse Wonder Full & Muse Wonder** (Oct 12), **Gemini 4 Carbon** (Oct 28), **Claude Fable 5.2** (Nov 9), **Gemini 4 Hydrogen** (Nov 12), **GPT-6.2 Astra & GPT-6.2 Sol** (Nov 17), **Gemini 4 Neon** (Nov 18), **Muse Ember 1.1** (Dec 8, Meta's newest release), and **GPT-6.3 Astra** (Dec 11). **Grok 4.7** (Sep 21, 2026, xAI / SpaceXAI) remains xAI's latest publicly released model; Grok 4.8 and Grok 5 are unreleased as of Dec 14, 2026.
+*Context baseline:* Compared against Jacob's Nov 11, 2026 Artificial Analysis leaderboard snapshot, major late-2026 frontier releases include **Muse Wonder Full & Muse Wonder** (Oct 12), **Gemini 4 Carbon** (Oct 28), **Claude Fable 5.2** (Nov 9), **Gemini 4 Hydrogen** (Nov 12), **GPT-6.2 Astra & GPT-6.2 Sol** (Nov 17), **Gemini 4 Neon** (Nov 18), **Muse Ember 1.1** (Dec 8, Meta's newest release), and **GPT-6.3 Astra** (Dec 11). **Grok 4.7** (Sep 21, 2026, xAI / SpaceXAI) remains xAI's latest publicly released model; Grok 4.8 and Grok 5 are unreleased as of Dec 14, 2026.
 
 ---
 
@@ -177,4 +177,4 @@ Because `T1` unblocks all five slices (`T2/T3`, `T4/T5`, `T6/T7`, `T8/T9`, `T10/
 - Google DeepMind — *Gemini 4 Neon*, *Hydrogen*, *Carbon*: `https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/`, `https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-hydrogen/`, `https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-carbon/`
 - Meta AI / Muse — *Muse Wonder*, *Muse Ember 1.1* & Developer Docs: `https://research.meta.ai/blog/introducing-muse-wonder/`, `https://research.meta.ai/blog/muse-ember-1-1`, `https://dev.meta.ai/models/muse-wonder`, `https://dev.meta.ai/models/muse-ember`, `https://dev.meta.ai/docs/models`, `https://dev.meta.ai/docs/choose-a-model`, `https://dev.meta.ai/docs/pricing-rate-limits`, `https://dev.meta.ai/docs/muse-code/subscriptions`
 - xAI / SpaceX Super Intelligence — *Grok 4.7* (Sep 21, 2026): `https://spacexsi.com/news/grok-4-7`
-- Prior snapshot: `/Users/jacob/syncthing/obsidian/research/2026-11-11-models-on-artificial-analysis-leaderboard.md`
+- Prior snapshot: Nov 11, 2026 Artificial Analysis leaderboard notes

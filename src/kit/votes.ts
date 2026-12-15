@@ -40,8 +40,8 @@ export function castVote(tally: Tally, thumb: Thumb): Tally {
   };
 }
 
-const voterKey = "fun-game:voter-id";
-const pendingLaunchKey = "fun-game:catalog-launch";
+const voterKey = "games:voter-id";
+const pendingLaunchKey = "games:catalog-launch";
 
 function storedLaunches(): string[] {
   const stored = sessionStorage.getItem(pendingLaunchKey);

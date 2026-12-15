@@ -14,10 +14,18 @@ function coverArt(slug: string) {
     </svg>`;
 }
 
-function gameInfo({ slug, title, hook, profile }: CatalogEntry, host?: string) {
+function techChips(slug: string, techStack: CatalogEntry["techStack"]) {
+  const chips = techStack
+    .map(tag => `<span class="tech-chip">${tag}</span>`)
+    .join(`<span class="visually-hidden">, </span>`);
+  return `<div class="tech" id="${slug}-tech"><span class="visually-hidden">Built with </span>${chips}</div>`;
+}
+
+function gameInfo({ slug, title, hook, techStack, profile }: CatalogEntry, host?: string) {
   return `
     <h3 class="title" id="${slug}">${title}</h3>
     <span class="hook" id="${slug}-hook">${hook}</span>
+    ${techChips(slug, techStack)}
     <div class="details">
       <span class="profile" id="${slug}-profile">
         <svg viewBox="0 0 22 16" aria-hidden="true"><use href="${art}#${icons[profile]}"/></svg>
@@ -28,22 +36,20 @@ function gameInfo({ slug, title, hook, profile }: CatalogEntry, host?: string) {
 }
 
 function gameCard(game: CatalogEntry | ExternalGame, hasPreview: boolean) {
-  const { slug } = game;
-  const { link, genre, note, host } = "url" in game
-    ? {
-      link: `href="${game.url}" target="_blank" rel="noopener"`,
-      genre: `<span class="genre" id="${slug}-genre">${game.genre}</span>`,
-      note: " external-note",
-      host: new URL(game.url).host,
-    }
-    : { link: `href="/${slug}/"`, genre: "", note: "", host: undefined };
-  const described = `${genre ? `${slug}-genre ` : ""}${slug}-hook ${slug}-profile${note}`;
+  const { slug, genre } = game;
+  const { link, note, host } = "url" in game
+    ? { link: `href="${game.url}" target="_blank" rel="noopener"`, note: " external-note", host: new URL(game.url).host }
+    : { link: `href="/${slug}/"`, note: "", host: undefined };
+  const described = `${slug}-genre ${slug}-hook ${slug}-tech ${slug}-profile${note}`;
   const cover = coverArt(slug);
   return `
     <li>
       <a ${link} data-game-slug="${slug}" aria-labelledby="${slug}" aria-describedby="${described}">
         ${hasPreview ? `<div class="card-cover">${cover}<img class="card-preview" alt="" decoding="async"></div>` : cover}
-        <div class="info">${genre}${gameInfo(game, host)}</div>
+        <div class="info">
+          <span class="genre" id="${slug}-genre">${genre}</span>
+          ${gameInfo(game, host)}
+        </div>
       </a>
       ${hasPreview ? `<button class="preview-button" type="button" aria-label="Preview ${game.title}" aria-haspopup="dialog">Preview</button>` : ""}
     </li>`;
