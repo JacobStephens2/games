@@ -2,7 +2,8 @@ import { resolve } from "node:path";
 import { type Connect, defineConfig } from "vite";
 import { playable } from "./src/games.ts";
 
-const input = [resolve("src/index.html"), ...playable.map(({ slug }) => resolve("src", slug, "index.html"))];
+const playablePages = new Set(playable.map(({ slug }) => resolve("src", slug, "index.html")));
+const input = [resolve("src/index.html"), ...playablePages];
 const roundOne = new Set(["/sunset-claim", "/supply-line", "/ice-cut", "/order-ledger"]);
 
 // Preserve existing Round 1 links that omit the slash, including their Seed.
@@ -31,6 +32,15 @@ export default defineConfig({
     manifest: true,
   },
   plugins: [{
+    name: "catalog-launch",
+    transformIndexHtml: {
+      order: "pre",
+      handler(_html, { filename }) {
+        if (!playablePages.has(resolve(filename))) return;
+        return [{ tag: "script", attrs: { type: "module", src: "/kit/catalog-launch.ts" }, injectTo: "head" }];
+      },
+    },
+  }, {
     name: "round-one-redirect",
     configureServer(server) {
       server.middlewares.use(redirectRoundOne);

@@ -20,7 +20,11 @@ export function openVotes(databasePath: string) {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       PRIMARY KEY (slug, voter_id)
-    ) STRICT
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS launches (
+      slug TEXT NOT NULL PRIMARY KEY,
+      count INTEGER NOT NULL CHECK (count >= 0)
+    ) STRICT;
   `);
   const cast = db.prepare(`
     INSERT INTO votes (slug, voter_id, vote, feedback_text, author_name, feedback_at, created_at, updated_at)
@@ -33,8 +37,13 @@ export function openVotes(databasePath: string) {
   const totals = db.prepare(`
     SELECT count(*) FILTER (WHERE vote = 1) AS up,
            count(*) FILTER (WHERE vote = -1) AS down,
-           coalesce(sum(vote), 0) AS net
+           coalesce(sum(vote), 0) AS net,
+           coalesce((SELECT count FROM launches WHERE slug = ?), 0) AS launches
     FROM votes WHERE slug = ?
+  `);
+  const launch = db.prepare(`
+    INSERT INTO launches (slug, count) VALUES (?, 1)
+    ON CONFLICT (slug) DO UPDATE SET count = count + 1
   `);
   const clear = db.prepare("DELETE FROM votes WHERE slug = ? AND voter_id = ?");
   const previous = db.prepare(`
@@ -66,8 +75,11 @@ export function openVotes(databasePath: string) {
       const submitted = edited ? now : prior?.feedback_at;
       cast.run(slug, voterId, vote, text, name, text ? submitted : null, now, now);
     },
+    recordLaunch(slug: string) {
+      launch.run(slug);
+    },
     summary(slug: string, voterId?: string) {
-      const counts = totals.get(slug);
+      const counts = totals.get(slug, slug);
       if (!voterId) return counts;
       const row = own.get(slug, voterId);
       return { ...counts, vote: row?.vote ?? 0, hasFeedback: Boolean(row?.hasFeedback) };

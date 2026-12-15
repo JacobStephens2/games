@@ -44,7 +44,7 @@ export function mountCatalogPreviews(cards: ReadonlyMap<CatalogEntry | ExternalG
       screenshot.alt = `${game.title} gameplay`;
       screenshot.src = source;
       play.setAttribute("href", link.getAttribute("href")!);
-      for (const attribute of ["target", "rel"]) {
+      for (const attribute of ["target", "rel", "data-game-slug"]) {
         const value = link.getAttribute(attribute);
         if (value === null) play.removeAttribute(attribute);
         else play.setAttribute(attribute, value);
