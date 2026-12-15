@@ -15,11 +15,11 @@ const voteOn = (page, title) => page.getByRole("group", { name: `Vote on ${title
 const thumbsUp = group => group.getByRole("button", { name: /^Thumbs up/ });
 const thumbsDown = group => group.getByRole("button", { name: /^Thumbs down/ });
 
-async function openClave(page, activate) {
+async function openClave(page, activate, link = playNow(page).getByRole("link", { name: "Clave" })) {
   const url = "https://clave.dance/";
   await page.context().route(url, route => route.fulfill({ body: "Clave" }));
   const popup = page.waitForEvent("popup");
-  await activate(playNow(page).getByRole("link", { name: "Clave" }));
+  await activate(link);
   const external = await popup;
   await expect(external).toHaveURL(url);
   await external.close();
@@ -116,7 +116,14 @@ test("each Catalog card activation reports one launch and follows the link", asy
 
     await page.goto(origin);
     await expect(voteOn(page, "Clave")).toBeVisible();
-    await openClave(page, activate);
+    if (hasTouch) {
+      await activate(playNow(page).getByRole("button", { name: "Preview Clave" }));
+      const preview = page.getByRole("dialog", { name: "Clave Preview" });
+      await expect(preview).toBeVisible();
+      await openClave(page, activate, preview.getByRole("link", { name: "Play" }));
+    } else {
+      await openClave(page, activate);
+    }
     await expect.poll(() => launches).toEqual([
       ["POST", "", "/api/launches/sunset-claim"],
       ["POST", "", "/api/launches/rift-blade"],
@@ -344,7 +351,7 @@ test("a static preview shows the Catalog and a Run end-screen without Vote contr
   await expect(playNow(page).getByRole("link")).toHaveCount(16);
   expect(await titles(page)).toEqual(registryOrder);
   await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(0);
-  await expect(page.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Thumbs (up|down)|(?:Send )?Feedback)/ })).toHaveCount(0);
   await expect(page.getByRole("textbox")).toHaveCount(0);
 
   const result = await loseRiftBlade(page, origin, hasTouch);

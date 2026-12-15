@@ -1,21 +1,16 @@
-import { cpSync, globSync } from "node:fs";
 import { resolve } from "node:path";
-import sirv from "sirv";
 import { type Connect, defineConfig } from "vite";
 import { playable } from "./src/games.ts";
 
-const games = ["sunset-claim", "supply-line", "ice-cut", "order-ledger"];
-const input = globSync("src/**/index.html").map(path => resolve(path));
 const playablePages = new Set(playable.map(({ slug }) => resolve("src", slug, "index.html")));
-// A Vite entry owns its route even while the original files are still present.
-const legacy = games.filter(game => !input.includes(resolve("src", game, "index.html")));
-const legacyDirs = legacy.length ? [...legacy, "shared"] : [];
+const input = [resolve("src/index.html"), ...playablePages];
+const roundOne = new Set(["/sunset-claim", "/supply-line", "/ice-cut", "/order-ledger"]);
 
-// Round 1 HTML references scripts and styles relative to the game directory.
-const redirectGame: Connect.NextHandleFunction = (request, response, next) => {
+// Preserve existing Round 1 links that omit the slash, including their Seed.
+const redirectRoundOne: Connect.NextHandleFunction = (request, response, next) => {
   const url = request.url ?? "";
   const [path] = url.split("?", 1);
-  if (!games.some(game => path === `/${game}`)) return next();
+  if (!roundOne.has(path)) return next();
   response.writeHead(301, { Location: `${path}/${url.slice(path.length)}` }).end();
 };
 
@@ -34,6 +29,7 @@ export default defineConfig({
     rolldownOptions: { input },
     outDir: "../dist",
     emptyOutDir: true,
+    manifest: true,
   },
   plugins: [{
     name: "catalog-launch",
@@ -45,20 +41,12 @@ export default defineConfig({
       },
     },
   }, {
-    name: "round-one",
+    name: "round-one-redirect",
     configureServer(server) {
-      server.middlewares.use(redirectGame);
-      for (const dir of legacyDirs) {
-        server.middlewares.use(`/${dir}`, sirv(`prototypes/${dir}`, { dev: true }));
-      }
+      server.middlewares.use(redirectRoundOne);
     },
     configurePreviewServer(server) {
-      server.middlewares.use(redirectGame);
-    },
-    writeBundle({ dir }) {
-      for (const name of legacyDirs) {
-        cpSync(`prototypes/${name}`, resolve(dir!, name), { recursive: true });
-      }
+      server.middlewares.use(redirectRoundOne);
     },
   }],
 });
