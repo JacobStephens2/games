@@ -109,6 +109,12 @@ const test = base.extend({
   },
 });
 
+/** The links and buttons a pointer reaches, by name: each one whose centre is its own hit target. */
+const reachableControls = page => page.evaluate(() => [...document.querySelectorAll("a, button")].filter(control => {
+  const box = control.getBoundingClientRect();
+  return control.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+}).map(control => control.getAttribute("aria-label") ?? control.textContent.trim()));
+
 async function expectStock(page, island) {
   await expect(status(page, "Night")).toHaveText(`${island.night}/5`);
   await expect(status(page, "Daylight")).toHaveText(`${island.daylight}/${daylightLimit(island)}`);
@@ -416,18 +422,13 @@ test("a lost Run opens a result that Escape cannot put away, with its scorecard,
   await expect(whatsapp).toHaveAttribute("href", `https://wa.me/?text=${encodeURIComponent(card)}`);
   await expect(whatsapp).toHaveAttribute("target", "_blank");
 
-  // The result holds the Run's only scorecard and Share Card. A browser lets a second Escape close a
-  // dialog without asking, so the result opens again while the Run is still over.
+  // The result holds the Run's only scorecard and Share Card, so Escape does not put it away.
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(result.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
   await expect(whatsapp).toBeVisible();
-  // The modal result makes the Run HUD inert, so it carries its own way back to the Catalog.
-  const reachable = await page.evaluate(() => [...document.querySelectorAll('a[href="/"]')].some(link => {
-    const box = link.getBoundingClientRect();
-    return link.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
-  }));
-  expect(reachable).toBe(true);
+  // The result carries its own way back to the Catalog and its own Replay and New Seed.
+  expect(await reachableControls(page)).toEqual(expect.arrayContaining(["Back to Catalog", "Replay", "New Seed"]));
   await expect(result.getByRole("link", { name: "Back to Catalog" })).toHaveAttribute("href", "/");
 
   // Replay keeps the Seed and its island. New Seed deals another.
@@ -543,18 +544,7 @@ test("the Mute toggle, the Catalog link, Replay and New Seed stay reachable whil
   await activate(page.getByRole("button", { name: "End Day" }));
   await island.sleep(endDay(createIsland(seed)));
   await expect(page.getByRole("dialog", { name: "Night 1 survived" })).toBeVisible();
-  const catalog = await page.evaluate(() => [...document.querySelectorAll('a[href="/"]')].some(link => {
-    const box = link.getBoundingClientRect();
-    return link.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
-  }));
-  const buttons = await page.evaluate(() => [...document.querySelectorAll("button")].filter(button => {
-    const box = button.getBoundingClientRect();
-    return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
-  }).map(button => button.textContent.trim()));
-  expect.soft(catalog, "Catalog link").toBe(true);
-  expect.soft(buttons, "Mute toggle").toContain("Mute");
-  expect.soft(buttons, "Replay").toContain("Replay");
-  expect.soft(buttons, "New Seed").toContain("New Seed");
+  expect.soft(await reachableControls(page)).toEqual(expect.arrayContaining(["Back to Catalog", "Mute", "Replay", "New Seed"]));
 
   // Replay from the draft deals the Seed's island again and puts the draft away.
   await activate(page.getByRole("group", { name: "Run controls" }).getByRole("button", { name: "Replay" }));
@@ -562,4 +552,21 @@ test("the Mute toggle, the Catalog link, Replay and New Seed stay reachable whil
   await expect(phase(page)).toHaveText("Daylight 1 of 5");
   await expectStock(page, createIsland(seed));
   await expect(page.getByRole("button", { name: "End Day" })).toBeEnabled();
+});
+
+test("the Mute toggle stays reachable at the result while Island Watch loops", async ({ page, island, activate }) => {
+  let run = createIsland(seed);
+  for (const _ of [1, 2]) {
+    await activate(page.getByRole("button", { name: "End Day" }));
+    run = await island.sleep(endDay(run));
+    if (run.offer) run = await island.draft(run);
+  }
+  expect(run.phase).toBe("Defeat");
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Defeat" })).toBeVisible();
+  // The Night Stem stays after a Defeat, so the soundtrack is still looping under the result.
+  await expect.poll(() => page.evaluate(() => window.stems["/audio/sunset-claim/night-raid.mp3"]?.gain.value)).toBeCloseTo(0.5, 1);
+  expect(await reachableControls(page)).toContain("Mute");
+  await activate(page.getByRole("button", { name: "Mute", exact: true }));
+  await expect(page.getByRole("button", { name: "Unmute" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Defeat" })).toBeVisible();
 });

@@ -150,7 +150,8 @@ function chooseBoon(boon: Boon) {
 
 /**
  * Opens the draft a survived Night ends on: tonight's raids, and the Dawn Boons on offer under keys 1 to 3.
- * The draft is not modal, so the Run HUD stays in reach: Mute, the Catalog link, Replay and New Seed.
+ * Like the result, the draft is not modal: Island Watch plays on under both, so the Run HUD stays in reach
+ * with its Mute toggle, Catalog link, Replay and New Seed.
  */
 function showDraft(offer: readonly Boon[]) {
   find("#draft-title").textContent = draftTitle(island);
@@ -185,7 +186,8 @@ function showResult() {
   const share = find("#share");
   share.replaceChildren();
   mountShareCard(share, { title: "Sunset Claim", seed: island.seed, metrics: shareMetrics(island), url: location.href });
-  result.showModal();
+  // Not modal, so Escape cannot put away the Run's only scorecard and Share Card.
+  result.show();
 }
 
 function reportText() {
@@ -273,7 +275,6 @@ const hud = mountHud(document.body, seed => {
   cursor = campfireTile;
   dusk = 0;
   settle(createIsland(seed), null);
-  // After the new Run is dealt, so the close handler below sees a Run that is no longer over.
   result.close();
   draft.close();
 });
@@ -281,12 +282,6 @@ const hud = mountHud(document.body, seed => {
 // one shared beat.
 const music = hud.playMusic(stems, "day");
 hud.mountReplayControls(find("#restart"));
-// The result holds the Run's only scorecard and Share Card, so Escape must not put it away. A browser lets a
-// second Escape through without asking, so a result that closes while its Run is still over opens again.
-result.addEventListener("cancel", event => event.preventDefault());
-result.addEventListener("close", () => {
-  if (island.result) result.showModal();
-});
 requestAnimationFrame(animate);
 
 // As in the Run HUD: a button pressed with a mouse or finger gives focus back, so Space and Enter still
