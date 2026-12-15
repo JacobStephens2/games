@@ -334,6 +334,13 @@ test("fixed steps move nothing in Daylight or after the Run, and a tick resolved
   expect(step(over)).toBe(over);
 });
 
+test("the step that ends the Run leaves the beat at 0, like every step that resolves a Night tick", () => {
+  // A Campfire already out: the first Night tick, on the 37th fixed step, closes the Night in Defeat.
+  const doomed = endDay({ ...ember(), campfire: 0 });
+  expect(steps(doomed, 36)).toMatchObject({ phase: "Nightfall", beat: 36 });
+  expect(steps(doomed, 37)).toMatchObject({ phase: "Defeat", beat: 0 });
+});
+
 /** Ends the day at once and plays the Night out to the next Daylight or the end of the Run. */
 function sleep(island: Island) {
   let night = endDay(island);

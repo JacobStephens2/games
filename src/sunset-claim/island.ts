@@ -320,6 +320,11 @@ export function step(island: Island): Island {
  */
 export function tickNight(island: Island): Island {
   if (island.phase !== "Nightfall") return island;
+  return { ...resolveTick(island), beat: 0 };
+}
+
+/** The tick itself, or the close of a Night with nothing left to resolve. */
+function resolveTick(island: Island): Island {
   if (!island.campfire || !island.raids.some(raid => raid.count)) return endNight(island);
   const tiles = [...island.tiles];
   const events: IslandEvent[] = [];
@@ -333,7 +338,7 @@ export function tickNight(island: Island): Island {
     events.push({ type: "breach", raid: index, damage: raid.count });
     raids[index] = { ...raid, count: 0 };
   });
-  return { ...island, tiles, raids, campfire, events, beat: 0 };
+  return { ...island, tiles, raids, campfire, events };
 }
 
 /** Closes a Night with no raiders left or no Campfire: the next Daylight, or the end of the Run. */
@@ -343,7 +348,7 @@ function endNight(island: Island): Island {
   if (survived && island.night < nightCount) {
     const night = island.night + 1;
     return {
-      ...island, phase: "Daylight", night, nightsSurvived, daylight: fullDaylight, beat: 0,
+      ...island, phase: "Daylight", night, nightsSurvived, daylight: fullDaylight,
       raids: planRaids(island.vectors, night), events: [{ type: "dawn" }],
     };
   }
@@ -352,7 +357,7 @@ function endNight(island: Island): Island {
   const score = relics * scoring.relic + nightsSurvived * scoring.night + standing * scoring.structure
     + (survived ? scoring.victory : 0);
   return {
-    ...island, phase: survived ? "Victory" : "Defeat", nightsSurvived, events: [], beat: 0,
+    ...island, phase: survived ? "Victory" : "Defeat", nightsSurvived, events: [],
     result: { relics, nightsSurvived, structures: standing, score },
   };
 }
