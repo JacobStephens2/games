@@ -2,9 +2,11 @@ import { cpSync, globSync } from "node:fs";
 import { resolve } from "node:path";
 import sirv from "sirv";
 import { type Connect, defineConfig } from "vite";
+import { playable } from "./src/games.ts";
 
 const games = ["sunset-claim", "supply-line", "ice-cut", "order-ledger"];
 const input = globSync("src/**/index.html").map(path => resolve(path));
+const playablePages = new Set(playable.map(({ slug }) => resolve("src", slug, "index.html")));
 // A Vite entry owns its route even while the original files are still present.
 const legacy = games.filter(game => !input.includes(resolve("src", game, "index.html")));
 const legacyDirs = legacy.length ? [...legacy, "shared"] : [];
@@ -34,6 +36,15 @@ export default defineConfig({
     emptyOutDir: true,
   },
   plugins: [{
+    name: "catalog-launch",
+    transformIndexHtml: {
+      order: "pre",
+      handler(_html, { filename }) {
+        if (!playablePages.has(resolve(filename))) return;
+        return [{ tag: "script", attrs: { type: "module", src: "/kit/catalog-launch.ts" }, injectTo: "head" }];
+      },
+    },
+  }, {
     name: "round-one",
     configureServer(server) {
       server.middlewares.use(redirectGame);

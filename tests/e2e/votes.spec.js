@@ -149,41 +149,42 @@ test("Catalog links still navigate when the Vote API drops after tallies load", 
   await expect(page).toHaveURL(origin + "rift-blade/");
 });
 
-test("a same-tab launch records once even if the Catalog tally is still loading", async ({ page, activate, expectedFailures }) => {
-  // Leaving the Catalog deliberately interrupts its first GET.
-  expectedFailures.push("/api/votes");
-  const serve = sirv("dist");
-  const firstTally = Promise.withResolvers();
-  const launches = [];
-  let first = true;
-  await withCatalogHost(async origin => {
-    await page.goto(origin);
-    await firstTally.promise;
-    await activate(playNow(page).getByRole("link", { name: "Rift Blade" }));
-    await expect(page).toHaveURL(origin + "rift-blade/");
-    await expect.poll(() => launches).toEqual(["/api/launches/rift-blade"]);
+for (const [slug, title] of [["rift-blade", "Rift Blade"], ["order-ledger", "Order Ledger"], ["beltline", "Beltline"]]) {
+  test(`a same-tab launch of ${title} records once even while the Catalog tally loads`, async ({ page, activate, expectedFailures }) => {
+    // Leaving the Catalog deliberately interrupts its first GET.
+    expectedFailures.push("/api/votes");
+    const serve = sirv("dist");
+    const firstTally = Promise.withResolvers();
+    const launches = [];
+    const endpoint = `/api/launches/${slug}`;
+    let first = true;
+    await withCatalogHost(async origin => {
+      await page.goto(origin);
+      await firstTally.promise;
+      await activate(playNow(page).getByRole("link", { name: title, exact: true }));
+      await expect(page).toHaveURL(`${origin}${slug}/`);
+      await expect.poll(() => launches).toEqual([endpoint]);
 
-    const reloadTally = page.waitForResponse(/\/api\/votes$/);
-    await page.reload();
-    await (await reloadTally).finished();
-    expect(launches).toEqual(["/api/launches/rift-blade"]);
-  }, (request, response) => {
-    if (request.url === "/api/votes") {
-      if (first) {
-        first = false;
-        firstTally.resolve();
-        return;
+      await page.reload();
+      expect(launches).toEqual([endpoint]);
+    }, (request, response) => {
+      if (request.url === "/api/votes") {
+        if (first) {
+          first = false;
+          firstTally.resolve();
+          return;
+        }
+        response.setHeader("Content-Type", "application/json");
+        return response.end(JSON.stringify({ [slug]: { up: 0, down: 0, launches: 0 } }));
       }
-      response.setHeader("Content-Type", "application/json");
-      return response.end('{"rift-blade":{"up":0,"down":0,"launches":0}}');
-    }
-    if (request.method === "POST" && request.url === "/api/launches/rift-blade") {
-      launches.push(request.url);
-      return response.writeHead(204).end();
-    }
-    serve(request, response);
+      if (request.method === "POST" && request.url === endpoint) {
+        launches.push(request.url);
+        return response.writeHead(204).end();
+      }
+      serve(request, response);
+    });
   });
-});
+}
 
 test("a thumb casts, flips and clears the player's Vote, and the next visit keeps and ranks it", async ({ page, origin, activate }) => {
   const puts = await mockVoteApi(page, { "supply-line": { up: 1, down: 0 } });

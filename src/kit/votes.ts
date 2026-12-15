@@ -187,3 +187,9 @@ export function connectVotes({ api = "/api", storage }: VoteOptions = {}) {
 }
 
 export type Votes = ReturnType<typeof connectVotes>;
+
+/** Completes the handoff on a Genre Slice that started without Vote controls. */
+export function resumeCatalogLaunch() {
+  const pending = takePendingLaunch();
+  if (pending) void connectVotes().recordLaunch(pending);
+}
