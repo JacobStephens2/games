@@ -1,5 +1,7 @@
 import { type Note } from "../kit/audio";
 import { isDark, structureRule, type Island } from "./island";
+import { type Stem } from "./stems";
+export { stems, type Stem } from "./stems";
 
 /** A cue for the Slice Kit: a `playNotes` sequence, or one `playPluck` frequency in hertz. */
 export type Cue = { notes: readonly Note[] } | { pluck: number };
@@ -56,10 +58,6 @@ export function cueFor(island: Island): Cue | null {
     default: return null;
   }
 }
-
-/** Island Watch's two Adaptive Stems, as the Slice Kit's stem player takes them: loops cut from the same bars. */
-export const stems = { day: "/audio/sunset-claim/day-calm.mp3", night: "/audio/sunset-claim/night-raid.mp3" };
-export type Stem = keyof typeof stems;
 
 /** The stem a Run is heard under: the Night Stem while night lies on the island, the Day Stem otherwise. */
 export const stemFor = (island: Island): Stem => isDark(island) ? "night" : "day";
