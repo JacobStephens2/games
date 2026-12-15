@@ -41,14 +41,18 @@ export interface StructureRule {
   aura: number;
   /** Volley bonus for each Watchtower in its aura. */
   empower: number;
+  /** Raiders its embers rout each Night tick from every raid in its aura, before armor. */
+  splash: number;
 }
 
 export const structures: Record<StructureKind, StructureRule> = {
-  Palisade: { cost: { Wood: 1, Stone: 1 }, health: 2, range: 0, volley: 0, aura: 0, empower: 0 },
-  Watchtower: { cost: { Wood: 2, Stone: 1 }, health: 1, range: 2, volley: 1, aura: 0, empower: 0 },
-  Brazier: { cost: { Wood: 1, Stone: 2 }, health: 1, range: 0, volley: 0, aura: 1, empower: 1 },
+  Palisade: { cost: { Wood: 1, Stone: 1 }, health: 2, range: 0, volley: 0, aura: 0, empower: 0, splash: 0 },
+  Watchtower: { cost: { Wood: 2, Stone: 1 }, health: 1, range: 2, volley: 1, aura: 0, empower: 0, splash: 0 },
+  Brazier: { cost: { Wood: 1, Stone: 2 }, health: 1, range: 0, volley: 0, aura: 1, empower: 1, splash: 0 },
 };
 export const structureKinds = Object.keys(structures) as StructureKind[];
+/** A number in a structure's row, which a Dawn Boon can raise. */
+export type StructureStat = Exclude<keyof StructureRule, "cost">;
 
 export interface RaiderRule {
   /** Where on the shore it lands: the middle of a side, to march straight in, or anywhere else, to zigzag. */
@@ -88,6 +92,44 @@ export const nights: readonly (readonly RaidRule[])[] = [
   ],
 ];
 export const nightCount = nights.length;
+
+/** What one Dawn Boon changes for the rest of the Run. */
+export interface BoonRule {
+  /** What it does, as the draft reads it. */
+  effect: string;
+  /** Daylight actions it adds to every day. */
+  daylight?: number;
+  /** Health it adds to the Campfire's limit, and to the Campfire when it is drafted. */
+  campfire?: number;
+  /** What it adds to every harvest of a resource. */
+  harvest?: Partial<Record<Resource, number>>;
+  /** What it adds to the stats in a structure's row. */
+  structures?: Partial<Record<StructureKind, Partial<Record<StructureStat, number>>>>;
+  /** Whether a structure raiders break returns its cost. */
+  salvage?: boolean;
+}
+
+export type Boon =
+  | "Long Dawn" | "Ironbound Stakes" | "Far Sight" | "Ember Splash" | "Rich Harvest" | "Salvage" | "Banked Coals";
+
+export const dawnBoons: Record<Boon, BoonRule> = {
+  "Long Dawn": { effect: "Every Daylight gives 1 more action.", daylight: 1 },
+  "Ironbound Stakes": { effect: "Every Palisade stands 1 more strike.", structures: { Palisade: { health: 1 } } },
+  "Far Sight": { effect: "Every Watchtower volleys 1 tile further.", structures: { Watchtower: { range: 1 } } },
+  "Ember Splash": {
+    effect: "Each Night tick a Brazier's embers rout 1 raider of every raid in its light. Armor turns them.",
+    structures: { Brazier: { splash: 1 } },
+  },
+  "Rich Harvest": {
+    effect: "Every Forest yields 1 more Wood and every Quarry 1 more Stone.",
+    harvest: { Wood: 1, Stone: 1 },
+  },
+  Salvage: { effect: "A structure raiders break returns its Wood and Stone.", salvage: true },
+  "Banked Coals": { effect: "The Campfire holds 1 more health, and gains it at once.", campfire: 1 },
+};
+export const boonNames = Object.keys(dawnBoons) as Boon[];
+/** Dawn Boons on offer at each draft. */
+export const draftSize = 3;
 
 /** Run score: Relics count most, then Nights survived, then what still stands. */
 export const scoring = { relic: 100, night: 50, structure: 10, victory: 100 };

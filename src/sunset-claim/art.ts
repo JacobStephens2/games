@@ -1,5 +1,4 @@
-import { type Structure } from "./island";
-import { structures, type StructureKind, type Terrain } from "./rules";
+import { type StructureKind, type Terrain } from "./rules";
 
 // How each thing on the island looks. Every shape is drawn in CSS pixels with no text and no glyphs, so the
 // art is the same on every device.
@@ -201,10 +200,9 @@ export function drawCampfire(plot: Plot, health: number) {
   }
 }
 
-/** A row of sharpened stakes. One strike splinters every other stake. */
-function drawPalisade(plot: Plot, health: number) {
+/** A row of sharpened stakes. A strike splinters every other stake. */
+function drawPalisade(plot: Plot, worn: boolean) {
   const { context, tile, x, y, size } = plot;
-  const worn = health < structures.Palisade.health;
   const width = size * 0.13;
   const foot = y + size * 0.84;
   for (let stake = 0; stake < 5; stake++) {
@@ -276,16 +274,24 @@ function drawBrazier(plot: Plot) {
   drawFlame(context, within(plot, 0.5, 0.53), size * 0.34, seconds, tile);
 }
 
-/** One drawing for every row of `structures`. `lit` says a Brazier's light is on it. */
-const structureArt: Record<StructureKind, (plot: Plot, structure: Structure, lit: boolean) => void> = {
-  Palisade: (plot, { health }) => drawPalisade(plot, health),
-  Watchtower: (plot, _, lit) => drawWatchtower(plot, lit),
+/** How a structure stands, beyond its kind. */
+export interface StructureState {
+  /** A Brazier's light is on it. */
+  lit: boolean;
+  /** Raiders have struck it and it still stands. */
+  worn: boolean;
+}
+
+/** One drawing for every row of `structures`. */
+const structureArt: Record<StructureKind, (plot: Plot, state: StructureState) => void> = {
+  Palisade: (plot, { worn }) => drawPalisade(plot, worn),
+  Watchtower: (plot, { lit }) => drawWatchtower(plot, lit),
   Brazier: drawBrazier,
 };
 
-export function drawStructure(plot: Plot, structure: Structure, lit: boolean) {
+export function drawStructure(plot: Plot, kind: StructureKind, state: StructureState) {
   plot.context.lineCap = "round";
-  structureArt[structure.kind](plot, structure, lit);
+  structureArt[kind](plot, state);
 }
 
 /** A tile still in the Fog: banks of mist that drift a little each way. */

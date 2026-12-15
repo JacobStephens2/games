@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { fullDaylight, harvests, nightCount, raiders, structures } from "./rules";
+import { draftSize, fullDaylight, harvests, nightCount, raiders, structures } from "./rules";
 
 // The How to play list is static HTML. Tie each number in it to the rule it describes,
 // so a balance change in rules.ts cannot leave the page teaching the old numbers.
@@ -19,6 +19,9 @@ test.each([
   `the ${lit} tiles around it`,
   `volleys rout ${Watchtower.volley + Brazier.empower}`,
   `cover ${raiders.Skirmisher.speed} tiles a tick`,
+  // Every Night but the last ends on a draft.
+  `each of the first ${words[nightCount - 1]} Nights`,
+  `draft 1 of ${draftSize} Dawn Boons`,
 ])("How to play says %s", phrase => {
   expect(page).toContain(phrase);
 });

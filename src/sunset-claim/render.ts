@@ -3,11 +3,11 @@ import {
   type Context, type Plot, type Point,
 } from "./art";
 import {
-  campfireTile, isLit, raidTile, tileAction, tilesAround, walk, type Island, type IslandEvent, type Raid,
-  type Structure, type Tool,
+  campfireTile, isLit, raidTile, structureRule, tileAction, tilesAround, walk, type Island, type IslandEvent,
+  type Raid, type Tool,
 } from "./island";
 import { tileCenter, type Layout } from "./layout";
-import { boardSize, columnOf, rowOf, structures, type RaiderKind } from "./rules";
+import { boardSize, columnOf, rowOf, type RaiderKind, type StructureKind } from "./rules";
 
 export interface IslandView {
   island: Island;
@@ -33,9 +33,9 @@ function mix(from: string, to: string, amount: number) {
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 const easeOut = (progress: number) => 1 - (1 - progress) ** 3;
 
-/** The tiles a structure reaches from a tile: a Watchtower's volley range or a Brazier's light. */
-function reachOf(kind: Structure["kind"], tile: number) {
-  const { range, aura } = structures[kind];
+/** The tiles a structure reaches from a tile in this Run: a Watchtower's volley range or a Brazier's light. */
+function reachOf(island: Island, kind: StructureKind, tile: number) {
+  const { range, aura } = structureRule(island, kind);
   if (!range) return tilesAround(tile, aura);
   return Array.from({ length: boardSize ** 2 }, (_, other) => other)
     .filter(other => other !== tile && walk(tile, other) <= range);
@@ -196,7 +196,7 @@ function drawNight(context: Context, shade: Context, layout: Layout, view: Islan
       if (island.campfire) lights.push({ at, radius: tile * (1.5 + 0.3 * island.campfire) * flicker });
     } else if (structure) {
       // A structure with an aura burns like a Brazier. One with a range carries a Watchtower's lantern.
-      const { aura, range } = structures[structure.kind];
+      const { aura, range } = structureRule(island, structure.kind);
       if (aura) lights.push({ at, radius: tile * (1 + aura) * flicker });
       else if (range) lights.push({ at, radius: tile * (isLit(island, index) ? 1.1 : 0.7) });
     } else if (revealed && island.tiles[index].terrain === "Relic Shrine") lights.push({ at, radius: tile * 0.55 });
@@ -232,7 +232,7 @@ function drawNight(context: Context, shade: Context, layout: Layout, view: Islan
   context.restore();
 }
 
-/** What the latest Night tick did: shot traces, blows on structures and the Campfire taking damage. */
+/** What the latest Night tick did: shot traces, embers, blows on structures and the Campfire taking damage. */
 function drawEffects(context: Context, layout: Layout, { island }: IslandView, elapsed: number | null) {
   const { tile: size } = layout;
   // At rest every effect holds the frame that reads best.
@@ -262,6 +262,19 @@ function drawEffects(context: Context, layout: Layout, { island }: IslandView, e
       for (let spark = 0; spark < sparks; spark++) {
         const angle = spark / sparks * Math.PI * 2 + tile;
         ray(context, to, angle, size * (0.12 + 0.1 * burst), size * (0.2 + (routed ? 0.26 : 0.14) * burst));
+      }
+    },
+    embers({ tile }) {
+      const fade = 1 - clamp(age / 620);
+      if (fade <= 0) return;
+      // Sparks that climb off the raid and burn out.
+      const [x, y] = tileCenter(layout, tile);
+      context.fillStyle = `rgb(255 170 70 / ${fade})`;
+      for (let spark = 0; spark < 6; spark++) {
+        const across = (spark / 5 - 0.5) * size * 0.6;
+        const rise = size * (0.1 + 0.35 * (1 - fade)) * (0.6 + 0.4 * ((spark * 7 + tile) % 3) / 2);
+        disc(context, [x + across, y - rise], size * 0.035);
+        context.fill();
       }
     },
     strike({ tile, broke }) {
@@ -351,7 +364,10 @@ export function drawIsland(context: Context, shade: Context, layout: Layout, vie
     context.fillStyle = "rgb(20 12 30 / 0.14)";
     context.fillRect(x, y + inner * 0.88, inner, inner * 0.12);
     if (terrain === "Campfire") drawCampfire(plot, island.campfire);
-    else if (structure) drawStructure(plot, structure, isLit(island, index));
+    else if (structure) {
+      const worn = structure.health < structureRule(island, structure.kind).health;
+      drawStructure(plot, structure.kind, { lit: isLit(island, index), worn });
+    }
     else drawTerrain(plot, terrain);
     context.restore();
   });
@@ -374,8 +390,8 @@ export function drawIsland(context: Context, shade: Context, layout: Layout, vie
   const reaching = standing ?? planned;
   if (reaching) {
     // Firelight previews warm and a volley's range cool. A Palisade reaches nothing.
-    context.fillStyle = structures[reaching].aura ? "rgb(255 190 90 / 0.24)" : "rgb(150 225 255 / 0.22)";
-    for (const index of reachOf(reaching, cursor)) {
+    context.fillStyle = structureRule(island, reaching).aura ? "rgb(255 190 90 / 0.24)" : "rgb(150 225 255 / 0.22)";
+    for (const index of reachOf(island, reaching, cursor)) {
       const [x, y] = corner(index);
       roundedRect(context, x, y, inner, inner, inner * 0.12);
       context.fill();

@@ -141,7 +141,10 @@ async function openGame(page, section, { title, slug }, hasTouch) {
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
 }
 
-test("all four Round 1 links boot the game and return to the Catalog", async ({ page, hasTouch }) => {
+test("all four Round 1 links boot the game and return to the Catalog", async ({ page, hasTouch, expectedFailures }) => {
+  // The click back to the Catalog is the first gesture in Sunset Claim, so it unlocks the audio and leaves
+  // in the same breath: the browser abandons the Adaptive Stems the page had just begun to fetch.
+  expectedFailures.push("/audio/sunset-claim/");
   await page.goto(origin);
   for (const game of roundOne) {
     await openGame(page, "Play now", game, hasTouch);
