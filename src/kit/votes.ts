@@ -33,7 +33,7 @@ export function castVote(tally: Tally, thumb: Thumb): Tally {
   };
 }
 
-const voterKey = "fun-game:voter-id";
+const voterKey = "games:voter-id";
 
 interface VoteOptions {
   /** Where the Vote API answers. A static host has none, and then there are no tallies. */

@@ -1,0 +1,87 @@
+name: Deploy production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: games-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Verify and deploy
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://games.stephens.page/
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm test
+
+      - run: npx playwright install --with-deps chromium
+
+      - run: npm run build
+
+      - run: npm run test:unit
+        env:
+          TZ: America/New_York
+
+      - run: npm run test:e2e
+
+      - name: Configure restricted SSH deploy key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$DEPLOY_SSH_KEY" ] || [ -z "$DEPLOY_KNOWN_HOSTS" ]; then
+            echo '::error::Configure DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS in the production GitHub environment.' >&2
+            exit 1
+          fi
+          umask 077
+          SSH_DIR=$(mktemp -d "$RUNNER_TEMP/games-deploy-ssh.XXXXXX")
+          echo "SSH_DIR=$SSH_DIR" >> "$GITHUB_ENV"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$SSH_DIR/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$SSH_DIR/known_hosts"
+          chmod 600 "$SSH_DIR/key" "$SSH_DIR/known_hosts"
+
+      - name: Publish production bundle
+        run: |
+          rsync --archive --compress --delete --itemize-changes \
+            -e "ssh -i $SSH_DIR/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$SSH_DIR/known_hosts" \
+            dist/ jacob@stephens.page:/
+
+      - name: Verify live release
+        run: |
+          local_sha=$(sha256sum dist/index.html | cut -d ' ' -f 1)
+          live_sha=$(curl --fail --silent --show-error --retry 5 --retry-delay 2 \
+            https://games.stephens.page/ | sha256sum | cut -d ' ' -f 1)
+          test "$local_sha" = "$live_sha"
+          test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            http://games.stephens.page/)" = 301
+          for path in previews/slices/deep-vein.webp previews/external/wire-report.webp; do
+            test "$(curl --fail --silent --show-error --output /dev/null --write-out '%{http_code}' \
+              "https://games.stephens.page/$path")" = 200
+          done
+
+      - name: Remove SSH credentials
+        if: always()
+        run: |
+          if [ -z "${SSH_DIR:-}" ]; then exit 0; fi
+          rm -f "$SSH_DIR/key" "$SSH_DIR/known_hosts"
+          if [ -d "$SSH_DIR" ]; then rmdir "$SSH_DIR"; fi

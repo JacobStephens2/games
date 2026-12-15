@@ -5,7 +5,7 @@ import { createVoteServer } from "./server.ts";
 // The database and its journal can contain private Feedback.
 process.umask(0o077);
 const server = createVoteServer({
-  databasePath: process.env.VOTES_DB_PATH || join(homedir(), ".fun-game-votes.sqlite"),
+  databasePath: process.env.VOTES_DB_PATH || join(homedir(), ".games-votes.sqlite"),
   feedbackToken: process.env.FEEDBACK_TOKEN,
   trustProxy: process.env.TRUST_PROXY === "1",
 });
