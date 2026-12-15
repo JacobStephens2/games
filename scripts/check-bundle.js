@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from "node:fs";
-import { releaseAssets, releasePages } from "./bundle-files.js";
+import { generatedAssets, manifestPath, releaseAssets, releasePages } from "./bundle-files.js";
 
 const dist = new URL("../dist/", import.meta.url);
 const site = new URL("https://bundle.invalid/");
@@ -38,7 +38,6 @@ for (const page of releasePages) {
 for (const path of ["api/votes", ...releaseAssets]) requireFile(path);
 
 // Public URLs are copied as-is. Vite's manifest lists the generated chunks and their assets.
-const manifestPath = ".vite/manifest.json";
 if (requireFile(manifestPath)) {
   const manifest = JSON.parse(readFileSync(new URL(manifestPath, dist), "utf8"));
   for (const page of releasePages) {
@@ -46,9 +45,5 @@ if (requireFile(manifestPath)) {
     console.error(`dist/${manifestPath} is missing the ${page} entry`);
     process.exitCode = 1;
   }
-  const assets = new Set();
-  for (const entry of Object.values(manifest)) {
-    for (const path of [entry.file, ...(entry.css ?? []), ...(entry.assets ?? [])]) assets.add(path);
-  }
-  for (const path of assets) requireFile(path);
+  for (const path of generatedAssets(manifest)) requireFile(path);
 }

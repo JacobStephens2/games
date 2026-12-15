@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { externalGames, playable } from "../src/games.ts";
-import { releaseAssets, releasePages } from "./bundle-files.js";
+import { generatedAssets, manifestPath, releaseAssets, releasePages } from "./bundle-files.js";
 
 const [origin = "https://games.stephens.page/", dist = fileURLToPath(new URL("../dist/", import.meta.url))] = process.argv.slice(2);
 
@@ -15,15 +15,19 @@ async function expectStatus(path, status) {
   return response;
 }
 
+async function verifyFile(file, path = `/${file}`) {
+  const local = await readFile(join(dist, file));
+  const response = await expectStatus(path, 200);
+  const published = Buffer.from(await response.arrayBuffer());
+  if (!published.equals(local)) throw new Error(`${path} does not match ${file} in the built bundle`);
+}
+
 try {
-  for (const file of [...releasePages, ...releaseAssets]) {
-    const path = `/${file.replace(/\bindex\.html$/, "")}`;
-    const local = await readFile(join(dist, file));
-    const response = await expectStatus(path, 200);
-    const published = Buffer.from(await response.arrayBuffer());
-    if (!published.equals(local)) throw new Error(`${path} does not match ${file} in the built bundle`);
-  }
-  console.log(`Verified ${releasePages.length} published pages and ${releaseAssets.length} Previews and Adaptive Stems`);
+  const manifest = JSON.parse(await readFile(join(dist, manifestPath), "utf8"));
+  const generated = generatedAssets(manifest);
+  for (const file of releasePages) await verifyFile(file, `/${file.replace(/index\.html$/, "")}`);
+  for (const file of [...releaseAssets, ...generated]) await verifyFile(file);
+  console.log(`Verified ${releasePages.length} published pages, ${releaseAssets.length} Previews and Adaptive Stems, and ${generated.size} generated assets`);
 
   for (const path of ["/prototypes/", "/shared/seed-controls.js"]) {
     const response = await expectStatus(path, 404);
@@ -35,8 +39,9 @@ try {
   if (health?.ok !== true) throw new Error("/api/health did not report a healthy Vote API");
   const tallies = await (await expectStatus("/api/votes", 200)).json();
   for (const { slug } of [...playable, ...externalGames]) {
-    const tally = tallies?.[slug];
-    if (![tally?.up, tally?.down, tally?.launches].every(Number.isSafeInteger)) {
+    const { up, down, launches, net } = tallies?.[slug] ?? {};
+    const validCounts = [up, down, launches].every(count => Number.isSafeInteger(count) && count >= 0);
+    if (!validCounts || net !== up - down) {
       throw new Error(`/api/votes has no valid tally for ${slug}`);
     }
   }

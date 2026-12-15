@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import sirv from "sirv";
 import { externalGames, playable, previewPath } from "../src/games.ts";
+import { stems } from "../src/sunset-claim/stems.ts";
 
 const pages = ["index.html", ...playable.map(({ slug }) => `${slug}/index.html`)];
 const assets = ["api/votes", "audio/sunset-claim/day-calm.mp3", "audio/sunset-claim/night-raid.mp3"];
@@ -24,8 +25,9 @@ function fakeRepo(t, missing) {
   for (const name of ["deploy.sh", "check-bundle.js", "bundle-files.js"]) {
     copyFileSync(fileURLToPath(new URL(`../scripts/${name}`, import.meta.url)), join(root, "scripts", name));
   }
-  mkdirSync(join(root, "src"));
+  mkdirSync(join(root, "src", "sunset-claim"), { recursive: true });
   copyFileSync(fileURLToPath(new URL("../src/games.ts", import.meta.url)), join(root, "src", "games.ts"));
+  copyFileSync(fileURLToPath(new URL("../src/sunset-claim/stems.ts", import.meta.url)), join(root, "src", "sunset-claim", "stems.ts"));
   writeFileSync(join(root, "package.json"), '{"type":"module"}');
   function writeBundleFile(path, content) {
     const file = join(root, "dist", path);
@@ -114,16 +116,32 @@ for (const missing of ["index.html", "sunset-claim/index.html", ...assets, "asse
   });
 }
 
+test("the deploy guard tracks a renamed Sunset Claim Day Stem", t => {
+  const { root, run } = fakeRepo(t);
+  const renamed = "/audio/sunset-claim/day-calm-remix.mp3";
+  writeFileSync(join(root, "src", "sunset-claim", "stems.ts"), `export const stems = ${JSON.stringify({ ...stems, day: renamed })};\n`);
+  renameSync(join(root, "dist", stems.day.slice(1)), join(root, "dist", renamed.slice(1)));
+  const complete = run();
+  assert.equal(complete.status, 0, complete.stderr);
+
+  rmSync(join(root, "dist", renamed.slice(1)));
+  const missing = run();
+  assert.equal(missing.status, 1, missing.stdout);
+  assert.ok(missing.stderr.includes(`dist${renamed} is missing`), missing.stderr);
+});
+
 test("release verification checks the deployed bundle and the live Vote API", async t => {
   const { root } = fakeRepo(t);
   const dist = join(root, "dist");
   const serve = sirv(dist, { dev: true });
-  const tallies = Object.fromEntries([...playable, ...externalGames].map(({ slug }) => [slug, { up: 0, down: 0, launches: 0 }]));
+  const tallies = Object.fromEntries([...playable, ...externalGames].map(({ slug }) => [slug, { up: 0, down: 0, net: 0, launches: 0 }]));
   let staleIceCut = false;
+  let missingEntry = false;
   let staticFallback = false;
   let feedbackStatus = 401;
   const server = createServer((request, response) => {
     if (request.url === "/ice-cut/" && staleIceCut) return response.end("Stale Ice Cut");
+    if (request.url === "/assets/entry.js" && missingEntry) return response.writeHead(404).end();
     if (request.url === "/api/health") return response.end('{"ok":true}');
     if (request.url === "/api/votes" && !staticFallback) return response.end(JSON.stringify(tallies));
     if (request.url === "/api/feedback") return response.writeHead(feedbackStatus).end();
@@ -140,6 +158,10 @@ test("release verification checks the deployed bundle and the live Vote API", as
   await assert.rejects(verify(), /\/ice-cut\/ does not match/);
   staleIceCut = false;
 
+  missingEntry = true;
+  await assert.rejects(verify(), /\/assets\/entry\.js returned HTTP 404.*200/);
+  missingEntry = false;
+
   mkdirSync(join(dist, "prototypes"));
   writeFileSync(join(dist, "prototypes", "index.html"), "Retired Catalog");
   await assert.rejects(verify(), /\/prototypes\/ returned HTTP 200.*404/);
@@ -148,6 +170,13 @@ test("release verification checks the deployed bundle and the live Vote API", as
   staticFallback = true;
   await assert.rejects(verify(), /\/api\/votes has no valid tally for sunset-claim/);
   staticFallback = false;
+
+  const tally = tallies["sunset-claim"];
+  for (const malformed of [{ up: 0, down: 0, launches: 0 }, { ...tally, launches: -1 }, { ...tally, net: 1 }]) {
+    tallies["sunset-claim"] = malformed;
+    await assert.rejects(verify(), /\/api\/votes has no valid tally for sunset-claim/);
+  }
+  tallies["sunset-claim"] = tally;
   feedbackStatus = 200;
   await assert.rejects(verify(), /\/api\/feedback returned HTTP 200.*401/);
 });
