@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import {
   boardSize, coverHp, fullGridIntegrity, squadRoles, swarmRoles, turnLimit, abilityTargets, createEncounter, endTurn,
   forecastIntents, fullHp, moveUnit, reachableTiles, squadOf, swarmOf, terrainAt, undoMove, unitAt, useAbility,
@@ -58,6 +58,39 @@ const at = (x: number, y: number): Tile => ({ x, y });
 const hpAt = (encounter: Encounter, x: number, y: number) => unitAt(encounter, at(x, y))?.hp;
 
 const seeds = Array.from({ length: 40 }, (_, i) => `breach-${i}`);
+
+test.each(seeds)("Seed %s preserves Swarm positions and Intents through the first four turns", seed => {
+  const turns: string[] = [];
+  let encounter = createEncounter(seed);
+  for (let turn = 1; turn <= 4; turn++) {
+    const intents = swarmOf(encounter).map(({ id, x, y, intent }) => `${id} (${x},${y}) ${intent}`);
+    turns.push(`Turn ${encounter.turn}: ${intents.join(", ")}${encounter.outcome ? ` (${encounter.outcome})` : ""}`);
+    if (encounter.outcome || turn === 4) break;
+    encounter = endTurn(encounter);
+  }
+  expect(turns).toMatchSnapshot();
+});
+
+function countEncounterClones(command: () => void) {
+  const clone = vi.spyOn(globalThis, "structuredClone");
+  try {
+    command();
+    return clone.mock.calls.length;
+  } finally {
+    clone.mockRestore();
+  }
+}
+
+test("dealing an Encounter uses at most one whole-Encounter clone", () => {
+  expect(countEncounterClones(() => createEncounter("breach-0"))).toBeLessThanOrEqual(1);
+});
+
+test("End Turn uses at most one whole-Encounter clone when the Swarm advances", () => {
+  const encounter = createEncounter("breach-0");
+  expect(countEncounterClones(() => {
+    expect(endTurn(encounter).turn).toBe(2);
+  })).toBeLessThanOrEqual(1);
+});
 
 test("a Seed always deals the same 8x8 board, and another Seed deals a different one", () => {
   expect(createEncounter("first snow")).toEqual(createEncounter("first snow"));

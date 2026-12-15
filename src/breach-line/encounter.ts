@@ -187,7 +187,7 @@ function hit(draft: Encounter, at: Tile, amount: number, cause: HitCause) {
     draft.events.push({ type: "hit", at, target: nameOf(unit), amount, cause });
     if (!unit.hp) remove(draft, unit, "damage");
   } else if (terrain.cover) {
-    terrain.cover = Math.max(0, terrain.cover - amount);
+    draft.board[index(at)] = { ...terrain, cover: Math.max(0, terrain.cover - amount) };
     draft.events.push({ type: "hit", at, target: "Cover", amount, cause });
   } else if (terrain.relay && draft.gridIntegrity) {
     // However hard the blow, a Relay Node gives up one Grid Integrity per hit.
@@ -437,7 +437,14 @@ const facingBonus = 0.5;
  * in order, so a unit neither blocks an ally's shot nor stands in it.
  */
 function harm(encounter: Encounter, declared: SwarmUnit[], attacker: SwarmUnit, from: Tile, direction: Direction) {
-  const trial = draftOf(encounter);
+  // Intents can move or remove units. Cover damage replaces a tile in the trial's board array.
+  const trial: Encounter = {
+    ...encounter,
+    board: encounter.board.slice(),
+    units: encounter.units.map(unit => ({ ...unit })),
+    events: [],
+    undo: null,
+  };
   Object.assign(swarmOf(trial).find(unit => unit.id === attacker.id)!, from, { intent: direction });
   resolveIntents(trial, owner => owner.id === attacker.id || declared.some(unit => unit.id === owner.id));
   const gridLoss = encounter.gridIntegrity - trial.gridIntegrity;

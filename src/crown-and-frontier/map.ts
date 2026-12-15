@@ -321,7 +321,13 @@ export function isPointPassable(map: MapLayout, point: Vec2, radius = 10): boole
   }
   if (map.ramps.some(ramp => pointInsideRamp(point, ramp))) return true;
   for (const obstacle of map.obstacles) {
-    if (distanceBetween(point, obstacle) < obstacle.radius + radius) return false;
+    // A point outside the obstacle's bounding square cannot be inside its clearance radius.
+    const clearance = obstacle.radius + radius;
+    const dx = point.x - obstacle.x;
+    const dy = point.y - obstacle.y;
+    if (Math.abs(dx) < clearance && Math.abs(dy) < clearance && Math.hypot(dx, dy) < clearance) {
+      return false;
+    }
   }
   return true;
 }
