@@ -34,6 +34,14 @@ _Avoid_: Comment, review, message
 One synchronized instrument layer of a soundtrack—such as calm daytime melodies or intense night-raid percussion—that fades in or out with game state without losing the beat.
 _Avoid_: Audio track, BGM layer, loop file
 
+**Cue**:
+A short synthesized feedback sound, built from Web Audio oscillator notes, that marks one game event such as an order confirmed, a hit landed or a fire lit.
+_Avoid_: SFX, sound effect, beep, blip
+
+**Sampled Cue**:
+A generated or recorded audio clip that replaces a **Cue** for a physical or ambient sound such as a gunshot, impact, crackling fire or ambience bed. It falls back to its synthesized **Cue** when unavailable, and its source is recorded beside the file.
+_Avoid_: SFX file, sample, sound asset
+
 **Input Profile**:
 The device and control class a **Genre Slice** is designed around: `Laptop + Mouse`, `Phone`, or `Either`.
 _Avoid_: Platform, control scheme, device mode
