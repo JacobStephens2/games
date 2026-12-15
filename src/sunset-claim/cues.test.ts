@@ -1,5 +1,6 @@
+import { existsSync } from "node:fs";
 import { expect, test } from "vitest";
-import { cueFor, cues } from "./cues";
+import { cueFor, cues, stemFor, stems } from "./cues";
 import { act, createIsland, endDay, tickNight, type Island } from "./island";
 
 // Seed "ember": Relic Shrine north of the Campfire (17), Quarry west (23), Meadow east (25), Forest south (31).
@@ -27,9 +28,28 @@ test("a Night tick sounds its gravest event, and a quiet march sounds nothing", 
   const strike = { type: "strike", raid: 0, tile: 31, structure: "Palisade", broke: false } as const;
   const smash = { ...strike, broke: true };
   const breach = { type: "breach", raid: 0, damage: 1 } as const;
+  const embers = { type: "embers", raid: 0, tile: 31, routed: 1 } as const;
   expect(tick(glance)).toBe(cues.glance);
+  // Embers that rout raiders outrank a volley that armor turned, and a volley that lands outranks them.
+  expect(tick(glance, embers)).toBe(cues.embers);
+  expect(tick(embers, volley)).toBe(cues.volley);
   expect(tick(glance, volley)).toBe(cues.volley);
   expect(tick(volley, strike)).toBe(cues.strike);
   expect(tick(strike, smash, volley)).toBe(cues.smash);
   expect(tick(smash, volley, breach)).toBe(cues.breach);
+});
+
+test("drafting a Dawn Boon sounds its own cue", () => {
+  expect(cueFor({ ...ember(), events: [{ type: "draft", boon: "Long Dawn" }] })).toBe(cues.boon);
+});
+
+test("the day stem plays through Daylight and a Victory, the night stem through Nightfall and a Defeat", () => {
+  const island = ember();
+  expect(stemFor(island)).toBe("day");
+  expect(stemFor(endDay(island))).toBe("night");
+  expect(stemFor({ ...island, phase: "Victory" })).toBe("day");
+  expect(stemFor({ ...island, phase: "Defeat" })).toBe("night");
+  // Vite serves `public/` at the site root, so each stem's URL names a file there.
+  expect(stems).toEqual({ day: "/audio/sunset-claim/day-calm.mp3", night: "/audio/sunset-claim/night-raid.mp3" });
+  for (const url of Object.values(stems)) expect(existsSync(new URL(`../../public${url}`, import.meta.url))).toBe(true);
 });

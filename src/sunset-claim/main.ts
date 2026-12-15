@@ -4,17 +4,19 @@ import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { createStepper, stepsPerSecond } from "../kit/timestep";
 import { mountVote } from "../kit/vote-controls";
-import { cueFor, cues, type Cue } from "./cues";
+import { cueFor, cues, stemFor, stems, type Cue } from "./cues";
 import {
-  describeEvents, describeTile, forecast, outcomeLine, scorecardRows, shareMetrics, shortfall, whyNot,
+  describeEvents, describeTile, draftSummary, draftTitle, forecast, outcomeLine, scorecardRows, shareMetrics,
+  shortfall, whyNot,
 } from "./describe";
 import {
-  act, campfireTile, canAfford, createIsland, endDay, step, tileAction, type Island, type Tool,
+  act, campfireLimit, campfireTile, canAfford, createIsland, daylightLimit, draftBoon, endDay, isDark, step,
+  tileAction, type Island, type Tool,
 } from "./island";
 import { layoutFor, tileAtPoint, type Layout } from "./layout";
 import { drawIsland } from "./render";
 import {
-  boardSize, columnOf, fullCampfire, fullDaylight, nightCount, rowOf, structureKinds, structures, tileAt,
+  boardSize, columnOf, dawnBoons, nightCount, rowOf, structureKinds, structures, tileAt, type Boon,
 } from "./rules";
 
 const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -23,6 +25,7 @@ const canvas = find<HTMLCanvasElement>("canvas");
 const frame = find(".board");
 const panel = find(".panel");
 const endDayButton = find<HTMLButtonElement>("#end-day");
+const draft = find<HTMLDialogElement>("#draft");
 const result = find<HTMLDialogElement>("#result");
 mountVote(find("#vote"), { slug: "sunset-claim", title: "Sunset Claim" });
 const stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -69,7 +72,7 @@ function play(cue: Cue | null) {
   else void hud.playNotes(cue.notes);
 }
 
-const midnight = () => island.phase === "Nightfall" || island.phase === "Defeat" ? 1 : 0;
+const midnight = () => isDark(island) ? 1 : 0;
 
 /** Takes the island a command or a Night tick produced, sounds it and shows where the Run now stands. */
 function settle(next: Island, earlier: Island | null) {
@@ -78,8 +81,11 @@ function settle(next: Island, earlier: Island | null) {
   since = performance.now();
   notice = "";
   play(cueFor(island));
+  // The stems trade places at Nightfall and at dawn without losing the beat.
+  music.select(stemFor(island));
   if (island.result) showResult();
   render();
+  if (island.offer) showDraft(island.offer);
 }
 
 function selectTool(next: Tool) {
@@ -120,6 +126,47 @@ function moveCursor(rows: number, columns: number) {
   render();
 }
 
+/** One list item for each line of text. */
+const listItems = (lines: readonly string[]) => lines.map(text => {
+  const item = document.createElement("li");
+  item.textContent = text;
+  return item;
+});
+
+/** A Dawn Boon's name in bold ahead of what it does. */
+function boonLabel(boon: Boon) {
+  const name = document.createElement("b");
+  name.textContent = boon;
+  const effect = document.createElement("small");
+  effect.textContent = dawnBoons[boon].effect;
+  return [name, " ", effect];
+}
+
+function chooseBoon(boon: Boon) {
+  settle(draftBoon(island, boon), null);
+  // After the Dawn Boon is drafted, so the close handler below sees no offer left open.
+  draft.close();
+}
+
+/** Opens the draft a survived Night ends on: tonight's raids, and the Dawn Boons on offer under keys 1 to 3. */
+function showDraft(offer: readonly Boon[]) {
+  find("#draft-title").textContent = draftTitle(island);
+  find("#draft-summary").textContent = draftSummary(island);
+  find("#draft-forecast").replaceChildren(...listItems(forecast(island)));
+  find("#draft-boons").replaceChildren(...offer.map((boon, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    const key = document.createElement("kbd");
+    key.textContent = String(index + 1);
+    key.setAttribute("aria-hidden", "true");
+    button.setAttribute("aria-keyshortcuts", key.textContent);
+    button.append(key, " ", ...boonLabel(boon));
+    button.addEventListener("click", () => chooseBoon(boon));
+    return button;
+  }));
+  if (!draft.open) draft.showModal();
+}
+
 function showResult() {
   play(island.phase === "Victory" ? cues.victory : cues.defeat);
   result.dataset.result = island.phase.toLowerCase();
@@ -147,12 +194,13 @@ function reportText() {
 }
 
 function render() {
-  const daylight = island.phase === "Daylight";
+  // A day opens once its Dawn Boon is drafted.
+  const daylight = island.phase === "Daylight" && !island.offer;
   main.dataset.phase = island.phase;
   find("#phase").textContent = island.result ? island.phase : `${island.phase} ${island.night} of ${nightCount}`;
   find("#night").textContent = `${island.night}/${nightCount}`;
-  find("#daylight").textContent = `${island.daylight}/${fullDaylight}`;
-  find("#campfire").textContent = `${island.campfire}/${fullCampfire}`;
+  find("#daylight").textContent = `${island.daylight}/${daylightLimit(island)}`;
+  find("#campfire").textContent = `${island.campfire}/${campfireLimit(island)}`;
   find("#wood").textContent = `${island.stock.Wood}`;
   find("#stone").textContent = `${island.stock.Stone}`;
   find("#relics").textContent = `${island.stock.Relics}`;
@@ -160,9 +208,11 @@ function render() {
   find("#inspect").textContent = describeTile(island, cursor, tool);
 
   const lines = forecast(island);
-  find("#forecast").replaceChildren(...(lines.length ? lines : ["No raiders left."]).map(text => {
+  find("#forecast").replaceChildren(...listItems(lines.length ? lines : ["No raiders left."]));
+  find(".boons").hidden = !island.boons.length;
+  find("#boons").replaceChildren(...island.boons.map(boon => {
     const item = document.createElement("li");
-    item.textContent = text;
+    item.append(...boonLabel(boon));
     return item;
   }));
 
@@ -221,15 +271,23 @@ const hud = mountHud(document.body, seed => {
   cursor = campfireTile;
   dusk = 0;
   settle(createIsland(seed), null);
-  // After the new Run is dealt, so the close handler below sees a Run that is no longer over.
+  // After the new Run is dealt, so the close handlers below see a Run that is no longer over and has no draft open.
   result.close();
+  draft.close();
 });
+// Called once: the first key press, click or tap unlocks the audio, and both stems then loop from one shared beat.
+const music = hud.playMusic(stems, "day");
 hud.mountReplayControls(find("#restart"));
 // The result holds the Run's only scorecard and Share Card, so Escape must not put it away. A browser lets a
 // second Escape through without asking, so a result that closes while its Run is still over opens again.
 result.addEventListener("cancel", event => event.preventDefault());
 result.addEventListener("close", () => {
   if (island.result) result.showModal();
+});
+// The day cannot open without a Dawn Boon, so the draft comes back the same way while its offer is open.
+draft.addEventListener("cancel", event => event.preventDefault());
+draft.addEventListener("close", () => {
+  if (island.offer) draft.showModal();
 });
 requestAnimationFrame(animate);
 
@@ -265,6 +323,12 @@ const cursorKeys: Record<string, [rows: number, columns: number]> = {
 window.addEventListener("keydown", event => {
   if (event.ctrlKey || event.metaKey || event.altKey || result.open || !island) return;
   const key = event.key.toLowerCase();
+  if (draft.open) {
+    // At a draft the number keys pick a Dawn Boon and every other key is the dialog's own.
+    const offered = island.offer?.[Number(key) - 1];
+    if (offered && !event.repeat) chooseBoon(offered);
+    return;
+  }
   // A held key repeats: only cursor moves should. A held Enter would explore a tile and then harvest it.
   if (event.repeat && !cursorKeys[key]) return;
   const picked = tools[Number(key) - 1];

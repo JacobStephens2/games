@@ -1,9 +1,8 @@
 import {
-  campfireTile, isLit, tileAction, volleyStrength, type Island, type IslandEvent, type Raid, type Tool,
+  campfireLimit, campfireTile, harvestOf, isLit, structureRule, tileAction, volleyStrength, type Island,
+  type IslandEvent, type Raid, type Tool,
 } from "./island";
-import {
-  boardSize, columnOf, fullCampfire, harvests, nightCount, rowOf, structures, type StructureKind,
-} from "./rules";
+import { boardSize, columnOf, dawnBoons, nightCount, rowOf, structures, type StructureKind } from "./rules";
 
 /** Joins the sentences that have something to say. */
 const sentences = (parts: readonly string[]) => parts.filter(Boolean).join(" ");
@@ -37,12 +36,15 @@ const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 function describeStructure(island: Island, tile: number) {
   const { kind, health } = island.tiles[tile].structure!;
-  const { range, empower } = structures[kind];
+  const { range, empower, splash } = structureRule(island, kind);
   if (range) {
     const where = `${kind} at ${place(tile)}${isLit(island, tile) ? ", lit by a Brazier" : ""}.`;
     return [where, `Volleys rout ${plural(volleyStrength(island, tile), "raider")} within ${range} tiles.`];
   }
-  if (empower) return [`${kind} at ${place(tile)}.`, "Lights the Watchtowers around it."];
+  if (empower) {
+    const embers = splash ? `Its embers rout ${plural(splash, "raider")} of every raid in its light.` : "";
+    return [`${kind} at ${place(tile)}.`, "Lights the Watchtowers around it.", embers];
+  }
   return [`${kind} at ${place(tile)}.`, `Stands ${plural(health, "more strike")}.`];
 }
 
@@ -53,7 +55,7 @@ export function describeTile(island: Island, tile: number, tool: Tool) {
   const onVector = vector ? `On tonight's ${vector.kind} vector.` : "";
   if (structure) return sentences([...describeStructure(island, tile), onVector]);
   if (tile === campfireTile) {
-    return `Campfire at ${place(tile)}, ${island.campfire} of ${fullCampfire} health. Raiders march here.`;
+    return `Campfire at ${place(tile)}, ${island.campfire} of ${campfireLimit(island)} health. Raiders march here.`;
   }
   const action = tileAction(island, tile, tool);
   if (!revealed) {
@@ -62,7 +64,7 @@ export function describeTile(island: Island, tile: number, tool: Tool) {
   }
   let effect = "";
   if (tool === "Gather") {
-    const harvest = harvests[terrain];
+    const harvest = harvestOf(island, terrain);
     if (harvest?.resource === "Relics") effect = "Claim its Relic.";
     else if (harvest) effect = `Harvest it for ${harvest.amount} ${harvest.resource}.`;
   } else if (action) effect = `Build ${article(tool)} here.`;
@@ -81,6 +83,7 @@ export function whyNot(island: Island, tile: number, tool: Tool) {
   const { terrain, revealed, structure } = island.tiles[tile];
   if (island.phase === "Nightfall") return "Night has fallen. The island waits for dawn.";
   if (island.phase !== "Daylight") return "The Run is over. Replay this Seed or try a new one.";
+  if (island.offer) return "Draft a Dawn Boon to start the day.";
   if (tool === "Gather") {
     if (!revealed) return "That Fog is too deep to explore yet. Explore beside revealed land.";
     return `Nothing to gather on ${structure ? article(structure.kind) : terrain}.`;
@@ -115,8 +118,11 @@ function describeEvent(island: Island, event: IslandEvent) {
       if (!event.routed) return `A volley glances off the ${count === 1 ? `${kind}'s` : `${kind}s'`} armor.`;
       return `A ${event.lit ? "lit " : ""}volley routs ${plural(event.routed, kind)}.`;
     }
+    case "salvage": return `Salvaged ${costOf(event.structure)}.`;
+    case "embers": return `Embers rout ${plural(event.routed, raid!.kind)}.`;
     case "breach": return `The Campfire takes ${event.damage} damage.`;
     case "dawn": return `The Campfire held. Daylight ${island.night} of ${nightCount}.`;
+    case "draft": return `Drafted ${event.boon}. ${dawnBoons[event.boon].effect}`;
   }
 }
 
@@ -135,14 +141,27 @@ export function outcomeLine({ phase, night, result }: Island) {
     : `The Campfire went out on Night ${night}.`;
 }
 
+/** The heading of a Dawn Boon draft: the Night just survived. */
+export const draftTitle = ({ night }: Island) => `Night ${night - 1} survived`;
+
+/** What a Dawn Boon draft asks of the player, under its heading. */
+export function draftSummary(island: Island) {
+  return sentences([
+    `The Campfire holds at ${island.campfire} of ${campfireLimit(island)} health.`,
+    `Draft 1 of ${island.offer?.length ?? 0} Dawn Boons for the rest of the Run.`,
+  ]);
+}
+
 /** A finished Run's scorecard as label and value rows. */
-export function scorecardRows({ campfire, result }: Island): [label: string, value: string][] {
+export function scorecardRows(island: Island): [label: string, value: string][] {
+  const { campfire, boons, result } = island;
   if (!result) return [];
   return [
     ["Nights survived", `${result.nightsSurvived}/${nightCount}`],
     ["Relics", `${result.relics}`],
     ["Structures standing", `${result.structures}`],
-    ["Campfire", `${campfire}/${fullCampfire}`],
+    ["Campfire", `${campfire}/${campfireLimit(island)}`],
+    ["Dawn Boons", boons.join(", ") || "None"],
     ["Score", `${result.score}`],
   ];
 }

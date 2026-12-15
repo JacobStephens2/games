@@ -1,6 +1,6 @@
 # Sunset Claim
 
-A deterministic 7x7 island survival **Genre Slice**: spend each **Daylight** exploring the **Fog**, gathering and fortifying, then hold the **Campfire** through **Nightfall**, for the five Nights of one **Run**.
+A deterministic 7x7 island survival **Genre Slice**: spend each **Daylight** exploring the **Fog**, gathering and fortifying, then hold the **Campfire** through **Nightfall**, for the five Nights of one **Run**, drafting a **Dawn Boon** at each dawn between them.
 
 ## Language
 
@@ -9,7 +9,7 @@ The centre tile every **Raid** marches on. It starts a **Run** with 3 health and
 _Avoid_: Base, fire, hearth, HQ
 
 **Daylight**:
-The phase in which the player acts: 6 actions a day, each one Explore, a harvest or a build. Spending the last action or ending the day early brings **Nightfall**.
+The phase in which the player acts: 6 actions a day, each one Explore, a harvest or a build. Spending the last action or ending the day early brings **Nightfall**. Every day after the first opens on a **Dawn Boon** draft, and no action can be spent until it is made.
 _Avoid_: Day phase, turn, build phase, action points
 
 **Nightfall**:
@@ -51,3 +51,19 @@ _Avoid_: Lane, route, approach
 **Relic**:
 What a Relic Shrine yields for one **Daylight** action. Relics buy nothing and score the most: 100 each.
 _Avoid_: Treasure, artifact, loot
+
+**Dawn Boon**:
+A change to the rules, drafted for the rest of the **Run**. Each of the first four Nights survived ends on a draft: 3 Dawn Boons fixed by the **Seed**, the Night and the Dawn Boons already held, never one the Run holds, of which the player takes 1. There are seven. **Long Dawn** adds 1 action to every **Daylight**. **Ironbound Stakes** adds 1 strike to every **Palisade**, standing or yet to be built. **Far Sight** adds 1 tile to every **Watchtower**'s volley. **Ember Splash** makes each **Brazier** rout 1 raider a Night tick from every **Raid** in its light, before the Watchtowers volley: armor turns the embers, and two Braziers that light the same tile rout no more there than one. **Rich Harvest** adds 1 Wood to every Forest and 1 Stone to every Quarry. **Salvage** returns the Wood and Stone of any structure raiders break. **Banked Coals** adds 1 health to the **Campfire** and to the most it holds.
+_Avoid_: Perk, upgrade, blessing, buff
+
+**Island Watch**:
+The **Run**'s soundtrack: two **Adaptive Stems** cut from the same 16 bars at 100 BPM, the **Day Stem** and the **Night Stem**. Both start looping together on the player's first key press, click or tap and keep their place under Mute, so one can fade in over the other without losing the beat.
+_Avoid_: BGM, background music, theme
+
+**Day Stem**:
+`day-calm`, the **Adaptive Stem** of acoustic guitar, synth pad and backing voices. It is the one heard through **Daylight**, a **Dawn Boon** draft and a Victory.
+_Avoid_: Day track, calm loop
+
+**Night Stem**:
+`night-raid`, the **Adaptive Stem** of percussion and a low swell. It fades in over the **Day Stem** at **Nightfall**, fades back out at dawn and stays after a Defeat.
+_Avoid_: Night track, raid loop, combat music

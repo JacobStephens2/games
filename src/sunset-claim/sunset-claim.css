@@ -47,7 +47,7 @@ main {
   padding: 4.5rem 4px 1rem;
 }
 
-h1, h2, p, ul { margin: 0; }
+h1, h2, h3, p, ul { margin: 0; }
 
 header {
   display: flex;
@@ -170,15 +170,16 @@ kbd {
 #end-day kbd { color: inherit; border-color: #2a162066; }
 #end-day:disabled { color: #8d7a8c; background: var(--panel); border-color: var(--line); }
 
-.raids { padding-inline: 0.25rem; }
-.raids h2 {
+.raids, .boons { padding-inline: 0.25rem; }
+:is(.raids, .boons) :is(h2, h3) {
   color: var(--muted);
-  font-size: 0.62rem;
-  font-weight: 700;
+  font: 700 0.62rem/1.5 "Space Grotesk Variable", system-ui, sans-serif;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-#forecast { padding: 0; list-style: none; color: var(--sand); font-size: 0.88rem; line-height: 1.5; }
+:is(.raids, .boons) ul { padding: 0; list-style: none; color: var(--sand); font-size: 0.88rem; line-height: 1.5; }
+.boons b { color: var(--ember); }
+.boons small { color: var(--muted); font-size: 0.8rem; }
 
 details { color: #dccbd4; font-size: 0.85rem; line-height: 1.45; }
 summary { min-height: 44px; padding: 0.75rem 0.25rem; color: var(--sunset); font-weight: 700; cursor: pointer; }
@@ -198,6 +199,14 @@ dialog h2 { font: 400 3rem/1 "Jersey 10", monospace; color: var(--ember); }
 dialog[data-result="defeat"] h2 { color: #ff5d73; }
 dialog p { margin-block: 0.6rem 1rem; color: #dccbd4; line-height: 1.45; }
 dialog .run-actions { justify-content: center; }
+
+/* The heading holds focus when the draft opens. It is not a control, so it shows no ring. */
+#draft-title { font-size: 2.4rem; outline: none; }
+#draft-boons { display: grid; gap: 0.5rem; }
+#draft-boons button { min-height: 60px; padding: 0.55rem 0.8rem; text-align: left; }
+#draft-boons b { color: var(--ember); font-size: 1rem; }
+#draft-boons small { display: block; margin-top: 0.15rem; color: #dccbd4; font-size: 0.82rem; font-weight: 500; }
+#draft .raids { margin-top: 1rem; padding: 0; text-align: left; }
 
 #scorecard {
   display: grid;
@@ -270,7 +279,7 @@ dialog .run-actions { justify-content: center; }
   .tools small span { display: inline; }
   .tools small span + span::before { content: " · "; }
   button { font-size: 0.9rem; }
-  .raids { padding: 0; }
+  .raids, .boons { padding: 0; }
   details[open] summary { margin-bottom: 0.25rem; }
 }
 

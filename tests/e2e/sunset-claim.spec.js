@@ -1,12 +1,15 @@
 import { formatShareCard } from "../../src/kit/share.ts";
-import { describeEvents, describeTile, forecast, shareMetrics } from "../../src/sunset-claim/describe.ts";
-import { act, createIsland, endDay, tickNight } from "../../src/sunset-claim/island.ts";
+import { describeEvents, describeTile, draftSummary, draftTitle, forecast, shareMetrics } from "../../src/sunset-claim/describe.ts";
+import {
+  act, campfireLimit, createIsland, daylightLimit, draftBoon, endDay, tickNight,
+} from "../../src/sunset-claim/island.ts";
 import { layoutFor, tileCenter } from "../../src/sunset-claim/layout.ts";
 import { expect, expectFreshSeed, test as base } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
 
 // Seed "ember" deals a Relic Shrine north of the Campfire (tile 17), a Quarry west (23), Meadow east (25) and
 // a Forest south (31), and lands Night 1's Skirmishers on the south shore to zigzag in through 30 and 31.
+// Its first draft offers Banked Coals, Far Sight and Long Dawn.
 const seed = "ember";
 const status = (page, name) => page.getByRole("status", { name, exact: true });
 const phase = page => page.locator("#phase");
@@ -33,6 +36,42 @@ const test = base.extend({
         window.tones.push(this.type);
         return start.apply(this, when);
       };
+      // Follow each Adaptive Stem from the file it was fetched from to the source that loops it and the gain
+      // that fades it, and listen at the speakers, after the Mute toggle.
+      window.stems = {};
+      const files = new WeakMap();
+      const read = Response.prototype.arrayBuffer;
+      Response.prototype.arrayBuffer = async function () {
+        const bytes = await read.call(this);
+        files.set(bytes, new URL(this.url).pathname);
+        return bytes;
+      };
+      const decode = BaseAudioContext.prototype.decodeAudioData;
+      BaseAudioContext.prototype.decodeAudioData = async function (bytes, ...callbacks) {
+        const file = files.get(bytes);
+        const buffer = await decode.call(this, bytes, ...callbacks);
+        files.set(buffer, file);
+        return buffer;
+      };
+      const connect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function (target, ...rest) {
+        const file = this instanceof AudioBufferSourceNode && files.get(this.buffer);
+        if (file && target instanceof GainNode) window.stems[file] = { source: this, gain: target.gain };
+        return connect.call(this, target, ...rest);
+      };
+      const play = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (when, ...rest) {
+        this.startedAt = when;
+        return play.call(this, when, ...rest);
+      };
+      window.AudioContext = class extends AudioContext {
+        constructor() {
+          super();
+          window.monitor = this.createAnalyser();
+          window.monitor.connect(super.destination);
+        }
+        get destination() { return window.monitor; }
+      };
     });
     const expectRunEndVote = voteApi && await mockRunEndVote(page, { title: "Sunset Claim", slug: "sunset-claim" });
     await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
@@ -50,6 +89,14 @@ const test = base.extend({
       canvas, point, tool, expectRunEndVote,
       press: async tile => hasTouch ? page.touchscreen.tap(...await point(tile)) : page.mouse.click(...await point(tile)),
       pick: name => activate(tool(name)),
+      /** Drafts a Dawn Boon from the open draft with the pointer or a finger, and returns the island it opens the day on. */
+      async draft(dawn, boon = dawn.offer[0]) {
+        const dialog = page.getByRole("dialog", { name: draftTitle(dawn) });
+        await expect(dialog).toBeVisible();
+        await activate(dialog.getByRole("button", { name: new RegExp(`^${boon}`) }));
+        await expect(dialog).toBeHidden();
+        return draftBoon(dawn, boon);
+      },
       /** Runs the clock through the Night the simulation plays from `night`, and returns the island it ends on. */
       async sleep(night) {
         let ticks = 0;
@@ -64,8 +111,8 @@ const test = base.extend({
 
 async function expectStock(page, island) {
   await expect(status(page, "Night")).toHaveText(`${island.night}/5`);
-  await expect(status(page, "Daylight")).toHaveText(`${island.daylight}/6`);
-  await expect(status(page, "Campfire")).toHaveText(`${island.campfire}/3`);
+  await expect(status(page, "Daylight")).toHaveText(`${island.daylight}/${daylightLimit(island)}`);
+  await expect(status(page, "Campfire")).toHaveText(`${island.campfire}/${campfireLimit(island)}`);
   await expect(status(page, "Wood")).toHaveText(`${island.stock.Wood}`);
   await expect(status(page, "Stone")).toHaveText(`${island.stock.Stone}`);
   await expect(status(page, "Relics")).toHaveText(`${island.stock.Relics}`);
@@ -137,7 +184,7 @@ test("the page behind the board turns from sunset to midnight at Nightfall", asy
   expect((await sky()).equals(sunset)).toBe(false);
 });
 
-test("a pointer or a finger plays a full day: explore, harvest, build, Nightfall and the next Daylight", async ({ page, island }) => {
+test("a pointer or a finger plays two days and Nights: explore, harvest, build, Nightfall and a Dawn Boon draft at each dawn", async ({ page, island, viewport }) => {
   const report = status(page, "Field report");
   let run = createIsland(seed);
   const play = async (tile, tool = "Gather") => {
@@ -184,12 +231,63 @@ test("a pointer or a finger plays a full day: explore, harvest, build, Nightfall
   await expect(phase(page)).toHaveText("Daylight 2 of 5");
   await expect(report).toHaveText("The Campfire held. Daylight 2 of 5.");
   await expectStock(page, run);
+
+  // The Night survived ends on a draft: three Dawn Boons the Seed fixed, and tonight's raids to choose against.
+  expect(run.offer).toEqual(["Banked Coals", "Far Sight", "Long Dawn"]);
+  const draft = page.getByRole("dialog", { name: "Night 1 survived" });
+  await expect(draft).toBeVisible();
+  await expect(draft).toContainText(draftSummary(run));
+  await expect(draft).toContainText("The Campfire holds at 3 of 3 health. Draft 1 of 3 Dawn Boons for the rest of the Run.");
+  const offers = draft.getByRole("group", { name: "Dawn Boon draft" }).getByRole("button");
+  await expect(offers.locator("b")).toHaveText(run.offer);
+  await expect(offers.nth(2)).toContainText("Every Daylight gives 1 more action.");
+  await expect(draft.getByRole("listitem")).toHaveText(forecast(run));
+  await expect(draft).toBeInViewport({ ratio: 1 });
+  for (const offer of await offers.all()) {
+    const { width, height } = await offer.boundingBox();
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+  // The day cannot open without a Dawn Boon. A browser lets a second Escape close a dialog without asking,
+  // so the draft opens again while its offer is open.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(offers).toHaveCount(3);
+  await expect(draft).toBeVisible();
+
+  // Long Dawn: this Daylight and every later one has a seventh action.
+  run = await island.draft(run, "Long Dawn");
+  expect(run.daylight).toBe(7);
+  await expect(status(page, "Daylight")).toHaveText("7/7");
+  await expect(report).toHaveText("Drafted Long Dawn. Every Daylight gives 1 more action.");
+  const boons = page.getByRole("region", { name: "Dawn Boons" }).getByRole("listitem");
+  await expect(boons).toHaveText(["Long Dawn Every Daylight gives 1 more action."]);
   await expect(page.getByRole("list").filter({ hasText: "Skirmishers" }).getByRole("listitem")).toHaveText(forecast(run));
   await expect(island.tool("Explore")).toHaveAttribute("aria-pressed", "true");
+
+  // Day 2 spends all seven actions before Nightfall: six explored tiles, then a seventh.
+  for (const tile of [10, 16, 18, 22, 32, 26]) await play(tile);
+  await expect(phase(page)).toHaveText("Daylight 2 of 5");
+  await expect(status(page, "Daylight")).toHaveText("1/7");
+  await play(38);
+  expect(run.phase).toBe("Nightfall");
+  await expect(phase(page)).toHaveText("Nightfall 2 of 5");
+  run = await island.sleep(run);
+  expect(run).toMatchObject({ phase: "Daylight", night: 3, nightsSurvived: 2 });
+
+  // The second draft never offers the Dawn Boon the Run already holds.
+  const second = page.getByRole("dialog", { name: "Night 2 survived" });
+  await expect(second.getByRole("group", { name: "Dawn Boon draft" }).getByRole("button").locator("b")).toHaveText(run.offer);
+  expect(run.offer).not.toContain("Long Dawn");
+  run = await island.draft(run);
+  await expect(phase(page)).toHaveText("Daylight 3 of 5");
+  await expect(boons).toHaveCount(2);
+  await expect(boons.locator("b")).toHaveText(run.boons);
+  await expectStock(page, run);
   expect(await page.evaluate(() => window.canvasText)).toBe(0);
 });
 
-test("the keyboard plays a full day: 1 to 4 pick a tool, arrows and WASD move the cursor, Enter and Space act, E ends the day", async ({ page, island, hasTouch }) => {
+test("the keyboard plays a full day: 1 to 4 pick a tool, arrows and WASD move the cursor, Enter and Space act, E ends the day, 1 to 3 draft a Dawn Boon", async ({ page, island, hasTouch }) => {
   test.skip(hasTouch, "a phone has no keyboard");
   const cursor = status(page, "Cursor tile");
   let run = createIsland(seed);
@@ -240,6 +338,29 @@ test("the keyboard plays a full day: 1 to 4 pick a tool, arrows and WASD move th
   run = await island.sleep(run);
   await expect(phase(page)).toHaveText(`Daylight 2 of 5`);
   await expectStock(page, run);
+
+  // The draft opens with focus on its heading, so an Enter or Space carried over from the Night drafts nothing.
+  const draft = page.getByRole("dialog", { name: "Night 1 survived" });
+  await expect(draft.getByRole("heading", { name: "Night 1 survived" })).toBeFocused();
+  for (const key of ["Enter", "Space", "e", "4"]) await page.keyboard.press(key);
+  await expect(draft).toBeVisible();
+  // 2 drafts the second Dawn Boon on offer: Far Sight, which the Watchtower west of the Campfire reads back.
+  await page.keyboard.press("2");
+  run = draftBoon(run, "Far Sight");
+  expect(run.boons).toEqual(["Far Sight"]);
+  await expect(draft).toBeHidden();
+  await expect(status(page, "Field report")).toHaveText("Drafted Far Sight. Every Watchtower volleys 1 tile further.");
+  await page.keyboard.press("ArrowUp");
+  for (let press = 0; press < 4; press++) await page.keyboard.press("ArrowLeft");
+  await expect(cursor).toHaveText("Watchtower at row 4, column 3. Volleys rout 1 raider within 3 tiles.");
+  // The day is open: Enter explores the Fog north-west of the Campfire.
+  await page.keyboard.press("w");
+  await page.keyboard.press("d");
+  await expect(cursor).toHaveText(describeTile(run, 17, "Gather"));
+  await page.keyboard.press("a");
+  await page.keyboard.press("Enter");
+  run = act(run, 16, "Gather");
+  await expectStock(page, run);
 });
 
 test("holding Enter acts once: auto-repeat does not spend a second action", async ({ page, island: _, hasTouch }) => {
@@ -267,6 +388,7 @@ test("a lost Run opens a result that Escape cannot put away, with its scorecard,
   await activate(endDayButton);
   run = await island.sleep(endDay(run));
   await expect(status(page, "Campfire")).toHaveText("1/3");
+  run = await island.draft(run, "Far Sight");
   await activate(endDayButton);
   run = await island.sleep(endDay(run));
   expect(run).toMatchObject({ phase: "Defeat", result: { relics: 1, nightsSurvived: 1, structures: 0, score: 150 } });
@@ -274,13 +396,13 @@ test("a lost Run opens a result that Escape cannot put away, with its scorecard,
   const result = page.getByRole("dialog");
   await expect(result.getByRole("heading", { name: "Defeat" })).toBeVisible();
   await expect(result).toContainText("The Campfire went out on Night 2.");
-  await expect(result.getByRole("definition")).toHaveText(["1/5", "1", "0", "0/3", "150"]);
+  await expect(result.getByRole("definition")).toHaveText(["1/5", "1", "0", "0/3", "Far Sight", "150"]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize().width);
 
   const card = formatShareCard({ title: "Sunset Claim", seed, metrics: shareMetrics(run), url: page.url() });
   expect(card.split("\n")).toEqual([
     "Sunset Claim", "Seed: ember", "Defeat on Night 2", "Nights survived: 1/5", "Relics: 1",
-    "Structures standing: 0", "Campfire: 0/3", "Score: 150", `${origin}sunset-claim/?seed=ember`,
+    "Structures standing: 0", "Campfire: 0/3", "Dawn Boons: Far Sight", "Score: 150", `${origin}sunset-claim/?seed=ember`,
   ]);
   await activate(result.getByRole("button", { name: "Copy Share Card" }));
   await expect(result.getByText("Share Card copied.")).toBeVisible();
@@ -323,6 +445,7 @@ test.describe("with the Vote API answering", () => {
     for (const _ of [1, 2]) {
       await activate(page.getByRole("button", { name: "End Day" }));
       run = await island.sleep(endDay(run));
+      if (run.offer) run = await island.draft(run);
     }
     expect(run.phase).toBe("Defeat");
     const result = page.getByRole("dialog");
@@ -355,4 +478,57 @@ test("a command sounds a cue, Mute silences it, and the Catalog link leaves the 
   await activate(catalog);
   await expect(page).toHaveURL(origin);
   await expect(page.getByRole("heading", { name: "Game Catalog" })).toBeVisible();
+});
+
+test("the Adaptive Stems start on the first gesture, trade places at Nightfall and at dawn on one beat, and follow Mute", async ({ page, island, activate }) => {
+  const day = "/audio/sunset-claim/day-calm.mp3";
+  const night = "/audio/sunset-claim/night-raid.mp3";
+  // Each stem's gain as the page has set it, to two places. The Slice Kit plays a stem at 0.5.
+  const mix = () => page.evaluate(() => Object.fromEntries(
+    Object.entries(window.stems).map(([file, { gain }]) => [file, Math.round(gain.value * 100) / 100]),
+  ));
+  const audible = () => page.evaluate(() => {
+    const samples = new Float32Array(window.monitor.fftSize);
+    window.monitor.getFloatTimeDomainData(samples);
+    return samples.some(sample => Math.abs(sample) > 0.0001);
+  });
+
+  // Nothing plays, and no audio output exists, before the player's first gesture.
+  expect(await page.evaluate(() => Object.keys(window.stems).length + Number(Boolean(window.monitor)))).toBe(0);
+  await island.press(31);
+  let run = act(createIsland(seed), 31, "Gather");
+  await expect.poll(mix).toEqual({ [day]: 0.5, [night]: 0 });
+  await expect.poll(audible).toBe(true);
+  // Both stems loop from one shared start, so they never lose the beat against each other.
+  const loops = await page.evaluate(() => Object.values(window.stems).map(({ source }) => (
+    { loop: source.loop, loopEnd: source.loopEnd, startedAt: source.startedAt }
+  )));
+  expect(loops).toHaveLength(2);
+  expect(loops[0]).toEqual(loops[1]);
+  expect(loops[0].loop).toBe(true);
+  // The 16 bars at 100 BPM both files were cut to.
+  expect(loops[0].loopEnd).toBeCloseTo(38.4, 1);
+
+  // Nightfall fades the night stem in over the day stem, and the dawn that opens the draft fades it back.
+  await activate(page.getByRole("button", { name: "End Day" }));
+  await expect(phase(page)).toHaveText("Nightfall 1 of 5");
+  await expect.poll(mix).toEqual({ [day]: 0, [night]: 0.5 });
+  run = await island.sleep(endDay(run));
+  await expect(page.getByRole("dialog", { name: "Night 1 survived" })).toBeVisible();
+  await expect.poll(mix).toEqual({ [day]: 0.5, [night]: 0 });
+  run = await island.draft(run);
+
+  // Mute silences the stems where they stand, and Unmute brings them back still playing the day.
+  await activate(page.getByRole("button", { name: "Mute", exact: true }));
+  await expect.poll(audible).toBe(false);
+  expect(await mix()).toEqual({ [day]: 0.5, [night]: 0 });
+  await activate(page.getByRole("button", { name: "Unmute" }));
+  await expect.poll(audible).toBe(true);
+  // A muted Nightfall still trades the stems, ready for Unmute.
+  await activate(page.getByRole("button", { name: "Mute", exact: true }));
+  await activate(page.getByRole("button", { name: "End Day" }));
+  await expect.poll(mix).toEqual({ [day]: 0, [night]: 0.5 });
+  expect(await audible()).toBe(false);
+  await activate(page.getByRole("button", { name: "Unmute" }));
+  await expect.poll(audible).toBe(true);
 });
