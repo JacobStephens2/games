@@ -1,23 +1,92 @@
 export type InputProfile = "Laptop + Mouse" | "Phone" | "Either";
 
+export type Genre =
+  | "Action Roguelike"
+  | "Adventure"
+  | "Arcade"
+  | "Automation"
+  | "Card Game"
+  | "City Builder"
+  | "First-Person Shooter"
+  | "Management"
+  | "Party Game"
+  | "Real-Time Strategy"
+  | "Tower Defense"
+  | "Turn-Based Tactics"
+  | "Word Game";
+
+export type TechTag =
+  | "2D Canvas"
+  | "Axum"
+  | "Capacitor"
+  | "Elixir"
+  | "Hono"
+  | "HTML/CSS"
+  | "LiveView"
+  | "LLM"
+  | "Phaser 3"
+  | "Phaser 4"
+  | "PWA"
+  | "React"
+  | "Rust"
+  | "Three.js"
+  | "WebSockets";
+
+export type TechStack =
+  | readonly [TechTag]
+  | readonly [TechTag, TechTag]
+  | readonly [TechTag, TechTag, TechTag];
+
 export interface CatalogEntry {
   slug: string;
   title: string;
+  genre: Genre;
   hook: string;
+  techStack: TechStack;
   profile: InputProfile;
 }
 
 export const playable: CatalogEntry[] = [
-  { slug: "sunset-claim", title: "Sunset Claim", hook: "Fortify before nightfall.", profile: "Either" },
-  { slug: "supply-line", title: "Supply Line", hook: "Take flags. Storm the keep.", profile: "Either" },
-  { slug: "ice-cut", title: "Ice Cut", hook: "Slice the ice to catch fish.", profile: "Either" },
-  { slug: "order-ledger", title: "Order Ledger", hook: "Build for the Harvest.", profile: "Either" },
-  { slug: "rift-blade", title: "Rift Blade", hook: "Dash, throw and catch.", profile: "Either" },
-  { slug: "crown-and-frontier", title: "Crown & Frontier", hook: "Seize the rival keep.", profile: "Laptop + Mouse" },
-  { slug: "deep-vein", title: "Deep Vein", hook: "Mine deep. Get out.", profile: "Laptop + Mouse" },
-  { slug: "beltline", title: "Beltline", hook: "Race to route the ore.", profile: "Laptop + Mouse" },
-  { slug: "breach-line", title: "Breach Line", hook: "Outflank the swarm.", profile: "Either" },
-  { slug: "watchfires", title: "Watchfires", hook: "Out-burn a rival by Dawn.", profile: "Either" },
+  {
+    slug: "sunset-claim", title: "Sunset Claim", genre: "Tower Defense",
+    hook: "Fortify before nightfall.", techStack: ["2D Canvas"], profile: "Either",
+  },
+  {
+    slug: "supply-line", title: "Supply Line", genre: "Real-Time Strategy",
+    hook: "Take flags. Storm the keep.", techStack: ["2D Canvas"], profile: "Either",
+  },
+  {
+    slug: "ice-cut", title: "Ice Cut", genre: "Arcade",
+    hook: "Slice the ice to catch fish.", techStack: ["2D Canvas"], profile: "Either",
+  },
+  {
+    slug: "order-ledger", title: "Order Ledger", genre: "City Builder",
+    hook: "Build for the Harvest.", techStack: ["HTML/CSS"], profile: "Either",
+  },
+  {
+    slug: "rift-blade", title: "Rift Blade", genre: "Action Roguelike",
+    hook: "Dash, throw and catch.", techStack: ["2D Canvas"], profile: "Either",
+  },
+  {
+    slug: "crown-and-frontier", title: "Crown & Frontier", genre: "Real-Time Strategy",
+    hook: "Seize the rival keep.", techStack: ["2D Canvas"], profile: "Laptop + Mouse",
+  },
+  {
+    slug: "deep-vein", title: "Deep Vein", genre: "First-Person Shooter",
+    hook: "Mine deep. Get out.", techStack: ["Three.js"], profile: "Laptop + Mouse",
+  },
+  {
+    slug: "beltline", title: "Beltline", genre: "Automation",
+    hook: "Race to route the ore.", techStack: ["2D Canvas"], profile: "Laptop + Mouse",
+  },
+  {
+    slug: "breach-line", title: "Breach Line", genre: "Turn-Based Tactics",
+    hook: "Outflank the swarm.", techStack: ["2D Canvas"], profile: "Either",
+  },
+  {
+    slug: "watchfires", title: "Watchfires", genre: "Real-Time Strategy",
+    hook: "Out-burn a rival by Dawn.", techStack: ["2D Canvas"], profile: "Either",
+  },
 ];
 
 // New reads newest first, in explicit display order. Playable order cannot
@@ -31,32 +100,37 @@ export const upcoming: CatalogEntry[] = [];
 
 export interface ExternalGame extends CatalogEntry {
   url: string;
-  genre: string;
 }
 
 export const externalGames: ExternalGame[] = [
   {
     slug: "wire-report", title: "Wire Report", url: "https://wire.stephens.page",
-    genre: "Strategy", hook: "Contest relays solo or head to head.", profile: "Laptop + Mouse",
+    genre: "Real-Time Strategy", hook: "Contest relays solo or head to head.",
+    techStack: ["Three.js", "WebSockets"], profile: "Laptop + Mouse",
   },
   {
     slug: "clowder-and-crest", title: "Clowder & Crest", url: "https://clowderandcrest.com",
-    genre: "Management", hook: "Recruit cats and grow a medieval guild.", profile: "Either",
+    genre: "Management", hook: "Recruit cats and grow a medieval guild.",
+    techStack: ["Phaser 3", "Capacitor"], profile: "Either",
   },
   {
     slug: "thereish", title: "Thereish", url: "https://thereish.app/game",
-    genre: "Word game", hook: "Bridge two words on 2–6 phones and a laptop.", profile: "Phone",
+    genre: "Word Game", hook: "Bridge two words on 2–6 phones and a laptop.",
+    techStack: ["Elixir", "LiveView", "LLM"], profile: "Phone",
   },
   {
     slug: "channel-zero-news", title: "The Channel Zero News", url: "https://channelzeronews.app",
-    genre: "Party game", hook: "Answer prompts and present the news live.", profile: "Either",
+    genre: "Party Game", hook: "Answer prompts and present the news live.",
+    techStack: ["Rust", "Axum", "WebSockets"], profile: "Either",
   },
   {
     slug: "clave", title: "Clave", url: "https://clave.dance/",
-    genre: "Co-op cards", hook: "Dance salsa with a partner, one card at a time.", profile: "Either",
+    genre: "Card Game", hook: "Dance salsa with a partner, one card at a time.",
+    techStack: ["React", "Hono", "WebSockets"], profile: "Either",
   },
   {
     slug: "princess-rosie", title: "Princess Rosie", url: "https://rosie.stephens.page",
-    genre: "Flying adventure", hook: "Fly across Sicily to collect seven birthday stars.", profile: "Either",
+    genre: "Adventure", hook: "Fly across Sicily to collect seven birthday stars.",
+    techStack: ["Phaser 4", "PWA"], profile: "Either",
   },
 ];

@@ -2,7 +2,7 @@
 
 ## Contexts
 
-- [Portfolio](./GLOSSARY.md): Shared language for the unified **Catalog**, **Genre Slices**, **External Games**, **Input Profiles**, **Seeds**, **Runs**, **Share Cards**, **Votes**, **Feedback**, and **Adaptive Stems**
+- [Portfolio](./GLOSSARY.md): Shared language for the unified **Catalog**, **Genre Slices**, **External Games**, **Genres**, **Tech Stacks**, **Input Profiles**, **Seeds**, **Runs**, **Share Cards**, **Votes**, **Feedback**, and **Adaptive Stems**
 - [Beltline](./src/beltline/GLOSSARY.md): 2D factory-throughput **Genre Slice** built around finite **Ore Veins**, Belts, Processors, and a central Hub clearing Contracts
 - [Breach Line](./src/breach-line/GLOSSARY.md): Deterministic 8x8 squad tactics Genre Slice built around three-Encounter Operations, a three-unit Squad, Swarm Intents, Perk Drafts, and Relay Nodes sharing Grid Integrity
 - [Crown & Frontier](./src/crown-and-frontier/GLOSSARY.md): Single-screen 2D Canvas 1v1 RTS **Genre Slice** built around symmetric **Choke Ramps**, three **Sacred Shrines**, a three-unit **Counter Triangle**, and a seeded rival whose **AI Tendency** (**Rush**, **Boom**, or **Tech**) shows through its **Signature Building**
