@@ -295,6 +295,14 @@ export function generateMap(seed: string): GeneratedMap {
   };
 }
 
+function isBlockedByObstacle(point: Vec2, obstacle: Obstacle, margin: number): boolean {
+  // A point outside the obstacle's bounding square cannot be inside its clearance radius.
+  const clearance = obstacle.radius + margin;
+  const dx = point.x - obstacle.x;
+  const dy = point.y - obstacle.y;
+  return Math.abs(dx) < clearance && Math.abs(dy) < clearance && Math.hypot(dx, dy) < clearance;
+}
+
 function buildNavGrid(obstacles: readonly Obstacle[], ramps: readonly ChokeRamp[]): Uint8Array {
   const blocked = new Uint8Array(NAV_COLS * NAV_ROWS);
   for (let row = 0; row < NAV_ROWS; row++) {
@@ -305,7 +313,7 @@ function buildNavGrid(obstacles: readonly Obstacle[], ramps: readonly ChokeRamp[
       };
       if (ramps.some(ramp => pointInsideRamp(center, ramp))) continue;
       for (const obstacle of obstacles) {
-        if (distanceBetween(center, obstacle) < obstacle.radius + OBSTACLE_NAV_MARGIN) {
+        if (isBlockedByObstacle(center, obstacle, OBSTACLE_NAV_MARGIN)) {
           blocked[row * NAV_COLS + col] = 1;
           break;
         }
@@ -321,13 +329,7 @@ export function isPointPassable(map: MapLayout, point: Vec2, radius = 10): boole
   }
   if (map.ramps.some(ramp => pointInsideRamp(point, ramp))) return true;
   for (const obstacle of map.obstacles) {
-    // A point outside the obstacle's bounding square cannot be inside its clearance radius.
-    const clearance = obstacle.radius + radius;
-    const dx = point.x - obstacle.x;
-    const dy = point.y - obstacle.y;
-    if (Math.abs(dx) < clearance && Math.abs(dy) < clearance && Math.hypot(dx, dy) < clearance) {
-      return false;
-    }
+    if (isBlockedByObstacle(point, obstacle, radius)) return false;
   }
   return true;
 }
