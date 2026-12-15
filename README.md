@@ -1,6 +1,6 @@
 # Game Catalog
 
-Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite prints for the Catalog. Run `npx playwright install chromium` once to install the browser used by the build and browser tests. Run `npm run build` to typecheck, capture Genre Slice Previews and build `dist/`, then `npm run preview` to serve that bundle.
+Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite prints for the Catalog. Run `npx playwright install chromium` once to install the browser used by the build and browser tests. Run `npm run build` to typecheck and build `dist/` with the committed Previews, then `npm run preview` to serve that bundle.
 
 ## Genre Slices
 
@@ -8,7 +8,7 @@ Vite builds the Catalog at `src/index.html` and an HTML entry at `src/<slug>/ind
 
 Add a playable entry's slug to `newSlugs` in `src/games.ts` to highlight it in New, at the front for the newest release. The row follows that list's order, so a graduated Round 1 game can lead New while keeping its Play now place. Each stays in Play now at its original URL. Play now shows each game's Genre, hook, Tech Stack chips and Input Profile, listing the `externalGames` after the Genre Slices with their destination host. An External Game opens in a new tab, marked ↗. `src/games.test.ts` fails if any Catalog entry has no cover, Genre or Tech Stack.
 
-Hover over a Play now card or focus its link to see the Preview. On touch screens, the Preview button opens a sheet with Play and Close. `npm run capture` runs the seeded scenes in `scripts/capture-previews.js` at 1280×800 and regenerates `public/previews/slices/` for dev as well as builds. Add a scene when adding a Genre Slice. The six screenshots from the live External Games are committed in `public/previews/external/` and served with the Catalog.
+Hover over a Play now card or focus its link to see the Preview. On touch screens, the Preview button opens a sheet with Play and Close. `npm run capture` runs the seeded scenes in `scripts/capture-previews.js` at 1280×800 and regenerates `public/previews/slices/`. Builds use the committed images, so run it and commit the result when you add a Genre Slice (with a new scene) or change how one looks. The six screenshots from the live External Games are committed in `public/previews/external/` and served with the Catalog.
 
 Each Play now card carries its 👍 and 👎 Vote counts and a private Feedback box. When the Vote API answers, Play now ranks by net Votes (`up - down`), then by thumbs-up, Catalog launches and the order in `src/games.ts`. New keeps its own order above the grid. The Catalog ranks once per visit, so a card never moves under the pointer that voted on it. The new rank shows on the next visit.
 
@@ -198,13 +198,13 @@ Run `sudo apachectl configtest` before reloading Apache. Older `fun.stephens.pag
 The Game tests workflow runs these checks on pull requests.
 
 1. `npm test` exercises the deploy guard with a disposable bundle and an `rsync` stub and checks the release verifier against a loopback host.
-2. `npm run build` typechecks the workspace, captures Previews, builds the site and checks `dist/`.
-3. `npm run test:unit` runs Vitest in `src/` after the build or `npm run capture`, so it can check Preview coverage.
+2. `npm run build` typechecks the workspace, builds the site with the committed Previews and checks `dist/`.
+3. `npm run test:unit` runs Vitest in `src/`, including a check that every Catalog entry has a committed Preview.
 4. `npm run test:e2e` exercises the built Catalog and every Genre Slice at 1280×800 and 390×844 with touch on mobile. The mobile project checks the laptop-required notices for `Laptop + Mouse` slices. Their gameplay runs on desktop. `tests/e2e/votes.spec.js` drives Voting and Feedback through the real Vote API with a disposable SQLite database. Additional scenarios use `mockVoteApi`, the static preview, `dist/` on a plain static server and an API dropped mid-visit.
 
 ## Deploy
 
-Pushes to `main` automatically run tests, capture Previews, build `dist/` and sync via `.github/workflows/deploy.yml` to `games.stephens.page`. Manually, run `npm run deploy` to build and mirror the contents of `dist/` to `jacob@stephens.page:/var/www/games.stephens.page/` over SSH. This requires `rsync` and SSH access to the host. On the web host itself, which has no SSH key for its own login, run `DEPLOY_TARGET=/var/www/games.stephens.page/ npm run deploy` to sync locally. Before `rsync --delete` can remove files from the web root, the deploy guard checks the Catalog and every Genre Slice page, their local HTML URLs, the generated assets listed by Vite, every Play now Preview, the Sunset Claim Adaptive Stems and the static Vote fallback. Run `npm run check:bundle` to check `dist/` on its own.
+Pushes to `main` automatically run tests, build `dist/` and sync via `.github/workflows/deploy.yml` to `games.stephens.page`. Manually, run `npm run deploy` to build and mirror the contents of `dist/` to `jacob@stephens.page:/var/www/games.stephens.page/` over SSH. This requires `rsync` and SSH access to the host. On the web host itself, which has no SSH key for its own login, run `DEPLOY_TARGET=/var/www/games.stephens.page/ npm run deploy` to sync locally. Before `rsync --delete` can remove files from the web root, the deploy guard checks the Catalog and every Genre Slice page, their local HTML URLs, the generated assets listed by Vite, every Play now Preview, the Sunset Claim Adaptive Stems and the static Vote fallback. Run `npm run check:bundle` to check `dist/` on its own.
 
 After syncing to production with the Vote API provisioned, run `node --experimental-strip-types scripts/verify-release.js` from the checkout that built the release. It compares the Catalog and every published Genre Slice page, generated asset, Preview and Adaptive Stem with the bundle, checks browser content types for HTML, JavaScript and CSS, checks that retired prototype URLs return 404, and probes anonymous Vote API responses. The production workflow runs this check after every sync. For static-only deployments and previews, `npm run check:bundle` verifies that the bundle includes its Vote fallback.
 
