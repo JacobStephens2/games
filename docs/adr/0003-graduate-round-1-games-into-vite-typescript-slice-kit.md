@@ -11,4 +11,4 @@ The four Round 1 games (*Sunset Claim*, *Ice Cut*, *Supply Line*, and *Order Led
 
 - During graduation, Vite copied only the unmigrated games. With all four under `src/`, Vite builds the Catalog and all nine Genre Slices together. The deploy guard checks that artifact before mirroring it to the web root.
 - Round 1's richer Web Audio helpers (`playNotes`, `playPluck`) move into `src/kit/audio.ts` alongside the new `src/kit/music.ts` adaptive stem player so migrated games do not lose audio richness.
-- All nine local games converge on one TypeScript + Vitest + Playwright + `← Catalog` architecture.
+- Every local game converges on one TypeScript + Vitest + Playwright + `← Catalog` architecture.

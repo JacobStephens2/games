@@ -11,8 +11,8 @@ export function mountCatalogPreviews(cards: ReadonlyMap<CatalogEntry | ExternalG
 
   for (const [game, card] of cards) {
     const link = card.querySelector("a")!;
-    const image = card.querySelector("img")!;
-    const button = card.querySelector("button")!;
+    const image = card.querySelector<HTMLImageElement>(".card-preview")!;
+    const button = card.querySelector<HTMLButtonElement>(".preview-button")!;
     const source = previewPath(game);
     let previewTimer = 0;
     const queuePreview = () => {

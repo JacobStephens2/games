@@ -1,6 +1,6 @@
 import { createStemPlayer } from "./music";
 
-// Shared with the Round 1 harness so one mute choice covers the whole Catalog origin.
+// The key predates the Slice Kit: keeping it lets players' earlier mute choices carry over.
 const muteKey = "fun-prototypes:muted";
 
 export interface Note {

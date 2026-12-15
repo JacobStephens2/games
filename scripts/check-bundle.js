@@ -32,7 +32,11 @@ function checkPage(page) {
   }
 }
 
-const pages = ["index.html", ...playable.map(({ slug }) => `${slug}/index.html`)];
+// ADR 0003 keeps the four Round 1 URLs live. Require them even if one drops out of the
+// registry by mistake, so rsync --delete can never remove a page people have linked to.
+const roundOne = ["sunset-claim", "supply-line", "ice-cut", "order-ledger"];
+const slugs = new Set([...roundOne, ...playable.map(({ slug }) => slug)]);
+const pages = ["index.html", ...[...slugs].map(slug => `${slug}/index.html`)];
 const publicFiles = [
   "api/votes",
   "audio/sunset-claim/day-calm.mp3",
