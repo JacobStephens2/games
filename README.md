@@ -1,12 +1,14 @@
 # Game Catalog
 
-Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite prints for the Catalog. Run `npm run build` to typecheck and build `dist/`, then `npm run preview` to serve that bundle.
+Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite prints for the Catalog. Run `npx playwright install chromium` once to install the browser used by the build and browser tests. Run `npm run build` to typecheck, capture Genre Slice Previews and build `dist/`, then `npm run preview` to serve that bundle.
 
 ## Genre Slices
 
 Vite builds each `src/**/index.html` as an independent page. A Genre Slice lives in its own directory under `src/` and is listed in `playable` in `src/games.ts`; an entry in `upcoming` shows under Coming soon on the Catalog, which hides that section while the list is empty. Keep simulation, rendering and Vitest tests in that directory. Playwright discovers browser tests under `tests/e2e/`, where the desktop and mobile projects exercise the built routes.
 
 Add a playable entry's slug to `newSlugs` in `src/games.ts` to highlight it in New, at the front for the newest release. The row follows that list's order, so a graduated Round 1 game can lead New while keeping its Play now place. Each stays in Play now at its original URL. Play now lists the `externalGames` after the Genre Slices, each with its own cover in `src/art.svg`, a genre, an Input Profile and its destination host. An External Game opens in a new tab, marked ↗. `src/games.test.ts` fails if any Catalog entry has no cover.
+
+Hover over a Play now card or focus its link to see the Preview. On touch screens, the Preview button opens a sheet with Play and Close. `npm run capture` runs the seeded scenes in `scripts/capture-previews.js` at 1280×800 and regenerates `public/previews/slices/` for dev as well as builds. Add a scene when adding a Genre Slice. The six screenshots from the live External Games are committed in `public/previews/external/` and served with the Catalog.
 
 Each Play now card carries its 👍 and 👎 Vote counts and a private Feedback box. When the Vote API answers, Play now ranks by net Votes (`up - down`), then by thumbs-up, then by the order in `src/games.ts`. New keeps its own order above the grid. The Catalog ranks once per visit, so a card never moves under the pointer that voted on it. The new rank shows on the next visit.
 
@@ -155,11 +157,11 @@ Use `1` or `-1` to cast or flip a Vote. Retrying the same body has no effect. Om
 
 The Game tests workflow runs these checks on pull requests to `main`.
 
-1. `npm test` runs the Round 1 Node tests and deploy check.
-2. `npm run test:unit` runs Vitest in `src/`.
-3. `npm run build` typechecks the workspace and builds the site. CI checks every Round 1 page and compares the remaining copied directories with their originals.
-4. Run `npx playwright install chromium` once, then `npm run test:e2e` after building. Playwright checks the built Catalog and routes at 1280×800 and 390×844 with touch on mobile. It loads the Slice Kit through Vite and runs the original mobile gameplay tests against the zero-build server. `tests/e2e/votes.spec.js` drives Voting and Feedback against `mockVoteApi` in `tests/e2e/vote-api.js`, against the static preview, against `dist/` on a plain static server and with the API dropped mid-visit. `src/kit/votes.test.ts` runs the same client against the real Vote API. Beltline is `Laptop + Mouse`, so `tests/e2e/beltline.spec.js` drives its mouse and keyboard controls at 1280×800 only.
+1. `npm test` runs the Round 1 Node tests and deploy checks.
+2. `npm run build` typechecks the workspace, captures Previews and builds the site. CI checks every Round 1 page and compares the remaining copied directories with their originals.
+3. `npm run test:unit` runs Vitest in `src/` after the build or `npm run capture`, so it can check Preview coverage.
+4. `npm run test:e2e` exercises the built Catalog and routes at 1280×800 and 390×844 with touch on mobile. Playwright loads the Slice Kit through Vite and runs the original mobile gameplay tests against the zero-build server. `tests/e2e/votes.spec.js` drives Voting and Feedback against `mockVoteApi` in `tests/e2e/vote-api.js`, against the static preview, against `dist/` on a plain static server and with the API dropped mid-visit. `src/kit/votes.test.ts` runs the same client against the real Vote API. Beltline is `Laptop + Mouse`, so `tests/e2e/beltline.spec.js` drives its mouse and keyboard controls at 1280×800 only.
 
 ## Deploy
 
-Run `npm run deploy` to build and mirror the contents of `dist/` to `jacob@stephens.page:/var/www/fun.stephens.page/` over SSH. This requires `rsync` and SSH access to the host. On the web host itself, which has no SSH key for its own login, run `DEPLOY_TARGET=/var/www/fun.stephens.page/ npm run deploy` to sync locally. The `--delete` flag removes files from the dedicated web root when they are absent from the bundle, so the script requires all four Round 1 pages and checks for `shared/` while any game still uses it.
+Run `npm run deploy` to build and mirror the contents of `dist/` to `jacob@stephens.page:/var/www/fun.stephens.page/` over SSH. This requires `rsync` and SSH access to the host. On the web host itself, which has no SSH key for its own login, run `DEPLOY_TARGET=/var/www/fun.stephens.page/ npm run deploy` to sync locally. The `--delete` flag removes files from the dedicated web root when they are absent from the bundle, so the script requires all four Round 1 pages, every Play now Preview and `shared/` while any game still uses it.

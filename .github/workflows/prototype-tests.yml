@@ -19,11 +19,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
       - run: npm run test:unit
         env:
           TZ: America/New_York
-      - run: npm run build
       - name: Verify Round 1 pages and compare remaining copies
         run: sh scripts/check-round-one.sh --compare
-      - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e

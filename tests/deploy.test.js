@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { externalGames, playable } from "../src/games.ts";
 
 const roundOne = ["sunset-claim", "supply-line", "ice-cut", "order-ledger", "shared"];
 
@@ -16,8 +17,16 @@ function fakeRepo(t, distDirs) {
   mkdirSync(join(root, "scripts"));
   mkdirSync(join(root, "bin"));
   const script = join(root, "scripts", "deploy.sh");
-  for (const name of ["deploy.sh", "check-round-one.sh"]) {
+  for (const name of ["deploy.sh", "check-round-one.sh", "check-previews.js"]) {
     copyFileSync(fileURLToPath(new URL(`../scripts/${name}`, import.meta.url)), join(root, "scripts", name));
+  }
+  mkdirSync(join(root, "src"));
+  copyFileSync(fileURLToPath(new URL("../src/games.ts", import.meta.url)), join(root, "src", "games.ts"));
+  writeFileSync(join(root, "package.json"), '{"type":"module"}');
+  for (const [directory, games] of [["slices", playable], ["external", externalGames]]) {
+    const previews = join(root, "dist", "previews", directory);
+    mkdirSync(previews, { recursive: true });
+    for (const { slug } of games) writeFileSync(join(previews, `${slug}.webp`), "Preview");
   }
   for (const dir of distDirs) {
     mkdirSync(join(root, "dist", dir), { recursive: true });
@@ -47,6 +56,19 @@ test("DEPLOY_TARGET syncs to a local web root on the host itself", (t) => {
   const result = run({ DEPLOY_TARGET: "/var/www/fun.stephens.page/" });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.stdout.trimEnd().split("\n").slice(-2), [`${join(root, "dist")}/`, "/var/www/fun.stephens.page/"]);
+});
+
+test("deploy refuses to sync if a local or External Game Preview is missing", t => {
+  const { root, run } = fakeRepo(t, roundOne);
+  for (const path of ["previews/slices/sunset-claim.webp", "previews/external/thereish.webp"]) {
+    const screenshot = join(root, "dist", path);
+    rmSync(screenshot);
+    const result = run();
+    assert.equal(result.status, 1, result.stdout);
+    assert.ok(result.stderr.includes(`dist/${path} is missing`), result.stderr);
+    assert.equal(result.stdout, "", "rsync must not run");
+    writeFileSync(screenshot, "Preview");
+  }
 });
 
 test("deploy requires shared until the last Round 1 game graduates", t => {
