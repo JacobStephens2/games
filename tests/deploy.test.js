@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import sirv from "sirv";
 import { externalGames, playable, previewPath } from "../src/games.ts";
 
 const pages = ["index.html", ...playable.map(({ slug }) => `${slug}/index.html`)];
@@ -18,7 +21,7 @@ function fakeRepo(t, missing) {
   mkdirSync(join(root, "scripts"));
   mkdirSync(join(root, "bin"));
   const script = join(root, "scripts", "deploy.sh");
-  for (const name of ["deploy.sh", "check-bundle.js"]) {
+  for (const name of ["deploy.sh", "check-bundle.js", "bundle-files.js"]) {
     copyFileSync(fileURLToPath(new URL(`../scripts/${name}`, import.meta.url)), join(root, "scripts", name));
   }
   mkdirSync(join(root, "src"));
@@ -34,7 +37,7 @@ function fakeRepo(t, missing) {
     if (path !== missing) writeBundleFile(path, '<script type="module" src="/assets/entry.js"></script><a href="/">Catalog</a>');
   }
   for (const path of [...assets, "assets/entry.js", "assets/game.css", "assets/font.woff2"]) {
-    if (path !== missing) writeBundleFile(path, path);
+    if (path !== missing) writeBundleFile(path, path === "api/votes" ? "{}" : path);
   }
   const manifest = Object.fromEntries(pages.map(path => [path, { file: "assets/entry.js", isEntry: true }]));
   manifest["index.html"].css = ["assets/game.css"];
@@ -110,3 +113,41 @@ for (const missing of ["index.html", "sunset-claim/index.html", ...assets, "asse
     assert.equal(result.stdout, "", "rsync must not run");
   });
 }
+
+test("release verification checks the deployed bundle and the live Vote API", async t => {
+  const { root } = fakeRepo(t);
+  const dist = join(root, "dist");
+  const serve = sirv(dist, { dev: true });
+  const tallies = Object.fromEntries([...playable, ...externalGames].map(({ slug }) => [slug, { up: 0, down: 0, launches: 0 }]));
+  let staleIceCut = false;
+  let staticFallback = false;
+  let feedbackStatus = 401;
+  const server = createServer((request, response) => {
+    if (request.url === "/ice-cut/" && staleIceCut) return response.end("Stale Ice Cut");
+    if (request.url === "/api/health") return response.end('{"ok":true}');
+    if (request.url === "/api/votes" && !staticFallback) return response.end(JSON.stringify(tallies));
+    if (request.url === "/api/feedback") return response.writeHead(feedbackStatus).end();
+    serve(request, response);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const script = fileURLToPath(new URL("../scripts/verify-release.js", import.meta.url));
+  const verify = () => promisify(execFile)(process.execPath, ["--experimental-strip-types", script, origin, dist]);
+
+  await verify();
+  staleIceCut = true;
+  await assert.rejects(verify(), /\/ice-cut\/ does not match/);
+  staleIceCut = false;
+
+  mkdirSync(join(dist, "prototypes"));
+  writeFileSync(join(dist, "prototypes", "index.html"), "Retired Catalog");
+  await assert.rejects(verify(), /\/prototypes\/ returned HTTP 200.*404/);
+  rmSync(join(dist, "prototypes"), { recursive: true });
+
+  staticFallback = true;
+  await assert.rejects(verify(), /\/api\/votes has no valid tally for sunset-claim/);
+  staticFallback = false;
+  feedbackStatus = 200;
+  await assert.rejects(verify(), /\/api\/feedback returned HTTP 200.*401/);
+});

@@ -68,16 +68,12 @@ jobs:
 
       - name: Verify live release
         run: |
-          local_sha=$(sha256sum dist/index.html | cut -d ' ' -f 1)
-          live_sha=$(curl --fail --silent --show-error --retry 5 --retry-delay 2 \
-            https://games.stephens.page/ | sha256sum | cut -d ' ' -f 1)
-          test "$local_sha" = "$live_sha"
+          node --experimental-strip-types scripts/verify-release.js
           test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
             http://games.stephens.page/)" = 301
-          for path in previews/slices/deep-vein.webp previews/external/wire-report.webp; do
-            test "$(curl --fail --silent --show-error --output /dev/null --write-out '%{http_code}' \
-              "https://games.stephens.page/$path")" = 200
-          done
+          test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code} %{redirect_url}' \
+            'https://fun.stephens.page/sunset-claim/?seed=release-smoke')" \
+            = '301 https://games.stephens.page/sunset-claim/?seed=release-smoke'
 
       - name: Remove SSH credentials
         if: always()
