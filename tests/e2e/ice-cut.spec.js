@@ -97,7 +97,7 @@ test("clear three Ponds, draft twice, share the Victory with its exact Seed and 
   await activate(result.getByRole("button", { name: "Copy Share Card" }));
   await expect(result.locator("#share").getByRole("status")).toHaveText("Share Card copied.");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(card);
-  await expectRunEndVote();
+  await expectRunEndVote(activate);
   await expect(result.getByRole("group", { name: "Vote on Ice Cut" })).toBeInViewport({ ratio: 1 });
   await activate(result.getByRole("button", { name: "Replay" }));
   await expect(result).toBeHidden();

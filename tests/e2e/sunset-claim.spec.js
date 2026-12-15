@@ -14,7 +14,9 @@ const phase = page => page.locator("#phase");
 // The island is a canvas, so the simulation says which tiles to press and the page's own controls and
 // status lines say what happened. The clock is paused, so a Night plays only as far as a test runs it.
 const test = base.extend({
-  island: async ({ page, origin, hasTouch, activate }, use) => {
+  /** Set by a test that Votes on the result: the Vote API has to answer before the page loads. */
+  voteApi: [false, { option: true }],
+  island: async ({ page, origin, hasTouch, activate, voteApi }, use) => {
     await page.addInitScript(() => {
       // Count the text and the tones the page draws and starts.
       window.canvasText = 0;
@@ -32,8 +34,7 @@ const test = base.extend({
         return start.apply(this, when);
       };
     });
-    // The Vote API has to answer before the page loads for the result to offer a Vote.
-    const expectVote = await mockRunEndVote(page, { title: "Sunset Claim", slug: "sunset-claim" });
+    const expectRunEndVote = voteApi && await mockRunEndVote(page, { title: "Sunset Claim", slug: "sunset-claim" });
     await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
     await page.clock.pauseAt(new Date("2026-12-14T12:00:01Z"));
     await page.goto(`${origin}sunset-claim/?seed=${seed}`);
@@ -46,7 +47,7 @@ const test = base.extend({
     };
     const tool = name => page.getByRole("group", { name: "Tools" }).getByRole("button", { name: new RegExp(`^${name}`) });
     await use({
-      canvas, point, tool, expectVote,
+      canvas, point, tool, expectRunEndVote,
       press: async tile => hasTouch ? page.touchscreen.tap(...await point(tile)) : page.mouse.click(...await point(tile)),
       pick: name => activate(tool(name)),
       /** Runs the clock through the Night the simulation plays from `night`, and returns the island it ends on. */
@@ -257,7 +258,7 @@ test("holding Enter acts once: auto-repeat does not spend a second action", asyn
   await expectStock(page, run);
 });
 
-test("a lost Run opens a result that Escape cannot put away, with its scorecard, Replay, New Seed, a Copy and WhatsApp Share Card, a Vote and a link back to the Catalog", async ({ page, island, context, origin, activate }) => {
+test("a lost Run opens a result that Escape cannot put away, with its scorecard, Replay, New Seed, a Copy and WhatsApp Share Card and a link back to the Catalog", async ({ page, island, context, origin, activate }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   const endDayButton = page.getByRole("button", { name: "End Day" });
   // Undefended, the Campfire loses 2 health on Night 1 and goes out on Night 2.
@@ -287,8 +288,6 @@ test("a lost Run opens a result that Escape cannot put away, with its scorecard,
   const whatsapp = result.getByRole("link", { name: "Share on WhatsApp" });
   await expect(whatsapp).toHaveAttribute("href", `https://wa.me/?text=${encodeURIComponent(card)}`);
   await expect(whatsapp).toHaveAttribute("target", "_blank");
-  await island.expectVote();
-  await expect(result.getByRole("group", { name: "Vote on Sunset Claim" })).toBeInViewport({ ratio: 1 });
 
   // The result holds the Run's only scorecard and Share Card. A browser lets a second Escape close a
   // dialog without asking, so the result opens again while the Run is still over.
@@ -313,6 +312,24 @@ test("a lost Run opens a result that Escape cannot put away, with its scorecard,
   await activate(page.getByRole("group", { name: "Run controls" }).getByRole("button", { name: "New Seed" }));
   const fresh = await expectFreshSeed(page, seed);
   await expectStock(page, createIsland(fresh));
+});
+
+test.describe("with the Vote API answering", () => {
+  test.use({ voteApi: true });
+
+  test("the result of a lost Run takes a Vote on Sunset Claim", async ({ page, island, activate }) => {
+    // Undefended, the Campfire goes out on Night 2.
+    let run = createIsland(seed);
+    for (const _ of [1, 2]) {
+      await activate(page.getByRole("button", { name: "End Day" }));
+      run = await island.sleep(endDay(run));
+    }
+    expect(run.phase).toBe("Defeat");
+    const result = page.getByRole("dialog");
+    await expect(result.getByRole("heading", { name: "Defeat" })).toBeVisible();
+    await island.expectRunEndVote(activate);
+    await expect(result.getByRole("group", { name: "Vote on Sunset Claim" })).toBeInViewport({ ratio: 1 });
+  });
 });
 
 test("a command sounds a cue, Mute silences it, and the Catalog link leaves the Run", async ({ page, island, origin, activate }) => {

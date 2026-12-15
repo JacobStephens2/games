@@ -544,7 +544,7 @@ test("a right-drag demolish released over the HUD opens no browser menu", async 
   expect(await page.evaluate(() => window.menusPrevented)).toEqual([true, true]);
 });
 
-test("Escape on the result screen leaves the Run summary, Share Card and Vote reachable", async ({ page, origin }) => {
+test("Escape on the result screen leaves the Run summary, Share Card and Vote reachable", async ({ page, origin, activate }) => {
   // Running out Contract 1 frame by frame takes most of the default 30 s on its own.
   test.setTimeout(90_000);
   const expectRunEndVote = await mockRunEndVote(page, { title: "Beltline", slug: "beltline" });
@@ -563,7 +563,7 @@ test("Escape on the result screen leaves the Run summary, Share Card and Vote re
   await page.clock.runFor(1_000);
   await expect(page.getByRole("dialog", { name: "Out of time" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
-  await expectRunEndVote();
+  await expectRunEndVote(activate);
   await expect(page.getByRole("group", { name: "Vote on Beltline" })).toBeInViewport({ ratio: 1 });
 });
 

@@ -20,6 +20,8 @@
 /* A Genre Slice styles its own buttons: start from nothing so those rules stay out. */
 .vote button {
   all: unset;
+  --vote-edge: color-mix(in srgb, currentColor 30%, transparent);
+  --vote-fill: color-mix(in srgb, currentColor 9%, transparent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -28,9 +30,9 @@
   min-width: 44px;
   min-height: 44px;
   padding-inline: 0.8rem;
-  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border: 1px solid var(--vote-edge);
   border-radius: 0.55rem;
-  background: color-mix(in srgb, currentColor 9%, transparent);
+  background: var(--vote-fill);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   touch-action: manipulation;
@@ -39,21 +41,31 @@
 
 /* A tapped button keeps :hover on a touch screen, which would read as a second pressed thumb. */
 @media (hover: hover) {
-  .vote button:hover { background: color-mix(in srgb, currentColor 20%, transparent); }
+  .vote button:hover { --vote-fill: color-mix(in srgb, currentColor 20%, transparent); }
+}
+/*
+ * A slice's own `button:hover` rule can outrank the reset above: Ice Cut's turned a hovered
+ * thumb's text the colour of its result. Each state restates the kit's colours, with the role
+ * in the selector to stay ahead of those rules.
+ */
+.vote[role="group"] button:is(:hover, :active, :focus) {
+  border-color: var(--vote-edge);
+  color: inherit;
+  background: var(--vote-fill);
 }
 .vote button:focus-visible { outline: 3px solid var(--vote-up); outline-offset: 1px; }
 .vote button[aria-disabled="true"] { opacity: 0.55; cursor: default; }
 
 .vote .thumb[aria-pressed="true"] {
-  border-color: var(--vote-up);
-  background: color-mix(in srgb, var(--vote-up) 24%, transparent);
+  --vote-edge: var(--vote-up);
+  --vote-fill: color-mix(in srgb, var(--vote-up) 24%, transparent);
   box-shadow: inset 0 0 0 1px var(--vote-up);
   font-weight: 800;
 }
 
 .vote .thumb[value="-1"][aria-pressed="true"] {
-  border-color: var(--vote-down);
-  background: color-mix(in srgb, var(--vote-down) 24%, transparent);
+  --vote-edge: var(--vote-down);
+  --vote-fill: color-mix(in srgb, var(--vote-down) 24%, transparent);
   box-shadow: inset 0 0 0 1px var(--vote-down);
 }
 

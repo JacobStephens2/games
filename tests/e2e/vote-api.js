@@ -43,12 +43,13 @@ export async function mockVoteApi(page, others = {}) {
 }
 
 /**
- * Mocks the Vote API before a Genre Slice loads. Call the returned check on its Run end-screen:
- * the game's own Vote tally shows there, and a thumb saves a Vote under the game's slug.
+ * Mocks the Vote API before a Genre Slice loads. Call the returned check on its Run end-screen
+ * with the `activate` fixture, which taps on a phone and clicks on a laptop: the game's own Vote
+ * tally shows there, and a thumb saves a Vote under the game's slug.
  */
 export async function mockRunEndVote(page, { title, slug }) {
   const puts = await mockVoteApi(page, { [slug]: { up: 3, down: 1 } });
-  return async function expectRunEndVote(activate = control => control.click()) {
+  return async function expectRunEndVote(activate) {
     const vote = page.getByRole("group", { name: `Vote on ${title}`, exact: true });
     const up = vote.getByRole("button", { name: /^Thumbs up/ });
     await expect(up).toHaveText("👍 3");

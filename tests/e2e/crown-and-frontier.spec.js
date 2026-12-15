@@ -143,7 +143,7 @@ test("marquee box-selection completes cleanly when dragged past the window edge"
   await expect(page.getByRole("status", { name: "Selection" })).toHaveText("4 selected");
 });
 
-test("completed Run shows scorecard with victory type, duration, AI tendency, and valid Share Card export", async ({ page, context, hasTouch, origin }) => {
+test("completed Run shows scorecard with victory type, duration, AI tendency, and valid Share Card export", async ({ page, context, hasTouch, origin, activate }) => {
   test.skip(hasTouch, "Crown & Frontier targets Laptop + Mouse desktop");
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
@@ -215,7 +215,7 @@ test("completed Run shows scorecard with victory type, duration, AI tendency, an
   await fallback.click();
   await expect(fallback).toBeFocused();
 
-  await expectRunEndVote();
+  await expectRunEndVote(activate);
   await expect(dialog.getByRole("group", { name: "Vote on Crown & Frontier" })).toBeInViewport({ ratio: 1 });
 
   // Replay restarts cleanly under the same Seed and clears the dialog.

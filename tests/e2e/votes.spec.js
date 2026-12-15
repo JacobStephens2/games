@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import sirv from "sirv";
+import { playable } from "../../src/games.ts";
 import { expect, test } from "./browser.js";
 import { mockVoteApi } from "./vote-api.js";
 
@@ -287,3 +288,44 @@ test("a Run end-screen takes a Vote and typed Feedback beside the Share Card", a
   await expect(thumbsDown(vote)).toHaveAttribute("aria-pressed", "true");
   await expect(result.getByRole("group", { name: /^Vote on / })).toHaveCount(1);
 });
+
+// Order Ledger has no Vote controls until it joins the Slice Kit. Deep Vein's result is part of its
+// pause menu, behind pointer lock, and deep-vein.spec.js Votes there.
+const dialogResults = playable.filter(game => !["order-ledger", "deep-vein"].includes(game.slug));
+
+for (const { slug, title, profile } of dialogResults) {
+  test(`${title}'s own button styles stay off its Vote controls under the pointer and after a tap`, async ({ page, origin, activate, hasTouch }) => {
+    test.skip(hasTouch && profile === "Laptop + Mouse", profile);
+    await mockVoteApi(page);
+    await page.goto(`${origin}${slug}/`);
+    await page.evaluate(() => document.querySelector(".vote").closest("dialog").showModal());
+    const vote = voteOn(page, title);
+    const up = thumbsUp(vote);
+    await expect(up).toBeVisible();
+    const look = control => control.evaluate(element => {
+      const { color, borderColor, boxShadow, backgroundColor } = getComputedStyle(element);
+      return { color, borderColor, boxShadow, backgroundColor };
+    });
+    const resting = await look(up);
+
+    // Cast, then clear. The pointer, or a phone's last tap, is still on the thumb.
+    await activate(up);
+    await expect(vote.getByRole("status")).toHaveText("Vote saved.");
+    await activate(up);
+    await expect(vote.getByRole("status")).toHaveText("Vote cleared.");
+    await expect(up).toHaveAttribute("aria-pressed", "false");
+    const cleared = await look(up);
+    if (hasTouch) {
+      // A tapped button keeps :hover, so a cleared thumb must look like one never pressed.
+      expect(cleared).toEqual(resting);
+      return;
+    }
+    // Under a mouse only the fill deepens: the count keeps its colour, so it stays readable.
+    expect({ ...cleared, backgroundColor: resting.backgroundColor }).toEqual(resting);
+    expect(cleared.backgroundColor).not.toBe(resting.backgroundColor);
+    const note = vote.getByRole("button", { name: "Feedback", exact: true });
+    const restingNote = await look(note);
+    await note.hover();
+    expect(await look(note)).toEqual({ ...restingNote, backgroundColor: cleared.backgroundColor });
+  });
+}
