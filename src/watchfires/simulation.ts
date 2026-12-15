@@ -21,7 +21,7 @@ export function createNight(seed: string, picks?: [number, number]): Night {
   }
   const clock = (): Clock => ({ readyAt: 0, tell: null });
   const player = (camp: number): Player => ({
-    camp, fuel: 10, income: 2, feats: 0, guard: null, controlled: 0, milestones: [],
+    camp, fuel: 10, fuelTwelfthsPerSecond: 2, feats: 0, guard: null, controlled: 0, milestones: [],
     clocks: { Hearth: clock(), Torch: clock(), Forge: clock() },
   });
   const night: Night = {
@@ -60,7 +60,7 @@ export function preview(night: Night, side: Side, action: Action) {
     if (enemy.feats < 2 && site.neighbors.includes(enemy.camp)) return null;
     if (site.fire) {
       if (site.fire.kind !== "Watchfire" || site.fire.side === side) return null;
-    } else if (!site.linked || site.owner === side) return null;
+    } else if (site.craft || !site.linked || site.owner === side) return null;
     const border = site.push[side] > 0 || site.neighbors.some(id => night.hexes[id].owner === side);
     const [cost, seconds] = site.owner === side ? [2, 3] : border ? [3, 5] : [4, 8];
     return { avenue: "Torch", cost, windup: seconds * second, cooldown: 12 * second } as const;
@@ -81,7 +81,8 @@ export function preview(night: Night, side: Side, action: Action) {
   if (site.craft || site.fire?.kind === "Camp") return null;
   const built = night.hexes.filter(hex => hex.craft?.kind === action.kind);
   if (built.some(hex => hex.craft?.side === side)) return null;
-  return { avenue: "Forge", cost: built.length ? 6 : 10, windup: 20 * second, cooldown: 24 * second } as const;
+  const first = built.length === 0;
+  return { avenue: "Forge", first, cost: first ? 10 : 6, windup: 20 * second, cooldown: 24 * second } as const;
 }
 
 export function order(night: Night, side: Side, action: Action) {
@@ -127,6 +128,10 @@ function resolve(night: Night) {
   // with the Seed so command submission order never buys the premium.
   const priority = createRandom(`${night.seed}:forge:${night.tick}`).shuffle(sides);
   for (const avenue of avenues) {
+    // An upstream Douse completing now can deny a Craft on this very tick.
+    if (avenue === "Forge" && night.sides.some(player => player.clocks.Forge.tell?.end === night.tick)) {
+      supply(night);
+    }
     for (const side of avenue === "Forge" ? priority : sides) {
       const clock = night.sides[side].clocks[avenue];
       const tell = clock.tell;
@@ -158,7 +163,7 @@ function resolve(night: Night) {
       } else {
         site.craft = { kind: tell.kind, side, dark: false };
         night.sides[side].fuel += tell.cost - terms.cost;
-        if (terms.cost === 10) night.sides[side].feats++;
+        if (terms.avenue === "Forge" && terms.first) night.sides[side].feats++;
       }
     }
   }
@@ -183,7 +188,7 @@ export function step(night: Night) {
   if (night.result) return;
   night.tick++;
   for (const player of night.sides) {
-    player.fuel = (Math.round(player.fuel * 12 * second) + player.income) / (12 * second);
+    player.fuel = (Math.round(player.fuel * 12 * second) + player.fuelTwelfthsPerSecond) / (12 * second);
   }
   if (night.tick === night.nextChange) resolve(night);
   if (night.tick % watchTicks === 0) {

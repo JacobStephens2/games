@@ -367,3 +367,66 @@ test.each([
   step(night);
   expect(night.result).toEqual({ reason: "Dawn", winner });
 });
+
+test("a Watchfire reconnected during supply resolution resumes producing", () => {
+  const night = createNight("watchfires-61");
+  for (const [west, east] of [[7, 29], [12, 23], [18, 16], [11, 10]]) {
+    expect(order(night, 0, { kind: "light", target: west })).toBe(true);
+    expect(order(night, 1, { kind: "light", target: east })).toBe(true);
+    ticks(night, 14 * 60);
+  }
+  expect(order(night, 0, { kind: "stoke", target: 12 })).toBe(true);
+  expect(order(night, 1, { kind: "stoke", target: 10 })).toBe(true);
+  ticks(night, 14 * 60);
+  expect(order(night, 0, { kind: "stoke", target: 18 })).toBe(true);
+  ticks(night, 14 * 60);
+  expect(order(night, 0, { kind: "douse", target: 16 })).toBe(true);
+  ticks(night, 8 * 60);
+  expect(night.hexes[11]).toMatchObject({
+    owner: 0, linked: true, fire: { kind: "Watchfire", darkSince: null },
+  });
+});
+
+test("Forge checks the Link after a simultaneous upstream Douse", () => {
+  const night = createNight("gold");
+  for (const target of [5, 11]) {
+    expect(order(night, 0, { kind: "light", target })).toBe(true);
+    ticks(night, 12 * 60);
+  }
+  expect(order(night, 0, { kind: "Bellows", target: 18 })).toBe(true);
+  ticks(night, 12 * 60);
+  expect(order(night, 1, { kind: "douse", target: 11 })).toBe(true);
+  ticks(night, 8 * 60);
+  expect(night.hexes[18].linked).toBe(false);
+  expect(night.hexes[18].craft).toBeNull();
+  expect(night.sides[0].feats).toBe(0);
+});
+
+test("a Craft without a Watchfire occupies its Link hex", () => {
+  const night = createNight("gold");
+  expect(order(night, 0, { kind: "light", target: 5 })).toBe(true);
+  ticks(night, 24 * 60);
+  expect(order(night, 0, { kind: "Bellows", target: 11 })).toBe(true);
+  ticks(night, 20 * 60);
+  expect(night.hexes[11]).toMatchObject({
+    fire: null, linked: true, craft: { kind: "Bellows", dark: false },
+  });
+  expect(preview(night, 1, { kind: "douse", target: 11 })).toBeNull();
+});
+
+test("simultaneous Forge completions award a single premium independent of order submission", () => {
+  function race(sides: Side[]) {
+    const night = createNight("gold");
+    for (const side of sides) {
+      expect(order(night, side, { kind: "Pitch", target: side === 0 ? 5 : 31 })).toBe(true);
+    }
+    ticks(night, 1200);
+    return night.sides;
+  }
+  const players = race([0, 1]);
+  expect(race([1, 0])).toEqual(players);
+  expect(players.map(player => player.feats).sort()).toEqual([0, 1]);
+  const first = players.find(player => player.feats === 1)!;
+  const second = players.find(player => player.feats === 0)!;
+  expect(second.fuel - first.fuel).toBeCloseTo(4);
+});

@@ -54,7 +54,8 @@ export function supply(night: Night) {
       const { side } = site.fire!;
       if (lit.has(site)) {
         if (site.linked && site.owner === side) continue;
-        // Simultaneous cuts stand for this resolution, avoiding a feedback loop.
+        // Don't let two fires keep cutting and restarting one another
+        // on the strength of a neighboring hex alone.
         severed.add(site);
         lit.delete(site);
       } else {
@@ -68,14 +69,27 @@ export function supply(night: Night) {
       }
       changed = true;
     }
+    if (!changed) {
+      // An opposing source may itself have gone Dark in a later wave.
+      // Reconnect only on a proven Link to the site itself, one at a time
+      // so each new source's effects are visible to the next.
+      const restored = fires.find(site =>
+        severed.has(site) && site.linked && site.owner === site.fire!.side,
+      );
+      if (restored) {
+        severed.delete(restored);
+        lit.add(restored);
+        changed = true;
+      }
+    }
   } while (changed);
 
-  for (const player of night.sides) player.income = 2;
+  for (const player of night.sides) player.fuelTwelfthsPerSecond = 2;
   for (const site of night.hexes) {
     const craft = site.craft;
     if (!craft) continue;
     craft.dark = !site.linked || site.owner !== craft.side;
-    if (craft.kind === "Bellows" && !craft.dark) night.sides[craft.side].income++;
+    if (craft.kind === "Bellows" && !craft.dark) night.sides[craft.side].fuelTwelfthsPerSecond++;
   }
   for (const site of fires) {
     const fire = site.fire!;
@@ -84,6 +98,6 @@ export function supply(night: Night) {
       continue;
     }
     fire.darkSince = null;
-    if (fire.kind !== "Camp") night.sides[fire.side].income += fire.kind === "Bonfire" ? 3 : 1;
+    if (fire.kind !== "Camp") night.sides[fire.side].fuelTwelfthsPerSecond += fire.kind === "Bonfire" ? 3 : 1;
   }
 }

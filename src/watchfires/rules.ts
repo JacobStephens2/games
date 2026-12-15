@@ -32,7 +32,7 @@ export interface Site extends Hex {
 export interface Player {
   camp: number;
   fuel: number;
-  income: number;
+  fuelTwelfthsPerSecond: number;
   feats: number;
   controlled: number;
   milestones: string[];
