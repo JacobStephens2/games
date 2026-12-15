@@ -13,7 +13,7 @@ The phase in which the player acts: 6 actions a day, each one Explore, a harvest
 _Avoid_: Day phase, turn, build phase, action points
 
 **Nightfall**:
-The phase in which tonight's **Raids** resolve without the player, one Night tick at a time: every **Raid** lands or marches, every **Watchtower** volleys, then the raiders standing on the **Campfire** damage it. Surviving the fifth Nightfall wins the **Run**.
+The phase in which tonight's **Raids** resolve without the player, one Night tick at a time: every **Raid** lands or marches, every **Watchtower** volleys, then the raiders standing on the **Campfire** damage it. The simulation keeps the beat: it counts fixed `1/60` steps and resolves a Night tick on every 37th. Surviving the fifth Nightfall wins the **Run**.
 _Avoid_: Night phase, combat, wave, siege
 
 **Fog**:

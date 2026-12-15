@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
+import { createStepper } from "../kit/timestep";
 import {
-  act, campfireTile, createIsland, endDay, isLit, tickNight, tileAction, type Island, type Raid, type Tile,
+  act, campfireTile, createIsland, endDay, isLit, step, tickNight, tileAction, type Island, type Raid, type Tile,
 } from "./island";
 
 const revealedTiles = (island: Island) =>
@@ -265,6 +266,79 @@ test("raiders break any structure in their way, and a broken Brazier lights noth
   expect(struck.tiles[30].structure).toBeNull();
   expect(isLit(struck, 31)).toBe(false);
   expect(struck.tiles[37].revealed).toBe(true);
+});
+
+function steps(island: Island, count: number) {
+  for (let taken = 0; taken < count; taken++) island = step(island);
+  return island;
+}
+
+test("Nightfall keeps its own beat: fixed steps alone resolve a Night tick on every 37th step, not before", () => {
+  const night = nightfall({}, { kind: "Skirmisher", path: zigzag, count: 2 }, { kind: "Ram", path: south, count: 1 });
+  // 36 steps in, the raids still wait offshore and Nightfall is still the latest news.
+  const waiting = steps(night, 36);
+  expect(standing(waiting)).toEqual([[null, 2], [null, 1]]);
+  expect(waiting.events).toEqual([{ type: "nightfall" }]);
+  // The 37th step lands them.
+  expect(standing(steps(night, 37))).toEqual([[44, 2], [45, 1]]);
+  // The beat starts over: the second tick comes on step 74 and the third, the breach, on step 111.
+  expect(standing(steps(night, 73))).toEqual([[44, 2], [45, 1]]);
+  expect(standing(steps(night, 74))).toEqual([[30, 2], [38, 1]]);
+  expect(steps(night, 110).campfire).toBe(3);
+  const breached = steps(night, 111);
+  expect(breached.campfire).toBe(1);
+  expect(breached.events).toEqual([{ type: "breach", raid: 0, damage: 2 }]);
+});
+
+test("the same Seed and Daylight commands give the same Night, step for step, at any frame rate", () => {
+  const day = () => endDay(act(gather(ember(), 31, 23), 23, "Watchtower"));
+  // Night 1 is over on its fourth tick, step 148. Every step along the way matches a second playthrough.
+  let first = day();
+  let second = day();
+  for (let taken = 1; taken <= 148; taken++) {
+    first = step(first);
+    second = step(second);
+    expect(second).toEqual(first);
+    expect(first.phase).toBe(taken < 148 ? "Nightfall" : "Daylight");
+  }
+  expect(first).toMatchObject({ night: 2, campfire: 2, nightsSurvived: 1, events: [{ type: "dawn" }] });
+  // The fixed steps play the Night the ticks play.
+  expect(first).toEqual(ticks(day(), 4));
+
+  // 2 seconds of frames are 120 fixed steps whatever the display's refresh rate.
+  const [at60, at120, at144] = [60, 120, 144].map(hertz => {
+    let night = day();
+    const advance = createStepper(() => {
+      night = step(night);
+    });
+    for (let frame = 0; frame < 2 * hertz; frame++) advance(1 / hertz);
+    return night;
+  });
+  expect(at60).toEqual(steps(day(), 120));
+  expect(at120).toEqual(at60);
+  expect(at144).toEqual(at60);
+});
+
+test("fixed steps move nothing in Daylight or after the Run, and a tick resolved by hand restarts the beat", () => {
+  const island = ember();
+  expect(step(island)).toBe(island);
+
+  // Ticked by hand 20 steps into the beat, the next tick is a full 37 steps away.
+  const night = nightfall({}, { kind: "Ram", path: south, count: 1 });
+  const landed = tickNight(steps(night, 20));
+  expect(standing(landed)).toEqual([[45, 1]]);
+  expect(standing(steps(landed, 36))).toEqual([[45, 1]]);
+  expect(standing(steps(landed, 37))).toEqual([[38, 1]]);
+
+  const over = { ...island, phase: "Defeat" as const };
+  expect(step(over)).toBe(over);
+});
+
+test("the step that ends the Run leaves the beat at 0, like every step that resolves a Night tick", () => {
+  // A Campfire already out: the first Night tick, on the 37th fixed step, closes the Night in Defeat.
+  const doomed = endDay({ ...ember(), campfire: 0 });
+  expect(steps(doomed, 36)).toMatchObject({ phase: "Nightfall", beat: 36 });
+  expect(steps(doomed, 37)).toMatchObject({ phase: "Defeat", beat: 0 });
 });
 
 /** Ends the day at once and plays the Night out to the next Daylight or the end of the Run. */

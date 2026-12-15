@@ -1,8 +1,8 @@
 import { createRandom } from "../kit/seed";
 import {
-  boardSize, campfireTile, columnOf, fullCampfire, fullDaylight, harvests, middle, nightCount, nights, raiderKinds,
-  raiders, rowOf, scoring, structures, terrainDeck, tileAt, type RaiderKind, type Resource, type StructureKind,
-  type Terrain,
+  beatSteps, boardSize, campfireTile, columnOf, fullCampfire, fullDaylight, harvests, middle, nightCount, nights,
+  raiderKinds, raiders, rowOf, scoring, structures, terrainDeck, tileAt, type RaiderKind, type Resource,
+  type StructureKind, type Terrain,
 } from "./rules";
 
 export { campfireTile };
@@ -75,6 +75,8 @@ export interface Island {
   vectors: Record<RaiderKind, number[][]>;
   /** Tonight's raids. They wait offshore through Daylight, which is what the board telegraphs. */
   raids: Raid[];
+  /** Nightfall's beat: the fixed steps counted since it began or since its latest Night tick. */
+  beat: number;
   nightsSurvived: number;
   /** What the latest command or Night tick did. */
   events: IslandEvent[];
@@ -162,6 +164,7 @@ export function createIsland(seed: string): Island {
     tiles,
     vectors,
     raids: planRaids(vectors, 1),
+    beat: 0,
     nightsSurvived: 0,
     events: [],
     result: null,
@@ -302,11 +305,26 @@ function volley(raids: Raid[], tiles: Tile[], events: IslandEvent[]) {
 }
 
 /**
- * One beat of Nightfall: every raid lands or marches, every Watchtower volleys, then the survivors
- * standing on the Campfire burn it down by 1 each.
+ * One fixed `1/60` step of the Run. Daylight waits on the player, so only Nightfall moves: it counts its
+ * beat and resolves a Night tick on every `beatSteps`th step. A step that resolves one leaves `beat` at 0.
+ */
+export function step(island: Island): Island {
+  if (island.phase !== "Nightfall") return island;
+  const beat = island.beat + 1;
+  return beat < beatSteps ? { ...island, beat } : tickNight(island);
+}
+
+/**
+ * One Night tick: every raid lands or marches, every Watchtower volleys, then the survivors standing on
+ * the Campfire burn it down by 1 each. The beat starts over.
  */
 export function tickNight(island: Island): Island {
   if (island.phase !== "Nightfall") return island;
+  return { ...resolveTick(island), beat: 0 };
+}
+
+/** The tick itself, or the close of a Night with nothing left to resolve. */
+function resolveTick(island: Island): Island {
   if (!island.campfire || !island.raids.some(raid => raid.count)) return endNight(island);
   const tiles = [...island.tiles];
   const events: IslandEvent[] = [];

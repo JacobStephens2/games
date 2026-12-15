@@ -1,4 +1,5 @@
 // Sunset Claim's content tables. A new structure, raider archetype or Night is a row here.
+import { stepsPerSecond } from "../kit/timestep";
 
 export const boardSize = 7;
 export const middle = Math.floor(boardSize / 2);
@@ -9,6 +10,8 @@ export const campfireTile = tileAt(middle, middle);
 /** Daylight actions in one day. */
 export const fullDaylight = 6;
 export const fullCampfire = 3;
+/** Fixed steps between Night ticks: long enough to read a volley, short enough to keep the raid tense. */
+export const beatSteps = Math.round(0.62 * stepsPerSecond);
 
 export type Resource = "Wood" | "Stone" | "Relics";
 export type Terrain = "Campfire" | "Meadow" | "Forest" | "Quarry" | "Relic Shrine";
