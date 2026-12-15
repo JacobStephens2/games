@@ -1,5 +1,6 @@
 import { expect, expectFreshSeed, test } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
+import { beltTileCenter as center } from "../../scripts/playwright-game-input.js";
 
 test.beforeEach(async ({ page, origin }) => {
   // Every synth cue starts one oscillator, so the frequencies started are the cues heard.
@@ -15,10 +16,8 @@ test.beforeEach(async ({ page, origin }) => {
   await expect(page.getByRole("heading", { name: "Beltline" })).toBeVisible();
 });
 
-// At 1280×800 the 24×16 grid boots centred at 40 px a tile, which puts tile (0, 0) at (160, 80).
 // The Hub covers tiles (11, 7) to (12, 8). On the Seed "first snow", (14, 5) is an Iron Ore Vein
 // and (7, 7) is an Obstacle.
-const center = (x, y) => [160 + x * 40 + 20, 80 + y * 40 + 20];
 const ironVein = [14, 5];
 const tones = page => page.evaluate(() => window.tones);
 

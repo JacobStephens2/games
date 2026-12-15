@@ -34,6 +34,11 @@ export interface ExternalGame extends CatalogEntry {
   genre: string;
 }
 
+export function previewPath(game: CatalogEntry | ExternalGame) {
+  const directory = "url" in game ? "external" : "slices";
+  return `/previews/${directory}/${game.slug}.webp`;
+}
+
 export const externalGames: ExternalGame[] = [
   {
     slug: "wire-report", title: "Wire Report", url: "https://wire.stephens.page",

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { externalGames, newReleases, playable, upcoming } from "./games";
+import { externalGames, newReleases, playable, previewPath, upcoming } from "./games";
 
 test("New highlights releases from the full Catalog exactly once", () => {
   const slugs = playable.map(game => game.slug);
@@ -35,6 +35,14 @@ test("every Catalog entry, local or External, has its own cover in art.svg", () 
   const art = readFileSync(new URL("./art.svg", import.meta.url), "utf8");
   const covers = new Set([...art.matchAll(/<g id="([^"]+)">/g)].map(match => match[1]));
   for (const { slug } of [...playable, ...upcoming, ...externalGames]) expect(covers, slug).toContain(slug);
+});
+
+test("each playable Genre Slice and External Game has a WebP Preview", () => {
+  for (const game of [...playable, ...externalGames]) {
+    const file = new URL(`../public${previewPath(game)}`, import.meta.url);
+    const header = readFileSync(file).toString("ascii", 0, 12);
+    expect(header, game.slug).toMatch(/^RIFF.{4}WEBP/s);
+  }
 });
 
 test("Watchfires is a playable Either Genre Slice", () => {

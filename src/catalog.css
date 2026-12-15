@@ -143,6 +143,86 @@ li .vote {
   shape-rendering: crispEdges;
 }
 
+#playable li, .card-cover { position: relative; }
+
+.card-preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #10101b;
+  visibility: hidden;
+}
+
+.is-preview-hovered .card-preview.is-loaded,
+a:focus-visible .card-preview.is-loaded { visibility: visible; }
+
+.preview-button, .preview-actions :is(a, button) {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--violet);
+  border-radius: 0.5rem;
+  background: #252438;
+  color: inherit;
+  font: 700 0.875rem/1.2 "Space Grotesk Variable", system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.preview-button {
+  display: none;
+  position: absolute;
+  inset: 0.3rem auto auto 0.3rem;
+  font-size: 0.75rem;
+}
+
+.preview-button:focus-visible, .preview-actions button:focus-visible {
+  outline: 3px solid var(--lime);
+  outline-offset: 2px;
+}
+
+@media (any-pointer: coarse), (hover: none) {
+  .preview-button { display: inline-grid; }
+}
+
+#preview-sheet {
+  width: min(40rem, 100%);
+  max-height: 100dvh;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: #1d1d2e;
+  color: inherit;
+}
+
+#preview-sheet::backdrop { background: rgb(10 10 18 / 75%); }
+#preview-title { margin-bottom: 0.75rem; }
+
+#preview-sheet img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: max(8rem, calc(100dvh - 9rem));
+  object-fit: contain;
+  background: #10101b;
+}
+
+.preview-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: end;
+  margin-top: 0.75rem;
+}
+
+.preview-actions a {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: #10101b;
+}
+
 .info {
   display: flex;
   flex-direction: column;
@@ -265,6 +345,13 @@ li .vote {
   ul, #playable, #upcoming { grid-template-columns: 1fr; }
   li a { flex-direction: row; }
   li .art { width: min(28vw, 9rem); aspect-ratio: auto; }
+  .card-cover { display: flex; }
+  #preview-sheet {
+    max-width: 100%;
+    margin: auto auto 0;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    border-radius: 0.9rem 0.9rem 0 0;
+  }
   .hook, #playable .hook { margin: 0.2rem 0 0.6rem; font-size: 0.82rem; }
   .profile { font-size: 0.72rem; padding: 0.2rem 0.45rem; }
   #playable .title { font-size: 1.2rem; }

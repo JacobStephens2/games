@@ -17,5 +17,5 @@
 ## Relationships
 
 - **Portfolio → Genre Slices**: Every **Genre Slice** inherits **Seed**, **Run**, **Input Profile**, **Share Card**, **Vote**, **Feedback**, and **Adaptive Stem** semantics while owning its own in-game domain language.
-- **Catalog → Genre Slices & External Games**: The unified **Catalog** surfaces both local **Genre Slices** (including graduating Round 1 games) and **External Games** with **Votes** and **Feedback** without coupling their internals.
-- **Shared Prototype Harness → Legacy Round 1 Prototypes**: Legacy static files under `prototypes/` remain untouched only until each of the four Round 1 games completes graduation onto the shared Slice Kit and `prototypes/` is retired.
+- **Catalog → Genre Slices & External Games**: The **Catalog** links to local **Genre Slices** and **External Games**, with shared **Votes** and **Feedback**.
+- **Round 1 → Slice Kit**: Sunset Claim, Ice Cut, Supply Line, and Order Ledger each use the Slice Kit implementation under `src/` and have the `Either` **Input Profile**.
