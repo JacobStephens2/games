@@ -200,10 +200,10 @@ function resolve(night: Night) {
     if (fire?.kind === "Bonfire" && fire.darkSince !== null) {
       const collapse = fire.darkSince + graceSeconds * second;
       if (night.tick >= collapse) {
-        const rival = fire.side === 0 ? 1 : 0;
-        night.sides[rival].feats++;
+        const opponent = fire.side === 0 ? 1 : 0;
+        night.sides[opponent].feats++;
         site.fire = null;
-        night.events.push({ type: "collapsed", side: fire.side, target: site.id }, { type: "feat", side: rival, by: "collapse" });
+        night.events.push({ type: "collapsed", side: fire.side, target: site.id }, { type: "feat", side: opponent, by: "collapse" });
       } else night.nextChange = Math.min(night.nextChange, collapse);
     }
     if (site.charredUntil > night.tick) night.nextChange = Math.min(night.nextChange, site.charredUntil);
