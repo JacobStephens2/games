@@ -2,36 +2,44 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { externalGames, playable } from "../src/games.ts";
+import { externalGames, playable, previewPath } from "../src/games.ts";
 
-const roundOne = ["sunset-claim", "supply-line", "ice-cut", "order-ledger", "shared"];
+const pages = ["index.html", ...playable.map(({ slug }) => `${slug}/index.html`)];
+const assets = ["api/votes", "audio/sunset-claim/day-calm.mp3", "audio/sunset-claim/night-raid.mp3"];
 
-// A throwaway repo holding the deploy scripts, a dist/ with the given directories, and an
+// A throwaway repo holding the deploy scripts, a dist/ with the given files, and an
 // rsync stub that prints its arguments, so no test touches the real bundle or the network.
-function fakeRepo(t, distDirs) {
-  const root = mkdtempSync(join(tmpdir(), "prototype-deploy-"));
+function fakeRepo(t, missing) {
+  const root = mkdtempSync(join(tmpdir(), "slice-deploy-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, "scripts"));
   mkdirSync(join(root, "bin"));
   const script = join(root, "scripts", "deploy.sh");
-  for (const name of ["deploy.sh", "check-round-one.sh", "check-previews.js"]) {
+  for (const name of ["deploy.sh", "check-bundle.js"]) {
     copyFileSync(fileURLToPath(new URL(`../scripts/${name}`, import.meta.url)), join(root, "scripts", name));
   }
   mkdirSync(join(root, "src"));
   copyFileSync(fileURLToPath(new URL("../src/games.ts", import.meta.url)), join(root, "src", "games.ts"));
   writeFileSync(join(root, "package.json"), '{"type":"module"}');
-  for (const [directory, games] of [["slices", playable], ["external", externalGames]]) {
-    const previews = join(root, "dist", "previews", directory);
-    mkdirSync(previews, { recursive: true });
-    for (const { slug } of games) writeFileSync(join(previews, `${slug}.webp`), "Preview");
+  function writeBundleFile(path, content) {
+    const file = join(root, "dist", path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, content);
   }
-  for (const dir of distDirs) {
-    mkdirSync(join(root, "dist", dir), { recursive: true });
-    if (dir !== "shared") writeFileSync(join(root, "dist", dir, "index.html"), dir);
+  for (const game of [...playable, ...externalGames]) writeBundleFile(previewPath(game).slice(1), "Preview");
+  for (const path of pages) {
+    if (path !== missing) writeBundleFile(path, '<script type="module" src="/assets/entry.js"></script><a href="/">Catalog</a>');
   }
+  for (const path of [...assets, "assets/entry.js", "assets/game.css", "assets/font.woff2"]) {
+    if (path !== missing) writeBundleFile(path, path);
+  }
+  const manifest = Object.fromEntries(pages.map(path => [path, { file: "assets/entry.js", isEntry: true }]));
+  manifest["index.html"].css = ["assets/game.css"];
+  manifest["index.html"].assets = ["assets/font.woff2"];
+  writeBundleFile(".vite/manifest.json", JSON.stringify(manifest));
   writeFileSync(join(root, "bin", "rsync"), '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o700 });
   // An empty DEPLOY_TARGET falls back to the SSH default, like an unset one.
   const run = (env = {}) => spawnSync("sh", [script], {
@@ -43,7 +51,7 @@ function fakeRepo(t, distDirs) {
 }
 
 test("deploy mirrors the production bundle and removes stale files on the destination", (t) => {
-  const { root, run } = fakeRepo(t, roundOne);
+  const { root, run } = fakeRepo(t);
   const result = run();
   assert.equal(result.status, 0, result.stderr);
   const args = result.stdout.trimEnd().split("\n");
@@ -52,14 +60,14 @@ test("deploy mirrors the production bundle and removes stale files on the destin
 });
 
 test("DEPLOY_TARGET syncs to a local web root on the host itself", (t) => {
-  const { root, run } = fakeRepo(t, roundOne);
+  const { root, run } = fakeRepo(t);
   const result = run({ DEPLOY_TARGET: "/var/www/fun.stephens.page/" });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.stdout.trimEnd().split("\n").slice(-2), [`${join(root, "dist")}/`, "/var/www/fun.stephens.page/"]);
 });
 
 test("deploy refuses to sync if a local or External Game Preview is missing", t => {
-  const { root, run } = fakeRepo(t, roundOne);
+  const { root, run } = fakeRepo(t);
   for (const path of ["previews/slices/sunset-claim.webp", "previews/external/thereish.webp"]) {
     const screenshot = join(root, "dist", path);
     rmSync(screenshot);
@@ -71,23 +79,34 @@ test("deploy refuses to sync if a local or External Game Preview is missing", t 
   }
 });
 
-test("deploy requires shared until the last Round 1 game graduates", t => {
-  const games = roundOne.filter(dir => dir !== "shared");
-  const { root, run } = fakeRepo(t, games);
-  for (const game of games) {
-    assert.match(run().stderr, /dist\/shared is missing/);
-    mkdirSync(join(root, "src", game), { recursive: true });
-    writeFileSync(join(root, "src", game, "index.html"), game);
-  }
-  assert.equal(run().status, 0);
+test("deploy refuses to sync a bundle missing Beltline", t => {
+  const { run } = fakeRepo(t, "beltline/index.html");
+  const result = run();
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /dist\/beltline\/index\.html is missing/);
+  assert.equal(result.stdout, "", "rsync must not run");
 });
 
-for (const missing of roundOne) {
-  test(`deploy refuses to delete the live ${missing} when dist/ lacks it`, (t) => {
-    const { run } = fakeRepo(t, roundOne.filter(dir => dir !== missing));
+for (const [markup, missing] of [
+  ['<script type="module" src="/shared/seed-controls.js"></script>', "shared/seed-controls.js"],
+  ["<a href='../prototypes/?seed=snow'>All prototypes</a>", "prototypes/index.html"],
+]) {
+  test(`deploy refuses to sync a page that links to missing ${missing}`, t => {
+    const { root, run } = fakeRepo(t);
+    writeFileSync(join(root, "dist", "sunset-claim", "index.html"), markup);
+    const result = run();
+    assert.equal(result.status, 1, result.stdout);
+    assert.ok(result.stderr.includes(`dist/${missing} is missing`), result.stderr);
+    assert.equal(result.stdout, "", "rsync must not run");
+  });
+}
+
+for (const missing of ["index.html", "sunset-claim/index.html", ...assets, "assets/entry.js", "assets/game.css", "assets/font.woff2"]) {
+  test(`deploy refuses to sync a bundle missing ${missing}`, (t) => {
+    const { run } = fakeRepo(t, missing);
     const result = run({ DEPLOY_TARGET: "/var/www/fun.stephens.page/" });
     assert.equal(result.status, 1);
-    assert.match(result.stderr, new RegExp(`dist/${missing} is missing`));
+    assert.ok(result.stderr.includes(`dist/${missing} is missing`), result.stderr);
     assert.equal(result.stdout, "", "rsync must not run");
   });
 }
