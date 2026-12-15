@@ -3,8 +3,8 @@ set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 # The rsync destination. Override it on the web host itself, which has no SSH key for its own login:
-# DEPLOY_TARGET=/var/www/fun.stephens.page/ npm run deploy
-target=${DEPLOY_TARGET:-jacob@stephens.page:/var/www/fun.stephens.page/}
+# DEPLOY_TARGET=/var/www/games.stephens.page/ npm run deploy
+target=${DEPLOY_TARGET:-jacob@stephens.page:/var/www/games.stephens.page/}
 
 # --delete must keep the Catalog, every Genre Slice and their assets.
 if ! node --experimental-strip-types "$repo_root/scripts/check-bundle.js"; then

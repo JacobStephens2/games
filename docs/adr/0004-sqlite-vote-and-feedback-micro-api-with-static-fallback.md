@@ -1,6 +1,6 @@
 # SQLite Vote and Private Feedback Micro-API with Static Fallback
 
-We are adding a zero-dependency Node 22 + TypeScript + `node:sqlite` micro-service proxied at `/api/*` on `fun.stephens.page` (backed by a `systemd` unit and Apache `ProxyPass`) to support zero-login per-browser `voter_id` up/down **Votes** (ranking the **Catalog** beneath a one-row **New** highlight band) and owner-only private **Feedback** notes, while requiring every frontend page to degrade cleanly when `/api/*` is absent in static previews or offline runs.
+We are adding a zero-dependency Node 22 + TypeScript + `node:sqlite` micro-service proxied at `/api/*` on `games.stephens.page` (backed by a `systemd` unit and Apache `ProxyPass`) to support zero-login per-browser `voter_id` up/down **Votes** (ranking the **Catalog** beneath a one-row **New** highlight band) and owner-only private **Feedback** notes, while requiring every frontend page to degrade cleanly when `/api/*` is absent in static previews or offline runs.
 
 ## Considered Options
 
