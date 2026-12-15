@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { externalGames, newReleases, playable, upcoming } from "./games";
+import { externalGames, newReleases, playable, previewPath, upcoming } from "./games";
 
 test("New highlights releases from the full Catalog exactly once", () => {
   const slugs = playable.map(game => game.slug);
@@ -50,6 +50,14 @@ test("every Catalog entry has a Genre and 1 to 3 distinct Tech Stack tags", () =
     genre: "Real-Time Strategy",
     techStack: ["Three.js", "WebSockets"],
   });
+});
+
+test("each playable Genre Slice and External Game has a WebP Preview", () => {
+  for (const game of [...playable, ...externalGames]) {
+    const file = new URL(`../public${previewPath(game)}`, import.meta.url);
+    const header = readFileSync(file).toString("ascii", 0, 12);
+    expect(header, game.slug).toMatch(/^RIFF.{4}WEBP/s);
+  }
 });
 
 test("Watchfires is a playable Either Genre Slice", () => {

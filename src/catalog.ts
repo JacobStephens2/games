@@ -1,6 +1,7 @@
 import art from "./art.svg";
 import "./catalog.css";
 import { type CatalogEntry, type ExternalGame, externalGames, newReleases, playable, upcoming } from "./games";
+import { mountCatalogPreviews } from "./catalog-previews";
 import { mountVote } from "./kit/vote-controls";
 import { connectVotes, rankByVotes } from "./kit/votes";
 
@@ -34,21 +35,23 @@ function gameInfo({ slug, title, hook, techStack, profile }: CatalogEntry, host?
     </div>`;
 }
 
-function gameCard(game: CatalogEntry | ExternalGame) {
+function gameCard(game: CatalogEntry | ExternalGame, hasPreview: boolean) {
   const { slug, genre } = game;
   const { link, note, host } = "url" in game
     ? { link: `href="${game.url}" target="_blank" rel="noopener"`, note: " external-note", host: new URL(game.url).host }
     : { link: `href="/${slug}/"`, note: "", host: undefined };
   const described = `${slug}-genre ${slug}-hook ${slug}-tech ${slug}-profile${note}`;
+  const cover = coverArt(slug);
   return `
     <li>
       <a ${link} aria-labelledby="${slug}" aria-describedby="${described}">
-        ${coverArt(slug)}
+        ${hasPreview ? `<div class="card-cover">${cover}<img class="card-preview" alt="" decoding="async"></div>` : cover}
         <div class="info">
           <span class="genre" id="${slug}-genre">${genre}</span>
           ${gameInfo(game, host)}
         </div>
       </a>
+      ${hasPreview ? `<button class="preview-button" type="button" aria-label="Preview ${game.title}" aria-haspopup="dialog">Preview</button>` : ""}
     </li>`;
 }
 
@@ -71,8 +74,9 @@ releases.addEventListener("focusin", ({ target }) => {
 // External Games follow the Genre Slices in the one Play now grid and open in a new tab.
 const games = [...playable, ...externalGames];
 const grid = document.getElementById("playable")!;
-grid.innerHTML = games.map(gameCard).join("");
+grid.innerHTML = games.map(game => gameCard(game, true)).join("");
 const cards = new Map(games.map((game, index) => [game, grid.children[index] as HTMLElement]));
+mountCatalogPreviews(cards);
 const votes = connectVotes();
 for (const [game, card] of cards) mountVote(card, game, votes);
 // Rank once, as the Vote tallies arrive. A Vote cast afterwards changes its counts in place and
@@ -86,6 +90,6 @@ votes.ready.then(ready => {
   grid.append(...ranked);
   if (focused instanceof HTMLElement && grid.contains(focused)) focused.focus();
 });
-document.getElementById("upcoming")!.innerHTML = upcoming.map(gameCard).join("");
+document.getElementById("upcoming")!.innerHTML = upcoming.map(game => gameCard(game, false)).join("");
 // Once every Genre Slice is live there is nothing left to tease.
 document.getElementById("upcoming")!.closest("section")!.hidden = upcoming.length === 0;

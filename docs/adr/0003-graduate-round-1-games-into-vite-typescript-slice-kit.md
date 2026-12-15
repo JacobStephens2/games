@@ -1,6 +1,6 @@
 # Graduate Round 1 Games into Vite + TypeScript Slice Kit
 
-We are migrating the four Round 1 games (*Sunset Claim*, *Ice Cut*, *Supply Line*, and *Order Ledger*) out of the untyped zero-build `prototypes/` harness into the Vite + TypeScript workspace and shared `src/kit/` (`Seed`, `Audio` including promoted `playNotes`/`playPluck`, `Adaptive Stem` player, `createStepper`, HiDPI `sizeCanvas`, unified `← Catalog` Run HUD, `Share Card`, and touch-only notice), preserving their exact live URLs (`/sunset-claim/`, `/ice-cut/`, `/supply-line/`, `/order-ledger/`) and retiring `prototypes/` once all four graduate.
+The four Round 1 games (*Sunset Claim*, *Ice Cut*, *Supply Line*, and *Order Ledger*) use the Vite + TypeScript workspace and shared `src/kit/` (`Seed`, `Audio` including promoted `playNotes`/`playPluck`, `Adaptive Stem` player, `createStepper`, HiDPI `sizeCanvas`, unified `← Catalog` Run HUD, `Share Card`, and touch-only notice). Graduation preserved their exact live URLs (`/sunset-claim/`, `/ice-cut/`, `/supply-line/`, `/order-ledger/`). The original zero-build harness was retired after all four graduated.
 
 ## Considered Options
 
@@ -9,6 +9,6 @@ We are migrating the four Round 1 games (*Sunset Claim*, *Ice Cut*, *Supply Line
 
 ## Consequences
 
-- `vite.config.ts` and `scripts/deploy.sh` must support incremental per-game graduation (only copying unmigrated Round 1 directories while a game is still in `prototypes/`, then removing the verbatim-copy requirement and `prototypes/` entirely once all four live under `src/`).
+- During graduation, Vite copied only the unmigrated games. With all four under `src/`, Vite builds the Catalog and all nine Genre Slices together. The deploy guard checks that artifact before mirroring it to the web root.
 - Round 1's richer Web Audio helpers (`playNotes`, `playPluck`) move into `src/kit/audio.ts` alongside the new `src/kit/music.ts` adaptive stem player so migrated games do not lose audio richness.
-- All nine local games converge on one TypeScript + Vitest + Playwright + `← Catalog` architecture.
+- Every local game converges on one TypeScript + Vitest + Playwright + `← Catalog` architecture.

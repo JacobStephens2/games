@@ -1,5 +1,6 @@
 import { expect, expectFreshSeed, test } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
+import { selectStartingVanguard } from "../../scripts/playwright-game-input.js";
 
 test("Crown & Frontier desktop smoke: marquee box-select, suppressed right-click move, Q/W/E queueing, control groups, and attack-move", async ({ page, hasTouch, origin }) => {
   test.skip(hasTouch, "Crown & Frontier targets Laptop + Mouse desktop");
@@ -32,14 +33,7 @@ test("Crown & Frontier desktop smoke: marquee box-select, suppressed right-click
   expect(box).not.toBeNull();
 
   // Left-drag marquee box-select across the player's starting vanguard (ahead of the base footprints).
-  const dragStartX = box.x + box.width * 0.22;
-  const dragStartY = box.y + box.height * 0.44;
-  const dragEndX = box.x + box.width * 0.40;
-  const dragEndY = box.y + box.height * 0.78;
-  await page.mouse.move(dragStartX, dragStartY);
-  await page.mouse.down({ button: "left" });
-  await page.mouse.move(dragEndX, dragEndY, { steps: 10 });
-  await page.mouse.up({ button: "left" });
+  await selectStartingVanguard(page, box);
 
   await expect(selection).toHaveText("4 selected");
 

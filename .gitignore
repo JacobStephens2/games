@@ -1,4 +1,5 @@
 node_modules/
 dist/
+public/previews/slices/
 playwright-report/
 test-results/
