@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { createRidge } from "./ridge";
-import { createNight, order, postGuard, preview, step, watch } from "./simulation";
+import { createNight, guardWait, order, postGuard, preview, step, watch } from "./simulation";
 import type { Night, Side } from "./rules";
 
 test("First Spark offers seeded, mirrored Camp picks around three central Beacon Hills", () => {
@@ -429,4 +429,92 @@ test("simultaneous Forge completions award a single premium independent of order
   const first = players.find(player => player.feats === 1)!;
   const second = players.find(player => player.feats === 0)!;
   expect(second.fuel - first.fuel).toBeCloseTo(4);
+});
+
+test("a step reports what it resolved, and only that step's events", () => {
+  const night = createNight("gold");
+  expect(night.events).toEqual([]);
+  expect(order(night, 0, { kind: "light", target: 5 })).toBe(true);
+  ticks(night, 239);
+  expect(night.events).toEqual([]);
+  step(night);
+  expect(night.events).toEqual([{ type: "lit", side: 0, target: 5, fire: "Watchfire" }]);
+  step(night);
+  expect(night.events).toEqual([]);
+});
+
+test("a caught Douse, a quenched Link and a tell that lost its ground each report once", () => {
+  const night = createNight("gold");
+  light(night, 0, -2, 0);
+  const link = at(night, -1, 0);
+  expect(postGuard(night, 0, link.id)).toBe(true);
+  expect(order(night, 1, { kind: "douse", target: link.id })).toBe(true);
+  ticks(night, 8 * 60);
+  expect(night.events).toEqual([{ type: "caught", side: 1, target: link.id, fine: 2 }]);
+  ticks(night, 4 * 60);
+  expect(postGuard(night, 0, night.sides[0].camp)).toBe(true);
+  expect(order(night, 1, { kind: "douse", target: link.id })).toBe(true);
+  ticks(night, 5 * 60);
+  // The Link is cut while this Watchfire is still catching, so its Fuel is spent for nothing.
+  expect(order(night, 0, { kind: "light", target: link.id })).toBe(true);
+  ticks(night, 3 * 60);
+  expect(night.events).toEqual([{ type: "doused", side: 1, target: link.id }]);
+  ticks(night, 60);
+  expect(night.events).toEqual([{ type: "fizzled", side: 0, target: link.id, kind: "light" }]);
+});
+
+test("every Feat names its path, and each Horn sounds once at the bell", () => {
+  const night = createNight("gold");
+  expect(order(night, 0, { kind: "Bellows", target: 5 })).toBe(true);
+  ticks(night, 20 * 60);
+  expect(night.events).toEqual([
+    { type: "crafted", side: 0, target: 5, craft: "Bellows" },
+    { type: "feat", side: 0, by: "Bellows" },
+  ]);
+  light(night, 0, -2, 0);
+  light(night, 0, -1, 0);
+  expect(order(night, 0, { kind: "light", target: at(night, 0, 0).id })).toBe(true);
+  ticks(night, 4 * 60);
+  expect(night.events).toEqual([
+    { type: "lit", side: 0, target: at(night, 0, 0).id, fire: "Watchfire" },
+    { type: "feat", side: 0, by: "12 hexes" },
+  ]);
+  ticks(night, 90 * 60 - night.tick - 1);
+  expect(night.events).toEqual([]);
+  step(night);
+  expect(night.events).toEqual([{ type: "horn", watch: 1 }, { type: "feat", side: 0, by: "hills" }]);
+});
+
+test("a starved Bonfire reports its collapse and the rival's Torch Feat", () => {
+  const { night, peak } = severBonfire();
+  expect(night.events).toEqual([{ type: "doused", side: 1, target: at(night, -1, 0).id }]);
+  ticks(night, 600);
+  expect(night.events).toEqual([
+    { type: "collapsed", side: 0, target: peak.id },
+    { type: "feat", side: 1, by: "collapse" },
+  ]);
+});
+
+test("a Flare reports its surge", () => {
+  const night = createNight("gold");
+  light(night, 0, -2, 0);
+  expect(order(night, 0, { kind: "flare", target: 5 })).toBe(true);
+  ticks(night, 3 * 60);
+  expect(night.events).toEqual([{ type: "flared", side: 0, target: 5 }]);
+});
+
+test("the Night counts the Watches each Horn has ended, and a Guard's wait before it may move", () => {
+  const night = createNight("gold");
+  expect(watch(night).survived).toBe(0);
+  expect(guardWait(night, 0, 0)).toBe(0);
+  expect(guardWait(night, 0, 36)).toBeNull();
+  expect(postGuard(night, 0, 0)).toBe(true);
+  ticks(night, 4 * 60);
+  expect(guardWait(night, 0, 5)).toBe(6 * 60);
+  ticks(night, 86 * 60);
+  expect(watch(night).survived).toBe(1);
+  expect(guardWait(night, 0, 5)).toBe(0);
+  ticks(night, 270 * 60);
+  expect(watch(night)).toMatchObject({ number: 4, survived: 4 });
+  expect(guardWait(night, 0, 5)).toBeNull();
 });

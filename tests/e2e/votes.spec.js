@@ -6,8 +6,8 @@ import { mockVoteApi } from "./vote-api.js";
 
 const registryOrder = [
   "Sunset Claim", "Supply Line", "Ice Cut", "Order Ledger", "Rift Blade", "Crown & Frontier", "Deep Vein",
-  "Beltline", "Breach Line", "Wire Report", "Clowder & Crest", "Thereish", "The Channel Zero News", "Clave",
-  "Princess Rosie",
+  "Beltline", "Breach Line", "Watchfires", "Wire Report", "Clowder & Crest", "Thereish", "The Channel Zero News",
+  "Clave", "Princess Rosie",
 ];
 const playNow = page => page.getByRole("region", { name: "Play now" });
 const titles = page => playNow(page).getByRole("heading", { level: 3 }).allTextContents();
@@ -38,7 +38,7 @@ test("every Catalog card shows its Vote counts, and Play now ranks by net Votes 
     "ice-cut": { up: 0, down: 2 },
   });
   await page.goto(origin);
-  await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(15);
+  await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(16);
   for (const title of registryOrder) {
     await expect(thumbsUp(voteOn(page, title))).toBeVisible();
     await expect(thumbsDown(voteOn(page, title))).toBeVisible();
@@ -50,14 +50,14 @@ test("every Catalog card shows its Vote counts, and Play now ranks by net Votes 
 
   expect(await titles(page)).toEqual([
     "Clave", "Rift Blade", "Beltline", "Wire Report", "Sunset Claim", "Supply Line", "Order Ledger",
-    "Crown & Frontier", "Deep Vein", "Breach Line", "Clowder & Crest", "Thereish", "The Channel Zero News",
-    "Princess Rosie", "Ice Cut",
+    "Crown & Frontier", "Deep Vein", "Breach Line", "Watchfires", "Clowder & Crest", "Thereish",
+    "The Channel Zero News", "Princess Rosie", "Ice Cut",
   ]);
 
   // New keeps its own order and its place above the ranked grid.
   const band = page.getByRole("region", { name: "New", exact: true });
   expect(await band.getByRole("heading", { level: 3 }).allTextContents())
-    .toEqual(["Sunset Claim", "Ice Cut", "Breach Line", "Beltline", "Deep Vein", "Crown & Frontier", "Rift Blade"]);
+    .toEqual(["Watchfires", "Sunset Claim", "Ice Cut", "Breach Line", "Beltline", "Deep Vein", "Crown & Frontier", "Rift Blade"]);
   await expect(band.getByRole("button")).toHaveCount(0);
   const { y, height } = await band.boundingBox();
   expect(y + height).toBeLessThanOrEqual((await playNow(page).boundingBox()).y);
@@ -200,7 +200,7 @@ test("the built site on a plain static host shows the Catalog without Vote contr
     const answered = page.waitForResponse(/\/api\/votes$/);
     await page.goto(`http://127.0.0.1:${host.address().port}/`);
     expect((await answered).status()).toBe(200);
-    await expect(playNow(page).getByRole("link")).toHaveCount(15);
+    await expect(playNow(page).getByRole("link")).toHaveCount(16);
     expect(await titles(page)).toEqual(registryOrder);
     await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(0);
   } finally {
@@ -214,7 +214,7 @@ test("a static preview shows the Catalog and a Run end-screen without Vote contr
   const answered = page.waitForResponse(/\/api\/votes$/);
   await page.goto(origin);
   await answered;
-  await expect(playNow(page).getByRole("link")).toHaveCount(15);
+  await expect(playNow(page).getByRole("link")).toHaveCount(16);
   expect(await titles(page)).toEqual(registryOrder);
   await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(0);
   await expect(page.getByRole("button")).toHaveCount(0);
@@ -246,7 +246,7 @@ test("a Vote and Feedback the Vote API cannot save are undone and say so, and th
   await expect(note).toHaveValue("Kept for another try.");
 
   await page.reload();
-  await expect(playNow(page).getByRole("link")).toHaveCount(15);
+  await expect(playNow(page).getByRole("link")).toHaveCount(16);
   expect(await titles(page)).toEqual(registryOrder);
   await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(0);
 });
