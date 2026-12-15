@@ -88,8 +88,9 @@ test("every Catalog card shows its Vote counts, and Play now ranks by Votes and 
 test("each Catalog card activation reports one launch and follows the link", async ({ page, activate, hasTouch, expectedFailures }) => {
   await mockVoteApi(page);
   // Chromium can report an aborted response when the Catalog document unloads.
-  // The server below verifies delivery for both same-tab launches.
-  expectedFailures.push("/api/launches/sunset-claim", "/api/launches/rift-blade");
+  // The server below verifies delivery for both same-tab launches. A launch can
+  // also leave before the Catalog's web fonts finish, which aborts those fetches.
+  expectedFailures.push("/api/launches/sunset-claim", "/api/launches/rift-blade", ".woff2");
   const serve = sirv("dist");
   const launches = [];
   await withCatalogHost(async origin => {
