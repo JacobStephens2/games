@@ -76,6 +76,8 @@ function clientIp(request: IncomingMessage, trustProxy = false) {
 export function createVoteServer(options: VoteServerOptions) {
   const votes = openVotes(options.databasePath);
   const retryAfterSeconds = createVoteLimiter();
+  // Launches get their own allowance, so browsing the Catalog never uses up a player's Votes.
+  const launchRetryAfterSeconds = createVoteLimiter();
   const server = createServer((request, response) => {
     response.setHeader("Content-Type", "application/json");
     response.setHeader("Cache-Control", "no-store");
@@ -115,6 +117,11 @@ export function createVoteServer(options: VoteServerOptions) {
     }
     const launchSlug = path.match(/^\/api\/launches\/([^/]+)$/)?.[1];
     if (request.method === "POST" && launchSlug) {
+      const wait = launchRetryAfterSeconds(clientIp(request, options.trustProxy));
+      if (wait) {
+        response.setHeader("Retry-After", wait);
+        return send(429, { error: "Too many launches" });
+      }
       if (!slugs.has(launchSlug)) return send(404, { error: "Unknown game" });
       const body = await readBody(request);
       if (body === undefined) return send(413, { error: "Request too large" });

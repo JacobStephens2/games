@@ -253,6 +253,19 @@ test("the per-IP limit slides over the last minute across voters and games", asy
   expect((await put(api, "clave", vote)).status).toBe(429);
 });
 
+test("launches have their own per-IP limit, so a launch loop cannot inflate counts or block Votes", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(0);
+  const api = await start();
+  const launch = () => fetch(`${api}/launches/beltline`, { method: "POST" });
+  for (let i = 0; i < 30; i++) expect((await launch()).status).toBe(204);
+  const blocked = await launch();
+  expect(blocked.status).toBe(429);
+  expect(blocked.headers.get("retry-after")).toBe("60");
+  expect((await summaries(api)).beltline.launches).toBe(30);
+  expect((await put(api, "clave", { voterId: "lou", vote: 1 })).status).toBe(200);
+});
+
 test("behind the local proxy only the address it appends gets a separate allowance", async () => {
   const api = await start({ trustProxy: true });
   const voteFrom = (chain: string) => put(api, "clave", { voterId: "lou", vote: 1 }, {
