@@ -155,7 +155,7 @@ export function createBattleEffects(): BattleEffects {
             emitSparks(
               event.position,
               event.unitType === "Vanguard" ? 12 : 7,
-              event.side === "player" ? "#bce690" : "#ff9b80",
+              event.side === "player" ? "#9cc4f8" : "#ffb09a",
               event.unitType === "Vanguard" ? 48 : 34,
               nowMs,
             );
@@ -182,7 +182,7 @@ export function createBattleEffects(): BattleEffects {
             rings.push({
               position: event.position,
               radius: 36,
-              color: event.side === "player" ? "#bce690" : "#ff9b80",
+              color: event.side === "player" ? "#9cc4f8" : "#ffb09a",
               stronghold: false,
               startMs: nowMs,
               durationMs: 360,
