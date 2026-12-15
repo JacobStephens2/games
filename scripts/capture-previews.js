@@ -139,7 +139,13 @@ async function capture(browser, origin, { slug }) {
     await loadSeededRoute(page, url);
     await page.clock.runFor(100);
     await page.evaluate(() => document.fonts.ready);
-    await play(page);
+    try {
+      await play(page);
+    } catch (error) {
+      // Name what the page reported: a scene that never arrives usually follows a page error.
+      if (errors.length) error.message += `\nPage errors:\n${errors.join("\n")}`;
+      throw error;
+    }
     await page.mouse.move(0, 0);
     await page.evaluate(() => document.fonts.ready);
     const png = await page.screenshot({ animations: "disabled", timeout: 30_000 });
@@ -180,7 +186,15 @@ try {
   for (const game of playable) {
     try {
       console.log(`Capturing ${game.title}`);
-      const screenshot = await capture(browser, server.resolvedUrls.local[0], game);
+      let screenshot;
+      try {
+        screenshot = await capture(browser, server.resolvedUrls.local[0], game);
+      } catch (error) {
+        // A slow CI runner can miss a scene's timing once (#165). Retry once, so a
+        // Preview never blocks a deploy by chance, while a broken game still fails twice.
+        console.warn(`Retrying ${game.title} after: ${error.message.split("\n")[0]}`);
+        screenshot = await capture(browser, server.resolvedUrls.local[0], game);
+      }
       await writeFile(join(scratch, `${game.slug}.webp`), screenshot);
       console.log(`${game.slug}.webp (${screenshot.length} bytes)`);
     } catch (error) {
