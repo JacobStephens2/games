@@ -1,7 +1,14 @@
+import { EventEmitter } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import sirv from "sirv";
+import { preview } from "vite";
+import { listen } from "../../src/api/listen.ts";
+import { createVoteServer } from "../../src/api/server.ts";
 import { playable } from "../../src/games.ts";
-import { expect, test } from "./browser.js";
+import { assertNoBrowserErrors, expect, test } from "./browser.js";
 import { mockVoteApi } from "./vote-api.js";
 
 const registryOrder = [
@@ -14,6 +21,30 @@ const titles = page => playNow(page).getByRole("heading", { level: 3 }).allTextC
 const voteOn = (page, title) => page.getByRole("group", { name: `Vote on ${title}`, exact: true });
 const thumbsUp = group => group.getByRole("button", { name: /^Thumbs up/ });
 const thumbsDown = group => group.getByRole("button", { name: /^Thumbs down/ });
+// Ranking tests reload immediately after voting. Keyboard activation leaves Preview fetches alone.
+const voteActivation = hasTouch => control => hasTouch ? control.tap() : control.press("Enter");
+const fontAbortedDuringNavigation = (url, error) => url.endsWith(".woff2") && error.endsWith("net::ERR_ABORTED");
+
+const feedbackToken = "playwright-owner";
+const liveTest = test.extend({
+  liveOrigin: async ({}, use) => {
+    const directory = await mkdtemp(join(tmpdir(), "games-playwright-votes-"));
+    const api = createVoteServer({ databasePath: join(directory, "votes.sqlite"), feedbackToken });
+    let app;
+    try {
+      const apiOrigin = await listen(api);
+      app = await preview({ preview: { host: "127.0.0.1", port: 0, proxy: { "/api": apiOrigin } } });
+      await use(app.resolvedUrls.local[0]);
+    } finally {
+      try {
+        await app?.close();
+      } finally {
+        await new Promise((resolve, reject) => api.close(error => error ? reject(error) : resolve()));
+        await rm(directory, { recursive: true, force: true });
+      }
+    }
+  },
+});
 
 async function openClave(page, activate, link = playNow(page).getByRole("link", { name: "Clave" })) {
   const url = "https://clave.dance/";
@@ -90,7 +121,7 @@ test("each Catalog card activation reports one launch and follows the link", asy
   // Chromium can report an aborted response when the Catalog document unloads.
   // The server below verifies delivery for both same-tab launches. A launch can
   // also leave before the Catalog's web fonts finish, which aborts those fetches.
-  expectedFailures.push("/api/launches/sunset-claim", "/api/launches/rift-blade", ".woff2");
+  expectedFailures.push("/api/launches/sunset-claim", "/api/launches/rift-blade", fontAbortedDuringNavigation);
   const serve = sirv("dist");
   const launches = [];
   await withCatalogHost(async origin => {
@@ -143,6 +174,18 @@ test("each Catalog card activation reports one launch and follows the link", asy
       response.writeHead(204).end();
     });
   });
+});
+
+test("the Catalog launch test allows a canceled font request and reports a connection reset", async () => {
+  const url = "http://127.0.0.1:3000/assets/jersey-10-latin-400-normal-test.woff2";
+  const check = (errorText) => {
+    const page = new EventEmitter();
+    return assertNoBrowserErrors({ page, expectedFailures: [fontAbortedDuringNavigation] }, async () => {
+      page.emit("requestfailed", { url: () => url, failure: () => ({ errorText }) });
+    });
+  };
+  await check("net::ERR_ABORTED");
+  await expect(check("net::ERR_CONNECTION_RESET")).rejects.toThrow("net::ERR_CONNECTION_RESET");
 });
 
 test("Catalog links still navigate when the Vote API drops after tallies load", async ({ page, origin, activate, dropVoteApi }) => {
@@ -206,7 +249,8 @@ for (const [slug, title] of [["rift-blade", "Rift Blade"], ["order-ledger", "Ord
   });
 }
 
-test("a thumb casts, flips and clears the player's Vote, and the next visit keeps and ranks it", async ({ page, origin, activate }) => {
+test("a thumb casts, flips and clears the player's Vote, and the next visit keeps and ranks it", async ({ page, origin, hasTouch }) => {
+  const activate = voteActivation(hasTouch);
   const puts = await mockVoteApi(page, { "supply-line": { up: 1, down: 0 } });
   await page.goto(origin);
   const vote = voteOn(page, "Ice Cut");
@@ -284,6 +328,50 @@ test("Feedback goes to the owner with an optional name and never shows on the Ca
   await activate(vote.getByRole("button", { name: "Feedback sent" }));
   await expect(note).toHaveValue("");
   await expect(page.locator("body")).not.toContainText("lead felt lost");
+});
+
+liveTest("Catalog Votes reorder Play now on reload and Unicode Feedback stays owner-private", async ({ page, liveOrigin, hasTouch }) => {
+  const activate = voteActivation(hasTouch);
+  await page.goto(liveOrigin);
+  const vote = voteOn(page, "Ice Cut");
+  const status = vote.getByRole("status");
+  await expect(thumbsUp(vote)).toHaveText("👍 0");
+  expect(await titles(page)).toEqual(registryOrder);
+
+  await activate(thumbsDown(vote));
+  await expect(status).toHaveText("Vote saved.");
+  await page.reload();
+  await expect(thumbsDown(vote)).toHaveAttribute("aria-pressed", "true");
+  expect((await titles(page)).at(-1)).toBe("Ice Cut");
+
+  await activate(thumbsUp(vote));
+  await expect(status).toHaveText("Vote saved.");
+  await page.reload();
+  await expect(thumbsUp(vote)).toHaveAttribute("aria-pressed", "true");
+  expect((await titles(page))[0]).toBe("Ice Cut");
+
+  await activate(vote.getByRole("button", { name: "Feedback", exact: true }));
+  const note = "🌴".repeat(500);
+  await page.keyboard.insertText(note + "!");
+  await expect(vote.getByRole("textbox", { name: "Feedback for the owner" })).toHaveValue(note);
+  await vote.getByRole("textbox", { name: "Name (optional)" }).fill("Sam");
+  await activate(vote.getByRole("button", { name: "Send Feedback" }));
+  await expect(status).toHaveText("Feedback sent to the owner.");
+  await activate(thumbsUp(vote));
+  await expect(status).toHaveText("Vote cleared.");
+  await page.reload();
+  await expect(thumbsUp(vote)).toHaveAttribute("aria-pressed", "false");
+  await expect(vote.getByRole("button", { name: "Feedback sent" })).toBeVisible();
+  expect(await titles(page)).toEqual(registryOrder);
+  await expect(page.getByText(note, { exact: true })).toHaveCount(0);
+
+  const anonymous = await page.request.get(liveOrigin + "api/feedback");
+  expect(anonymous.status()).toBe(401);
+  const owner = await page.request.get(liveOrigin + "api/feedback", {
+    headers: { Authorization: `Bearer ${feedbackToken}` },
+  });
+  expect(owner.ok()).toBe(true);
+  expect(await owner.json()).toMatchObject([{ slug: "ice-cut", vote: 0, feedback: note, authorName: "Sam" }]);
 });
 
 test("the keyboard keeps its place when Feedback is sent, and when sending fails", async ({ page, origin, dropVoteApi }) => {
@@ -438,8 +526,26 @@ test("a Run end-screen takes a Vote and typed Feedback beside the Share Card", a
   await expect(result.getByRole("group", { name: /^Vote on / })).toHaveCount(1);
 });
 
-// Order Ledger has no Vote controls until it joins the Slice Kit. Deep Vein's result is part of its
-// pause menu, behind pointer lock, and deep-vein.spec.js Votes there.
+liveTest("Order Ledger takes a Vote beside the Share Card on a finished Run", async ({ page, liveOrigin, activate }) => {
+  await page.goto(liveOrigin + "order-ledger/?seed=ledger-demo");
+  const harvest = page.getByRole("button", { name: "Harvest now" });
+  const vote = voteOn(page, "Order Ledger");
+  await expect(vote).toBeHidden();
+  await activate(harvest);
+  const result = page.getByRole("region", { name: "Quota missed" });
+  await expect(result.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
+  await expect(result.getByRole("group", { name: "Vote on Order Ledger" })).toBeVisible();
+  await activate(thumbsUp(vote));
+  await expect(vote.getByRole("status")).toHaveText("Vote saved.");
+  await expect(thumbsUp(vote)).toHaveAttribute("aria-pressed", "true");
+  await activate(result.getByRole("button", { name: "Replay", exact: true }));
+  await expect(vote).toBeHidden();
+  await activate(harvest);
+  await expect(thumbsUp(vote)).toHaveAttribute("aria-pressed", "true");
+  await expect(vote).toHaveCount(1);
+});
+
+// Order Ledger uses an inline result. Deep Vein's result is in the pause menu behind pointer lock.
 const dialogResults = playable.filter(game => !["order-ledger", "deep-vein"].includes(game.slug));
 
 for (const { slug, title, profile } of dialogResults) {

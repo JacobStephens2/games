@@ -1,5 +1,6 @@
 import "./style.css";
 import { mountHud } from "../kit/hud";
+import { mountVote } from "../kit/vote-controls";
 import { mountShareCard } from "../kit/share";
 import { charterSeal, holdingArt, mountArtDefs, plotArt, seasonEmblem } from "./art";
 import { CHARTER_SLOTS, type Charter } from "./charters";
@@ -388,3 +389,4 @@ const hud = mountHud(byId("ledger-header"), seed => {
   if (fromResult) offers[0].focus();
 });
 hud.mountReplayControls(byId("result-actions"));
+mountVote(byId("result-vote"), { slug: "order-ledger", title: "Order Ledger" });

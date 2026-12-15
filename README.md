@@ -156,15 +156,56 @@ Send a JSON body to set the desired Vote. Use a random per-browser `voterId` of 
 
 Use `1` or `-1` to cast or flip a Vote. Retrying the same body has no effect. Omit `feedback` and `authorName` to keep them on a flip. Feedback is limited to the first 500 Unicode code points. An empty name removes the name, and an empty note removes both fields. Send `vote: 0` to clear the Vote. Its Feedback stays until an empty `feedback` removes it, so un-thumbing never loses a note. Names are limited to 100 Unicode code points. Only the owner export returns notes and names.
 
+### Provision the Vote API
+
+The Fleet Steward provisions the Vote API separately from static deploys. The example uses a dedicated `games-votes` system user and a read-only checkout at `/opt/games`, outside the web root. Create those on the web host and confirm `/usr/bin/node` points to Node 22.12 or later in the Node 22 line. Put `FEEDBACK_TOKEN=<owner bearer token>` in `/etc/games-votes.env`, owned by root with mode `0600`.
+
+Save the following unit as `/etc/systemd/system/games-votes.service`. `StateDirectory` creates the persistent SQLite directory for the service user. Include that database in the host's private SQLite backups. [systemd execution environment](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#StateDirectory=)
+
+```ini
+[Unit]
+Description=Games Vote API
+
+[Service]
+User=games-votes
+WorkingDirectory=/opt/games
+StateDirectory=games-votes
+StateDirectoryMode=0700
+Environment=PORT=8787
+Environment=VOTES_DB_PATH=/var/lib/games-votes/votes.sqlite
+Environment=TRUST_PROXY=1
+EnvironmentFile=/etc/games-votes.env
+ExecStart=/usr/bin/node --experimental-sqlite --experimental-strip-types src/api/main.ts
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Run `sudo systemctl daemon-reload`, then `sudo systemctl enable --now games-votes`. Check `curl --fail http://127.0.0.1:8787/api/health` on the host. Enable Apache's `proxy` and `proxy_http` modules and add these directives inside the `games.stephens.page` HTTPS virtual host, before any wider proxy route. Apache appends the client address to `X-Forwarded-For`. `TRUST_PROXY=1` lets the loopback API use that address for rate limiting. [Apache reverse-proxy headers](https://httpd.apache.org/docs/2.4/mod/mod_proxy.html#x-headers)
+
+```apache
+ProxyRequests Off
+ProxyAddHeaders On
+ProxyPass /api/ http://127.0.0.1:8787/api/
+ProxyPassReverse /api/ http://127.0.0.1:8787/api/
+```
+
+Run `sudo apachectl configtest` before reloading Apache. Older `fun.stephens.page` links redirect to the canonical host with their path and query intact.
+
 ## Tests
 
 The Game tests workflow runs these checks on pull requests.
 
-1. `npm test` exercises the deploy guard with a disposable bundle and an `rsync` stub.
+1. `npm test` exercises the deploy guard with a disposable bundle and an `rsync` stub and checks the release verifier against a loopback host.
 2. `npm run build` typechecks the workspace, captures Previews, builds the site and checks `dist/`.
 3. `npm run test:unit` runs Vitest in `src/` after the build or `npm run capture`, so it can check Preview coverage.
-4. `npm run test:e2e` exercises the built Catalog and every Genre Slice at 1280×800 and 390×844 with touch on mobile. The mobile project checks the laptop-required notices for `Laptop + Mouse` slices. Their gameplay runs on desktop. `tests/e2e/votes.spec.js` drives Voting and Feedback against `mockVoteApi` in `tests/e2e/vote-api.js`, against the static preview, against `dist/` on a plain static server and with the API dropped mid-visit. `src/kit/votes.test.ts` runs the same client against the real Vote API.
+4. `npm run test:e2e` exercises the built Catalog and every Genre Slice at 1280×800 and 390×844 with touch on mobile. The mobile project checks the laptop-required notices for `Laptop + Mouse` slices. Their gameplay runs on desktop. `tests/e2e/votes.spec.js` drives Voting and Feedback through the real Vote API with a disposable SQLite database. Additional scenarios use `mockVoteApi`, the static preview, `dist/` on a plain static server and an API dropped mid-visit.
 
 ## Deploy
 
 Pushes to `main` automatically run tests, capture Previews, build `dist/` and sync via `.github/workflows/deploy.yml` to `games.stephens.page`. Manually, run `npm run deploy` to build and mirror the contents of `dist/` to `jacob@stephens.page:/var/www/games.stephens.page/` over SSH. This requires `rsync` and SSH access to the host. On the web host itself, which has no SSH key for its own login, run `DEPLOY_TARGET=/var/www/games.stephens.page/ npm run deploy` to sync locally. Before `rsync --delete` can remove files from the web root, the deploy guard checks the Catalog and every Genre Slice page, their local HTML URLs, the generated assets listed by Vite, every Play now Preview, the Sunset Claim Adaptive Stems and the static Vote fallback. Run `npm run check:bundle` to check `dist/` on its own.
+
+After syncing to production with the Vote API provisioned, run `node --experimental-strip-types scripts/verify-release.js` from the checkout that built the release. It compares the Catalog and every published Genre Slice page, generated asset, Preview and Adaptive Stem with the bundle, checks browser content types for HTML, JavaScript and CSS, checks that retired prototype URLs return 404, and probes anonymous Vote API responses. The production workflow runs this check after every sync. For static-only deployments and previews, `npm run check:bundle` verifies that the bundle includes its Vote fallback.
+
+The Fleet Steward completes the production smoke with a fresh browser profile and a clearly labeled test note. Open the Catalog and each Genre Slice, confirm the games boot, and check that External Game links open their destinations. Cast, flip and clear one Vote and reload after each change to check the tally, active thumb and Play now rank. Send the test note, reload to confirm its submission state, and use the owner bearer token from the host's secret store to check `GET /api/feedback`. Remove the test Vote and note with `PUT /api/votes/:slug` using the same `voterId`, `vote: 0` and `feedback: ""`. Record pass or fail without including tokens or exported Feedback.
