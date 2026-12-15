@@ -40,9 +40,22 @@ export interface Player {
   clocks: Record<Avenue, Clock>;
 }
 
+/** What one step resolved. `side` is the side that acted, or for a collapse the Bonfire's owner. */
+export type NightEvent =
+  | { type: "lit"; side: Side; target: number; fire: "Watchfire" | "Bonfire" }
+  | { type: "doused" | "flared" | "collapsed"; side: Side; target: number }
+  | { type: "caught"; side: Side; target: number; fine: number }
+  | { type: "crafted"; side: Side; target: number; craft: Craft }
+  // A tell that reached its end on ground the order no longer fits. Its Fuel stays spent.
+  | { type: "fizzled"; side: Side; target: number; kind: Action["kind"] }
+  | { type: "feat"; side: Side; by: string }
+  | { type: "horn"; watch: number };
+
 export interface Night {
   seed: string;
   tick: number;
+  /** The latest step's events. The next step clears them. */
+  events: NightEvent[];
   result: { winner: Side | null; reason: "five Feats" | "Dawn" } | null;
   nextChange: number;
   hexes: Site[];

@@ -3,6 +3,8 @@
     <path id="pine" d="M-1-14h2v3h1v2h1v2H2v1h2v2H3v1h2v2H1v2h-2v-2h-4v-2h2v-1h-1v-2h2v-1h-1v-2h1v-2h1z"/>
     <path id="cloud" d="M0 0v-2h5v-2h4v-2h7v1h3v3h4v1h5v1z"/>
     <path id="shine" d="M0-2h1v2h2v1H1v2H0V1h-2V0h2z"/>
+    <path id="flame" d="M-4 0v-6h1v1h1v-4h1v-2h1v4h1v3h1v-2h1v6z"/>
+    <path id="flame-core" d="M-2 0v-3h1v-2h1v2h1v3z"/>
     <path id="hills" d="M0 19h4v2h3v2h4v3h5v2h3v-2h4v-2h6v3h4v2h5v3h6v2h10v-3h6v-2h4v-2h6v2h9v-3h5v-3h4v-2h4v-2h4v2h6v2h4v-3h6v36H0z"/>
     <linearGradient id="dusk" x2="0" y2="1">
       <stop stop-color="#9a4179"/><stop offset=".48" stop-color="#fa7761"/><stop offset=".8" stop-color="#ffb956"/>
@@ -178,6 +180,25 @@
     <path fill="#6333af" d="M48 18h7v2h-7zm9 3h6v5h-6zm6 7h3v4h-3z"/>
     <g fill="#ffc2ee"><use href="#shine" x="38" y="8"/><use href="#shine" x="78" y="27"/></g>
   </g>
+  <g id="watchfires">
+    <path fill="#191536" d="M0 0h112v56H0z"/>
+    <path fill="#261d4c" d="M0 20h112v36H0z"/>
+    <path fill="#8f86c9" d="M30 6h1v1h-1zm41 5h1v1h-1zm12 9h1v1h-1zm-65 6h1v1h-1zm86-9h1v1h-1zM44 15h1v1h-1z"/>
+    <g fill="#ffe194"><use href="#shine" x="11" y="9"/><use href="#shine" x="97" y="7"/><use href="#shine" x="54" y="15"/></g>
+    <use href="#hills" fill="#33295f"/>
+    <path fill="#ff9a3c" opacity=".2" d="M13 19h22v16H13zm23 6h12v9H36z"/>
+    <path fill="#6fb4ff" opacity=".2" d="M74 17h22v16H74zm-14 7h12v9H60z"/>
+    <path fill="#100e22" d="M0 42h10v-3h8v-4h12v3h8v-4h8v-4h16v3h8v4h8v-4h14v4h8v3h12v16H0z"/>
+    <path fill="#1d1838" d="M0 48h14v-2h18v-3h16v-3h18v3h16v2h16v3h14v8H0z"/>
+    <path fill="#ffb655" d="M29 38h2v1h-2zm4 1h2v1h-2zm4-1h2v1h-2zm9-3h2v1h-2z"/>
+    <path fill="#9fd0ff" d="M61 34h2v1h-2zm9 3h2v1h-2zm4 1h2v1h-2zm4-1h2v1h-2z"/>
+    <path fill="#bfb3ff" d="M51 30v-1h1v-1h1v-1h2v1h1v1h1v1zm2-5h2v1h-2z"/>
+    <g fill="#ff9a3c"><use href="#flame" transform="translate(24 35) scale(1.5)"/><use href="#flame" x="42" y="34"/></g>
+    <g fill="#ffe9a8"><use href="#flame-core" transform="translate(24 35) scale(1.5)"/><use href="#flame-core" x="42" y="34"/></g>
+    <g fill="#6fb4ff"><use href="#flame" transform="translate(85 33) scale(1.5)"/><use href="#flame" x="66" y="33"/></g>
+    <g fill="#f1f8ff"><use href="#flame-core" transform="translate(85 33) scale(1.5)"/><use href="#flame-core" x="66" y="33"/></g>
+  </g>
+
   <g id="wire-report">
     <path fill="#14213d" d="M0 0h112v56H0z"/>
     <g fill="#ffd66b"><use href="#shine" x="22" y="6"/><use href="#shine" x="70" y="5"/><use href="#shine" x="104" y="9"/></g>

@@ -23,6 +23,7 @@ const riftBlade = { title: "Rift Blade", slug: "rift-blade", profile: "Either" }
 const liveSlices = [
   { title: "Breach Line", slug: "breach-line", profile: "Either" },
   { title: "Crown & Frontier", slug: "crown-and-frontier", profile: "Laptop + Mouse" },
+  { title: "Watchfires", slug: "watchfires", profile: "Either" },
 ];
 const allGames = [...roundOne, riftBlade, ...liveSlices, deepVein, beltline];
 
@@ -42,7 +43,7 @@ test("dev and preview redirect Round 1 links without a trailing slash and preser
   }
 });
 
-test("the built Catalog lists all fifteen games with covers, and the nine Genre Slices with Input Profiles and hooks", async ({ page, viewport, hasTouch }) => {
+test("the built Catalog lists all sixteen games with covers, and the ten Genre Slices with Input Profiles and hooks", async ({ page, viewport, hasTouch }) => {
   const response = await page.goto(origin);
   expect(response.status()).toBe(200);
   await expect(page.getByRole("heading", { name: "Game Catalog" })).toBeVisible();
@@ -50,8 +51,8 @@ test("the built Catalog lists all fifteen games with covers, and the nine Genre 
   expect(await page.evaluate(() => navigator.maxTouchPoints > 0)).toBe(hasTouch);
 
   const grid = page.getByRole("region", { name: "Play now" });
-  // Nine Genre Slices and six External Games share one grid.
-  await expect(grid.getByRole("link")).toHaveCount(15);
+  // Ten Genre Slices and six External Games share one grid.
+  await expect(grid.getByRole("link")).toHaveCount(16);
   for (const card of await grid.getByRole("link").all()) await expect(card.locator("svg.art")).toBeVisible();
   for (const { title, profile } of allGames) {
     const game = grid.getByRole("link", { name: title, exact: true });
@@ -68,7 +69,7 @@ test("New is one row of playable Genre Slices above Play now", async ({ page, ha
   const band = await row.boundingBox();
   expect(band.y + band.height).toBeLessThanOrEqual((await grid.boundingBox()).y);
   const links = await row.getByRole("link").all();
-  expect(links.length).toBe(7);
+  expect(links.length).toBe(8);
   const titles = [];
   const first = await links[0].boundingBox();
   for (const link of links) {
@@ -77,7 +78,9 @@ test("New is one row of playable Genre Slices above Play now", async ({ page, ha
     titles.push(title);
     await expect(grid.getByRole("link", { name: title, exact: true })).toHaveAttribute("href", await link.getAttribute("href"));
   }
-  expect(titles).toEqual(["Sunset Claim", "Ice Cut", "Breach Line", "Beltline", "Deep Vein", "Crown & Frontier", "Rift Blade"]);
+  expect(titles).toEqual([
+    "Watchfires", "Sunset Claim", "Ice Cut", "Breach Line", "Beltline", "Deep Vein", "Crown & Frontier", "Rift Blade",
+  ]);
   const firstTitle = await links[0].getByRole("heading").textContent();
   await openGame(page, "New", allGames.find(game => game.title === firstTitle), hasTouch);
 });

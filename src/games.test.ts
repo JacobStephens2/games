@@ -7,11 +7,12 @@ test("New highlights releases from the full Catalog exactly once", () => {
   expect(new Set(slugs).size).toBe(slugs.length);
   expect(slugs).toEqual(expect.arrayContaining(["sunset-claim", "ice-cut", "supply-line", "order-ledger"]));
   // Pin membership and order, not just that some highlight exists: New is
-  // the Round 1 graduations, newest first, then the five Wave 2 releases,
-  // newest first. Play now keeps the original Round 1 order.
+  // Watchfires, the newest release, then the Round 1 graduations, newest
+  // first, then the five Wave 2 releases, newest first. Play now keeps the
+  // original Round 1 order.
   expect(playable.map(game => game.slug).slice(0, 3)).toEqual(["sunset-claim", "supply-line", "ice-cut"]);
   expect(newReleases.map(game => game.slug)).toEqual([
-    "sunset-claim", "ice-cut", "breach-line", "beltline", "deep-vein", "crown-and-frontier", "rift-blade",
+    "watchfires", "sunset-claim", "ice-cut", "breach-line", "beltline", "deep-vein", "crown-and-frontier", "rift-blade",
   ]);
   expect(new Set(newReleases).size).toBe(newReleases.length);
   for (const release of newReleases) {
@@ -34,4 +35,10 @@ test("every Catalog entry, local or External, has its own cover in art.svg", () 
   const art = readFileSync(new URL("./art.svg", import.meta.url), "utf8");
   const covers = new Set([...art.matchAll(/<g id="([^"]+)">/g)].map(match => match[1]));
   for (const { slug } of [...playable, ...upcoming, ...externalGames]) expect(covers, slug).toContain(slug);
+});
+
+test("Watchfires is a playable Either Genre Slice at the end of Play now", () => {
+  expect(playable.at(-1)).toEqual({
+    slug: "watchfires", title: "Watchfires", hook: "Out-burn a rival by Dawn.", profile: "Either",
+  });
 });

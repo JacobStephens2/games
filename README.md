@@ -111,6 +111,12 @@ On a laptop, `1–3` pick a Holding from the Draft Hand, `R` redraws, `H` harves
 
 `simulation.ts` and `charters.ts` are the rules: `startRun(seed)` deals the Valley, and `applyOrder`, `endSeason` and `advanceSeason` each return a new Run. It is turn-based, so it steps once per Order instead of on the fixed `1/60` timestep, as ADR 0002 allows for turn-based slices. `describe.ts` words the status line, the Cascade, the Harvest breakdown and the Share Card's metric lines. `input.ts` maps a key press to a shortcut, `cues.ts` holds the Order cues and the Cascade's semitone pitch, and `main.ts` draws the page. Terms are in `src/order-ledger/GLOSSARY.md`.
 
+### Watchfires
+
+Watchfires uses a 60Hz HiDPI 2D Canvas hex ridge at `/watchfires/?seed=gold` (`Either`). A Run is one Night: four 90-second Watches against a rival bot, won at five Feats or on Feats at Dawn. First Spark opens it: pick one of three Camp candidates on the west edge, optionally pick a Rival Temperament to practice against, and choose Light the Camp. Both Camps are revealed together and Watch 1 starts. Then pick an order and press a hex: **Light** and **Stoke** (Hearth), **Douse** and **Flare** (Torch), **Forge** (press it again for the next Craft) and **Guard**. On a laptop, `1` to `6` pick an order, the arrow keys move the cursor, `Enter` or `Space` gives the order and hovering a hex previews it. During First Spark, `1` to `3` pick the Camp and `Enter` lights it. The Seed's own Temperament stays hidden until the result, whose Share Card names it. A practice Temperament is marked `(practice)` there.
+
+`simulation.ts` is the pure fixed `1/60` simulation from ADR 0002, with its tables in `rules.ts`, the map in `ridge.ts`, Links and Fuel in `supply.ts` and the rival in `bots.ts`. `step(night)` leaves what that step did in `night.events`, and the page reads nothing else to report or sound it. `input.ts` turns the order in hand and a hex into the simulation's `order` or `postGuard` (`quote` says what a press would cost, `issue` gives it) and maps key presses to hotkeys. `describe.ts` words the standing clocks, the Watch announcement, the cursor line, the Night report, the scorecard (`scorecardRows`) and the Share Card's metric lines (`shareMetrics`, built from the same rows). `cues.ts` picks the one cue a step sounds through `hud.playNotes` and `hud.playPluck`. `layout.ts` sizes the ridge, maps points to hexes and steps the keyboard cursor. `render.ts` draws the ridge at a moment in time: pass it `null` for the time and it draws every animation at rest, which is what `prefers-reduced-motion` gets. `main.ts` feeds the Slice Kit's `createStepper` into `bot.play(night)` and `step(night)`. Terms are in `src/watchfires/GLOSSARY.md`.
+
 ## Round 1
 
 To graduate a game, add `src/<slug>/index.html` and its TypeScript entry, keep the existing `playable` entry and restart Vite. That page takes over the same URL in development and production, even if the original directory still exists. Links without a trailing slash keep their Seed. Vite serves and copies only the remaining games from `prototypes/`, including `shared/` until the last graduation. To run the original zero-build site independently, run `node tests/e2e/serve-prototypes.js` and open `http://127.0.0.1:8000/`.
@@ -139,7 +145,7 @@ The pages treat a 404, a non-JSON answer or a lost connection the same way as th
 | Request | JSON response |
 | --- | --- |
 | `GET /api/health` | `{"ok":true}` |
-| `GET /api/votes` | An object keyed by all 15 slugs. Each entry has `up`, `down` and `net`. Send `X-Voter-Id` or `?voterId=…` to include `vote` (zero if absent) and `hasFeedback` for that player. |
+| `GET /api/votes` | An object keyed by all 16 slugs. Each entry has `up`, `down` and `net`. Send `X-Voter-Id` or `?voterId=…` to include `vote` (zero if absent) and `hasFeedback` for that player. |
 | `PUT /api/votes/:slug` | The updated entry for that game, including the caller's state. Unknown games return `404`, invalid Votes return `400` and request bodies over 16 KiB return `413`. |
 | `GET /api/feedback` | With `Authorization: Bearer <FEEDBACK_TOKEN>`, an array of notes ordered by most recent edit, each with `slug`, `vote`, `feedback`, `authorName` (nullable) and an ISO `timestamp`. Missing authorization returns `401` and an invalid token returns `403`. |
 
