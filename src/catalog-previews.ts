@@ -14,20 +14,29 @@ export function mountCatalogPreviews(cards: ReadonlyMap<CatalogEntry | ExternalG
     const image = card.querySelector("img")!;
     const button = card.querySelector("button")!;
     const source = previewPath(game);
-    const load = () => {
-      if (!image.hasAttribute("src")) image.src = source;
+    let previewTimer = 0;
+    const queuePreview = () => {
+      if (image.hasAttribute("src")) return;
+      window.clearTimeout(previewTimer);
+      // A quick pass over a card or immediate Play activation needs no Preview request.
+      previewTimer = window.setTimeout(() => {
+        if (!card.classList.contains("is-preview-hovered") && !link.matches(":focus-visible")) return;
+        image.src = source;
+        void image.decode().then(
+          () => image.classList.add("is-loaded"),
+          () => image.removeAttribute("src"),
+        );
+      }, 150);
     };
 
-    image.addEventListener("load", () => image.classList.add("is-loaded"));
     card.addEventListener("pointerenter", event => {
       if (event.pointerType === "touch") return;
       card.classList.add("is-preview-hovered");
-      load();
+      queuePreview();
     });
     card.addEventListener("pointerleave", () => card.classList.remove("is-preview-hovered"));
-    link.addEventListener("focus", () => {
-      if (link.matches(":focus-visible")) load();
-    });
+    link.addEventListener("focus", queuePreview);
+    link.addEventListener("click", () => window.clearTimeout(previewTimer));
 
     button.addEventListener("click", () => {
       opener = button;
