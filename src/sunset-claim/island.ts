@@ -94,6 +94,9 @@ export interface Island {
   result: RunResult | null;
 }
 
+/** Whether the player can act: in Daylight, once the day's Dawn Boon is drafted. */
+export const dayIsOpen = ({ phase, offer }: Pick<Island, "phase" | "offer">) => phase === "Daylight" && !offer;
+
 /** Whether night lies on the island: through Nightfall, and for good once the Campfire is out. */
 export const isDark = ({ phase }: Pick<Island, "phase">) => phase === "Nightfall" || phase === "Defeat";
 
@@ -261,7 +264,7 @@ export function volleyStrength(board: Board, tile: number) {
 /** What the tool would do to a tile right now, or null when it would do nothing. */
 export function tileAction(island: Island, tile: number, tool: Tool): TileAction | null {
   const target = island.tiles[tile];
-  if (island.phase !== "Daylight" || island.offer || !target || target.structure) return null;
+  if (!dayIsOpen(island) || !target || target.structure) return null;
   if (tool === "Gather") {
     if (target.revealed) return harvestOf(island, target.terrain) ? "Harvest" : null;
     return neighbors(tile).some(beside => island.tiles[beside].revealed) ? "Explore" : null;
@@ -280,7 +283,9 @@ export function act(island: Island, tile: number, tool: Tool): Island {
   const stock = { ...island.stock };
   let event: IslandEvent;
   if (tool !== "Gather") {
-    const { cost, health, aura } = structureRule(island, tool);
+    // No Dawn Boon changes a cost, so a cost is always read from the table.
+    const { cost } = structures[tool];
+    const { health, aura } = structureRule(island, tool);
     stock.Wood -= cost.Wood;
     stock.Stone -= cost.Stone;
     target.structure = { kind: tool, health };
@@ -319,7 +324,7 @@ export function draftBoon(island: Island, boon: Boon): Island {
 }
 
 export function endDay(island: Island): Island {
-  if (island.phase !== "Daylight" || island.offer) return island;
+  if (!dayIsOpen(island)) return island;
   return { ...island, phase: "Nightfall", daylight: 0, events: [{ type: "nightfall" }] };
 }
 
@@ -365,14 +370,14 @@ function salvage(stock: Island["stock"], events: IslandEvent[]) {
 }
 
 /** Raiders of a raid that a volley or a splash of some strength routs, once armor has turned its share. */
-const wounds = (strength: number, raid: Raid) => Math.max(0, strength - raiders[raid.kind].armor);
+const routedBy = (strength: number, raid: Raid) => Math.max(0, strength - raiders[raid.kind].armor);
 
 /** Embers fall on every raid that stands in a Brazier's light. Armor that turns them all leaves no event. */
 function scatterEmbers(raids: Raid[], board: Board, events: IslandEvent[]) {
   raids.forEach((raid, index) => {
     const tile = raidTile(raid);
     if (!raid.count || tile === null) return;
-    const routed = Math.min(raid.count, wounds(lightOn(board, tile, "splash"), raid));
+    const routed = Math.min(raid.count, routedBy(lightOn(board, tile, "splash"), raid));
     if (!routed) return;
     raids[index] = { ...raid, count: raid.count - routed };
     events.push({ type: "embers", raid: index, tile, routed });
@@ -387,20 +392,20 @@ function volley(raids: Raid[], board: Board, events: IslandEvent[]) {
     const { range } = structureRule(board, structure.kind);
     if (!range) return;
     const strength = volleyStrength(board, watchtower);
-    const wound = (raid: Raid) => wounds(strength, raid);
     let target = -1;
     raids.forEach((raid, index) => {
       const tile = raidTile(raid);
       if (!raid.count || tile === null || !tiles[tile].revealed || walk(watchtower, tile) > range) return;
       const best = raids[target];
       const better = !best
-        || Math.sign(wound(raid)) > Math.sign(wound(best))
-        || (Math.sign(wound(raid)) === Math.sign(wound(best)) && stepsLeft(raid) < stepsLeft(best));
+        || Math.sign(routedBy(strength, raid)) > Math.sign(routedBy(strength, best))
+        || (Math.sign(routedBy(strength, raid)) === Math.sign(routedBy(strength, best))
+          && stepsLeft(raid) < stepsLeft(best));
       if (better) target = index;
     });
     if (target < 0) return;
     const raid = raids[target];
-    const routed = Math.min(raid.count, wound(raid));
+    const routed = Math.min(raid.count, routedBy(strength, raid));
     raids[target] = { ...raid, count: raid.count - routed };
     const lit = isLit(board, watchtower);
     events.push({ type: "volley", watchtower, raid: target, tile: raidTile(raid)!, routed, lit });

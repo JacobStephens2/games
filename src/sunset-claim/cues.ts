@@ -1,6 +1,5 @@
 import { type Note } from "../kit/audio";
-import { isDark, type Island } from "./island";
-import { structures } from "./rules";
+import { isDark, structureRule, type Island } from "./island";
 
 /** A cue for the Slice Kit: a `playNotes` sequence, or one `playPluck` frequency in hertz. */
 export type Cue = { notes: readonly Note[] } | { pluck: number };
@@ -35,7 +34,8 @@ export const cues = {
 const harvestCues = { Wood: cues.wood, Stone: cues.stone, Relics: cues.relic };
 
 /** The one cue the latest command or Night tick sounds. Its gravest event wins. */
-export function cueFor({ events }: Island): Cue | null {
+export function cueFor(island: Island): Cue | null {
+  const { events } = island;
   const has = (test: (event: Island["events"][number]) => boolean) => events.some(test);
   if (has(event => event.type === "breach")) return cues.breach;
   if (has(event => event.type === "strike" && event.broke)) return cues.smash;
@@ -49,7 +49,7 @@ export function cueFor({ events }: Island): Cue | null {
     case "explore": return cues.explore;
     case "harvest": return harvestCues[first.resource];
     // A structure that sheds light catches with the Brazier's cue.
-    case "build": return structures[first.structure].aura ? cues.brazier : cues.build;
+    case "build": return structureRule(island, first.structure).aura ? cues.brazier : cues.build;
     case "nightfall": return cues.nightfall;
     case "dawn": return cues.dawn;
     case "draft": return cues.boon;
@@ -57,9 +57,9 @@ export function cueFor({ events }: Island): Cue | null {
   }
 }
 
-/** The soundtrack's Adaptive Stems, as the Slice Kit's stem player takes them: two loops cut from the same bars. */
+/** Island Watch's two Adaptive Stems, as the Slice Kit's stem player takes them: loops cut from the same bars. */
 export const stems = { day: "/audio/sunset-claim/day-calm.mp3", night: "/audio/sunset-claim/night-raid.mp3" };
 export type Stem = keyof typeof stems;
 
-/** The stem a Run is heard under: the night stem while night lies on the island, the day stem otherwise. */
+/** The stem a Run is heard under: the Night Stem while night lies on the island, the Day Stem otherwise. */
 export const stemFor = (island: Island): Stem => isDark(island) ? "night" : "day";

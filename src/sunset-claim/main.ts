@@ -10,8 +10,8 @@ import {
   shortfall, whyNot,
 } from "./describe";
 import {
-  act, campfireLimit, campfireTile, canAfford, createIsland, daylightLimit, draftBoon, endDay, isDark, step,
-  tileAction, type Island, type Tool,
+  act, campfireLimit, campfireTile, canAfford, createIsland, dayIsOpen, daylightLimit, draftBoon, endDay, isDark,
+  step, tileAction, type Island, type Tool,
 } from "./island";
 import { layoutFor, tileAtPoint, type Layout } from "./layout";
 import { drawIsland } from "./render";
@@ -81,7 +81,7 @@ function settle(next: Island, earlier: Island | null) {
   since = performance.now();
   notice = "";
   play(cueFor(island));
-  // The stems trade places at Nightfall and at dawn without losing the beat.
+  // The Day Stem and the Night Stem trade places at Nightfall and at dawn without losing the beat.
   music.select(stemFor(island));
   if (island.result) showResult();
   render();
@@ -89,7 +89,7 @@ function settle(next: Island, earlier: Island | null) {
 }
 
 function selectTool(next: Tool) {
-  if (island.phase !== "Daylight") return;
+  if (!dayIsOpen(island)) return;
   tool = next;
   notice = tool !== "Gather" && !canAfford(island, tool) ? shortfall(island, tool) : "";
   play(cues.tool);
@@ -99,6 +99,7 @@ function selectTool(next: Tool) {
 /** Acts on a tile with the tool in hand, or says why nothing happened. */
 function press(tile: number) {
   cursor = tile;
+  // A press at Night or after the Run moves the cursor and no more. One at a draft says to draft.
   if (island.phase !== "Daylight") {
     render();
     return;
@@ -116,7 +117,7 @@ function press(tile: number) {
 }
 
 function finishDay() {
-  if (island.phase === "Daylight") settle(endDay(island), null);
+  if (dayIsOpen(island)) settle(endDay(island), null);
 }
 
 function moveCursor(rows: number, columns: number) {
@@ -144,11 +145,13 @@ function boonLabel(boon: Boon) {
 
 function chooseBoon(boon: Boon) {
   settle(draftBoon(island, boon), null);
-  // After the Dawn Boon is drafted, so the close handler below sees no offer left open.
   draft.close();
 }
 
-/** Opens the draft a survived Night ends on: tonight's raids, and the Dawn Boons on offer under keys 1 to 3. */
+/**
+ * Opens the draft a survived Night ends on: tonight's raids, and the Dawn Boons on offer under keys 1 to 3.
+ * The draft is not modal, so the Run HUD stays in reach: Mute, the Catalog link, Replay and New Seed.
+ */
 function showDraft(offer: readonly Boon[]) {
   find("#draft-title").textContent = draftTitle(island);
   find("#draft-summary").textContent = draftSummary(island);
@@ -164,7 +167,7 @@ function showDraft(offer: readonly Boon[]) {
     button.addEventListener("click", () => chooseBoon(boon));
     return button;
   }));
-  if (!draft.open) draft.showModal();
+  if (!draft.open) draft.show();
 }
 
 function showResult() {
@@ -194,8 +197,7 @@ function reportText() {
 }
 
 function render() {
-  // A day opens once its Dawn Boon is drafted.
-  const daylight = island.phase === "Daylight" && !island.offer;
+  const daylight = dayIsOpen(island);
   main.dataset.phase = island.phase;
   find("#phase").textContent = island.result ? island.phase : `${island.phase} ${island.night} of ${nightCount}`;
   find("#night").textContent = `${island.night}/${nightCount}`;
@@ -271,11 +273,12 @@ const hud = mountHud(document.body, seed => {
   cursor = campfireTile;
   dusk = 0;
   settle(createIsland(seed), null);
-  // After the new Run is dealt, so the close handlers below see a Run that is no longer over and has no draft open.
+  // After the new Run is dealt, so the close handler below sees a Run that is no longer over.
   result.close();
   draft.close();
 });
-// Called once: the first key press, click or tap unlocks the audio, and both stems then loop from one shared beat.
+// Island Watch. Called once: the first key press, click or tap unlocks the audio, and both stems then loop from
+// one shared beat.
 const music = hud.playMusic(stems, "day");
 hud.mountReplayControls(find("#restart"));
 // The result holds the Run's only scorecard and Share Card, so Escape must not put it away. A browser lets a
@@ -283,11 +286,6 @@ hud.mountReplayControls(find("#restart"));
 result.addEventListener("cancel", event => event.preventDefault());
 result.addEventListener("close", () => {
   if (island.result) result.showModal();
-});
-// The day cannot open without a Dawn Boon, so the draft comes back the same way while its offer is open.
-draft.addEventListener("cancel", event => event.preventDefault());
-draft.addEventListener("close", () => {
-  if (island.offer) draft.showModal();
 });
 requestAnimationFrame(animate);
 
@@ -323,16 +321,14 @@ const cursorKeys: Record<string, [rows: number, columns: number]> = {
 window.addEventListener("keydown", event => {
   if (event.ctrlKey || event.metaKey || event.altKey || result.open || !island) return;
   const key = event.key.toLowerCase();
-  if (draft.open) {
-    // At a draft the number keys pick a Dawn Boon and every other key is the dialog's own.
-    const offered = island.offer?.[Number(key) - 1];
-    if (offered && !event.repeat) chooseBoon(offered);
-    return;
-  }
   // A held key repeats: only cursor moves should. A held Enter would explore a tile and then harvest it.
   if (event.repeat && !cursorKeys[key]) return;
+  // At a draft the number keys take a Dawn Boon, not a tool.
+  const offered = island.offer?.[Number(key) - 1];
   const picked = tools[Number(key) - 1];
-  if (picked) {
+  if (offered) {
+    chooseBoon(offered);
+  } else if (picked) {
     selectTool(picked);
   } else if (cursorKeys[key]) {
     // Arrow keys would otherwise scroll the page.

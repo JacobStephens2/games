@@ -185,6 +185,8 @@ test("the page behind the board turns from sunset to midnight at Nightfall", asy
 });
 
 test("a pointer or a finger plays two days and Nights: explore, harvest, build, Nightfall and a Dawn Boon draft at each dawn", async ({ page, island, viewport }) => {
+  // Two days, two Nights and two drafts, a tap at a time: on a busy host the phone run passes 30 seconds.
+  test.slow();
   const report = status(page, "Field report");
   let run = createIsland(seed);
   const play = async (tile, tool = "Gather") => {
@@ -248,8 +250,7 @@ test("a pointer or a finger plays two days and Nights: explore, harvest, build, 
     expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
-  // The day cannot open without a Dawn Boon. A browser lets a second Escape close a dialog without asking,
-  // so the draft opens again while its offer is open.
+  // The day cannot open without a Dawn Boon: Escape does not put the draft away.
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(offers).toHaveCount(3);
@@ -339,11 +340,15 @@ test("the keyboard plays a full day: 1 to 4 pick a tool, arrows and WASD move th
   await expect(phase(page)).toHaveText(`Daylight 2 of 5`);
   await expectStock(page, run);
 
-  // The draft opens with focus on its heading, so an Enter or Space carried over from the Night drafts nothing.
+  // The draft opens with focus on its heading, so an Enter or Space carried over from the Night drafts nothing:
+  // it presses the cursor tile, which says what the day waits on. E and the tool keys do nothing.
   const draft = page.getByRole("dialog", { name: "Night 1 survived" });
   await expect(draft.getByRole("heading", { name: "Night 1 survived" })).toBeFocused();
   for (const key of ["Enter", "Space", "e", "4"]) await page.keyboard.press(key);
   await expect(draft).toBeVisible();
+  await expect(status(page, "Field report")).toHaveText("Draft a Dawn Boon to start the day.");
+  await expect(phase(page)).toHaveText("Daylight 2 of 5");
+  await expectStock(page, run);
   // 2 drafts the second Dawn Boon on offer: Far Sight, which the Watchtower west of the Campfire reads back.
   await page.keyboard.press("2");
   run = draftBoon(run, "Far Sight");
@@ -509,21 +514,22 @@ test("the Adaptive Stems start on the first gesture, trade places at Nightfall a
   // The 16 bars at 100 BPM both files were cut to.
   expect(loops[0].loopEnd).toBeCloseTo(38.4, 1);
 
-  // Nightfall fades the night stem in over the day stem, and the dawn that opens the draft fades it back.
+  // Nightfall fades the Night Stem in over the Day Stem, and the dawn that opens the draft fades it back.
   await activate(page.getByRole("button", { name: "End Day" }));
   await expect(phase(page)).toHaveText("Nightfall 1 of 5");
   await expect.poll(mix).toEqual({ [day]: 0, [night]: 0.5 });
   run = await island.sleep(endDay(run));
   await expect(page.getByRole("dialog", { name: "Night 1 survived" })).toBeVisible();
   await expect.poll(mix).toEqual({ [day]: 0.5, [night]: 0 });
-  run = await island.draft(run);
 
-  // Mute silences the stems where they stand, and Unmute brings them back still playing the day.
+  // Mute works with the draft still open. It silences the stems where they stand, and Unmute brings them back
+  // still playing the day.
   await activate(page.getByRole("button", { name: "Mute", exact: true }));
   await expect.poll(audible).toBe(false);
   expect(await mix()).toEqual({ [day]: 0.5, [night]: 0 });
   await activate(page.getByRole("button", { name: "Unmute" }));
   await expect.poll(audible).toBe(true);
+  run = await island.draft(run);
   // A muted Nightfall still trades the stems, ready for Unmute.
   await activate(page.getByRole("button", { name: "Mute", exact: true }));
   await activate(page.getByRole("button", { name: "End Day" }));
@@ -531,4 +537,29 @@ test("the Adaptive Stems start on the first gesture, trade places at Nightfall a
   expect(await audible()).toBe(false);
   await activate(page.getByRole("button", { name: "Unmute" }));
   await expect.poll(audible).toBe(true);
+});
+
+test("the Mute toggle, the Catalog link, Replay and New Seed stay reachable while a Dawn Boon draft is open", async ({ page, island, activate }) => {
+  await activate(page.getByRole("button", { name: "End Day" }));
+  await island.sleep(endDay(createIsland(seed)));
+  await expect(page.getByRole("dialog", { name: "Night 1 survived" })).toBeVisible();
+  const catalog = await page.evaluate(() => [...document.querySelectorAll('a[href="/"]')].some(link => {
+    const box = link.getBoundingClientRect();
+    return link.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  }));
+  const buttons = await page.evaluate(() => [...document.querySelectorAll("button")].filter(button => {
+    const box = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  }).map(button => button.textContent.trim()));
+  expect.soft(catalog, "Catalog link").toBe(true);
+  expect.soft(buttons, "Mute toggle").toContain("Mute");
+  expect.soft(buttons, "Replay").toContain("Replay");
+  expect.soft(buttons, "New Seed").toContain("New Seed");
+
+  // Replay from the draft deals the Seed's island again and puts the draft away.
+  await activate(page.getByRole("group", { name: "Run controls" }).getByRole("button", { name: "Replay" }));
+  await expect(page.getByRole("dialog", { name: "Night 1 survived" })).toBeHidden();
+  await expect(phase(page)).toHaveText("Daylight 1 of 5");
+  await expectStock(page, createIsland(seed));
+  await expect(page.getByRole("button", { name: "End Day" })).toBeEnabled();
 });

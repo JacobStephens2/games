@@ -200,6 +200,16 @@ dialog[data-result="defeat"] h2 { color: #ff5d73; }
 dialog p { margin-block: 0.6rem 1rem; color: #dccbd4; line-height: 1.45; }
 dialog .run-actions { justify-content: center; }
 
+/* Not modal, so the Run HUD above it stays in reach: the draft sits under the HUD and scrolls if it must. */
+#draft {
+  position: fixed;
+  inset: 5rem 0 0.75rem;
+  z-index: 1;
+  max-height: calc(100dvh - 5.75rem);
+  margin: auto;
+  overflow-y: auto;
+  box-shadow: 0 0 0 100vmax #0b071366, 0 1rem 3rem #0b0713;
+}
 /* The heading holds focus when the draft opens. It is not a control, so it shows no ring. */
 #draft-title { font-size: 2.4rem; outline: none; }
 #draft-boons { display: grid; gap: 0.5rem; }
