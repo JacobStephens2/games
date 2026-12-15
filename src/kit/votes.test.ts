@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, expect, test } from "vitest";
+import { afterAll, afterEach, expect, test, vi } from "vitest";
 import { listen } from "../api/listen";
 import { createVoteServer } from "../api/server";
 import { castVote, connectVotes, rankByVotes, type Tally } from "./votes";
@@ -75,6 +75,34 @@ test("a thumb casts a Vote, the same thumb clears it and the other thumb flips i
   expect(flipped).toEqual({ up: 3, down: 2, vote: -1, hasFeedback: false });
   expect(castVote(flipped, -1)).toEqual({ up: 3, down: 1, vote: 0, hasFeedback: false });
   expect(castVote({ ...flipped, hasFeedback: true }, 1)).toEqual({ up: 4, down: 1, vote: 1, hasFeedback: true });
+});
+
+test("two activations of the same card survive navigation while tallies load", async () => {
+  const items = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key),
+  };
+  const page = new EventTarget();
+  const sendBeacon = vi.fn();
+  const loadTally = vi.fn()
+    .mockImplementationOnce(() => new Promise(() => {}))
+    .mockResolvedValueOnce(Response.json({ "rift-blade": { up: 0, down: 0, launches: 0 } }));
+  vi.stubGlobal("window", page);
+  vi.stubGlobal("sessionStorage", storage);
+  vi.stubGlobal("navigator", { sendBeacon });
+  vi.stubGlobal("fetch", loadTally);
+  try {
+    const catalog = connectVotes({ storage });
+    void catalog.recordLaunch("rift-blade");
+    void catalog.recordLaunch("rift-blade");
+    page.dispatchEvent(new Event("pagehide"));
+    await connectVotes({ storage }).ready;
+    expect(sendBeacon.mock.calls).toEqual([["/api/launches/rift-blade"], ["/api/launches/rift-blade"]]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 test("a browser keeps one Vote per game across visits, and other browsers see it in the counts", async () => {

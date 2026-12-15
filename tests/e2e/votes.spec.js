@@ -168,12 +168,14 @@ for (const [slug, title] of [["rift-blade", "Rift Blade"], ["order-ledger", "Ord
     await withCatalogHost(async origin => {
       await page.goto(origin);
       await firstTally.promise;
+      if (slug === "rift-blade") await openClave(page, activate);
       await activate(playNow(page).getByRole("link", { name: title, exact: true }));
       await expect(page).toHaveURL(`${origin}${slug}/`);
-      await expect.poll(() => launches).toEqual([endpoint]);
+      const expected = slug === "rift-blade" ? ["/api/launches/clave", endpoint] : [endpoint];
+      await expect.poll(() => launches).toEqual(expected);
 
       await page.reload();
-      expect(launches).toEqual([endpoint]);
+      expect(launches).toEqual(expected);
     }, (request, response) => {
       if (request.url === "/api/votes") {
         if (first) {
@@ -182,9 +184,12 @@ for (const [slug, title] of [["rift-blade", "Rift Blade"], ["order-ledger", "Ord
           return;
         }
         response.setHeader("Content-Type", "application/json");
-        return response.end(JSON.stringify({ [slug]: { up: 0, down: 0, launches: 0 } }));
+        return response.end(JSON.stringify({
+          [slug]: { up: 0, down: 0, launches: 0 },
+          clave: { up: 0, down: 0, launches: 0 },
+        }));
       }
-      if (request.method === "POST" && request.url === endpoint) {
+      if (request.method === "POST" && request.url.startsWith("/api/launches/")) {
         launches.push(request.url);
         return response.writeHead(204).end();
       }

@@ -43,15 +43,16 @@ export function castVote(tally: Tally, thumb: Thumb): Tally {
 const voterKey = "fun-game:voter-id";
 const pendingLaunchKey = "fun-game:catalog-launch";
 
-function takePendingLaunch() {
-  if (typeof window === "undefined") return;
+function takePendingLaunches(): string[] {
+  if (typeof window === "undefined") return [];
   try {
-    const slug = sessionStorage.getItem(pendingLaunchKey);
-    if (!slug) return;
+    const stored = sessionStorage.getItem(pendingLaunchKey);
+    if (!stored) return [];
     sessionStorage.removeItem(pendingLaunchKey);
-    if (location.pathname === `/${slug}/`) return slug;
+    const slugs: unknown = JSON.parse(stored);
+    return Array.isArray(slugs) ? slugs.filter((slug): slug is string => typeof slug === "string") : [];
   } catch {
-    // The browser may block session storage.
+    return [];
   }
 }
 
@@ -136,34 +137,39 @@ export function connectVotes({ api = "/api", storage }: VoteOptions = {}) {
     return result;
   }
 
+  const waitingLaunches: string[] = [];
+  let handedOff = false;
+  function handOff() {
+    try {
+      sessionStorage.setItem(pendingLaunchKey, JSON.stringify(waitingLaunches));
+      handedOff = true;
+    } catch {
+      // The browser may block session storage.
+    }
+  }
+
   let loading = true;
-  const ready = load().finally(() => { loading = false; });
+  const ready = load().finally(() => {
+    loading = false;
+    if (waitingLaunches.length) window.removeEventListener("pagehide", handOff);
+    waitingLaunches.length = 0;
+  });
 
   /** Reports a Catalog activation without holding up the link. */
-  async function recordLaunch(slug: string, sameTab = false) {
-    let handedOff = false;
-    function handOff() {
-      try {
-        sessionStorage.setItem(pendingLaunchKey, slug);
-        handedOff = true;
-      } catch {
-        // With session storage blocked, only the Catalog can send the launch.
-      }
-    }
+  async function recordLaunch(slug: string) {
     if (loading) {
-      // A same-tab navigation can replace the Catalog before its tally arrives.
-      // In that case the game sends the launch once its own Vote API request settles.
-      if (sameTab) window.addEventListener("pagehide", handOff, { once: true });
+      // A navigation can replace the Catalog before its tally arrives.
+      if (waitingLaunches.length === 0) window.addEventListener("pagehide", handOff, { once: true });
+      waitingLaunches.push(slug);
       await ready;
-      if (sameTab) window.removeEventListener("pagehide", handOff);
+      if (handedOff) return;
     }
     // The static fallback and older APIs never advertise a launch count.
-    if (handedOff || shown[slug]?.launches === undefined) return;
+    if (shown[slug]?.launches === undefined) return;
     navigator.sendBeacon(`${api}/launches/${slug}`);
   }
 
-  const pending = takePendingLaunch();
-  if (pending) void recordLaunch(pending);
+  for (const slug of takePendingLaunches()) void recordLaunch(slug);
 
   return {
     /** Resolves true once the tallies have loaded, or false when there is no Vote API. */
@@ -190,6 +196,8 @@ export type Votes = ReturnType<typeof connectVotes>;
 
 /** Completes the handoff on a Genre Slice that started without Vote controls. */
 export function resumeCatalogLaunch() {
-  const pending = takePendingLaunch();
-  if (pending) void connectVotes().recordLaunch(pending);
+  const pending = takePendingLaunches();
+  if (pending.length === 0) return;
+  const votes = connectVotes();
+  for (const slug of pending) void votes.recordLaunch(slug);
 }
