@@ -98,7 +98,9 @@ test("each Catalog card activation reports one launch and follows the link", asy
     await (await directVoteAnswer).finished();
     await page.goto(origin);
     await expect(voteOn(page, "Sunset Claim")).toBeVisible();
-    await activate(thumbsUp(voteOn(page, "Sunset Claim")));
+    const thumb = thumbsUp(voteOn(page, "Sunset Claim"));
+    if (hasTouch) await thumb.tap();
+    else await thumb.press("Enter");
     await expect(voteOn(page, "Sunset Claim").getByRole("status")).toHaveText("Vote saved.");
     const release = page.getByRole("region", { name: "New", exact: true }).getByRole("link", { name: "Sunset Claim" });
     const sunsetVoteAnswer = page.waitForResponse(/\/api\/votes$/);
