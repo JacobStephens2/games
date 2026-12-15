@@ -19,6 +19,9 @@ _Avoid_: Off-site game, external link, third-party game
 **Preview**:
 A screenshot of a **Catalog** entry's gameplay shown on hover, keyboard focus, or activation of its Preview button. The illustrated cover identifies the game before its **Preview** opens.
 
+**Catalog launch**:
+One activation of a **Genre Slice** or **External Game** card in New or Play now, including Play from its **Preview**. The total breaks **Vote** ties in Play now.
+
 **Vote**:
 A player's thumbs-up or thumbs-down endorsement of a **Genre Slice** or **External Game**, used to rank the **Catalog** from highest to lowest net sentiment.
 _Avoid_: Like, rating, upvote, score

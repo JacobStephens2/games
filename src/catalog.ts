@@ -44,7 +44,7 @@ function gameCard(game: CatalogEntry | ExternalGame, hasPreview: boolean) {
   const cover = coverArt(slug);
   return `
     <li>
-      <a ${link} aria-labelledby="${slug}" aria-describedby="${described}">
+      <a ${link} data-game-slug="${slug}" aria-labelledby="${slug}" aria-describedby="${described}">
         ${hasPreview ? `<div class="card-cover">${cover}<img class="card-preview" alt="" decoding="async"></div>` : cover}
         <div class="info">
           <span class="genre" id="${slug}-genre">${genre}</span>
@@ -58,7 +58,7 @@ function gameCard(game: CatalogEntry | ExternalGame, hasPreview: boolean) {
 const releases = document.getElementById("releases")!;
 releases.innerHTML = newReleases.map(({ slug, title }) => `
   <li>
-    <a href="/${slug}/" aria-describedby="${slug}-hook ${slug}-profile">
+    <a href="/${slug}/" data-game-slug="${slug}" aria-describedby="${slug}-hook ${slug}-profile">
       ${coverArt(slug)}
       <h3 class="title">${title}</h3>
     </a>
@@ -78,6 +78,17 @@ grid.innerHTML = games.map(game => gameCard(game, true)).join("");
 const cards = new Map(games.map((game, index) => [game, grid.children[index] as HTMLElement]));
 mountCatalogPreviews(cards);
 const votes = connectVotes();
+function recordCardLaunch(event: MouseEvent) {
+  // Click covers pointer, touch and keyboard activation. Middle-click opens a background tab.
+  const activationButton = event.type === "auxclick" ? 1 : 0;
+  if (event.defaultPrevented || event.button !== activationButton || !(event.target instanceof Element)) return;
+  const slug = event.target.closest<HTMLAnchorElement>("a[data-game-slug]")?.dataset.gameSlug;
+  if (slug) void votes.recordLaunch(slug);
+}
+for (const container of [releases, grid, document.getElementById("preview-sheet")!]) {
+  container.addEventListener("click", recordCardLaunch);
+  container.addEventListener("auxclick", recordCardLaunch);
+}
 for (const [game, card] of cards) mountVote(card, game, votes);
 // Rank once, as the Vote tallies arrive. A Vote cast afterwards changes its counts in place and
 // the order on the next visit, so a card never moves out from under the pointer that pressed it.
