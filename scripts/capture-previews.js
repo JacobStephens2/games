@@ -51,7 +51,7 @@ const scenes = {
     await page.keyboard.down("d");
     await page.clock.runFor(560);
     await page.keyboard.press("Space");
-    await page.clock.runFor(80);
+    await page.clock.runFor(112);
     await page.keyboard.up("d");
     await expect(page.getByRole("status", { name: "Dash" })).toHaveText("Slice");
   } },
