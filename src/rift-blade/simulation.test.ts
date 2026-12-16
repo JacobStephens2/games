@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { stepsPerSecond } from "../kit/timestep";
-import { type Input, type Point, type Run, chooseRelic, pillarRadius, roundClock, startRun, step } from "./simulation";
+import { type Input, type Point, type Run, chooseRelic, pillarRadius, recallable, roundClock, startRun, step } from "./simulation";
 
 test("a Seed fixes the four pillars and rival spawns, leaving the player clear", () => {
   const run = startRun("starfall");
@@ -39,6 +39,28 @@ test("a throw follows aim, banks off a wall once, then sticks until recalled", (
   const recalled = step(stuck, { blade: true });
   expect(recalled.blades[0].phase).toBe("return");
   expect(advance(recalled, 42).blades).toEqual([]);
+});
+
+test("a recall press is ignored until the blade comes to rest", () => {
+  const start = { ...startRun("orbit"), pillars: [], player: { x: 650, y: 300 } };
+  const thrown = step(start, { aim: right, blade: true });
+  expect(recallable(thrown)).toBe(false);
+  const early = step(thrown, { blade: true });
+  expect(early).toEqual(step(thrown, {}));
+  expect(early.blades[0]).toMatchObject({ phase: "out" });
+  expect(early.blades[0].recalled).toBeUndefined();
+  const resting = advance(early, 90);
+  expect(resting.blades[0].phase).toBe("stuck");
+  expect(recallable(resting)).toBe(true);
+  expect(step(resting, { blade: true }).blades[0].phase).toBe("return");
+});
+
+test("Multi-Blade recalls only once every throw has come to rest", () => {
+  const start = { ...startRun("fan rest"), pillars: [], rivals: [], relics: { "Multi-Blade": 1 } };
+  const thrown = step(start, { blade: true, aim: up });
+  const partial: Run = { ...thrown, blades: [{ ...thrown.blades[0], phase: "stuck" }, thrown.blades[1]] };
+  expect(recallable(partial)).toBe(false);
+  expect(step(partial, { blade: true }).blades.map(b => b.phase)).toEqual(["stuck", "out"]);
 });
 
 test("steering bends the outbound path slightly toward the new aim", () => {
@@ -140,7 +162,9 @@ test("movement slides up to solid cover, and a recalled blade homes to the movin
   const run = { ...startRun("cover"), player: { x: 120, y: 180 }, pillars: [{ x: 260, y: 180 }] };
   const thrown = advance(step(run, { blade: true, aim: up }), 10, { move: right });
   expect(thrown.player.x).toBeGreaterThan(120);
-  const caught = advance(step(thrown, { blade: true }), 30, { move: right });
+  const resting = advance(thrown, 50);
+  expect(resting.blades[0].phase).toBe("stuck");
+  const caught = advance(step(resting, { blade: true }), 30, { move: right });
   expect(caught.player).toEqual({ x: 212, y: 180 });
   expect(caught.blades).toEqual([]);
   expect(run.player.x).toBe(120);
@@ -274,7 +298,7 @@ test("Explosive Recall detonates once per throw with a wider blast per stack", (
   const target = { ...run.rivals[0], x: 460, y: 240, fireIn: 30 };
   const start: Run = {
     ...run, rivals: [target], pillars: [],
-    blades: [{ x: 360, y: 240, direction: up, phase: "out", bounced: false }],
+    blades: [{ x: 360, y: 240, direction: up, phase: "stuck", bounced: true }],
   };
   const recall = (level: number) => step({ ...start, relics: { "Explosive Recall": level } }, { blade: true });
   expect(recall(1).kills).toBe(0);
@@ -319,7 +343,9 @@ test("Multi-Blade stacks extra throws that fan out, strike independently and rec
   const flying = advance(step(start, { blade: true }), 16);
   expect(flying.blades).toHaveLength(3);
   expect(flying.kills).toBe(3);
-  expect(advance(step(flying, { blade: true }), 14).blades).toEqual([]);
+  const resting = advance(flying, 60);
+  expect(resting.blades.map(blade => blade.phase)).toEqual(["stuck", "stuck", "stuck"]);
+  expect(advance(step(resting, { blade: true }), 30).blades).toEqual([]);
 });
 
 test("one recall brings back both Multi-Blade throws when their lines clear the pillar bodies", () => {

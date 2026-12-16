@@ -13,6 +13,10 @@ A lasting bonus chosen from three after each of the first six **Arena Rounds**. 
 **Dash-Slice**:
 A short burst of movement that cuts through rivals and carries the player over pits. Its opening moments can parry a rival blade. Landing in a pit still ends the **Run**.
 
+**Recall**:
+Pulling the thrown blade back to the player, slicing rivals on the way. It only answers once the blade has come to rest, stuck in a wall or pillar; a press while it is still flying does nothing. With Multi-Blade, every blade must rest before one press brings them all back.
+_Avoid_: Catch, boomerang
+
 ## Sound
 
 **Calm Stem**:
