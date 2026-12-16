@@ -180,7 +180,7 @@ test("the Share Card copies the same text as its WhatsApp link or selects it for
   await page.evaluate(async () => {
     const { mountShareCard } = await import("/kit/share.ts");
     mountShareCard(document.body, {
-      title: "Ice Run", seed: "ice + fire", metrics: ["Points: 42"], url: "https://example.test/run/",
+      won: true, title: "Ice Run", seed: "ice + fire", metrics: ["Points: 42"], url: "https://example.test/run/",
     });
   });
   const text = "Ice Run\nSeed: ice + fire\nPoints: 42\nhttps://example.test/run/?seed=ice+%2B+fire";

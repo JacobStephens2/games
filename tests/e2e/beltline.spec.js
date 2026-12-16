@@ -221,6 +221,9 @@ test("Space and the speed toggle double the simulation, and an unfilled Contract
   await expect(speed).toHaveAttribute("aria-pressed", "false");
 
   const start = await secondsLeft(page);
+  await page.clock.runFor(2000);
+  expect(await secondsLeft(page)).toBe(start);
+  await build(page, "2", 0, [[6, 10]]);
   await page.clock.runFor(10_000);
   const atNormalSpeed = start - await secondsLeft(page);
   expect(atNormalSpeed).toBeGreaterThanOrEqual(9);
@@ -240,7 +243,7 @@ test("Space and the speed toggle double the simulation, and an unfilled Contract
   await page.keyboard.press("Space");
   await expect(speed).toHaveAttribute("aria-pressed", "true");
 
-  // Contract 1 allows 2:30 and nothing is built, so the rest of it runs out in about a minute at 2×.
+  // Contract 1 allows 2:30 and the lone Belt delivers nothing, so the rest of it runs out in about a minute at 2×.
   await page.clock.runFor(61_000);
   const result = page.getByRole("dialog", { name: "Out of time" });
   await expect(result).toBeVisible();
@@ -549,8 +552,9 @@ test("Escape on the result screen leaves the Run summary, Share Card and Vote re
   test.setTimeout(90_000);
   const expectRunEndVote = await mockRunEndVote(page, { title: "Beltline", slug: "beltline" });
   await pauseClock(page, origin);
+  await build(page, "2", 0, [[6, 10]]);
   await page.keyboard.press("Space");
-  // Contract 1 allows 2:30 and nothing is built, so it falls due after 75 s at 2×.
+  // Contract 1 allows 2:30 and the lone Belt delivers nothing, so it falls due after 75 s at 2×.
   await page.clock.runFor(80_000);
   const result = page.getByRole("dialog", { name: "Out of time" });
   await expectScreenToStayOpen(page, result);

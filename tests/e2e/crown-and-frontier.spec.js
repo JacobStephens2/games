@@ -147,6 +147,10 @@ test("completed Run shows scorecard with victory type, duration, AI tendency, an
   await page.goto(`${origin}crown-and-frontier/?seed=frontier-alpha`);
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("frontier-alpha");
 
+  await expect(page.locator("#opening")).toBeVisible();
+  await page.keyboard.press("KeyB");
+  await expect(page.locator("#opening")).toBeHidden();
+
   // Advance real simulation ticks until the seeded AI opponent ends the uncontested Run.
   const dialog = page.locator("#run-result");
   let sawLiveShrineHud = false;

@@ -253,6 +253,7 @@ if (touchOnly()) {
 
       resultShare.replaceChildren();
       mountShareCard(resultShare, {
+        won: state.result === "victory",
         title: "Crown & Frontier",
         seed: state.seed,
         metrics: [
@@ -268,6 +269,8 @@ if (touchOnly()) {
     }
   };
 
+  const opening = document.getElementById("opening")!;
+  let started = false;
   const input = mountInput(
     canvas,
     () => state,
@@ -277,7 +280,13 @@ if (touchOnly()) {
     },
     camera,
     syncHud,
-    kind => audioCues?.playOrder(kind),
+    kind => {
+      if (kind !== "error" && !started) {
+        started = true;
+        opening.hidden = true;
+      }
+      audioCues?.playOrder(kind);
+    },
   );
 
   // Surrender takes two presses: the first arms the button for a few seconds, the second concedes.
@@ -384,6 +393,8 @@ if (touchOnly()) {
     lastClash = -Infinity;
     // Runs alternate between two soundtracks; each opens on its Muster Stem.
     music = hud.playMusic(takes[nextTake("games:crown-and-frontier-runs")], "calm");
+    started = false;
+    opening.hidden = false;
     state = createSkirmish(seed);
     step = createStepper(stepTick);
     input.resetForNewRun();
@@ -404,7 +415,7 @@ if (touchOnly()) {
   const frame = (now: number): void => {
     const elapsed = lastFrame === null ? 0 : (now - lastFrame) / 1000;
     lastFrame = now;
-    step(elapsed);
+    if (started) step(elapsed);
 
     if (state && (now - lastHudSync >= 100 || state.result)) {
       lastHudSync = now;

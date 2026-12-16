@@ -88,7 +88,11 @@ test("Order Ledger plays four shared Orders and an early Harvest under the Run H
   // A River takes no Holding, so the first Build spends nothing.
   await build("Quarry", "Plot C1, River");
   await expect(orders).toHaveText("4 / 4");
-  await build("Quarry", "Plot B2, Hill");
+  await activate(hand.getByRole("button", { name: "Quarry" }));
+  const hill = valley.getByRole("button", { name: "Plot B2, Hill" });
+  await expect(hill.locator(".gain")).toHaveText("+13");
+  await activate(hill);
+  await expect(page.getByRole("button", { name: "Harvest now" })).toHaveAccessibleDescription("Short by 17");
   await expect(orders).toHaveText("3 / 4");
   await tend(/Quarry, Tier 1/);
   await expect(valley.getByRole("button", { name: /Quarry, Tier 2/ })).toBeVisible();

@@ -1,3 +1,4 @@
+import { isRemix } from "../kit/remix";
 import { audioFeedbackPrompt } from "../kit/audio";
 import { mountScreen } from "../kit/dialogs";
 import { mountHud } from "../kit/hud";
@@ -54,7 +55,7 @@ for (const perk of perks) {
   document.querySelector("#offers")!.append(button);
 }
 
-function updateStats(run: Run) {
+function updateStats(run: Run, before?: Run) {
   const rounded = Math.round(run.cleared);
   const percent = run.cleared >= clearGoal ? rounded : Math.min(rounded, clearGoal - 1);
   document.querySelector("#cleared")!.textContent = `${percent}%`;
@@ -62,7 +63,13 @@ function updateStats(run: Run) {
   document.querySelector("#score")!.textContent = String(run.score);
   document.querySelector("#lives")!.textContent = String(run.lives);
   document.querySelector("#pond-number")!.textContent = `${run.pondNumber} / ${pondCount}`;
-  document.querySelector("#notice")!.textContent = notices[run.notice];
+  let notice = notices[run.notice];
+  if (run.notice === "captured" && run.pondNumber === 1 && !before?.cleared && run.predators.some(p => p.roaming)) {
+    notice = "One pike roams. Watch its wake.";
+  } else if (run.notice === "ready" && run.pondNumber > 1 && !run.cleared && !run.crack) {
+    notice = isRemix(run.seed) ? "All pike roam. Watch their wakes." : "Pike turn at the banks. Time your cut.";
+  }
+  document.querySelector("#notice")!.textContent = notice;
   document.querySelector<HTMLElement>("#muskie-entry")!.hidden = run.pondNumber === 1;
   active.hidden = !run.perks.length;
   active.textContent = run.perks.join(" · ");
@@ -102,6 +109,7 @@ function showResult(run: Run) {
   const share = document.querySelector<HTMLElement>("#share")!;
   share.replaceChildren();
   mountShareCard(share, {
+    won: run.phase === "victory",
     title: "Ice Cut", seed: run.seed, url: location.href,
     metrics: [title, ...stats.map(([label, amount]) => `${label}: ${amount}`)],
   });
@@ -120,7 +128,7 @@ function onStep(before: Run, run: Run) {
   }
   if (!!before.hitstop !== !!run.hitstop) canvas.classList.toggle("hit-stop", run.hitstop > 0);
   if (before.notice !== run.notice || before.cleared !== run.cleared || before.hitstop < run.hitstop) {
-    updateStats(run);
+    updateStats(run, before);
   }
   if (before.phase === "draft") draftScreen.hide();
   if (run.phase === "draft") {

@@ -14,6 +14,7 @@ export function captureFeedback(before: Run, after: Run): CaptureFeedback | null
   const rewards: Reward[] = [];
   const fishScore = after.score - before.score - trapped.length * predatorBonus;
   if (caught) rewards.push({ text: `${caught} Golden Fish × ${chunk}%  +${fishScore}`, predator: false });
+  if (after.lives > before.lives) rewards.push({ text: "+1 Life", predator: false });
   for (const kind of ["Pike", "Muskie"] as const) {
     const count = trapped.filter(predator => predator.kind === kind).length;
     if (count) rewards.push({ text: `${count} ${kind} trapped  +${count * predatorBonus}`, predator: true });

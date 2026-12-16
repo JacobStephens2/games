@@ -111,6 +111,17 @@ async function expectTouchTargets(controls) {
 
 const status = (page, name) => page.getByRole("status", { name });
 
+test("End Turn reports visible Grid damage before committing", async ({ page, origin }) => {
+  await page.goto(origin + "breach-line/?seed=remix:2026-12-01");
+  const end = page.getByRole("button", { name: "End Turn" });
+  await expect(end).toHaveAccessibleDescription("Grid will fall");
+  await page.goto(origin + "breach-line/?seed=remix:2026-12-02");
+  await expect(end).toHaveAccessibleDescription("−2 Grid");
+  await expect(page.locator("#grid")).toHaveText("3/6");
+  await end.click();
+  await expect(page.locator("#grid")).toHaveText("1/6");
+});
+
 test("a seeded Operation boots inside the viewport with 44px tiles and controls", async ({ page, board, viewport }) => {
   await expect(page.getByRole("heading", { name: "Breach Line" })).toBeVisible();
   await expect(status(page, "Seed")).toHaveText(seed);

@@ -418,8 +418,14 @@ function resolveIntents(draft: Encounter, due: (owner: SwarmUnit) => boolean = (
 }
 
 /** What End Turn will do, Intent by Intent, if the squad does nothing more. */
+export function forecastTurn(encounter: Encounter) {
+  const draft = draftOf(encounter);
+  const intents = encounter.outcome ? [] : resolveIntents(draft);
+  return { intents, gridIntegrity: draft.gridIntegrity };
+}
+
 export function forecastIntents(encounter: Encounter): IntentForecast[] {
-  return resolveIntents(draftOf(encounter));
+  return forecastTurn(encounter).intents;
 }
 
 const totalHp = (units: Unit[]) => units.reduce((total, unit) => total + unit.hp, 0);

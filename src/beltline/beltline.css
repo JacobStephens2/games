@@ -76,7 +76,7 @@ html, body {
   white-space: nowrap;
 }
 
-.contract .hint {
+.contract :is(.hint, .advice) {
   display: block;
   /* Wraps within the width the header sets, so the panel grows down over the grid's edge, not across it. */
   width: 0;
@@ -86,7 +86,8 @@ html, body {
   white-space: normal;
 }
 
-.contract .hint:empty { display: none; }
+.contract .advice { color: #8cf1cd; }
+.contract :is(.hint, .advice):empty { display: none; }
 
 .skip-tutorial {
   margin-top: 0.3rem;

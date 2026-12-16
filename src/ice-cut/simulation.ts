@@ -1,3 +1,4 @@
+import { isRemix } from "../kit/remix";
 import { createRandom } from "../kit/seed";
 import {
   along, crossesCrack, iceArea, iceSpans, insideIce, remainingIceAfterCut, samePoint, type Point,
@@ -41,6 +42,16 @@ export interface Run {
   muskieTrapped: number;
 }
 
+function roam(pike: Predator, seed: string, pond: number, index: number): Predator {
+  // Use a separate stream so the existing deals and Muskie timing stay the same.
+  const random = createRandom(JSON.stringify([seed, "Pike", pond, index]));
+  const angle = random.range(0.48, 0.99) * (random.nextFloat() < 0.5 ? -1 : 1);
+  const heading = (pike.direction < 0 ? Math.PI : 0) + angle;
+  const phase = random.range(0, 2 * Math.PI);
+  const point = { x: pike.x, y: pike.y };
+  return { ...pike, roaming: { heading, phase, path: [point, point], wake: [] } };
+}
+
 function dealPond(seed: string, pondNumber: number, perks: Perk[]) {
   const { lanes, speed, value } = ponds[pondNumber - 1];
   const count = (name: Perk) => perks.filter(perk => perk === name).length;
@@ -55,13 +66,18 @@ function dealPond(seed: string, pondNumber: number, perks: Perk[]) {
     x: random.range(8, 92), y: random.range(8, 92),
   }));
   const predators = lanes.map((lane, index): Predator => {
-    const x = random.range(12, 88);
-    return {
+    const along = random.range(12, 88);
+    const across = lane + random.range(0, 12);
+    const vertical = isRemix(seed) && pondNumber > 1 && index % 2 === 1;
+    const predator: Predator = {
       kind: pondNumber > 1 && index === lanes.length - 1 ? "Muskie" : "Pike",
       motion: "patrol",
-      x, y: lane + random.range(0, 12), left: radius, right: pondSize - radius,
-      speed: random.range(speed, speed + 7) * pace, direction: random.nextInt(0, 1) ? 1 : -1, sweep: [x, x],
+      x: vertical ? across : along, y: vertical ? along : across,
+      vertical, left: radius, right: pondSize - radius,
+      speed: random.range(speed, speed + 7) * pace, direction: random.nextInt(0, 1) ? 1 : -1, sweep: [along, along],
     };
+    const roams = pondNumber > 1 && predator.kind === "Pike" && (isRemix(seed) || index > 0);
+    return roams ? roam(predator, seed, pondNumber, index) : predator;
   });
   const anchors = count("Safe Anchor");
   return { ice, fish, fishValue, predators, pondNumber, tick: 0, cleared: 0, perks, anchors };
@@ -70,7 +86,7 @@ function dealPond(seed: string, pondNumber: number, perks: Perk[]) {
 export function createRun(seed: string): Run {
   return {
     seed, ...dealPond(seed, 1, []), crack: null, notice: "ready", phase: "playing",
-    lives: 3, hitstop: 0, pondsCleared: 0,
+    lives: isRemix(seed) ? 2 : 3, hitstop: 0, pondsCleared: 0,
     score: 0, biggestSlice: 0, fishCaught: 0, pikeTrapped: 0, muskieTrapped: 0,
   };
 }
@@ -96,13 +112,17 @@ function capture(run: Run, points: Point[]): Run {
   const predators: Predator[] = [];
   let { pikeTrapped, muskieTrapped } = run;
   for (const predator of run.predators) {
-    if (insideIce(ice, predator)) predators.push(confine(predator, ice));
-    else if (predator.kind === "Pike") pikeTrapped++;
+    if (insideIce(ice, predator)) {
+      // Keep the first drag safe for as long as it takes to learn. The lower Pike then leaves its lane.
+      const leavesLane = run.pondNumber === 1 && !run.cleared && predator === run.predators[1];
+      predators.push(leavesLane ? roam(predator, run.seed, 1, 1) : confine(predator, ice));
+    } else if (predator.kind === "Pike") pikeTrapped++;
     else muskieTrapped++;
   }
   const finished = cleared >= clearGoal;
   return {
     ...run, ice, cleared, fish, predators, crack: null, notice: "captured",
+    lives: isRemix(run.seed) && caught >= 2 ? Math.min(3, run.lives + 1) : run.lives,
     phase: !finished ? "playing" : run.pondNumber === pondCount ? "victory" : "draft",
     pondsCleared: finished ? run.pondNumber : run.pondsCleared,
     score: run.score + Math.round(caught * run.fishValue * chunk / 100) + (run.predators.length - predators.length) * predatorBonus,
@@ -148,7 +168,7 @@ export function advanceRun(run: Run, dt: number, inputs: readonly Input[] = []):
     };
   }
   if (run.phase !== "playing") return run;
-  const predators = run.predators.map(predator => patrol(predator, dt, run.tick));
+  const predators = run.predators.map(predator => patrol(predator, dt, run.tick, run.ice));
   let next = { ...run, predators, tick: run.tick + 1 };
   const points = run.crack?.points ?? [];
   if (predators.some(predator => points.some((point, i) => i > 0 && hitsCrack(predator, points[i - 1], point)))) {

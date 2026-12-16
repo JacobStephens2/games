@@ -108,13 +108,31 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const { x, y, direction, motion, kind } = predator;
       const sprite = kind === "Pike" ? pike : muskie;
       ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(direction, 1);
+      if (predator.roaming) {
+        const { heading, wake } = predator.roaming;
+        // The trail follows the actual turn, even when the Pike has just banked off a fresh cut.
+        if (wake.length > 1) {
+          trace(ctx, wake);
+          ctx.lineWidth = 1.1;
+          ctx.strokeStyle = "#85e8ff5c";
+          ctx.stroke();
+          for (let i = 0; i < wake.length; i += 2) circle(ctx, wake[i], 0.32 + i * 0.05, "#cefbffcc");
+        }
+        ctx.translate(x, y);
+        ctx.rotate(heading);
+        if (Math.cos(heading) < 0) ctx.scale(1, -1);
+      } else {
+        ctx.translate(x, y);
+        if (predator.vertical) ctx.rotate(Math.PI / 2);
+        ctx.scale(direction, 1);
+      }
       circle(ctx, { x: 0, y: 0 }, radius + 1, kind === "Pike" ? "#ff89763b" : "#ffabfa47");
-      ctx.fillStyle = "#d9f6ff96";
-      const trail = motion === "dash" ? 9 : 2;
-      ctx.fillRect(-3 - trail, -0.65, trail, 0.28);
-      ctx.fillRect(-4 - trail, 0.5, trail + 1, 0.28);
+      if (!predator.roaming) {
+        ctx.fillStyle = "#d9f6ff96";
+        const trail = motion === "dash" ? 9 : 2;
+        ctx.fillRect(-3 - trail, -0.65, trail, 0.28);
+        ctx.fillRect(-4 - trail, 0.5, trail + 1, 0.28);
+      }
       if (motion === "warning") {
         ctx.strokeStyle = "#fff373";
         ctx.lineWidth = 0.55;
@@ -188,6 +206,31 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     shatter = null;
   }
 
+  // The first lane starts below 32. Demonstrate one safe drag across the snow banks.
+  function showFirstCut(run: Run) {
+    if (run.pondNumber !== 1 || run.cleared || run.crack || run.tick < 60) return;
+    const y = 26;
+    const start = -snow / 2;
+    const end = pondSize + snow / 2;
+    ctx.save();
+    ctx.lineWidth = 0.55;
+    ctx.strokeStyle = "#c3ffffb8";
+    ctx.setLineDash([1.8, 1.6]);
+    trace(ctx, [{ x: start, y }, { x: end, y }]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (const x of [start, end]) {
+      circle(ctx, { x, y }, 2.5, "#123667");
+      circle(ctx, { x, y }, 1.65, "#86ffea");
+    }
+    const x = still.matches ? 50 : start + (end - start) * Math.min(0.94, 0.06 + (run.tick - 60) % 160 / 118);
+    trace(ctx, [{ x: x - 1.6, y: y - 1.5 }, { x, y }, { x: x - 1.6, y: y + 1.5 }]);
+    ctx.strokeStyle = "#afffee";
+    ctx.lineWidth = 1.15;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function draw(run: Run, guide: Guide | null, now: number) {
     ctx.save();
     drawIce(run.ice);
@@ -195,6 +238,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     drawPredators(run);
     ctx.restore();
     drawCaptureEffects(now);
+    showFirstCut(run);
     if (run.crack?.points.length) {
       trace(ctx, run.crack.points);
       ctx.lineWidth = 5 / scale;

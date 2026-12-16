@@ -73,6 +73,14 @@ export function createCavern(seed: string) {
 
 export type Cavern = ReturnType<typeof createCavern>;
 
+/** The generator adds each tunnel from an existing room to one new chamber. */
+export function firstVeinRoute(cave: Cavern): Point[] {
+  const routes = [[cave.rooms[0]]];
+  for (const [parent, child] of cave.tunnels) routes[child] = [...routes[parent], cave.rooms[child]];
+  const candidates = routes.filter(route => cave.veins.some(vein => distance(vein, route.at(-1)!) === 0));
+  return candidates.sort((a, b) => a.length - b.length)[0];
+}
+
 interface Terrain {
   cave: Cavern;
   progress: number[];

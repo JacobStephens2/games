@@ -285,6 +285,25 @@ body {
   background: var(--gold);
 }
 
+#opening {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 70%;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid #a7906d;
+  border-radius: 0.5rem;
+  background: #182022ed;
+  color: #fff7dd;
+  font-size: 0.9rem;
+  text-align: center;
+  pointer-events: none;
+}
+
+#opening strong { color: #f8d58c; }
+
 .battlefield-shell {
   position: relative;
   flex: 1;

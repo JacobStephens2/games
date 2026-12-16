@@ -58,7 +58,7 @@ export function mountInput(
   getViewport: () => ViewportTransform,
   camera: ViewportCamera,
   onUiChange: () => void,
-  onOrderAudio?: (kind: OrderAudioKind) => void,
+  onOrder?: (kind: OrderAudioKind) => void,
 ): InputController {
   const selectedUnitIds = new Set<number>();
   const controlGroups: [Set<number>, Set<number>, Set<number>] = [new Set(), new Set(), new Set()];
@@ -168,12 +168,12 @@ export function mountInput(
     const villagerIds = ids.filter(id => state.units.some(u => u.id === id && u.kind === "villager"));
     if (villagerIds.length > 0) {
       if (applyCommand(state, { type: "gather", side: "player", unitIds: villagerIds, nodeId: node.id })) {
-        onOrderAudio?.("gather");
+        onOrder?.("gather");
         setStatus(`Assigned ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}.`);
         return true;
       }
     } else if (ids.length === 0 && applyCommand(state, { type: "setRallyNode", side: "player", nodeId: node.id })) {
-      onOrderAudio?.("gather");
+      onOrder?.("gather");
       setStatus(`Keep rallied to ${node.kind} node.`);
       return true;
     }
@@ -197,11 +197,11 @@ export function mountInput(
       if (enemyUnit || enemyBuilding) {
         const targetId = (enemyUnit ?? enemyBuilding)!.id;
         if (applyCommand(state, { type: "attackTarget", side: "player", unitIds: ids, targetId })) {
-          onOrderAudio?.("attack");
+          onOrder?.("attack");
           setStatus(`Attack-move focus-fire ordered for ${ids.length} ${ids.length === 1 ? "unit" : "units"}.`);
         }
       } else if (applyCommand(state, { type: "attackMove", side: "player", unitIds: ids, target: world })) {
-        onOrderAudio?.("attack");
+        onOrder?.("attack");
         setStatus(`Attack-move ordered for ${ids.length} ${ids.length === 1 ? "unit" : "units"}.`);
       }
       return;
@@ -210,7 +210,7 @@ export function mountInput(
     if (mode === "smart" && (enemyUnit || enemyBuilding) && ids.length > 0) {
       const targetId = (enemyUnit ?? enemyBuilding)!.id;
       if (applyCommand(state, { type: "attackTarget", side: "player", unitIds: ids, targetId })) {
-        onOrderAudio?.("attack");
+        onOrder?.("attack");
         setStatus(`Focus-fire ordered for ${ids.length} ${ids.length === 1 ? "unit" : "units"}.`);
       }
       return;
@@ -227,17 +227,17 @@ export function mountInput(
         const gathered = applyCommand(state, { type: "gather", side: "player", unitIds: villagerIds, nodeId: node.id });
         const moved = applyCommand(state, { type: "move", side: "player", unitIds: combatIds, target: world });
         if (gathered && moved) {
-          onOrderAudio?.("gather");
+          onOrder?.("gather");
           setStatus(`Assigned ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}. Move ordered for ${combatIds.length} ${combatIds.length === 1 ? "unit" : "units"}.`);
           return;
         }
         if (gathered) {
-          onOrderAudio?.("gather");
+          onOrder?.("gather");
           setStatus(`Assigned ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}.`);
           return;
         }
         if (moved) {
-          onOrderAudio?.("move");
+          onOrder?.("move");
           setStatus(`Move ordered for ${combatIds.length} ${combatIds.length === 1 ? "unit" : "units"}.`);
           return;
         }
@@ -247,7 +247,7 @@ export function mountInput(
     }
 
     if (ids.length > 0 && applyCommand(state, { type: "move", side: "player", unitIds: ids, target: world })) {
-      onOrderAudio?.("move");
+      onOrder?.("move");
       setStatus(`Move ordered for ${ids.length} ${ids.length === 1 ? "unit" : "units"}.`);
     }
   }
@@ -258,10 +258,10 @@ export function mountInput(
     const label = BUILDING_STATS[kind].label;
     const ok = applyCommand(state, { type: "build", side: "player", kind });
     if (ok) {
-      onOrderAudio?.("build");
+      onOrder?.("build");
       setStatus(`Constructing ${label}...`);
     } else {
-      onOrderAudio?.("error");
+      onOrder?.("error");
       const b = findBuilding(state.buildings, "player", kind);
       if (b?.status === "built") setStatus(`${label} already stands.`);
       else if (b?.status === "building") setStatus(`${label} is already under construction.`);
@@ -276,10 +276,10 @@ export function mountInput(
     const stats = UNIT_STATS[kind];
     const ok = applyCommand(state, { type: "queue", side: "player", kind });
     if (ok) {
-      onOrderAudio?.("queue");
+      onOrder?.("queue");
       setStatus(`Queued ${stats.label}.`);
     } else {
-      onOrderAudio?.("error");
+      onOrder?.("error");
       const building = findBuilding(state.buildings, "player", stats.trainedAt);
       if (!building || building.status !== "built") {
         const neededStats = BUILDING_STATS[stats.trainedAt];

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { createRun, generateMap, place } from "./sim";
-import { tutorialStep, tutorialText } from "./tutorial";
+import { expansionHint, tutorialStep, tutorialText } from "./tutorial";
 
 test("the tutorial walks from ore to the first counted Item, reading each step off the factory", () => {
   const run = createRun(generateMap("tutorial"));
@@ -22,6 +22,15 @@ test("the tutorial walks from ore to the first counted Item, reading each step o
   run.counted = { "iron-plate": 1 };
   expect(tutorialStep(run)).toBe("done");
   expect(tutorialText.done).toBe("");
+  run.veins[vein]!.amount = 70;
+  expect(expansionHint(run)).toContain("Short by 1 plate.");
+  const processor = run.buildings.at(open);
+  if (processor?.kind !== "processor") throw new Error("Missing Processor");
+  processor.crafting = true;
+  expect(expansionHint(run)).toBe("");
+  processor.crafting = false;
+  run.contractIndex++;
+  expect(expansionHint(run)).toBe("");
 });
 
 test("the tutorial teaches that a Processor goes onto the Belt line", () => {

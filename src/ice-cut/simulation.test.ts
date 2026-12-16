@@ -226,3 +226,27 @@ test("first snow contact completes a sparse release", () => {
   expect(finish("move").cleared).toBe(8);
   expect(finish("release").cleared).toBe(8);
 });
+
+test("Feeding Frenzy rewards a multi-catch and caps lives at three", () => {
+  const run = createRun("remix:lake");
+  expect(run.lives).toBe(2);
+  expect(run.predators.every(p => !p.vertical)).toBe(true);
+  run.fish = [{ x: 10, y: 10 }, { x: 15, y: 12 }];
+  expect(across(run, 20).lives).toBe(3);
+  expect(across({ ...run, lives: 3 }, 20).lives).toBe(3);
+});
+
+test("the first cut stays safe at any start time, then a Pike leaves its lane", () => {
+  const waiting = ticks(createRun("first snow"), 300);
+  expect(waiting.predators.some(p => p.roaming)).toBe(false);
+  const cut = across(waiting, 26);
+  expect(cut.lives).toBe(3);
+  const later = ticks(cut, 45);
+  expect(later.predators[0].y).toBe(cut.predators[0].y);
+  expect(later.predators[1].y).not.toBeCloseTo(cut.predators[1].y);
+  expect(ticks(cut, 45)).toEqual(later);
+  const second = secondPond("Golden Lure");
+  const third = advanceRun(clear(second), dt, [{ type: "choose", perk: "Cold Snap" }]);
+  expect(second.predators.filter(p => p.roaming)).toHaveLength(1);
+  expect(third.predators.filter(p => p.roaming)).toHaveLength(2);
+});

@@ -1,3 +1,4 @@
+import { isRemix } from "../kit/remix";
 import "../kit/keys.css";
 import "./watchfires.css";
 import { audioFeedbackPrompt } from "../kit/audio";
@@ -40,6 +41,13 @@ const tutorialGuide = find("#tutorial-guide");
 const tutorialPanel = find("#tutorial");
 const tutorialSteps = find("#tutorial-steps");
 const playReal = find("#play-real");
+const practiceSpeed = find("#practice-speed");
+let fastPractice = false;
+function setPracticeSpeed(fast: boolean) {
+  fastPractice = fast;
+  practiceSpeed.setAttribute("aria-pressed", String(fast));
+}
+practiceSpeed.addEventListener("click", () => setPracticeSpeed(!fastPractice));
 if (!tutorialSeen("watchfires")) {
   tutorialOffer.hidden = declineTutorial.hidden = false;
   markTutorialSeen("watchfires");
@@ -205,7 +213,10 @@ function startTutorial() {
   bot = createTutorialRival();
   night = createNight(tutorialSeed, tutorialCamps, { tutorial: true });
   cursor = tutorialCamps[player];
+  setPracticeSpeed(false);
+  practiceSpeed.hidden = false;
   tutorial = mountTutorial(tutorialSteps, () => {
+    practiceSpeed.hidden = true;
     quietRidge();
     playReal.hidden = false;
     playReal.focus();
@@ -279,7 +290,7 @@ function showResult(finished: Night) {
   }));
   const share = find("#share");
   share.replaceChildren();
-  mountShareCard(share, { title: "Watchfires", seed, metrics: shareMetrics(finished, revealed), url: location.href });
+  mountShareCard(share, { won: finished.result?.winner === player, title: "Watchfires", seed, metrics: shareMetrics(finished, revealed), url: location.href });
   resultScreen.show();
 }
 
@@ -336,7 +347,8 @@ function render() {
   write.inspect(inspectText(night));
   for (const { side, fuel, feats, hexes, clocks, pips } of standing) {
     const seat = night.sides[side];
-    fuel.set(String(Math.floor(seat.fuel)));
+    const precision = isRemix(night.seed) ? 2 : 1;
+    fuel.set(String(Math.floor(seat.fuel * precision) / precision));
     feats.set(String(seat.feats));
     hexes.set(String(seat.controlled));
     pips.forEach((pip, index) => pip.classList.toggle("earned", index < seat.feats));
@@ -383,7 +395,7 @@ function draw(now: number) {
 let lastFrame = performance.now();
 function animate(now: number) {
   if (ridge) {
-    advance((now - lastFrame) / 1000);
+    advance((now - lastFrame) / 1000, tutorial && fastPractice ? 4 : 1);
     render();
   }
   lastFrame = now;
@@ -440,7 +452,7 @@ requestAnimationFrame(animate);
 // act on the cursor hex and never press the order again. Keyboard activation (detail 0) keeps focus.
 // The Temperament list is left out: a clicked list keeps its focus, and with it its own arrows and Enter.
 const lightButton = find("#light-camp");
-for (const buttons of [toolBar, find(".camps"), lightButton, tutorialButton]) releasePointerFocus(buttons);
+for (const buttons of [toolBar, find(".camps"), lightButton, tutorialButton, practiceSpeed]) releasePointerFocus(buttons);
 lightButton.addEventListener("click", lightCamp);
 tutorialButton.addEventListener("click", startTutorial);
 playReal.addEventListener("click", () => {

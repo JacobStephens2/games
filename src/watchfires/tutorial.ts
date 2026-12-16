@@ -72,7 +72,7 @@ export function mountTutorial(container: HTMLElement, done: () => void) {
     update(night: Night) {
       checklist.update(night);
       const next = steps[checklist.firstPendingIndex];
-      if (!next) return { target: null, text: "Checklist complete." };
+      if (!next) return { target: null, text: "Checklist complete. Hold two Beacon Hills at the Horn to earn a Feat." };
       const { tool, target, text } = hint(night, next.tool);
       if (!tool || !target) return { target: target?.id ?? null, text: text ?? "Wait for an open hex on your Link." };
       const terms = quote(night, { tool, craft: "Bellows" }, target.id);

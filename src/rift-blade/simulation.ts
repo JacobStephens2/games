@@ -1,3 +1,4 @@
+import { isRemix } from "../kit/remix";
 import { createRandom } from "../kit/seed";
 import { forEachRelic, relicBonus, relics, type Relic } from "./relics";
 
@@ -93,7 +94,10 @@ export interface Run {
 }
 
 export function startRun(seed: string): Run {
-  return startRound({ seed, round: 1, relics: {}, kills: 0, deflections: 0 });
+  return startRound({
+    seed, round: 1, kills: 0, deflections: 0,
+    relics: isRemix(seed) ? { "Multi-Blade": 1, "Explosive Recall": 1 } : {},
+  });
 }
 
 type Progress = Pick<Run, "seed" | "round" | "relics" | "kills" | "deflections">;
@@ -108,7 +112,7 @@ function startRound(progress: Progress): Run {
   const run: Run = {
     ...progress,
     killPositions: [],
-    shields: 0,
+    shields: round === 1 && !isRemix(seed) ? 1 : 0,
     ticks: 0,
     draft: [],
     pillars,
@@ -373,6 +377,7 @@ function resolveShots(next: Run, player: Path) {
     if (!shot.parried && hits(path, player)) {
       if (parrying(next)) {
         next.deflections++;
+        if (isRemix(next.seed) && next.shields < 3) next.shields++;
         shots.push({ ...path.to, direction: { x: -shot.direction.x, y: -shot.direction.y }, parried: true });
       } else if (next.shields) next.shields--;
       else defeated = true;

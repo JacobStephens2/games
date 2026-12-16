@@ -81,7 +81,12 @@ test("a Tutorial Night ticks every step and returns to the player's Seed", async
   await run(20.25);
   await tick("Forge a Craft");
   await expect(checklist.getByText("Done", { exact: true })).toHaveCount(6);
-  await run(18.5);
+  const speed = page.getByRole("button", { name: "4× practice speed" });
+  await activate(speed);
+  await expect(speed).toHaveAttribute("aria-pressed", "true");
+  await run(4.75);
+  await expect(speed).toBeHidden();
+  await expect(hint).toContainText("two Beacon Hills");
   await tick("Hold a Beacon Hill at the Horn");
   await expect(checklist.getByText("Done", { exact: true })).toHaveCount(7);
 

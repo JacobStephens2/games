@@ -3,7 +3,7 @@ import { stepsPerSecond } from "../kit/timestep";
 import {
   boosted, buildingAt, type BuildingKind, congestion, type Contract, contracts, createRun, currentContract, demolish,
   type Dir, dirs, type GameMap, generateMap, isObstacle, paintBelt, place, type RecipeId, rotate, type Run, scorecard,
-  setRecipe, step, ticksLeft, type Vein, veinAt,
+  rushOrders, setRecipe, step, ticksLeft, type Vein, veinAt,
 } from "./sim";
 
 // A hand-laid strip: the Hub's west face is at x = 8 on rows 1 and 2.
@@ -843,4 +843,13 @@ test("a Processor's finished Item and the craft behind it both count toward what
   for (let x = 2; x < 8; x++) place(run, "belt", { x, y: 1 }, "east");
   advance(run, 20);
   expect([run.status, run.counted]).toEqual(["victory", { "iron-plate": 4 }]);
+});
+
+test("Rush Orders opens with a mixed contract and short deadlines", () => {
+  const run = createRun(generateMap("remix:rush"), rushOrders);
+  expect(currentContract(run).quotas).toEqual({ "iron-plate": 24, "copper-wire": 24 });
+  advance(run, 89);
+  expect(run.status).toBe("running");
+  advance(run, 1);
+  expect(run.status).toBe("timeout");
 });

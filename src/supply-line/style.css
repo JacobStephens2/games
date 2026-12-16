@@ -335,24 +335,36 @@ progress::-moz-progress-bar {
 }
 
 #hint {
-  position: absolute;
-  z-index: 2;
-  top: 90px;
-  left: 50%;
-  translate: -50% 0;
-  width: max-content;
-  max-width: calc(100% - 16px);
   margin: 0;
-  padding: 4px 11px;
-  border: 1px solid #8a6634;
-  border-radius: 20px;
-  background: #f3e8c8f0;
-  color: #2b2116;
-  font-weight: 600;
-  box-shadow: 0 2px 6px rgba(40, 28, 10, 0.35);
-  font-size: clamp(0.68rem, 2.8vw, 0.8rem);
-  white-space: nowrap;
-  pointer-events: none;
+  text-align: center;
+  color: var(--ink);
+  font-size: clamp(0.73rem, 3vw, 0.87rem);
+  line-height: 1.35;
+}
+
+#hint strong { color: var(--brass-hi); margin-right: 0.4rem; }
+/* The opening replaces the visual status row. Keep the map totals available to screen readers. */
+#hint:not([hidden]) + .telemetry {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.orders button[data-wait]::after {
+  content: attr(data-wait);
+  position: absolute;
+  right: 4px;
+  top: 3px;
+  color: var(--brass-hi);
+  font: 700 0.68rem/1.25 "Space Grotesk Variable", system-ui, sans-serif;
+}
+
+.orders .purpose {
+  font-size: clamp(.6rem, 2.65vw, .75rem);
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .orders {

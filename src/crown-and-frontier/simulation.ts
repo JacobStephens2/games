@@ -1,3 +1,4 @@
+import { isRemix } from "../kit/remix";
 import { createAiState, stepAi } from "./ai";
 import {
   clampToWorld,
@@ -193,7 +194,8 @@ function stepBuildings(state: SkirmishState, dt: number): void {
 
     if (building.status !== "built" || building.queue.length === 0) continue;
     const active = building.queue[0];
-    active.remaining -= dt;
+    const shrines = isRemix(state.seed) ? state.shrines.filter(shrine => shrine.owner === building.side).length : 0;
+    active.remaining -= dt * (1 + shrines * 0.5);
     if (active.remaining <= 1e-6) {
       building.queue.shift();
       spawnProducedUnit(state, building, active.kind);

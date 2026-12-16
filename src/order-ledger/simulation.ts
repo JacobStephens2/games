@@ -1,3 +1,4 @@
+import { isRemix } from "../kit/remix";
 import { createRandom } from "../kit/seed";
 import { CHARTER_SLOTS, charterEffects, dealCharters, type Charter, type CharterEffects } from "./charters";
 
@@ -139,7 +140,7 @@ const MULTIPLIER_RULES: Record<MultiplierType, MultiplierRule> = {
 };
 // The Seed shuffles this list for every Draft Hand, so its order is part of every shared Seed.
 const HOLDINGS = [...Object.keys(PRODUCER_RULES), ...Object.keys(MULTIPLIER_RULES)] as HoldingType[];
-const isProducer = (type: HoldingType): type is ProducerType => Object.hasOwn(PRODUCER_RULES, type);
+export const isProducer = (type: HoldingType): type is ProducerType => Object.hasOwn(PRODUCER_RULES, type);
 const SEASONS: readonly SeasonName[] = ["Spring", "Summer", "Autumn", "Winter"];
 
 interface SeasonRule {
@@ -187,10 +188,14 @@ function shuffledHoldings(seed: string, deal: number) {
 }
 
 export function startRun(seed: string): Run {
+  const deck = shuffledHoldings(seed, 0);
+  const draftHand = deck.slice(0, DRAFT_HAND_SIZE);
+  // Every opening needs something the player can score with before adding multipliers.
+  if (!draftHand.some(isProducer)) draftHand[DRAFT_HAND_SIZE - 1] = deck.find(isProducer)!;
   return {
     seed,
     valley: createRandom(seed).shuffle(TERRAIN).map(terrain => ({ terrain, holding: null })),
-    draftHand: shuffledHoldings(seed, 0).slice(0, DRAFT_HAND_SIZE),
+    draftHand,
     deal: 0,
     season: seasonAt(1),
     orders: ORDERS_PER_SEASON,
@@ -229,10 +234,11 @@ function orderChanges(run: Run, order: Order): Partial<Run> {
       // The built Holding leaves the Draft Hand for the next one the Seed deals.
       const replacement = shuffledHoldings(run.seed, deal).find(type => !run.draftHand.includes(type))!;
       const plot = run.valley[order.plotIndex];
+      const fertile = isRemix(run.seed) && run.clearedBrambles.some(clear => clear.plotIndex === order.plotIndex);
       return {
         deal,
         draftHand: run.draftHand.map(type => type === order.holding ? replacement : type),
-        valley: replaceAt(run.valley, order.plotIndex, { ...plot, holding: { type: order.holding, tier: 1 } }),
+        valley: replaceAt(run.valley, order.plotIndex, { ...plot, holding: { type: order.holding, tier: fertile ? 2 : 1 } }),
       };
     }
     case "Tend": {
@@ -250,10 +256,15 @@ function orderChanges(run: Run, order: Order): Partial<Run> {
   }
 }
 
-/** Spends one Order. An Order the rules refuse returns the same Run; the fourth closes the Season. */
+export function freeClear(run: Run) {
+  return isRemix(run.seed) && run.clearedBrambles.length === 0;
+}
+
+/** A refused Order returns the same Run. Spending the last Order closes the Season. */
 export function applyOrder(run: Run, order: Order): Run {
   if (!canApplyOrder(run, order)) return run;
-  const next = { ...run, ...orderChanges(run, order), orders: run.orders - 1 };
+  const cost = order.type === "Clear" && freeClear(run) ? 0 : 1;
+  const next = { ...run, ...orderChanges(run, order), orders: run.orders - cost };
   return next.orders === 0 ? endSeason(next) : next;
 }
 

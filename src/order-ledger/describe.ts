@@ -1,6 +1,7 @@
+import { isRemix } from "../kit/remix";
 import type { Charter } from "./charters";
 import {
-  clearHarvestBonus, holdingEffect, VALLEY_WIDTH,
+  clearHarvestBonus, freeClear, holdingEffect, VALLEY_WIDTH,
   type CascadeStep, type Harvest, type HoldingType, type MultiplierResult, type Order, type Plot, type ProducerResult,
   type Run, type Season, type Terrain,
 } from "./simulation";
@@ -42,7 +43,7 @@ export function plotLabel({ terrain, holding }: Plot, index: number, dormant: bo
 export function plotSummary(run: Run, index: number) {
   const { terrain, holding } = run.valley[index];
   if (holding) return `${holding.type}, Tier ${holding.tier}. ${describeHolding(holding.type, holding.tier)}.`;
-  if (terrain === "Brambles") return `Clear these Brambles for +${formatHarvest(clearHarvestBonus(run))} Harvest.`;
+  if (terrain === "Brambles") return `Clear these Brambles for +${formatHarvest(clearHarvestBonus(run))} Harvest.${freeClear(run) ? " First Clear is free." : ""}`;
   return TERRAIN_DETAILS[terrain];
 }
 
@@ -56,7 +57,8 @@ export function orderStatus(run: Run, order: Order) {
       return holding ? `Tended ${holding.type} to Tier ${holding.tier + 1}.` : "";
     }
     case "Clear":
-      return `${plotName(order.plotIndex)} cleared. +${formatHarvest(clearHarvestBonus(run))} Harvest.`;
+      return `${plotName(order.plotIndex)} cleared. +${formatHarvest(clearHarvestBonus(run))} Harvest.`
+        + (isRemix(run.seed) ? " Build here this season for Tier 2." : "");
     case "Redraw":
       return "Draft Hand redrawn.";
   }

@@ -1,4 +1,4 @@
-import { iceSpans, segmentsWithin, type Point } from "./geometry";
+import { bankPath, iceSpans, segmentsWithin, type Point } from "./geometry";
 
 export const radius = 1.8;
 export const pondSize = 100;
@@ -6,6 +6,9 @@ export const pondSize = 100;
 export interface Predator extends Point {
   kind: "Pike" | "Muskie";
   motion: "patrol" | "warning" | "dash";
+  roaming?: { heading: number; phase: number; path: Point[]; wake: Point[] };
+  // Bounds and sweep are measured along the swimming axis.
+  vertical?: boolean;
   left: number;
   right: number;
   speed: number;
@@ -13,7 +16,28 @@ export interface Predator extends Point {
   sweep: [number, number];
 }
 
-export function patrol(predator: Predator, dt: number, tick: number): Predator {
+// Work in lane coordinates so both directions use the same wall turns and polygon clipping.
+function swap<T extends Point>(point: T): T {
+  return { ...point, x: point.y, y: point.x };
+}
+
+export function patrol(predator: Predator, dt: number, tick: number, ice: Point[]): Predator {
+  if (predator.roaming) {
+    // Curve gradually over distance so Cold Snap slows the turns along with the fish.
+    const { heading, phase, wake } = predator.roaming;
+    const distance = predator.speed * dt;
+    const nextPhase = phase + distance / 11;
+    const bend = 0.28 * (Math.sin(nextPhase) - Math.sin(phase));
+    const next = bankPath(ice, predator, heading + bend, distance, radius);
+    const last = wake.at(-1);
+    const tail = last && Math.hypot(last.x - predator.x, last.y - predator.y) < 0.8
+      ? wake : [...wake.slice(-9), next.path[0]];
+    return { ...predator, ...next.path.at(-1)!, roaming: { ...next, phase: nextPhase, wake: tail } };
+  }
+  return predator.vertical ? swap(swim(swap(predator), dt, tick)) : swim(predator, dt, tick);
+}
+
+function swim(predator: Predator, dt: number, tick: number): Predator {
   const { x, left, right, speed, direction } = predator;
   const width = right - left;
   if (width <= 0) return { ...predator, sweep: [x, x] };
@@ -42,7 +66,12 @@ export function patrol(predator: Predator, dt: number, tick: number): Predator {
   return { ...predator, motion, x: nextX, direction: endOffset < width ? 1 : -1, sweep: [min, max] };
 }
 
-export function hitsCrack({ sweep: [left, right], y }: Predator, from: Point, to: Point) {
+export function hitsCrack({ sweep: [left, right], x, y, vertical, roaming }: Predator, from: Point, to: Point) {
+  if (roaming) {
+    const { path } = roaming;
+    return path.some((point, i) => i > 0 && segmentsWithin(from, to, path[i - 1], point, radius));
+  }
+  if (vertical) return segmentsWithin(from, to, { x, y: left }, { x, y: right }, radius);
   return segmentsWithin(from, to, { x: left, y }, { x: right, y }, radius);
 }
 
@@ -54,6 +83,12 @@ function lane(ice: Point[], y: number) {
 }
 
 export function confine(predator: Predator, ice: Point[]): Predator {
+  // A successful cut was already tested against the entire body. Its new banks apply next tick.
+  if (predator.roaming) return predator;
+  return predator.vertical ? swap(confineLane(swap(predator), ice.map(swap))) : confineLane(predator, ice);
+}
+
+function confineLane(predator: Predator, ice: Point[]): Predator {
   // A bent Crack can split a lane into several disconnected spans.
   const own = lane(ice, predator.y).find(([a, b]) => a <= predator.x && predator.x <= b);
   if (own && fits(own)) return { ...predator, left: own[0] + radius, right: own[1] - radius };

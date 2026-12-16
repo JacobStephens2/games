@@ -214,13 +214,17 @@ test("a pointer or a finger plays two days and Nights: explore, harvest, build, 
 
   await island.pick("Watchtower");
   await play(23, "Watchtower");
-  await expect(report).toHaveText("Watchtower built.");
+  await expect(report).toHaveText("Watchtower built. Explore the raid path. Towers can’t see through Fog.");
+  const endDay = page.getByRole("button", { name: "End Day" });
+  await expect(endDay).toHaveAccessibleDescription("−1 Campfire HP tonight");
   await expect(status(page, "Cursor tile")).toHaveText(describeTile(run, 23, "Watchtower"));
   await island.pick("Explore");
   await play(30);
+  await expect(endDay).toHaveAccessibleDescription("Campfire safe");
   await expect(report).toHaveText("Explored the Fog: Forest.");
   await island.pick("Palisade");
   await play(31, "Palisade");
+  await expect(endDay).toHaveAccessibleDescription("Campfire safe");
   await island.pick("Explore");
   // The sixth Daylight action claims the Relic and brings Nightfall with it.
   await play(17);

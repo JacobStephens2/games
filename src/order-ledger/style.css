@@ -345,6 +345,18 @@ body {
   font-weight: 650;
 }
 
+#harvest-forecast {
+  display: block;
+  font-size: 0.7rem;
+}
+
+.plot > .gain {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  background: #244d39;
+  color: #fff9dd;
+}
+
 .ledger .plot > .terrain-tag {
   position: absolute;
   top: 0.15rem;
@@ -869,6 +881,12 @@ body {
   .ledger .run-hud output {
     width: auto;
   }
+}
+
+@media (max-width: 23rem) {
+  .ledger .run-hud { flex-wrap: wrap; }
+  .ledger .run-hud .run-actions { width: 100%; }
+  .ledger .run-hud .run-actions button { flex: 1; }
 }
 
 @media (min-width: 46rem) {

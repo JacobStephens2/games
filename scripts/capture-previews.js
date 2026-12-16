@@ -182,7 +182,8 @@ try {
   delete process.env.VOTE_API;
   await build({ build: bundle, logLevel: "warn" });
   server = await preview({ build: bundle, preview: { host: "127.0.0.1", port: 0 } });
-  browser = await chromium.launch();
+  // Deep Vein needs pointer lock, which the macOS headless shell cannot provide.
+  browser = await chromium.launch(process.platform === "darwin" ? { channel: "chromium" } : {});
   for (const game of playable) {
     try {
       console.log(`Capturing ${game.title}`);

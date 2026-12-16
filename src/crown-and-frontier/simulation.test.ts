@@ -556,3 +556,12 @@ test("a Surrender ends the Run at once as a defeat, never a win, and ignores lat
   expect(rivalYields.result).toBe("victory");
   expect(rivalYields.victoryReason).toBe("surrender");
 });
+
+test("Sacred Muster doubles training speed with two shrines", () => {
+  const state = createSkirmish("remix:hill", { aiEnabled: false });
+  const keep = state.buildings.find(b => b.side === "player" && b.kind === "keep")!;
+  keep.queue.push({ kind: "villager", remaining: 5, total: 5 });
+  state.shrines[0].owner = state.shrines[1].owner = "player";
+  stepSkirmish(state);
+  expect(keep.queue[0].remaining).toBeCloseTo(5 - 2 * FIXED_DT);
+});

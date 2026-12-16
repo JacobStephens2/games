@@ -1,3 +1,4 @@
+import { isRemix } from "../kit/remix";
 import {
   campfireLimit, campfireTile, harvestOf, isLit, structureRule, tileAction, volleyStrength, type Island,
   type IslandEvent, type Raid, type Tool,
@@ -101,9 +102,13 @@ function describeEvent(island: Island, event: IslandEvent) {
   const raid = "raid" in event ? island.raids[event.raid] : undefined;
   switch (event.type) {
     case "explore": return `Explored the Fog: ${event.terrain}.`;
-    case "harvest": return event.resource === "Relics" ? "Claimed a Relic." : `Gathered ${event.amount} ${event.resource}.`;
+    case "harvest":
+      if (event.resource !== "Relics") return `Gathered ${event.amount} ${event.resource}.`;
+      return isRemix(island.seed) ? "Claimed a Relic. Daylight refilled!" : "Claimed a Relic.";
     case "build": return sentences([
       `${event.structure} built.`,
+      event.structure === "Watchtower" && island.night === 1 && island.daylight > 0
+        ? "Explore the raid path. Towers can’t see through Fog." : "",
       event.cleared.length ? `Its light lifts the Fog from ${plural(event.cleared.length, "tile")}.` : "",
     ]);
     case "nightfall": return "Night falls. Raiders make for the shore.";

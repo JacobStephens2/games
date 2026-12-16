@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import { remixes } from "./kit/remix";
 import { externalGames, newReleases, playable, previewPath, upcoming } from "./games";
 
 test("New highlights releases from the full Catalog exactly once", () => {
@@ -70,4 +71,9 @@ test("Watchfires is a playable Either Genre Slice", () => {
     techStack: ["2D Canvas"],
     profile: "Either",
   });
+});
+
+test("every playable game has a named Remix challenge", () => {
+  expect(Object.keys(remixes).sort()).toEqual(playable.map(game => game.slug).sort());
+  expect(new Set(Object.values(remixes).map(remix => remix.name)).size).toBe(playable.length);
 });

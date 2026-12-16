@@ -84,3 +84,60 @@
   .run-hud:has(.music-toggle) > button { width: auto; padding-inline: 0.5rem; }
   .run-hud:has(.music-toggle) output { width: 12ch; }
 }
+
+.run-hud > button.remix-help {
+  flex: 1 1 auto;
+  width: auto;
+  color: #ffda77;
+  padding-inline: .6rem;
+  font-size: .8rem;
+}
+
+@media (max-width: 36rem) {
+  .run-hud:has(.music-toggle) > button.remix-help { padding-inline: .2rem; }
+}
+
+@media (max-width: 26rem) {
+  .run-hud:has(.remix-help), .run-hud:has(.remix-help) .run-actions { gap: 2px; }
+  .run-hud:has(.remix-help) :is(a, button) {
+    padding-inline: .2rem;
+    font-size: .73rem;
+  }
+}
+
+.remix-rules label {
+  display: block;
+  margin-top: .65rem;
+  font: .8rem/1.4 ui-monospace, monospace;
+  color: #c9bfe8;
+  overflow-wrap: anywhere;
+}
+
+.remix-rules {
+  position: fixed;
+  inset: 5rem 0 auto;
+  margin: auto;
+  width: min(80vw, 23rem);
+  padding: 1rem;
+  border: 1px solid #ffda77;
+  border-radius: .8rem;
+  background: #1d1d2e;
+  color: #faf8ff;
+  font: 500 1rem/1.45 system-ui, sans-serif;
+}
+.remix-rules a { display: flex; width: fit-content; align-items: center; min-height: 44px; color: #c7fa69; }
+.remix-rules strong { display: block; color: #ffda77; }
+.remix-result { grid-column: 1 / -1; flex-basis: 100%; font-weight: bold; }
+.earned-star {
+  display: inline-block;
+  color: #ffda77;
+  text-shadow: 0 1px 2px #39204e;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .earned-star { animation: earn-star .65s ease-out both; }
+  @keyframes earn-star {
+    from { transform: scale(.3) rotate(-120deg); }
+    60% { transform: scale(1.8) rotate(12deg); text-shadow: 0 0 12px #ffda77; }
+    to { transform: scale(1.25); }
+  }
+}

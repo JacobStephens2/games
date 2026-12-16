@@ -159,6 +159,12 @@ export const contracts: readonly Contract[] = [
   { title: "Contract 3", quotas: { "power-core": 18 }, seconds: 165 },
 ];
 
+export const rushOrders: readonly Contract[] = [
+  { title: "Contract 1", quotas: { "iron-plate": 24, "copper-wire": 24 }, seconds: 90 },
+  { title: "Contract 2", quotas: { circuit: 12 }, seconds: 90 },
+  { title: "Contract 3", quotas: { "power-core": 10 }, seconds: 90 },
+];
+
 export const currentContract = (run: Run) => run.contracts[run.contractIndex];
 /** Ticks until the current Contract falls due. */
 export const ticksLeft = (run: Run) => run.contractStart + currentContract(run).seconds * stepsPerSecond - run.tick;
@@ -457,7 +463,7 @@ function oreCost(item: Item): OreCount {
 }
 
 /** The Items a building holds, each with how many of it. */
-function held(building: Building): [Item, number][] {
+export function held(building: Building): [Item, number][] {
   switch (building.kind) {
     case "extractor":
       return building.output ? [[building.output, 1]] : [];
