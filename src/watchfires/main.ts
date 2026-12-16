@@ -8,8 +8,9 @@ import { isArrowKey, isConfirmKey, prependHotkeyBadge, shouldIgnoreHotkey, shoul
 import { mountShareCard } from "../kit/share";
 import { nextTake } from "../kit/takes";
 import { createStepper } from "../kit/timestep";
+import { markTutorialSeen, tutorialSeen } from "../kit/tutorial";
 import { mountVote } from "../kit/vote-controls";
-import { createBot, temperaments, type Temperament } from "./bots";
+import { createBot, createTutorialRival, temperaments, type Temperament } from "./bots";
 import { cueFor, cues, samples, stemFor, takes, type Cue, type Stem } from "./cues";
 import {
   campName, clockText, describeEvents, describeHex, holdUp, ordered, outcome, scorecardRows, shareMetrics, toolLine,
@@ -21,6 +22,7 @@ import { drawRidge } from "./render";
 import { createRidge } from "./ridge";
 import { avenues, type Night } from "./rules";
 import { createNight, step, watch } from "./simulation";
+import { mountTutorial, tutorialCamps, tutorialSeed } from "./tutorial";
 
 const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const main = find("main");
@@ -31,6 +33,24 @@ const inspect = find("#inspect");
 const toolBar = find(".tools");
 const temperament = find<HTMLSelectElement>("#temperament");
 const result = find<HTMLDialogElement>("#result");
+const tutorialButton = find("#start-tutorial");
+const tutorialOffer = find("#tutorial-offer");
+const declineTutorial = find("#decline-tutorial");
+const tutorialGuide = find("#tutorial-guide");
+const tutorialPanel = find("#tutorial");
+const tutorialSteps = find("#tutorial-steps");
+const playReal = find("#play-real");
+if (!tutorialSeen("watchfires")) {
+  tutorialOffer.hidden = declineTutorial.hidden = false;
+  markTutorialSeen("watchfires");
+}
+function dismissTutorialOffer() {
+  tutorialOffer.hidden = declineTutorial.hidden = true;
+}
+declineTutorial.addEventListener("click", () => {
+  dismissTutorialOffer();
+  tutorialButton.focus();
+});
 mountVote(find("#vote"), { slug: "watchfires", title: "Watchfires", feedbackPrompt: audioFeedbackPrompt });
 const stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -47,6 +67,7 @@ const write = {
   note: writer(find("#note")),
   report: writer(find("#report")),
   inspect: writer(inspect),
+  tutorialHint: writer(find("#tutorial-hint")),
 };
 
 const seats = [[player, "you", "You", "Your"], [rival, "rival", "Rival", "Rival"]] as const;
@@ -82,7 +103,9 @@ let ridge: ReturnType<typeof createRidge>;
 /** Null through First Spark: the Night begins when both Camps are revealed together. */
 let night: Night | null = null;
 const resultScreen = mountScreen(result, { isStillNeeded: () => !!night?.result, returnFocus: canvas });
-let bot: ReturnType<typeof createBot>;
+let bot: ReturnType<typeof createBot> | ReturnType<typeof createTutorialRival>;
+let tutorial: ReturnType<typeof mountTutorial> | null = null;
+let tutorialTarget: number | undefined;
 /** The Temperament the player chose to practice against, or undefined for the Seed's hidden one. */
 let practice: Temperament | undefined;
 /** The player's First Spark candidate. */
@@ -122,9 +145,40 @@ function chooseCamp(target: number) {
 /** Reveals both First Spark picks together and starts Watch 1. */
 function lightCamp() {
   if (night) return;
+  dismissTutorialOffer();
   practice = temperaments.find(choice => choice === temperament.value);
-  bot = createBot(seed, rival, practice, { vie: true });
-  night = createNight(seed, [pick, bot.firstSpark(ridge.candidates[rival])]);
+  const rivalBot = createBot(seed, rival, practice, { vie: true });
+  bot = rivalBot;
+  night = createNight(seed, [pick, rivalBot.firstSpark(ridge.candidates[rival])]);
+  beginNight();
+}
+
+function startTutorial() {
+  if (night) return;
+  dismissTutorialOffer();
+  ridge = createRidge(tutorialSeed);
+  bot = createTutorialRival();
+  night = createNight(tutorialSeed, tutorialCamps, { tutorial: true });
+  cursor = tutorialCamps[player];
+  tutorial = mountTutorial(tutorialSteps, () => {
+    quietRidge();
+    playReal.hidden = false;
+    playReal.focus();
+  });
+  tutorialGuide.hidden = tutorialPanel.hidden = false;
+  canvas.focus();
+  updateTutorial(night);
+  beginNight();
+}
+
+function updateTutorial(night: Night) {
+  if (!tutorial) return;
+  const hint = tutorial.update(night);
+  tutorialTarget = hint.target ?? undefined;
+  write.tutorialHint(hint.text);
+}
+
+function beginNight() {
   quietRidge();
   stopAmbience = sampled.loop("ridge-ambience", { volume: 2.5 });
   report = "Both Camps are lit. Watch 1 begins: pick an order, then a hex.";
@@ -135,7 +189,7 @@ function lightCamp() {
 }
 
 function selectTool(tool: Tool) {
-  if (!night || night.result) return;
+  if (!night || night.result || tutorial?.finished) return;
   // The Forge in hand again turns to the next Craft.
   if (tool === "forge" && hand.tool === "forge") hand.craft = nextCraft(night, hand.craft);
   hand.tool = tool;
@@ -150,13 +204,14 @@ function press(target: number) {
     return;
   }
   cursor = target;
-  if (night.result) return;
+  if (night.result || tutorial?.finished) return;
   const terms = quote(night, hand, target);
   const refusal = "refused" in terms ? whyNot(terms, hand) : holdUp(night, terms);
   if (!("refused" in terms) && !refusal && issue(night, hand, target)) {
     notice = "";
     report = ordered(hand, terms);
     play(hand.tool === "guard" ? cues.guard : cues.order);
+    updateTutorial(night);
   } else {
     notice = refusal;
     play(cues.refuse);
@@ -164,6 +219,7 @@ function press(target: number) {
 }
 
 function showResult(finished: Night) {
+  if (!("temperament" in bot)) return;
   const { heading, summary } = outcome(finished);
   const revealed = { temperament: bot.temperament(finished)!, practice: practice !== undefined };
   result.dataset.result = heading.toLowerCase();
@@ -184,11 +240,11 @@ function showResult(finished: Night) {
 
 /** One fixed step: the rival reads the ridge and orders, then the Night advances. */
 const advance = createStepper(() => {
-  if (!night || night.result) return;
+  if (!night || night.result || tutorial?.finished) return;
   bot.play(night);
   step(night);
   if (!night.events.length && !night.result) return;
-  const news = describeEvents(night.events);
+  const news = describeEvents(night.events, night.tutorial);
   if (news) {
     report = news;
     // What the ridge just did outranks why the last press did nothing; the cursor line still says why.
@@ -199,6 +255,7 @@ const advance = createStepper(() => {
   // The Forge moves on once the Craft in hand stands.
   const built = night.events.some(event => event.type === "crafted" && event.side === player && event.craft === hand.craft);
   if (built) hand.craft = nextCraft(night, hand.craft);
+  updateTutorial(night);
   if (night.result) {
     quietRidge();
     showResult(night);
@@ -245,7 +302,7 @@ function render() {
   for (const [tool, { button, line }] of toolButtons) {
     const { text, ready } = toolLine(night, { ...hand, tool });
     line(text);
-    button.disabled = night.result !== null;
+    button.disabled = night.result !== null || tutorial?.finished === true;
     button.setAttribute("aria-pressed", String(tool === hand.tool));
     button.classList.toggle("short", !ready);
   }
@@ -273,7 +330,7 @@ function dealCamps() {
 function draw(now: number) {
   if (!ridge || !context) return;
   const spark = night ? null : { candidates: camps, rivalCandidates: ridge.candidates[rival], pick };
-  drawRidge(context, layout, { hexes: ridge.hexes, hills: ridge.hills, night, spark, hand, cursor }, stillMotion.matches ? null : now / 1000);
+  drawRidge(context, layout, { hexes: ridge.hexes, hills: ridge.hills, night, spark, hand, cursor, tutorialTarget }, stillMotion.matches ? null : now / 1000);
 }
 
 let lastFrame = performance.now();
@@ -297,20 +354,35 @@ function resize() {
 new ResizeObserver(resize).observe(frame);
 resize();
 
-const hud = mountHud(document.body, next => {
-  seed = next;
+function resetFirstSpark() {
   ridge = createRidge(seed);
   night = null;
+  tutorial = null;
+  tutorialTarget = undefined;
+  tutorialGuide.hidden = tutorialPanel.hidden = playReal.hidden = true;
+  tutorialSteps.replaceChildren();
   pick = ridge.candidates[player][0];
   hand = { tool: "light", craft: "Bellows" };
   cursor = null;
   report = notice = "";
   quietRidge();
-  // Runs alternate between two soundtracks; each opens on its calm stem.
-  music = hud.playMusic(takes[nextTake("games:watchfires-runs")], "calm");
+  for (const { fuel, feats, hexes, clocks, pips } of standing) {
+    fuel.set("");
+    feats.set("");
+    hexes.set("");
+    for (const clock of clocks) clock.set("");
+    for (const pip of pips) pip.classList.remove("earned");
+  }
   dealCamps();
   render();
   resultScreen.hide();
+}
+
+const hud = mountHud(document.body, next => {
+  seed = next;
+  resetFirstSpark();
+  // Runs alternate between two soundtracks; each opens on its calm stem.
+  music = hud.playMusic(takes[nextTake("games:watchfires-runs")], "calm");
 });
 hud.mountReplayControls(find("#restart"));
 const sampled = hud.loadSamples(samples);
@@ -320,8 +392,14 @@ requestAnimationFrame(animate);
 // act on the cursor hex and never press the order again. Keyboard activation (detail 0) keeps focus.
 // The Temperament list is left out: a clicked list keeps its focus, and with it its own arrows and Enter.
 const lightButton = find("#light-camp");
-for (const buttons of [toolBar, find(".camps"), lightButton]) releasePointerFocus(buttons);
+for (const buttons of [toolBar, find(".camps"), lightButton, tutorialButton]) releasePointerFocus(buttons);
 lightButton.addEventListener("click", lightCamp);
+tutorialButton.addEventListener("click", startTutorial);
+playReal.addEventListener("click", () => {
+  resetFirstSpark();
+  music?.select("calm");
+  lightButton.focus();
+});
 
 const hexUnder = (event: MouseEvent) => {
   const bounds = canvas.getBoundingClientRect();

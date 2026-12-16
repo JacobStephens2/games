@@ -104,7 +104,7 @@ test("a seeded Run boots at First Spark inside the viewport on a HiDPI canvas wi
   expect(ratio).toBeCloseTo(await page.evaluate(() => devicePixelRatio), 1);
 
   const spark = page.getByRole("region", { name: "First Spark" });
-  await expectTouchTargets(spark.getByRole("button"), 4);
+  await expectTouchTargets(spark.getByRole("button"), 6);
   await expectTouchTargets(spark.getByRole("combobox"), 1);
   await expectTouchTargets(page.getByRole("group", { name: "Run controls" }).locator("a, button"), 4);
 

@@ -7,6 +7,19 @@ export const strategies = ["Sprawl", "Bonfires", "Night Raid", "The Spike", "Ban
 export const temperaments = [...strategies, "The Mirror"] as const;
 export type Temperament = typeof temperaments[number];
 
+/** The Tutorial Night starts with a Camp, then lights a sheltered Link to one Douse target. */
+export function createTutorialRival() {
+  // Column 6, hex 2 sits beside the Camp at 34. From there the rival can Light column 5, hex 2.
+  const watchfires = [29, 23];
+  let next = 0;
+  return {
+    play(night: Night) {
+      const target = watchfires[next];
+      if (target !== undefined && order(night, 1, { kind: "light", target })) next++;
+    },
+  };
+}
+
 function choose(night: Night, side: Side, style: Temperament, vie: boolean): Action | undefined {
   const { hexes, hills } = night;
   const player = night.sides[side];

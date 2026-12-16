@@ -119,6 +119,12 @@ canvas {
 #first-spark h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .camps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; }
 .spark-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0.35rem; }
+.tutorial-offer { display: flex; align-items: center; gap: 0.5rem; }
+.tutorial-offer p { flex: 1; color: var(--muted); font-size: 0.82rem; }
+#tutorial-guide { display: grid; gap: 0.35rem; }
+#tutorial-hint { color: #f4a6ff; font-size: 0.88rem; line-height: 1.35; }
+#tutorial { display: grid; gap: 0.35rem; }
+#tutorial h2 { color: var(--amber); font: 400 1.8rem/1 "Jersey 10", monospace; }
 
 /* Three columns: Hearth, Torch, then the Forge over the Guard. */
 .tools { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); grid-auto-columns: minmax(0, 1fr); gap: 0.35rem; }

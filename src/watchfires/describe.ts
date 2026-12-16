@@ -29,7 +29,7 @@ export function watchText(night: Night) {
 export function watchNote(night: Night) {
   const { number, ticksToHorn, warning, preDawnWarning } = watch(night);
   if (night.result) return "";
-  const horn = warning ? `${number === 4 ? "Dawn" : "Horn"} in ${secondsLeft(ticksToHorn)}s.` : "";
+  const horn = warning ? `${number === 4 && !night.tutorial ? "Dawn" : "Horn"} in ${secondsLeft(ticksToHorn)}s.` : "";
   if (preDawnWarning) return `${horn} Watch 4 is Pre-Dawn: new Hearth orders will cost double.`;
   return sentences([horn, number === 4 ? "Pre-Dawn: new Hearth orders cost double." : ""]);
 }
@@ -160,8 +160,11 @@ const featWords: Record<FeatCause, string> = {
   collapse: "a starved Bonfire", hills: "Beacon Hills",
 };
 
-function describeEvent(event: NightEvent) {
-  if (event.type === "horn") return event.watch === 4 ? "The last Horn sounds: Dawn." : `The Horn ends Watch ${event.watch}.`;
+function describeEvent(event: NightEvent, tutorial: boolean) {
+  if (event.type === "horn") {
+    if (tutorial) return "The Horn sounds.";
+    return event.watch === 4 ? "The last Horn sounds: Dawn." : `The Horn ends Watch ${event.watch}.`;
+  }
   const mine = event.side === player;
   switch (event.type) {
     case "lit": return event.fire === "Bonfire"
@@ -180,9 +183,9 @@ function describeEvent(event: NightEvent) {
 }
 
 /** The latest step in words, the Horn first, or nothing for a quiet step. */
-export function describeEvents(events: readonly NightEvent[]) {
+export function describeEvents(events: readonly NightEvent[], tutorial = false) {
   const horn = events.filter(event => event.type === "horn");
-  return sentences([...horn, ...events.filter(event => event.type !== "horn")].map(describeEvent));
+  return sentences([...horn, ...events.filter(event => event.type !== "horn")].map(event => describeEvent(event, tutorial)));
 }
 
 export function outcome(night: Night) {

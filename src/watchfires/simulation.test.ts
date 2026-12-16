@@ -521,6 +521,23 @@ test("every Feat names its path, and each Horn sounds once at the bell", () => {
   expect(night.events).toEqual([{ type: "horn", watch: 1 }, { type: "feat", side: 0, by: "hills" }]);
 });
 
+test("a Tutorial Night still takes orders and sounds Horns after five Feats and Dawn", () => {
+  const night = createNight("gold", undefined, { tutorial: true });
+  expect(order(night, 0, { kind: "Bellows", target: 5 })).toBe(true);
+  ticks(night, 20 * 60);
+  light(night, 0, -2, 0);
+  light(night, 0, -1, 0);
+  light(night, 0, 0, 0);
+  ticks(night, 270 * 60 - night.tick);
+  expect(night.sides[0].feats).toBe(5);
+  expect(night.result).toBeNull();
+
+  ticks(night, 180 * 60);
+  expect(night.events).toContainEqual({ type: "horn", watch: 5 });
+  expect(watch(night).ticksToHorn).toBe(90 * 60);
+  expect(postGuard(night, 0, 5)).toBe(true);
+});
+
 test("a starved Bonfire reports its collapse and the rival's Torch Feat", () => {
   const { night, peak } = severBonfire();
   expect(night.events).toEqual([{ type: "doused", side: 1, target: at(night, -1, 0).id }]);
