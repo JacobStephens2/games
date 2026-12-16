@@ -487,10 +487,8 @@ test.describe("a whole Night", () => {
 });
 
 test("the Run HUD replays mid-Night, deals a New Seed, keeps Mute and returns to the Catalog, and orders sound cues", async ({
-  page, ridge, origin, viewport, activate, expectedFailures,
+  page, ridge, origin, viewport, activate,
 }) => {
-  // The Catalog link aborts stems and Sampled Cues still loading after the reload below (#147).
-  expectedFailures.push("/audio/watchfires/");
   const hud = page.getByRole("group", { name: "Run controls" });
   const tones = () => page.evaluate(() => window.tones.length);
   await ridge.lightCamp("Banked Night");

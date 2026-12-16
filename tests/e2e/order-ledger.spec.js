@@ -225,10 +225,8 @@ test("a static Order Ledger Run result shows the Share Card without Vote control
 });
 
 test("the Run HUD replays mid-Run, fits a long Seed and returns to the Catalog", async ({
-  page, viewport, origin, activate, expectedFailures,
+  page, viewport, origin, activate,
 }) => {
-  // The Catalog link aborts stems and Sampled Cues still loading (#147).
-  expectedFailures.push("/audio/order-ledger/");
   const longSeed = "orderledger".repeat(24);
   await page.goto(`${origin}order-ledger/?seed=${longSeed}`);
   const hud = page.getByRole("group", { name: "Run controls" });

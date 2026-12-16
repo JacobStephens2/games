@@ -4,9 +4,7 @@ import { pondCutLine } from "../../scripts/playwright-game-input.js";
 
 const route = "ice-cut/?seed=first+snow";
 
-test("Ice Cut centers a square HiDPI Pond with the Seed and Run controls in view", async ({ page, origin, viewport, activate, hasTouch, expectedFailures }) => {
-  // The Catalog link aborts stems and Sampled Cues still loading (#147).
-  expectedFailures.push("/audio/ice-cut/");
+test("Ice Cut centers a square HiDPI Pond with the Seed and Run controls in view", async ({ page, origin, viewport, activate, hasTouch }) => {
   await page.goto(origin + route);
   const pond = page.getByRole("img", { name: "Frozen pond" });
   await expect(pond).toBeInViewport({ ratio: 1 });
