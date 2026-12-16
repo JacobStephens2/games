@@ -85,7 +85,7 @@ A single visible watchman posted on one friendly hex (repositionable on cooldown
 _Avoid_: Turret, Defender Unit, Sentry
 
 **Temperament**:
-A rival bot's seeded strategic bias (*Sprawl*, *Bonfires*, *Night Raid*, *The Spike*, *Banked Night*, or adaptive *Rival*), drawn from the **Seed** and hidden during the **Night** unless the player picks one to practice against. It is revealed on the result and **Share Card** when the Night ends, at Dawn or on an earlier five-**Feat** win.
+A rival bot's seeded strategic bias (*Sprawl*, *Bonfires*, *Night Raid*, *The Spike*, *Banked Night*, or adaptive *Rival*), drawn from the **Seed** and hidden during the **Night** unless the player picks one to practice against. It is revealed on the result and **Share Card** when the Night ends, at Dawn or on an earlier five-**Feat** win. Facing the player, every Temperament also *vies*: it reads the ridge every second, races the first **Crafts**, takes a second **Bonfire**, and times its **Douses** for when the player's **Guard** cannot move in time. Banked Night still plays thin until Watch 4.
 _Avoid_: Difficulty, AI Class, Preset
 
 ## Sound

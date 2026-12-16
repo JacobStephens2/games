@@ -2,7 +2,7 @@ import { createBot } from "../../src/watchfires/bots.ts";
 import { issue } from "../../src/watchfires/input.ts";
 import { hexCenter, layoutFor } from "../../src/watchfires/layout.ts";
 import { createRidge } from "../../src/watchfires/ridge.ts";
-import { createNight, step } from "../../src/watchfires/simulation.ts";
+import { createNight, guarded, preview, step } from "../../src/watchfires/simulation.ts";
 import { expect, expectFreshSeed, test as base } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
 
@@ -48,7 +48,7 @@ const test = base.extend({
     const order = name => page.getByRole("group", { name: "Orders" }).getByRole("button", { name: new RegExp(`^${name}`) });
     /** Starts the mirror Night from the default Camp, as the page does when the Camp is lit. */
     const reveal = practice => {
-      bot = createBot(seed, 1, practice);
+      bot = createBot(seed, 1, practice, { vie: true });
       night = createNight(seed, [candidates[0][0], bot.firstSpark(candidates[1])]);
     };
     await use({
@@ -160,7 +160,7 @@ test("First Spark picks a Camp by tap, click or key, holds the Night until the C
   await ridge.run(1);
   await picked(0);
 
-  // Banked Night gives no order for three Watches, so both sides stand as they were dealt.
+  // Banked Night plays thin, so both sides still stand as they were dealt a moment in.
   await ridge.lightCamp("Banked Night");
   await ridge.run(1);
   await expect(watchLine(page)).toHaveText("Watch 1 of 4");
@@ -168,11 +168,11 @@ test("First Spark picks a Camp by tap, click or key, holds the Night until the C
   await expect(report(page)).toHaveText("Both Camps are lit. Watch 1 begins: pick an order, then a hex.");
   await expect(page.getByRole("region", { name: "First Spark" })).toBeHidden();
   for (const whose of ["Your", "Rival"]) {
-    await expect(status(page, `${whose} Fuel`)).toHaveText("10");
+    await expect(status(page, `${whose} Fuel`)).toHaveText(String(Math.floor(ridge.night.sides[whose === "Your" ? 0 : 1].fuel)));
     await expect(status(page, `${whose} Feats`)).toHaveText("0");
     await expect(status(page, `${whose} hexes`)).toHaveText("4");
-    for (const avenue of ["Hearth", "Torch", "Forge"]) await expect(status(page, `${whose} ${avenue} clock`)).toHaveText("Ready");
   }
+  for (const avenue of ["Hearth", "Torch", "Forge"]) await expect(status(page, `Your ${avenue} clock`)).toHaveText("Ready");
   // The rival's Camp stands on the east edge, revealed with the player's own.
   expect(ridge.night.sides.map(side => side.camp)).toEqual([0, 33]);
   await ridge.press(33);
@@ -184,7 +184,7 @@ test("First Spark picks a Camp by tap, click or key, holds the Night until the C
 });
 
 test("Hearth, Forge and Guard orders go out by tap or click with visible tells, cooldown clocks and Fuel", async ({ page, ridge, activate }) => {
-  // Banked Night sits on its Fuel until Watch 4, so the player's own orders are all that moves.
+  // Banked Night plays thin, so the player's own orders are nearly all that moves.
   await ridge.lightCamp("Banked Night");
   const fuel = () => String(Math.floor(ridge.night.sides[0].fuel));
   const hearth = status(page, "Your Hearth clock");
@@ -205,11 +205,10 @@ test("Hearth, Forge and Guard orders go out by tap or click with visible tells, 
   await page.keyboard.press("Space");
   await ridge.run(14);
   await expect(hearth).toHaveText("8s");
-  await expect(report(page)).toHaveText("Your Watchfire catches.");
+  await expect(report(page)).toContainText("Your Watchfire catches.");
   await expect(status(page, "Your hexes")).toHaveText("7");
   await expect(status(page, "Your Fuel")).toHaveText(fuel());
   await expect(ridge.order("Light")).toHaveAttribute("aria-pressed", "true");
-  await expect(status(page, "Rival Hearth clock")).toHaveText("Ready");
 
   expect(await ridge.give("Guard", 5)).toBe(true);
   await ridge.run(1);
@@ -284,20 +283,26 @@ test("Torch orders flare a Watchfire, lose a Douse to the rival Guard and leave 
   expect(ridge.night.hexes[18].charredUntil).toBe(0);
   await expect(status(page, "Your Fuel")).toHaveText(String(Math.floor(ridge.night.sides[0].fuel)));
 
-  // Out of the Guard's reach, a Douse lands: the western Beacon Hill goes dark for 15s.
+  // Out of the Guard's reach, a Douse lands: bare rival ground goes dark for 15s. The vying rival
+  // spreads differently from Seed to Seed, so the mirror names the hex.
   await ridge.run(28);
   await expect(torch).toHaveText("Ready");
   await ridge.bank(3);
-  const before = ridge.night.sides[1].controlled;
-  expect(await ridge.give("Douse", 12)).toBe(true);
+  const exposed = () => ridge.night.hexes.find(site => !site.fire && !site.craft &&
+    preview(ridge.night, 0, { kind: "douse", target: site.id }) && !guarded(ridge.night, 1, site.id))?.id;
+  for (let wait = 0; wait < 60 && exposed() === undefined; wait++) await ridge.run(4);
+  await ridge.bank(4);
+  const bare = exposed();
+  expect(await ridge.give("Douse", bare)).toBe(true);
   await ridge.run(20);
   await expect(report(page)).toContainText("Your Douse leaves rival ground Charred for 15s.");
-  expect(ridge.night.hexes[12].charredUntil).toBeGreaterThan(ridge.night.tick);
-  await ridge.press(12);
+  expect(ridge.night.hexes[bare].charredUntil).toBeGreaterThan(ridge.night.tick);
+  await ridge.press(bare);
   await ridge.run(1);
-  await expect(cursorLine(page)).toHaveText(/^Beacon Hill\. Charred ground, 1[45]s left\. Charred ground takes no orders for 1[45]s\./);
+  await expect(cursorLine(page)).toHaveText(/Charred ground, 1[45]s left\. Charred ground takes no orders for 1[45]s\./);
   await expect(status(page, "Rival hexes")).toHaveText(String(ridge.night.sides[1].controlled));
-  expect(ridge.night.sides[1].controlled).toBeLessThan(before);
+  // The rival keeps growing elsewhere, but the Charred hex is no longer its ground.
+  expect(ridge.night.hexes[bare].owner).not.toBe(1);
 });
 
 test("desktop 1 to 6 hotkeys pick orders, hover previews a hex, and arrows with Enter order once", async ({ page, ridge, hasTouch }) => {
@@ -373,7 +378,7 @@ test("desktop 1 to 6 hotkeys pick orders, hover previews a hex, and arrows with 
 test.describe("a whole Night", () => {
   test.describe.configure({ timeout: 120_000 });
 
-  test("a practice Run against Banked Night announces each Horn and Pre-Dawn, then names the practice Temperament at Dawn", async ({ page, ridge, activate }) => {
+  test("a practice Run against Banked Night announces each Horn and Pre-Dawn, then names the practice Temperament at the result", async ({ page, ridge, activate }) => {
     await ridge.lightCamp("Banked Night");
     const note = status(page, "Watch announcement");
     await ridge.run(1);
@@ -383,29 +388,29 @@ test.describe("a whole Night", () => {
     await expect(note).toHaveText("Horn in 10s.");
     await expect(status(page, "Time to the Horn")).toHaveText("0:10");
     await ridge.run(40);
-    await expect(report(page)).toHaveText("The Horn ends Watch 1.");
+    // Banked Night plays thin but holds the Beacon Hills at each Horn.
+    await expect(report(page)).toHaveText("The Horn ends Watch 1. A Feat for the rival: Beacon Hills.");
     await expect(watchLine(page)).toHaveText("Watch 2 of 4");
     await expect(note).toBeEmpty();
 
-    // Watch 4 is announced ahead of the third Horn, and doubles the Hearth from its first tick.
+    // Watch 4 is announced ahead of the third Horn. By then the rival's pressure has left this idle
+    // player no hex to Light, so simulation.test.ts holds the doubled Hearth price itself.
     await ridge.run(680);
-    await expect(ridge.order("Light")).toContainText("3 Fuel");
     await expect(note).toHaveText("Horn in 10s. Watch 4 is Pre-Dawn: new Hearth orders will cost double.");
     await ridge.run(40);
     await expect(watchLine(page)).toHaveText("Watch 4 · Pre-Dawn");
     await expect(note).toHaveText("Pre-Dawn: new Hearth orders cost double.");
-    await expect(ridge.order("Light")).toContainText("6 Fuel");
-    await expect(report(page)).toHaveText("The Horn ends Watch 3.");
+    await expect(report(page)).toHaveText("The Horn ends Watch 3. A Feat for the rival: Beacon Hills.");
 
+    // In Pre-Dawn the banked Fuel buys its fifth Feat against a player who never orders.
     await ridge.run(360);
     const result = page.getByRole("dialog");
     await expect(result).toBeVisible();
     await expect(result.getByRole("heading")).toHaveText("Defeat");
-    await expect(result.locator("#result-summary")).toHaveText("The rival holds the most Feats at Dawn.");
-    await expect(result.getByRole("definition")).toHaveText(["0 to 4", "4 to 18", "4 of 4", "Banked Night (practice)"]);
+    await expect(result.locator("#result-summary")).toHaveText("The rival reached five Feats before Dawn.");
+    await expect(result.getByRole("definition")).toHaveText(["0 to 5", "4 to 13", "3 of 4", "Banked Night (practice)"]);
     await expect(result.getByRole("textbox", { name: "Share Card", includeHidden: true }))
-      .toHaveValue(/\nDefeat at Dawn\nFeats: 0 to 4\nHexes: 4 to 18\nWatches survived: 4 of 4\nRival Temperament: Banked Night \(practice\)\n/);
-    await expect(report(page)).toHaveText("The last Horn sounds: Dawn. A Feat for the rival: Beacon Hills.");
+      .toHaveValue(/\nDefeat by five Feats\nFeats: 0 to 5\nHexes: 4 to 13\nWatches survived: 3 of 4\nRival Temperament: Banked Night \(practice\)\n/);
 
     // Replay deals First Spark again on the same Seed and keeps the practice pick.
     await activate(result.getByRole("button", { name: "Replay" }));
@@ -417,7 +422,7 @@ test.describe("a whole Night", () => {
   });
 
   test.describe("against the Seed's own Temperament", () => {
-    // Seed "smoke" hides The Spike, which reaches five Feats 100s in against a player who never orders.
+    // Seed "smoke" hides The Spike, which reaches five Feats 95s in against a player who never orders.
     test.use({ seed: "smoke", voteApi: true });
 
     test("the rival's Temperament stays hidden through the Night, and the result reveals it on a Share Card to copy, send and Vote on", async ({
@@ -427,7 +432,7 @@ test.describe("a whole Night", () => {
       await ridge.lightCamp();
       const temperaments = /Sprawl|Bonfires|Night Raid|The Spike|Banked Night/;
       for (let quarter = 0; quarter < 4; quarter++) {
-        await ridge.run(99);
+        await ridge.run(94);
         expect(await page.locator("main").innerText()).not.toMatch(temperaments);
         await expect(page.getByRole("dialog")).toBeHidden();
       }
@@ -437,7 +442,7 @@ test.describe("a whole Night", () => {
       await expect(result.getByRole("heading")).toHaveText("Defeat");
       await expect(result.locator("#result-summary")).toHaveText("The rival reached five Feats before Dawn.");
       await expect(result.getByRole("term")).toHaveText(["Feats", "Hexes", "Watches survived", "Rival Temperament"]);
-      await expect(result.getByRole("definition")).toHaveText(["0 to 5", "4 to 20", "1 of 4", "The Spike"]);
+      await expect(result.getByRole("definition")).toHaveText(["0 to 5", "4 to 14", "1 of 4", "The Spike"]);
       for (const name of ["Light", "Douse", "Guard"]) await expect(ridge.order(name)).toBeDisabled();
 
       const card = [
@@ -445,7 +450,7 @@ test.describe("a whole Night", () => {
         "Seed: smoke",
         "Defeat by five Feats",
         "Feats: 0 to 5",
-        "Hexes: 4 to 20",
+        "Hexes: 4 to 14",
         "Watches survived: 1 of 4",
         "Rival Temperament: The Spike",
         `${origin}watchfires/?seed=smoke`,

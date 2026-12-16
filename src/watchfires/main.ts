@@ -124,7 +124,7 @@ function chooseCamp(target: number) {
 function lightCamp() {
   if (night) return;
   practice = temperaments.find(choice => choice === temperament.value);
-  bot = createBot(seed, rival, practice);
+  bot = createBot(seed, rival, practice, { vie: true });
   night = createNight(seed, [pick, bot.firstSpark(ridge.candidates[rival])]);
   quietRidge();
   stopAmbience = sampled.loop("ridge-ambience", { volume: 2.5 });

@@ -43,7 +43,9 @@ test("the five Temperaments make distinct commitments against the same opening",
   expect(tall.commitments.has("stoke")).toBe(true);
   expect(raid.commitments.has("douse")).toBe(true);
   expect(spike.commitments.has("Bellows")).toBe(true);
-  expect(bank.commitments.size).toBe(0);
+  // Banked Night plays thin before Watch 4: Watchfires for its Link, and nothing else (#154).
+  expect([...bank.commitments]).toEqual(["light"]);
+  expect(bank.controlled).toBeLessThan(sprawl.controlled);
   expect(new Set(openings.map(opening => [...opening.commitments].join())).size).toBe(5);
 });
 
@@ -91,4 +93,29 @@ test("a bot's First Spark is a seeded pick from its own side's Camp candidates",
     expect(() => createNight(seed, [candidates[0][0], east])).not.toThrow();
   }
   expect(picks.size).toBeGreaterThan(1);
+});
+
+test("Banked Night posts its Guard and lights in Watch 1, yet banks far more Fuel than the others (#154)", () => {
+  const spentBeforeWatch4 = (choice: (typeof strategies)[number], seed: string) => {
+    const night = createNight(seed);
+    const bot = createBot(seed, 1, choice);
+    let spent = 0, guarded = false, lit = false;
+    while (!night.result && night.tick < 3 * 90 * 60) {
+      const before = night.sides[1].fuel;
+      bot.play(night);
+      spent += Math.max(0, before - night.sides[1].fuel);
+      guarded ||= night.sides[1].guard !== null && night.tick < 90 * 60;
+      lit ||= night.sides[1].clocks.Hearth.tell !== null && night.tick < 90 * 60;
+      step(night);
+    }
+    return { spent, guarded, lit };
+  };
+  for (const seed of ["2026-12-15", "gold", "watchfires-3"]) {
+    const bank = spentBeforeWatch4("Banked Night", seed);
+    expect(bank.guarded, seed).toBe(true);
+    expect(bank.lit, seed).toBe(true);
+    for (const choice of strategies.filter(other => other !== "Banked Night")) {
+      expect(bank.spent, `${seed}: Banked Night vs ${choice}`).toBeLessThan(spentBeforeWatch4(choice, seed).spent / 2);
+    }
+  }
 });

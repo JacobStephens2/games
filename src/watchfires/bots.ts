@@ -7,7 +7,7 @@ export const strategies = ["Sprawl", "Bonfires", "Night Raid", "The Spike", "Ban
 export const temperaments = [...strategies, "Rival"] as const;
 export type Temperament = typeof temperaments[number];
 
-function choose(night: Night, side: Side, style: Temperament): Action | undefined {
+function choose(night: Night, side: Side, style: Temperament, vie: boolean): Action | undefined {
   const { hexes, hills } = night;
   const player = night.sides[side];
   const enemy = side === 0 ? 1 : 0;
@@ -41,17 +41,50 @@ function choose(night: Night, side: Side, style: Temperament): Action | undefine
     return towardHills(site) + frontier;
   });
   const stoke = () => best("stoke", towardHills);
+  // A player Guards any Douse they see coming, so a vying rival strikes only while their Guard is
+  // busy elsewhere and cannot be re-posted before the Douse lands.
+  const guardFree = night.sides[enemy].guard?.readyAt ?? 0;
   const raid = () => best("douse", site => {
     if (guarded(night, enemy, site.id)) return -Infinity;
+    const windup = preview(night, side, { kind: "douse", target: site.id })?.windup ?? 0;
+    if (vie && guardFree <= night.tick + windup) return -Infinity;
     if (!site.fire && !site.craft && !hills.includes(site.id)) return -Infinity;
     return (site.fire ? 6 : 0) + (site.craft ? 3 : 0) - distance(site, hexes[night.sides[enemy].camp]);
   });
   const forge = () => {
-    const craft = crafts.find(kind => !hexes.some(site => site.craft?.side === side && site.craft.kind === kind));
+    // A vying rival builds only the Crafts still worth a Feat.
+    const craft = crafts.find(kind => !hexes.some(site => (vie || site.craft?.side === side) && site.craft?.kind === kind));
     return craft && best(craft, site => -distance(site, camp));
   };
   const ready = (avenue: keyof typeof player.clocks) => player.clocks[avenue].readyAt <= night.tick;
 
+  const rival = night.sides[enemy];
+  const unclaimed = crafts.filter(kind => !hexes.some(site => site.craft?.kind === kind));
+  const kind = unclaimed.find(craft => craft !== rival.clocks.Forge.tell?.kind);
+  // It gives the player a human reaction time before racing the first Craft. Banked Night races
+  // only once the player starts forging, and otherwise keeps its Fuel for Watch 4.
+  const racing = rival.clocks.Forge.tell !== null || hexes.some(site => site.craft?.side === enemy);
+  if (vie && kind && night.tick >= 3 * second && (style !== "Banked Night" || racing)) {
+    if (ready("Forge") && player.fuel >= 10) {
+      const build = best(kind, site => -distance(site, camp));
+      if (build) return build;
+    }
+  }
+  // Before Watch 4 Banked Night plays thin: two Watchfires for its Link, a Flare for the Hills,
+  // and the rest banked, unless the player reaches match point first.
+  if (style === "Banked Night" && watch(night).number < 4 && rival.feats < 3) {
+    if (ready("Hearth") && fires < 2) return grow();
+    if (ready("Torch") && watch(night).ticksToHorn <= 14 * second) return best("flare", towardHills);
+    return undefined;
+  }
+  if (vie && ready("Torch") && rival.feats >= 3) {
+    const cut = raid();
+    if (cut) return cut;
+  }
+  if (vie && ready("Hearth") && player.controlled >= 12 && tall < 2 && fires > tall) {
+    const bonfire = stoke();
+    if (bonfire) return bonfire;
+  }
   if (style === "Night Raid" && ready("Torch")) {
     const cut = raid();
     if (cut) return cut;
@@ -74,7 +107,11 @@ function choose(night: Night, side: Side, style: Temperament): Action | undefine
   }
 }
 
-export function createBot(seed: string, side: Side, practice?: Temperament) {
+/**
+ * A Temperament bot. `vie` makes it read its opponent and contest the player's winning lines;
+ * the balance tournament leaves it off so each Temperament plays its pure line against the others.
+ */
+export function createBot(seed: string, side: Side, practice?: Temperament, { vie = false } = {}) {
   const choice = practice ?? createRandom(`${seed}:temperament:${side}`).pick(temperaments);
   return {
     /** This side's hidden Camp pick. Practice changes the Temperament, never the opening. */
@@ -82,21 +119,22 @@ export function createBot(seed: string, side: Side, practice?: Temperament) {
       return createRandom(`${seed}:first-spark:${side}`).pick(candidates);
     },
     play(night: Night) {
-      if (night.result || night.tick % (4 * second) !== 0) return;
-      if (choice === "Banked Night" && watch(night).number < 4) return;
+      // A rival vying with the player reads the ridge every second, as quickly as a player can.
+      if (night.result || night.tick % ((vie ? 1 : 4) * second) !== 0) return;
       const player = night.sides[side];
       if (choice === "Rival") {
         const enemy = side === 0 ? 1 : 0;
-        const { Torch, Forge, Hearth } = night.sides[enemy].clocks;
+        const { Torch, Forge } = night.sides[enemy].clocks;
         if (Torch.tell?.kind === "douse") postGuard(night, side, Torch.tell.target);
-        const target = Forge.tell?.target ?? Hearth.tell?.target;
+        // Charring the hex under the player's Craft fizzles it before it can earn a Feat.
+        const target = Forge.tell?.target;
         if (target !== undefined && !guarded(night, enemy, target) &&
             order(night, side, { kind: "douse", target })) return;
       }
       const anchor = night.hexes.find(site => site.fire?.side === side &&
         site.owner === side && distance(site, night.hexes[player.camp]) === 2);
       if (anchor && !player.guard) postGuard(night, side, anchor.id);
-      const action = choose(night, side, choice);
+      const action = choose(night, side, choice, vie);
       if (action) order(night, side, action);
     },
     temperament(night: Night) {
