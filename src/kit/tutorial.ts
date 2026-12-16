@@ -1,3 +1,4 @@
+import { readStoredFlag, writeStoredFlag } from "./storage";
 import "./tutorial.css";
 
 interface TutorialStep<Run> {
@@ -30,7 +31,7 @@ export function mountChecklist<Run>(
   const live = document.createElement("div");
   live.className = "tutorial-checklist-announcement";
   live.setAttribute("aria-live", "polite");
-  live.setAttribute("aria-atomic", "true");
+  live.setAttribute("aria-relevant", "additions");
   container.append(list, live);
 
   let finished = false;
@@ -44,7 +45,12 @@ export function mountChecklist<Run>(
       item.state.textContent = "Done";
       completed.push(`${item.label}: done.`);
     }
-    if (completed.length) live.textContent = completed.join(" ");
+    if (completed.length) {
+      // One frame can settle several ticks. Leave earlier announcements in the live region.
+      const announcement = document.createElement("div");
+      announcement.textContent = completed.join(" ");
+      live.append(announcement);
+    }
     if (items.every(item => item.ticked)) {
       finished = true;
       done?.();
@@ -58,17 +64,9 @@ const seenKey = (slug: string) => `games:tutorial-seen:${slug}`;
 
 /** Whether this browser has been offered the Genre Slice's Tutorial. */
 export function tutorialSeen(slug: string) {
-  try {
-    return localStorage.getItem(seenKey(slug)) === "true";
-  } catch {
-    return false;
-  }
+  return readStoredFlag(seenKey(slug));
 }
 
 export function markTutorialSeen(slug: string) {
-  try {
-    localStorage.setItem(seenKey(slug), "true");
-  } catch {
-    // The Tutorial can still run when storage is unavailable.
-  }
+  writeStoredFlag(seenKey(slug), true);
 }

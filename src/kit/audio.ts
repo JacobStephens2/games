@@ -1,5 +1,6 @@
 import { createStemPlayer } from "./music";
 import { createSampleBank } from "./samples";
+import { readStoredFlag, writeStoredFlag } from "./storage";
 
 // The key predates the Slice Kit: keeping it lets players' earlier mute choices carry over.
 const muteKey = "fun-prototypes:muted";
@@ -16,23 +17,6 @@ export function isClassicAudio(search = globalThis.location?.search ?? "") {
   return new URLSearchParams(search).get("audio") === "classic";
 }
 
-function readFlag(key: string) {
-  try {
-    return localStorage.getItem(key) === "true";
-  } catch {
-    // Storage may be disabled. Keep the preference for this page.
-    return false;
-  }
-}
-
-function writeFlag(key: string, value: boolean) {
-  try {
-    localStorage.setItem(key, String(value));
-  } catch {
-    // The toggle still works when storage is unavailable.
-  }
-}
-
 export interface Note {
   frequency: number;
   seconds?: number;
@@ -45,8 +29,8 @@ export function mountAudio(container = document.body) {
   const AudioCtor = window.AudioContext
     ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   const classic = isClassicAudio();
-  let muted = readFlag(muteKey);
-  let musicOff = readFlag(musicOffKey);
+  let muted = readStoredFlag(muteKey);
+  let musicOff = readStoredFlag(musicOffKey);
 
   let context: AudioContext | undefined;
   let output: GainNode | undefined;
@@ -74,7 +58,7 @@ export function mountAudio(container = document.body) {
   toggle.addEventListener("click", () => {
     muted = !muted;
     applyMute();
-    writeFlag(muteKey, muted);
+    writeStoredFlag(muteKey, muted);
   });
 
   function applyMusic() {
@@ -93,7 +77,7 @@ export function mountAudio(container = document.body) {
     musicToggle.addEventListener("click", () => {
       musicOff = !musicOff;
       applyMusic();
-      writeFlag(musicOffKey, musicOff);
+      writeStoredFlag(musicOffKey, musicOff);
     });
     applyMusic();
   }

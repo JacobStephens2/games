@@ -14,7 +14,8 @@ class Element {
   set textContent(text: string) { this.textWrites.push(text); }
 }
 
-function mount(done = vi.fn()) {
+function mount() {
+  const done = vi.fn();
   const element = new Element();
   const checklist = mountChecklist(element as unknown as HTMLElement, [
     { label: "Raise a signal", isComplete: (run: { signal: boolean; guard: boolean }) => run.signal },
@@ -24,13 +25,17 @@ function mount(done = vi.fn()) {
   return { checklist, done, live };
 }
 
+function announcements(live: Element) {
+  return live.textWrites.concat(live.children.flatMap(entry => entry.textWrites));
+}
+
 test("Tutorial Checklist steps tick independently in any order", () => {
   const { checklist, live } = mount();
 
   checklist.update({ signal: false, guard: true });
-  expect(live.textWrites).toEqual(["Post a guard: done."]);
+  expect(announcements(live)).toEqual(["Post a guard: done."]);
   checklist.update({ signal: true, guard: false });
-  expect(live.textWrites).toEqual(["Post a guard: done.", "Raise a signal: done."]);
+  expect(announcements(live)).toEqual(["Post a guard: done.", "Raise a signal: done."]);
 });
 
 test("the Tutorial Checklist calls done once after every step has ticked", () => {
@@ -50,9 +55,9 @@ test("settled updates with no new ticks leave the live announcement alone", () =
   const oneStepDone = { signal: false, guard: true };
 
   checklist.update(initial);
-  expect(live.textWrites).toEqual([]);
+  expect(announcements(live)).toEqual([]);
   checklist.update(oneStepDone);
   checklist.update(oneStepDone);
   checklist.update(initial);
-  expect(live.textWrites).toEqual(["Post a guard: done."]);
+  expect(announcements(live)).toEqual(["Post a guard: done."]);
 });

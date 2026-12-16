@@ -42,13 +42,13 @@ test("the Tutorial Checklist is readable and follows keyboard orders within the 
   });
 
   const list = page.getByRole("list", { name: "Tutorial Checklist" });
-  const steps = list.getByRole("listitem");
   const live = page.locator('[aria-live="polite"]').filter({ visible: true });
   await expect(list).toHaveJSProperty("tagName", "OL");
-  await expect(steps).toHaveText([
-    /Raise a signal\s*Pending/,
-    /Post a guard on a hill overlooking the supply route\s*Pending/,
-  ]);
+  await expect(list).toMatchAriaSnapshot(`
+    - list "Tutorial Checklist":
+      - listitem: Raise a signal Pending
+      - listitem: Post a guard on a hill overlooking the supply route Pending
+  `);
   await expect(list).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize().width);
 
@@ -57,14 +57,49 @@ test("the Tutorial Checklist is readable and follows keyboard orders within the 
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Post a guard" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(steps.nth(1)).toContainText("Done");
-  await expect(steps.nth(0)).toContainText("Pending");
-  await expect(live).toHaveText("Post a guard on a hill overlooking the supply route: done.");
+  await expect(list).toMatchAriaSnapshot(`
+    - list "Tutorial Checklist":
+      - listitem: Raise a signal Pending
+      - listitem: Post a guard on a hill overlooking the supply route Done
+  `);
+  await expect.poll(() => live.ariaSnapshot()).toContain("Post a guard on a hill overlooking the supply route: done.");
 
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Space");
-  await expect(steps.nth(0)).toContainText("Done");
+  await expect(list).toMatchAriaSnapshot(`
+    - list "Tutorial Checklist":
+      - listitem: Raise a signal Done
+      - listitem: Post a guard on a hill overlooking the supply route Done
+  `);
   await expect(page.getByRole("status")).toHaveText("Tutorial complete.");
+});
+
+test("the Tutorial Checklist announces completions from two ticks in one frame", async ({ page }) => {
+  await page.evaluate(async () => {
+    const { mountChecklist } = await import("/kit/tutorial.ts");
+    const { createStepper, stepsPerSecond } = await import("/kit/timestep.ts");
+    document.body.innerHTML = `<main><div id="checklist"></div><button>Advance the Run</button></main>`;
+    const run = { tick: 0 };
+    const checklist = mountChecklist(document.querySelector("#checklist"), [
+      { label: "Raise a signal", isComplete: run => run.tick >= 1 },
+      { label: "Post a guard", isComplete: run => run.tick >= 2 },
+    ]);
+    const advance = createStepper(() => {
+      run.tick += 1;
+      checklist.update(run);
+    });
+    document.querySelector("button").addEventListener("click", () => advance(2 / stepsPerSecond));
+  });
+
+  await page.getByRole("button", { name: "Advance the Run" }).press("Enter");
+  const list = page.getByRole("list", { name: "Tutorial Checklist" });
+  await expect(list.getByRole("listitem")).toHaveText([
+    /Raise a signal\s*Done/,
+    /Post a guard\s*Done/,
+  ]);
+  const announcements = page.locator('main [aria-live="polite"]');
+  await expect.poll(async () => (await announcements.allTextContents()).join(" ")).toContain("Raise a signal: done.");
+  await expect.poll(async () => (await announcements.allTextContents()).join(" ")).toContain("Post a guard: done.");
 });
 
 test("offering a Tutorial is remembered per Genre Slice across visits", async ({ page }) => {
