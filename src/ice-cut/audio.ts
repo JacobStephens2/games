@@ -12,8 +12,9 @@ export const samples = {
 };
 export type Sample = keyof typeof samples;
 
-/** Two takes, alternated Run by Run (see public/audio/ice-cut/README.md). */
-export const takes = takeStems("ice-cut", ["calm", "intense"]);
+/** One take, the Nordic soundtrack, on every Run (see public/audio/ice-cut/README.md). */
+export const takeOrder = ["a"] as const;
+export const takes = takeStems("ice-cut", ["calm", "intense"], takeOrder);
 export type Stem = "calm" | "intense";
 
 /** The Intense Stem plays while a Crack is being cut and on the last life. */

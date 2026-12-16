@@ -7,7 +7,7 @@ import { nextTake } from "../kit/takes";
 import { createStepper, maxFrameSeconds, stepsPerSecond } from "../kit/timestep";
 import { mountLaptopNotice, touchOnly as isTouchOnly } from "../kit/touch";
 import { mountVote } from "../kit/vote-controls";
-import { humVolume, runsKey, samples, stemFor, takes, type Stem } from "./audio";
+import { humVolume, runsKey, samples, stemFor, takeOrder, takes, type Stem } from "./audio";
 import "./beltline.css";
 import { type Brush, type Camera, draw, drawIcon, drawItemIcon, fitGrid, panBy, tileUnder, zoomAbout } from "./render";
 import {
@@ -425,7 +425,7 @@ const hud = mountHud(document.body, seed => {
   // device sees the laptop notice instead of a factory, so it hears nothing.
   quietFactory();
   if (!touchOnly) {
-    music = hud.playMusic(takes[nextTake(runsKey)], "calm");
+    music = hud.playMusic(takes[nextTake(runsKey, undefined, takeOrder)], "calm");
     stopHum = sampled.loop("factory-hum", { volume: humVolume });
   }
   setFast(false);

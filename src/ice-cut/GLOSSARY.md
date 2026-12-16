@@ -34,11 +34,11 @@ One of three bonuses chosen after the first and second **Ponds**. Repeated choic
 
 **Calm Stem**
 
-The melodic layer of an Ice Cut soundtrack: celesta-like plucks over soft keys. It plays while no **Crack** is being cut.
+The melodic layer of the Ice Cut soundtrack: Nordic fiddles and plucked strings. It plays while no **Crack** is being cut.
 
 **Intense Stem**
 
-The full mix of an Ice Cut soundtrack, with brushed drums and upright bass added. It plays while a **Crack** is being cut and throughout the last life. Runs alternate between two takes, each with its own Calm Stem and Intense Stem.
+The full mix of Ice Cut's Nordic folk soundtrack, with frame drum and bass added. It plays while a **Crack** is being cut and throughout the last life. Every Run plays the same single take.
 
 **Pond Wind**
 
