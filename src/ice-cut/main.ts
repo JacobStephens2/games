@@ -4,7 +4,7 @@ import { mountHud } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { nextTake } from "../kit/takes";
 import { mountVote } from "../kit/vote-controls";
-import { createCues, samples, stemFor, takes } from "./audio";
+import { createCues, samples, stemFor, takeOrder, takes } from "./audio";
 import { createRunClock } from "./clock";
 import { captureFeedback, type Reward } from "./feedback";
 import { bindDrag } from "./input";
@@ -147,7 +147,7 @@ const hud = mountHud(document.querySelector("header")!, seed => {
   cues = createCues(hud, sampled);
   quietPond();
   // Runs alternate between two soundtracks; each opens on its Calm Stem.
-  music = hud.playMusic(takes[nextTake("games:ice-cut-runs")], "calm");
+  music = hud.playMusic(takes[nextTake("games:ice-cut-runs", undefined, takeOrder)], "calm");
   stopAmbience = sampled.loop("pond-ambience", { volume: 2.5 });
   drag.reset();
   const now = performance.now();

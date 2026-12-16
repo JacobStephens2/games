@@ -24,6 +24,7 @@ export function stemFor(ticksLeft: number): Stem {
   return ticksLeft < intenseTicks ? "intense" : "calm";
 }
 
-/** Two takes, alternated Run by Run (see public/audio/beltline/README.md). */
-export const takes = takeStems("beltline", ["calm", "intense"]);
+/** Three takes, rotated Run by Run (see public/audio/beltline/README.md). */
+export const takeOrder = ["a", "b", "c"] as const;
+export const takes = takeStems("beltline", ["calm", "intense"], takeOrder);
 export const runsKey = "games:beltline-runs";

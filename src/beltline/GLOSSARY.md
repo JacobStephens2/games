@@ -71,11 +71,11 @@ _Avoid_: Rejected, discarded, lost
 ## Sound
 
 **Calm Stem**:
-The melodic layer of a Beltline soundtrack, heard while the current **Contract** has 30 seconds or more left.
+The pads, arpeggio and drone of a Beltline soundtrack, without its percussion, heard while the current **Contract** has 30 seconds or more left.
 _Avoid_: Quiet track, ambient music
 
 **Intense Stem**:
-The full mix of a Beltline soundtrack, with drums and bass added. It takes over in each **Contract**'s last 30 seconds. **Runs** alternate between two takes, each with its own Calm Stem and Intense Stem.
+The full mix of a Beltline soundtrack, with its soft percussion added. It takes over in each **Contract**'s last 30 seconds. **Runs** rotate through three atmospheric takes, each with its own Calm Stem and Intense Stem.
 _Avoid_: Panic music, timer track
 
 **Factory Hum**:
