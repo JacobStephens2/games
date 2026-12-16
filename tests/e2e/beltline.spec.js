@@ -598,3 +598,41 @@ test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after th
   await expect(page.getByRole("button", { name: "Music", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
+
+test("the tutorial coaches ore through a Processor dropped onto the Belt line, and stays done", async ({ page }) => {
+  const { at, progress } = readouts(page);
+  const hint = page.getByRole("status", { name: "Hint" });
+  await expect(hint).toContainText("1/4 · Pick Extractor (1)");
+
+  await build(page, "1", 1, [ironVein]);
+  await expect(hint).toContainText("2/4 · Pick Belt (2)");
+  // Raw ore belted straight into the Hub counts for nothing, and the Hub says why.
+  await paint(page, [14, 6], [14, 7], [13, 7]);
+  await expect(hint).toContainText(
+    "The Hub wasted Iron Ore: ore must pass through a Processor (4) on its Belt first. 3/4 · Pick Processor (4)",
+    { timeout: 10_000 },
+  );
+  await expect(progress).toHaveText("0 / 72 Iron Plates");
+
+  // A Processor clicked onto a Belt takes its place, facing the way the Belt did, whatever the brush faces.
+  await build(page, "4", 0, [[14, 7]]);
+  await expect(await at(14, 7)).toHaveText(/^Iron Plate Processor facing west/);
+  await expect(progress).toHaveText("1 / 72 Iron Plates", { timeout: 10_000 });
+  await expect(hint).toBeHidden();
+  await expect(page.getByRole("button", { name: "Skip tutorial" })).toBeHidden();
+
+  // The next visit starts without it.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Beltline" })).toBeVisible();
+  await expect(hint).toBeHidden();
+});
+
+test("Skip tutorial puts the coaching away for good", async ({ page }) => {
+  const hint = page.getByRole("status", { name: "Hint" });
+  await expect(hint).toContainText("1/4");
+  await page.getByRole("button", { name: "Skip tutorial" }).click();
+  await expect(hint).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Beltline" })).toBeVisible();
+  await expect(hint).toBeHidden();
+});

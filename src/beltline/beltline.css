@@ -76,6 +76,34 @@ html, body {
   white-space: nowrap;
 }
 
+.contract .hint {
+  display: block;
+  /* Wraps within the width the header sets, so the panel grows down over the grid's edge, not across it. */
+  width: 0;
+  min-width: 100%;
+  color: #ffcf55;
+  font: 0.8rem/1.35 "Space Grotesk Variable", system-ui, sans-serif;
+  white-space: normal;
+}
+
+.contract .hint:empty { display: none; }
+
+.skip-tutorial {
+  margin-top: 0.3rem;
+  padding: 0.15rem 0.6rem;
+  color: #bfb3ff;
+  background: none;
+  border: 1px solid #44435e;
+  border-radius: 0.5rem;
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+  /* The panel lets clicks through to the grid; this button takes its own. */
+  pointer-events: auto;
+}
+
+.skip-tutorial[hidden] { display: none; }
+
 /* The last half minute of a Contract. */
 .contract.urgent { border-color: #ff6b6b; }
 .contract.urgent header output { color: #ff6b6b; font-weight: 700; }

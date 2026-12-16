@@ -60,6 +60,14 @@ _Avoid_: Order, quest, objective, level
 How an ended **Run** is measured: Contracts cleared, simulated time played and the share of the **Seed**'s ore still in the veins.
 _Avoid_: Score, rating, grade
 
+**Tutorial**:
+The coaching under the **Contract** on a first **Run**: place an **Extractor**, lay a **Belt** toward the **Hub**, drop a **Processor** onto the Belt line, and deliver. Each step reads off the factory, and it ends for good once the **Hub** counts an **Item** or the player skips it. A Processor, **Splitter** or **Overclock Beacon** placed on a Belt takes that Belt's place, facing the way it did.
+_Avoid_: Onboarding, guide, walkthrough
+
+**Wasted**:
+How the **Hub** reads an **Item** the current **Contract** does not count, such as raw ore. It takes the Item all the same, flashes red and says why under the Contract.
+_Avoid_: Rejected, discarded, lost
+
 ## Sound
 
 **Calm Stem**:
