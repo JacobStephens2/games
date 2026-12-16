@@ -213,7 +213,7 @@ test("the result names the winner, the way the Night ended and the revealed Temp
   expect(outcome(early)).toEqual({
     heading: "Victory", summary: "You reached five Feats before Dawn.", title: "Victory by five Feats",
   });
-  expect(scorecardRows(early, { temperament: "Rival", practice: false })[2]).toEqual(["Watches survived", "0 of 4"]);
+  expect(scorecardRows(early, { temperament: "The Mirror", practice: false })[2]).toEqual(["Watches survived", "0 of 4"]);
 });
 
 test("an order button prices its order across the ridge, then counts down its busy clock", () => {

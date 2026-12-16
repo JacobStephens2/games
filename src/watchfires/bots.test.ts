@@ -2,24 +2,29 @@ import { expect, test } from "vitest";
 import { createStepper } from "../kit/timestep";
 import { createBot, strategies, temperaments } from "./bots";
 import { createRidge } from "./ridge";
+import { second, watchSeconds } from "./rules";
 import { createNight, order, step } from "./simulation";
 
-test("the Seed hides a repeatable Temperament through the Night and allows explicit practice", () => {
-  const revealed = new Set();
-  for (const seed of ["dusk", "gold", "ash", "smoke", "dawn"]) {
-    const night = createNight(seed);
-    const rival = createBot(seed, 1);
-    expect(rival.temperament(night)).toBeNull();
-    for (const choice of temperaments) {
-      expect(createBot(seed, 1, choice).temperament(night)).toBe(choice);
-    }
-    for (let i = 0; i < 21600; i++) step(night);
-    const choice = rival.temperament(night);
-    expect(temperaments).toContain(choice);
-    expect(createBot(seed, 1).temperament(night)).toBe(choice);
-    revealed.add(choice);
+// One Seed per slot, using the indices drawn before the Temperament rename (#143).
+test.each([
+  ["camp", 0, "Sprawl"],
+  ["dusk", 1, "Bonfires"],
+  ["ridge", 2, "Night Raid"],
+  ["smoke", 3, "The Spike"],
+  ["ember", 4, "Banked Night"],
+  ["gold", 5, "The Mirror"],
+] as const)("Seed %s hides its Temperament and reveals the same slot after the Night", (seed, slot, expected) => {
+  const night = createNight(seed);
+  const rival = createBot(seed, 1);
+  expect(rival.temperament(night)).toBeNull();
+  for (const choice of temperaments) {
+    expect(createBot(seed, 1, choice).temperament(night)).toBe(choice);
   }
-  expect(revealed.size).toBeGreaterThan(1);
+  for (let tick = 0; tick < 4 * watchSeconds * second; tick++) step(night);
+  const choice = rival.temperament(night);
+  expect(choice).toBe(expected);
+  expect(choice).toBe(temperaments[slot]);
+  expect(createBot(seed, 1).temperament(night)).toBe(choice);
 });
 
 test("the five Temperaments make distinct commitments against the same opening", () => {
@@ -49,12 +54,12 @@ test("the five Temperaments make distinct commitments against the same opening",
   expect(new Set(openings.map(opening => [...opening.commitments].join())).size).toBe(5);
 });
 
-test("Rival reads a public Forge tell and cuts its site before completion", () => {
+test("The Mirror reads a public Forge tell and cuts its site before completion", () => {
   const night = createNight("gold");
   order(night, 0, { kind: "light", target: 5 });
   for (let i = 0; i < 24 * 60; i++) step(night);
   expect(order(night, 0, { kind: "Pitch", target: 11 })).toBe(true);
-  createBot("gold", 1, "Rival").play(night);
+  createBot("gold", 1, "The Mirror").play(night);
   expect(night.sides[1].clocks.Torch.tell).toMatchObject({ kind: "douse", target: 11 });
   for (let i = 0; i < 20 * 60; i++) step(night);
   expect(night.hexes[11].craft).toBeNull();
@@ -63,7 +68,7 @@ test("Rival reads a public Forge tell and cuts its site before completion", () =
 test("identical Seed and orders replay the same Night across frame rates", () => {
   function replay(hz: number) {
     const night = createNight("gold");
-    const rival = createBot("gold", 1, "Rival");
+    const rival = createBot("gold", 1, "The Mirror");
     const frame = createStepper(() => {
       if (night.tick === 0) order(night, 0, { kind: "light", target: 5 });
       if (night.tick === 720) order(night, 0, { kind: "light", target: 11 });

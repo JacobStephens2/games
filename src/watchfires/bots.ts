@@ -4,7 +4,7 @@ import { crafts, second, type Action, type Night, type Side, type Site } from ".
 import { guarded, order, postGuard, preview, watch } from "./simulation";
 
 export const strategies = ["Sprawl", "Bonfires", "Night Raid", "The Spike", "Banked Night"] as const;
-export const temperaments = [...strategies, "Rival"] as const;
+export const temperaments = [...strategies, "The Mirror"] as const;
 export type Temperament = typeof temperaments[number];
 
 function choose(night: Night, side: Side, style: Temperament, vie: boolean): Action | undefined {
@@ -122,7 +122,7 @@ export function createBot(seed: string, side: Side, practice?: Temperament, { vi
       // A rival vying with the player reads the ridge every second, as quickly as a player can.
       if (night.result || night.tick % ((vie ? 1 : 4) * second) !== 0) return;
       const player = night.sides[side];
-      if (choice === "Rival") {
+      if (choice === "The Mirror") {
         const enemy = side === 0 ? 1 : 0;
         const { Torch, Forge } = night.sides[enemy].clocks;
         if (Torch.tell?.kind === "douse") postGuard(night, side, Torch.tell.target);
