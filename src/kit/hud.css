@@ -80,4 +80,7 @@
   .run-hud a span { display: none; }
   .run-hud label { margin-inline: 0; }
   .run-hud output { font-size: 0.75rem; }
+  /* A soundtrack adds the Music toggle beside Mute: let both fit their labels on a phone. */
+  .run-hud:has(.music-toggle) > button { width: auto; padding-inline: 0.5rem; }
+  .run-hud:has(.music-toggle) output { width: 12ch; }
 }

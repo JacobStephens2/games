@@ -1,0 +1,75 @@
+{
+  "cues": {
+    "watchfire-lit": {
+      "prompt": "Torch igniting a stacked wood signal fire, quick whoosh then crackling flames catching, outdoors at night",
+      "duration_seconds": 1.2,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "bonfire-lit": {
+      "prompt": "Large bonfire roaring to life, big deep whoosh of flames rising with loud crackling logs, outdoors",
+      "duration_seconds": 1.8,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "rival-fire": {
+      "prompt": "Signal fire catching across a valley at night, clear whoosh and crackle with a little outdoor echo",
+      "duration_seconds": 1,
+      "prompt_influence": 0.7,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "douse": {
+      "prompt": "Bucket of water thrown onto burning embers, loud steam hiss and sizzle fading out",
+      "duration_seconds": 1.2,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "collapse": {
+      "prompt": "Burning wooden beacon tower collapsing, heavy timbers cracking and falling into embers with a shower of sparks",
+      "duration_seconds": 1.6,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "horn": {
+      "prompt": "Single long medieval signal horn call, deep brass war horn blown across hills at night, natural reverb",
+      "duration_seconds": 2.2,
+      "prompt_influence": 0.7,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "ridge-ambience": {
+      "prompt": "Night wind over a high grassy ridge with soft distant fire crackle, calm steady ambience, no music",
+      "duration_seconds": 20,
+      "loop": true,
+      "prompt_influence": 0.5,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    }
+  }
+}

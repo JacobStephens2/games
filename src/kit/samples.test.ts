@@ -6,14 +6,19 @@ afterEach(() => vi.unstubAllGlobals());
 
 // Observe what reaches Web Audio without a sound device.
 function cueBus() {
-  const sources: { buffer?: unknown; connect: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn> }[] = [];
+  const sources: {
+    buffer?: unknown; loop: boolean;
+    connect: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>;
+  }[] = [];
   const context = {
     decodeAudioData: vi.fn(async (data: ArrayBuffer) => {
       if (new TextDecoder().decode(data) === "corrupt") throw new Error("Cannot decode");
       return { duration: 0.4 };
     }),
+    currentTime: 0,
+    createGain: () => ({ gain: { value: 1, setTargetAtTime: vi.fn() }, connect: vi.fn((node: unknown) => node) }),
     createBufferSource() {
-      const source = { connect: vi.fn((node: unknown) => node), start: vi.fn() };
+      const source = { loop: false, connect: vi.fn((node: unknown) => node), start: vi.fn(), stop: vi.fn() };
       sources.push(source);
       return source;
     },
@@ -68,4 +73,31 @@ test("?audio=classic selects the pre-ADR 0005 audio", () => {
   expect(isClassicAudio("?seed=abc&audio=classic")).toBe(true);
   expect(isClassicAudio("?seed=abc")).toBe(false);
   expect(isClassicAudio("")).toBe(false);
+});
+
+test("an ambience bed requested before unlock starts looping once decoded, and stops on request", async () => {
+  vi.stubGlobal("fetch", async () => new Response("wind"));
+  const bus = cueBus();
+  let unlock!: (output: GainNode) => void;
+  const bank = createSampleBank(new Promise<GainNode>(resolve => { unlock = resolve; }), { wind: "/audio/game/wind.mp3" });
+
+  const stop = bank.loop("wind", 0.3);
+  expect(bus.sources).toHaveLength(0);
+  unlock(bus.output);
+  await bank.ready;
+  await Promise.resolve();
+  expect(bus.sources).toHaveLength(1);
+  expect(bus.sources[0].loop).toBe(true);
+  stop();
+  expect(bus.sources[0].stop).toHaveBeenCalled();
+});
+
+test("an ambience bed stopped before it loads never starts", async () => {
+  vi.stubGlobal("fetch", async () => new Response("wind"));
+  const bus = cueBus();
+  const bank = createSampleBank(Promise.resolve(bus.output), { wind: "/audio/game/wind.mp3" });
+  bank.loop("wind")();
+  await bank.ready;
+  await Promise.resolve();
+  expect(bus.sources).toHaveLength(0);
 });

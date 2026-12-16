@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { cueFor, cues } from "./cues";
+import { existsSync } from "node:fs";
+import { cueFor, cues, samples, stemFor, takes } from "./cues";
 import type { Night, NightEvent } from "./rules";
 import { createNight, order, step } from "./simulation";
 
@@ -43,4 +44,24 @@ test("a step sounds its gravest event: the Night's end, then a Feat, then the Ho
   expect(ended(0)).toBe(cues.victory);
   expect(ended(1)).toBe(cues.defeat);
   expect(ended(null)).toBe(cues.draw);
+});
+
+test("the intense stem comes in at Pre-Dawn or when either side reaches match point", () => {
+  const sides = (a: number, b: number) => ({ sides: [{ feats: a }, { feats: b }] }) as unknown as Parameters<typeof stemFor>[0];
+  expect(stemFor(sides(3, 3), 1)).toBe("calm");
+  expect(stemFor(sides(0, 0), 3)).toBe("calm");
+  expect(stemFor(sides(0, 0), 4)).toBe("intense");
+  expect(stemFor(sides(4, 0), 2)).toBe("intense");
+  expect(stemFor(sides(0, 4), 1)).toBe("intense");
+});
+
+test("every stem and Sampled Cue ships in public/", () => {
+  const urls = [...Object.values(takes).flatMap(Object.values), ...Object.values(samples)];
+  for (const url of urls) expect(existsSync(new URL(`../../public${url}`, import.meta.url)), url).toBe(true);
+});
+
+test("each fire, the Douse, collapse and Horn have a Sampled Cue; abstract feedback stays synthesized", () => {
+  expect([cues.watchfire, cues.bonfire, cues.rivalFire, cues.douse, cues.collapse, cues.horn, cues.hornFeat]
+    .map(cue => "sample" in cue && cue.sample)).toEqual(["watchfire-lit", "bonfire-lit", "rival-fire", "douse", "collapse", "horn", "horn"]);
+  for (const cue of [cues.tool, cues.order, cues.spark, cues.caught, cues.feat, cues.victory]) expect("sample" in cue).toBe(false);
 });
