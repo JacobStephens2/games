@@ -178,13 +178,15 @@ The pages treat a 404, a non-JSON answer or a lost connection the same way as th
 
 The Catalog records a launch when a player activates a card in New or Play now for a Genre Slice or an External Game, including Play from a Preview. Direct visits, in-game Replay or New Seed and completed Runs are outside this count. SQLite stores one aggregate count per launched game. The Catalog sends launch requests when the Vote API provides launch counts and leaves navigation to the link.
 
-Send a JSON body to set the desired Vote. Use a random per-browser `voterId` of 1–128 ASCII letters, digits, dots, underscores or hyphens.
+Include the player's desired `vote` in every JSON body. To edit Feedback while keeping the player's Vote, send the current `vote`. Use a random per-browser `voterId` of 1–128 ASCII letters, digits, dots, underscores or hyphens.
 
 ```json
 { "voterId": "example-player", "vote": 1, "feedback": "Great final round", "authorName": "Sam" }
 ```
 
-Use `1` or `-1` to cast or flip a Vote. Retrying the same body has no effect. Omit `feedback` and `authorName` to keep them on a flip. Feedback is limited to the first 500 Unicode code points. An empty name removes the name, and an empty note removes both fields. Send `vote: 0` to clear the Vote. Its Feedback stays until an empty `feedback` removes it, so un-thumbing never loses a note. Names are limited to 100 Unicode code points. Only the owner export returns notes and names.
+Use `1` or `-1` to cast or flip a Vote. Retrying the same body has no effect. Omit `feedback` and `authorName` to keep them on a flip. Feedback is limited to the first 500 Unicode code points. An empty name removes the name, and an empty note removes both fields. Names are limited to 100 Unicode code points. Only the owner export returns notes and names.
+
+Send `vote: 0` to submit Feedback without a Vote or to clear a Vote. Clearing a Vote keeps the note ([#95](https://github.com/JacobStephens2/games/issues/95), [#139](https://github.com/JacobStephens2/games/issues/139)).
 
 ### Provision the Vote API
 

@@ -27,7 +27,7 @@ A player's thumbs-up or thumbs-down endorsement of a **Genre Slice** or **Extern
 _Avoid_: Like, rating, upvote, score
 
 **Feedback**:
-An optional short text note and optional display name attached to a player's **Vote** for owner review.
+A player's private short note on a **Genre Slice** or **External Game**, with an optional display name, for owner review. Players can send Feedback with or without a **Vote**.
 _Avoid_: Comment, review, message
 
 **Adaptive Stem**:

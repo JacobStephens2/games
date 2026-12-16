@@ -61,7 +61,7 @@ export function openVotes(databasePath: string) {
     cast(slug: string, { voterId, vote, feedback, authorName }: Vote) {
       const prior = previous.get(slug, voterId);
       const text = (feedback?.trim() ?? prior?.feedback_text) || null;
-      // Clearing a Vote keeps its note: the row stays at 0 until the note is removed too.
+      // Clearing a Vote keeps Feedback. The row stays at 0 until the note is removed too.
       if (vote === 0 && !text) {
         clear.run(slug, voterId);
         return;
