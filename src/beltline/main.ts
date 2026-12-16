@@ -16,6 +16,7 @@ import {
   rotate, type Run, setRecipe, step, ticksLeft, type Tile, turned, type Vector, veinAt,
 } from "./sim";
 import { formatClock, summarize } from "./summary";
+import { tutorialStep, tutorialText } from "./tutorial";
 
 const buildingNames: Record<BuildingKind, string> = {
   extractor: "Extractor",
@@ -68,6 +69,31 @@ const contractTitle = document.querySelector<HTMLElement>(".contract-title")!;
 const timeLeft = document.querySelector<HTMLOutputElement>(".contract header output")!;
 const progress = document.querySelector<HTMLOutputElement>(".quotas")!;
 const inspector = document.querySelector<HTMLOutputElement>(".inspector")!;
+const hint = document.querySelector<HTMLOutputElement>(".hint")!;
+const skipTutorial = document.querySelector<HTMLButtonElement>(".skip-tutorial")!;
+/** Set once a player has counted an Item or skipped the tutorial, so later Runs start without it. */
+const tutorialKey = "games:beltline-tutorial";
+const storedTutorial = () => {
+  try {
+    return localStorage.getItem(tutorialKey) === "done";
+  } catch {
+    return false;
+  }
+};
+let tutorialDone = storedTutorial();
+function finishTutorial() {
+  tutorialDone = true;
+  try {
+    localStorage.setItem(tutorialKey, "done");
+  } catch {
+    // Storage can be off; the tutorial then ends for this visit only.
+  }
+}
+skipTutorial.addEventListener("click", finishTutorial);
+releasePointerFocus(skipTutorial);
+/** How long the Hub's wasted-delivery notice stays up after the last waste. */
+const wasteNoticeTicks = 4 * stepsPerSecond;
+const ores: Item[] = ["iron-ore", "copper-ore", "coal"];
 const speedToggle = document.querySelector<HTMLButtonElement>(".speed")!;
 const result = document.querySelector("dialog")!;
 
@@ -173,10 +199,19 @@ function quietFactory() {
   stopHum = undefined;
 }
 
-/** Places the brush's building, or refits a Processor already on the tile for the brush's Recipe. */
+/**
+ * Places the brush's building, or refits a Processor already on the tile for the brush's Recipe. A Processor,
+ * Splitter or Overclock Beacon placed on a Belt takes the Belt's place and faces the way it did, so it drops
+ * into a line without breaking the flow.
+ */
 function build(tile: Tile) {
   if (place(run, brush.kind, tile, brush.dir, brush.recipe)) return cues.place();
   const building = buildingAt(run, tile);
+  if (building?.kind === "belt" && brush.kind !== "belt" && brush.kind !== "extractor") {
+    demolish(run, tile);
+    place(run, brush.kind, tile, building.dir, brush.recipe);
+    return cues.place();
+  }
   if (brush.kind !== "processor" || building?.kind !== "processor" || building.recipe === brush.recipe) return;
   setRecipe(run, tile, brush.recipe);
   cues.turn();
@@ -305,7 +340,27 @@ function showContract() {
   show(progress, quotas.join(" · "));
   const seconds = Math.ceil(ticksLeft(run) / stepsPerSecond);
   show(timeLeft, formatClock(seconds));
+  show(hint, hintText());
+  skipTutorial.hidden = tutorialDone;
   contractPanel.classList.toggle("urgent", seconds <= urgentSeconds);
+}
+
+/** What the Hub just wasted, then the tutorial's next step while it lasts. */
+function hintText() {
+  const notes = [];
+  const last = run.lastDelivery;
+  if (last?.wasted && run.tick - last.tick < wasteNoticeTicks) {
+    const wanted = entries(currentContract(run).quotas).map(([item]) => itemNames[item].many).join(" and ");
+    const why = ores.includes(last.item)
+      ? "ore must pass through a Processor (4) on its Belt first"
+      : `this Contract counts only ${wanted}`;
+    notes.push(`The Hub wasted ${itemNames[last.item].one}: ${why}.`);
+  }
+  const step = tutorialDone ? "done" : tutorialStep(run);
+  if (step === "done") {
+    if (!tutorialDone) finishTutorial();
+  } else notes.push(tutorialText[step]);
+  return notes.join(" ");
 }
 
 function showResult() {

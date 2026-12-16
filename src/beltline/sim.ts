@@ -124,8 +124,8 @@ export interface Run {
   counted: ItemCounts;
   /** Every Item the Hub has taken this Run, counted or not. */
   delivered: ItemCounts;
-  /** The Hub's latest delivery: when it landed, and whether it was wasted on a Contract that did not count it. */
-  lastDelivery: { tick: number; wasted: boolean } | null;
+  /** The Hub's latest delivery: what it was, when it landed, and whether it was wasted on a Contract that did not count it. */
+  lastDelivery: { item: Item; tick: number; wasted: boolean } | null;
   /** Fixed steps simulated so far. The clock stops when the Run ends. */
   tick: number;
   /** A Run is lost when a Contract falls due unfilled or the ore left cannot cover the Contracts. */
@@ -354,7 +354,7 @@ function deliver(run: Run, item: Item) {
   const { quotas } = currentContract(run);
   const counted = run.counted[item] ?? 0;
   const wasted = counted >= (quotas[item] ?? 0);
-  run.lastDelivery = { tick: run.tick, wasted };
+  run.lastDelivery = { item, tick: run.tick, wasted };
   if (wasted) {
     run.oreSpent = true;
     return;

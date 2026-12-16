@@ -1,0 +1,29 @@
+import { expect, test } from "vitest";
+import { createRun, generateMap, place } from "./sim";
+import { tutorialStep, tutorialText } from "./tutorial";
+
+test("the tutorial walks from ore to the first counted Item, reading each step off the factory", () => {
+  const run = createRun(generateMap("tutorial"));
+  const vein = run.veins.findIndex(found => found?.ore === "iron-ore");
+  const at = (index: number) => ({ x: index % run.width, y: Math.floor(index / run.width) });
+  const open = run.veins.findIndex((found, index) => !found && !run.obstacles[index] && place(run, "belt", at(index), "east"));
+
+  // The Belt above came first, yet the tutorial still asks for an Extractor before anything else.
+  expect(tutorialStep(run)).toBe("process");
+  run.buildings[open] = null;
+  expect(tutorialStep(run)).toBe("extract");
+  expect(place(run, "extractor", at(vein), "east")).toBe(true);
+  expect(tutorialStep(run)).toBe("belt");
+  expect(place(run, "belt", at(open), "east")).toBe(true);
+  expect(tutorialStep(run)).toBe("process");
+  run.buildings[open] = null;
+  expect(place(run, "processor", at(open), "east", "iron-plate")).toBe(true);
+  expect(tutorialStep(run)).toBe("deliver");
+  run.counted = { "iron-plate": 1 };
+  expect(tutorialStep(run)).toBe("done");
+  expect(tutorialText.done).toBe("");
+});
+
+test("the tutorial teaches that a Processor goes onto the Belt line", () => {
+  expect(tutorialText.process).toContain("click a Belt in the line");
+});

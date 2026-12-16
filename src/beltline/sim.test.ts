@@ -674,10 +674,10 @@ test("the Hub notes its latest delivery and whether it was wasted on a Contract 
   expect(run.lastDelivery).toBeNull();
   // Coal lands first, at tick 60, and this Contract has no use for it.
   advance(run, 1);
-  expect(run.lastDelivery).toEqual({ tick: 60, wasted: true });
+  expect(run.lastDelivery).toEqual({ item: "coal", tick: 60, wasted: true });
   // The first Iron Ore lands alone at tick 165.
   advance(run, 1.75);
-  expect(run.lastDelivery).toEqual({ tick: 165, wasted: false });
+  expect(run.lastDelivery).toEqual({ item: "iron-ore", tick: 165, wasted: false });
 });
 
 type Spot = [x: number, y: number];
