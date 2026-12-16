@@ -8,7 +8,7 @@ import { bindControls } from "./controls";
 import { relicBadges, renderDraft, renderScorecard } from "./dialogs";
 import { createRenderer } from "./render";
 import {
-  chooseRelic, cooldownSeconds, dashing, parrying, roundClock, rounds, startRun, step,
+  chooseRelic, cooldownSeconds, dashing, parrying, recallable, roundClock, rounds, startRun, step,
   type BladePhase, type RoundPhase, type Run,
 } from "./simulation";
 import { cues, cuesFor, samples, stemFor, takes, type Cue, type Stem } from "./sound";
@@ -24,7 +24,8 @@ const equipped = document.querySelector<HTMLElement>("#loadout")!;
 const rivals = document.querySelector<HTMLOutputElement>('[aria-label="Rivals"]')!;
 const blade = document.querySelector<HTMLOutputElement>('[aria-label="Blade"]')!;
 const dash = document.querySelector<HTMLOutputElement>('[aria-label="Dash"]')!;
-const throwLabel = document.querySelector<HTMLElement>("#throw span")!;
+const throwButton = document.querySelector<HTMLButtonElement>("#throw")!;
+const throwLabel = throwButton.querySelector("span")!;
 const tip = document.querySelector<HTMLElement>("#tip span")!;
 const controls = bindControls(canvas);
 const { draw, effects } = createRenderer(canvas);
@@ -88,6 +89,9 @@ function showStatus() {
     blade.value = state;
     throwLabel.textContent = phase ? "Recall" : "Throw";
   }
+  // Recall only answers once every blade has come to rest.
+  const waiting = Boolean(phase) && !recallable(run);
+  if (throwButton.hasAttribute("aria-disabled") !== waiting) throwButton.toggleAttribute("aria-disabled", waiting);
   if (dash.value !== charge) dash.value = charge;
   if (rivals.value !== String(run.rivals.length)) rivals.value = String(run.rivals.length);
   const hint = !playing ? "Move or throw to start." :
@@ -110,8 +114,9 @@ function tick() {
   run = step(previous, input);
   const { kill, parry, blocked } = effects.update(previous, run);
   if (parry || kill) hitstop = impactTicks;
-  const recalled = Boolean(input.blade) && previous.blades.length > 0;
-  cuesFor({ kill, parry, blocked, threw: Boolean(input.blade) && !recalled, recalled, dashed: run.cooldown > previous.cooldown }).forEach(play);
+  const recalled = Boolean(input.blade) && recallable(previous);
+  const threw = Boolean(input.blade) && !previous.blades.length;
+  cuesFor({ kill, parry, blocked, threw, recalled, dashed: run.cooldown > previous.cooldown }).forEach(play);
   music?.select(stemFor(roundClock(run).phase));
   showStatus();
   if (run.draft.length) {

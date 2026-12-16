@@ -410,6 +410,12 @@ function hazard(run: Run, path: Path, airborne = false) {
   return null;
 }
 
+// A blade can only be recalled once it has come to rest. With Multi-Blade,
+// every throw must have stopped flying so one press brings them back together.
+export function recallable({ blades }: Run) {
+  return blades.some(blade => blade.phase === "stuck") && !blades.some(blade => blade.phase === "out");
+}
+
 export function step(run: Run, input: Input): Run {
   if (run.outcome || run.draft.length) return run;
   const next = movePlayer(run, input);
@@ -420,7 +426,7 @@ export function step(run: Run, input: Input): Run {
   if (dashing(next)) forEachRelic(next, (relic, stacks) => relic.onDashTick?.(next, player.from, stacks));
   const { shots, reflected: strikes, defeated } = resolveShots(next, player);
   const throwing = input.blade && !blinked && !next.blades.length;
-  const recall = !!input.blade && !blinked && !throwing;
+  const recall = !!input.blade && !blinked && !throwing && recallable(next);
   const blades: Blade[] = [];
   for (const blade of throwing ? throwBlades(next) : next.blades) {
     if (recall && !blade.recalled) {

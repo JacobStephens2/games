@@ -79,11 +79,23 @@ test("move and aim, throw, recall and recharge Dash", async ({ page, hasTouch })
     await expect(page.getByRole("status", { name: "Rivals" })).toHaveText("2");
   }
   await expect(blade).toHaveText("Flying");
-  if (hasTouch) await page.getByRole("button", { name: "Recall" }).tap();
-  else await throwBlade();
+  // Recall waits until the blade comes to rest.
+  const recall = page.getByRole("button", { name: "Recall" });
+  if (hasTouch) {
+    await expect(recall).toHaveAttribute("aria-disabled");
+    await recall.dispatchEvent("pointerdown", { button: 0 });
+  } else await throwBlade();
+  await page.clock.runFor(50);
+  await expect(blade).toHaveText("Flying");
+  for (let wait = 0; wait < 20 && await blade.textContent() !== "Stuck"; wait++) await page.clock.runFor(100);
+  await expect(blade).toHaveText("Stuck");
+  if (hasTouch) {
+    await expect(recall).not.toHaveAttribute("aria-disabled");
+    await recall.tap();
+  } else await throwBlade();
   await page.clock.runFor(50);
   await expect(blade).toHaveText("Returning");
-  await page.clock.runFor(400);
+  await page.clock.runFor(1000);
   await expect(blade).toHaveText("Ready");
 
   if (hasTouch) await page.getByRole("button", { name: "Dash" }).tap();
@@ -130,15 +142,16 @@ test("mute and fresh Seed controls reset the arena and preserve the new Seed on 
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText(seed);
 });
 
-// Aim at the opening trio and each reinforcement on starfall. The clock advances
-// in quarter seconds so each frame stays within the Slice Kit's time clamp.
+// Aim at the opening trio and each reinforcement on starfall, recalling once the
+// blade has come to rest. The clock advances in quarter seconds so each frame
+// stays within the Slice Kit's time clamp.
 const firstRound = [
-  [0, 340, 50], [4, 160, 222], [8, 466, 250], [35, 170, 400],
-  [54, 455, 240], [63, 75, 130, 3], [83, 110, 455],
+  [0, 210, 150, 4], [6, 318, 178, 4], [13, 510, 150, 6], [27, 690, 390, 8],
+  [43, 570, 150, 5], [57, 30, 30, 4], [64, 30, 90, 5], [77, 210, 450, 4],
 ];
 const secondRoundWithGiantBlade = [
-  [0, 326, 77], [4, 127, 172], [8, 525, 119], [19, 593, 172, 3],
-  [38, 568, 149, 3], [56, 152, 149, 4], [75, 127, 172, 3], [94, 225, 465],
+  [0, 630, 30, 4], [6, 317, 159, 6], [19, 570, 150, 5], [33, 570, 150, 5],
+  [41, 450, 150, 7], [56, 90, 90, 5], [70, 90, 90, 5], [78, 30, 270, 3], [88, 630, 330, 5],
 ];
 
 async function clearStarfall(page, activate, throws) {
