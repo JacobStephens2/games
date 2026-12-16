@@ -31,6 +31,12 @@ export function cueFor(events: EncounterEvent[]): Cue | null {
   return events.length ? cues.move : null;
 }
 
+/** The event that decides a command's cue, so the cue can sound as that event plays. -1 when there is no cue. */
+export function cueEventFor(events: EncounterEvent[]): number {
+  const cue = cueFor(events);
+  return cue ? events.findIndex(event => cueFor([event]) === cue) : -1;
+}
+
 /** Breach Line's Sampled Cues (ADR 0005); see public/audio/breach-line/cues.json. */
 export const samples = {
   deploy: "/audio/breach-line/cues/deploy.mp3",

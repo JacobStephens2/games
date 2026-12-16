@@ -56,6 +56,10 @@ _Avoid_: Upgrade, power-up, relic, buff
 The choice of one **Perk** from three the **Seed** offers after each **Encounter** won, except the last. A **Perk** already drafted is not offered again.
 _Avoid_: Shop, reward screen, level-up
 
+**Playback**:
+The board showing what a command or End Turn did, one event after another, once the **Encounter** has already changed: a Line Shot streaks to its target, a Shield Bash lunges, each **Intent** resolves in order and the **Swarm** then advances. Any press or key skips to its end, and with reduced motion there is none.
+_Avoid_: Animation, replay, cutscene
+
 ## Sound
 
 **Calm Stem**:
