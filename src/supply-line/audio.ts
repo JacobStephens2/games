@@ -1,7 +1,10 @@
 import type { Note } from "../kit/audio";
 import type { RunResult, SimEvent } from "./simulation";
+import type { Sample } from "./soundtrack";
 
 export type PlayNotesFn = (notes: readonly Note[]) => Promise<boolean> | boolean;
+/** Plays a Sampled Cue, or its synthesized notes when the sample hasn't loaded (or in ?audio=classic). */
+export type PlaySampleFn = (name: Sample, fallback: readonly Note[]) => unknown;
 
 const HIT_COOLDOWN_MS = 220;
 
@@ -59,8 +62,12 @@ export interface SupplyAudio {
   reset(): void;
 }
 
-export function createSupplyAudio(playNotes: PlayNotesFn): SupplyAudio {
+export function createSupplyAudio(
+  playNotes: PlayNotesFn,
+  playSample: PlaySampleFn = (_name, notes) => playNotes(notes),
+): SupplyAudio {
   let lastImpactMs = -Infinity;
+  let clashes = 0;
 
   return {
     playEvents(events, result, nowMs) {
@@ -104,21 +111,23 @@ export function createSupplyAudio(playNotes: PlayNotesFn): SupplyAudio {
 
       if (sawHit && nowMs - lastImpactMs >= HIT_COOLDOWN_MS) {
         lastImpactMs = nowMs;
-        void playNotes(sawStrongholdHit ? SOUNDS["stronghold-hit"] : SOUNDS.hit);
+        if (sawStrongholdHit) playSample("stronghold-hit", SOUNDS["stronghold-hit"]);
+        else playSample(clashes++ % 2 ? "clash-2" : "clash-1", SOUNDS.hit);
       }
 
-      if (sawMill) void playNotes(SOUNDS.mill);
+      if (sawMill) playSample("mill", SOUNDS.mill);
       if (sawSkirmisher) void playNotes(SOUNDS["spawn-skirmisher"]);
       if (sawVanguard) void playNotes(SOUNDS["spawn-vanguard"]);
-      if (sawFortify) void playNotes(SOUNDS.fortify);
+      if (sawFortify) playSample("fortify", SOUNDS.fortify);
       if (sawPlayerCapture) void playNotes(SOUNDS.capture);
       if (sawEnemyCapture) void playNotes(SOUNDS["enemy-capture"]);
-      if (sawBarricadeBreak) void playNotes(SOUNDS["barricade-break"]);
+      if (sawBarricadeBreak) playSample("barricade-break", SOUNDS["barricade-break"]);
       if (result) void playNotes(SOUNDS[result]);
     },
 
     reset() {
       lastImpactMs = -Infinity;
+      clashes = 0;
     },
   };
 }
