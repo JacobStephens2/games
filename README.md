@@ -8,7 +8,7 @@ Vite builds the Catalog at `src/index.html` and an HTML entry at `src/<slug>/ind
 
 Add a playable entry's slug to `newSlugs` in `src/games.ts` to highlight it in New, at the front for the newest release. The row follows that list's order, so a graduated Round 1 game can lead New while keeping its Play now place. Each stays in Play now at its original URL. Play now shows each game's Genre, hook, Tech Stack chips and Input Profile, listing the `externalGames` after the Genre Slices with their destination host. An External Game opens in a new tab, marked ↗. `src/games.test.ts` fails if any Catalog entry has no cover, Genre or Tech Stack.
 
-Hover over a Play now card or focus its link to see the Preview. On touch screens, the Preview button opens a sheet with Play and Close. `npm run capture` runs the seeded scenes in `scripts/capture-previews.js` at 1280×800 and regenerates `public/previews/slices/`. Builds use the committed images, so run it and commit the result when you add a Genre Slice (with a new scene) or change how one looks. The six screenshots from the live External Games are committed in `public/previews/external/` and served with the Catalog.
+Hover over a Play now card or focus its link to see the Preview. On touch screens, the Preview button opens a sheet with Play and Close. `npm run capture` runs the seeded scenes in `scripts/capture-previews.js` at 1280×800 and regenerates `public/previews/slices/`. Builds use the committed images, so run it and commit the result when you add a Genre Slice (with a new scene) or change how one looks. Screenshots from the live External Games are committed in `public/previews/external/` and served with the Catalog.
 
 Each Play now card carries its 👍 and 👎 Vote counts and a private Feedback box. When the Vote API answers, Play now ranks by net Votes (`up - down`), then by thumbs-up, Catalog launches and the order in `src/games.ts`. New keeps its own order above the grid. The Catalog ranks once per visit, so a card never moves under the pointer that voted on it. The new rank shows on the next visit.
 
@@ -171,7 +171,7 @@ The pages treat a 404, a non-JSON answer or a lost connection the same way as th
 | Request | Response |
 | --- | --- |
 | `GET /api/health` | `{"ok":true}` |
-| `GET /api/votes` | An object keyed by all 16 slugs. Each entry has `up`, `down`, `net` and `launches`. Send `X-Voter-Id` or `?voterId=…` to include `vote` (zero if absent) and `hasFeedback` for that player. |
+| `GET /api/votes` | An object keyed by the slugs of playable Genre Slices and External Games. Each entry has `up`, `down`, `net` and `launches`. Send `X-Voter-Id` or `?voterId=…` to include `vote` (zero if absent) and `hasFeedback` for that player. |
 | `PUT /api/votes/:slug` | The updated entry for that game, including the caller's state. Unknown games return `404`, invalid Votes return `400` and request bodies over 16 KiB return `413`. |
 | `POST /api/launches/:slug` | Adds one Catalog launch and returns `204`. Unknown games return `404`. Send no body or voter identifier. A body returns `400`, or `413` over 16 KiB. |
 | `GET /api/feedback` | With `Authorization: Bearer <FEEDBACK_TOKEN>`, an array of notes ordered by most recent edit, each with `slug`, `vote`, `feedback`, `authorName` (nullable) and an ISO `timestamp`. Missing authorization returns `401` and an invalid token returns `403`. |

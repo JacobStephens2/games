@@ -1,5 +1,10 @@
 import { createServer, preview } from "vite";
+import { externalGames, newReleases, playable } from "../../src/games.ts";
 import { expect, expectFreshSeed, test } from "./browser.js";
+
+const playNowCount = playable.length + externalGames.length;
+const deepVein = playable.find(game => game.slug === "deep-vein");
+const beltline = playable.find(game => game.slug === "beltline");
 
 let server;
 let origin;
@@ -11,29 +16,23 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => server?.close());
 
-const roundOne = [
-  { title: "Sunset Claim", slug: "sunset-claim", profile: "Either" },
-  { title: "Supply Line", slug: "supply-line", profile: "Either" },
-  { title: "Ice Cut", slug: "ice-cut", profile: "Either" },
-  { title: "Order Ledger", slug: "order-ledger", profile: "Either" },
-];
-const deepVein = { title: "Deep Vein", slug: "deep-vein", profile: "Laptop + Mouse" };
-const beltline = { title: "Beltline", slug: "beltline", profile: "Laptop + Mouse" };
-const riftBlade = { title: "Rift Blade", slug: "rift-blade", profile: "Either" };
-const breachLine = { title: "Breach Line", slug: "breach-line", profile: "Either" };
-const crownAndFrontier = { title: "Crown & Frontier", slug: "crown-and-frontier", profile: "Laptop + Mouse" };
-const watchfires = { title: "Watchfires", slug: "watchfires", profile: "Either" };
-const genreSlices = [...roundOne, riftBlade, breachLine, crownAndFrontier, watchfires, deepVein, beltline];
-
-test("dev and preview redirect Round 1 links without a trailing slash and preserve the Seed", async ({ request }) => {
+test("Round 1 URLs load in dev and preview, with bare links redirecting and preserving the Seed", async ({ request }) => {
+  const roundOneSlugs = ["sunset-claim", "supply-line", "ice-cut", "order-ledger"];
   const dev = await createServer({ server: { host: "127.0.0.1", port: 0, hmr: false } });
   try {
     await dev.listen();
-    for (const base of [dev.resolvedUrls.local[0], origin]) {
-      for (const { slug } of roundOne) {
+    for (const slug of roundOneSlugs) {
+      const game = playable.find(game => game.slug === slug);
+      expect(game, `${slug} is registered as a Genre Slice`).toBeDefined();
+      for (const base of [dev.resolvedUrls.local[0], origin]) {
         const response = await request.get(`${base}${slug}?seed=first+snow`, { maxRedirects: 0 });
         expect(response.status()).toBe(301);
-        expect(response.headers().location).toBe(`/${slug}/?seed=first+snow`);
+        const location = response.headers().location;
+        expect(location).toBe(`/${slug}/?seed=first+snow`);
+
+        const landing = await request.get(new URL(location, base).href, { maxRedirects: 0 });
+        expect(landing.status()).toBe(200);
+        expect(await landing.text()).toContain(`<title>${game.title}</title>`);
       }
     }
   } finally {
@@ -41,7 +40,7 @@ test("dev and preview redirect Round 1 links without a trailing slash and preser
   }
 });
 
-test("the built Catalog lists all sixteen games with covers, and the ten Genre Slices with Input Profiles and hooks", async ({ page, viewport, hasTouch }) => {
+test("the built Catalog lists playable Genre Slices and External Games with covers, and shows Input Profiles and hooks for Genre Slices", async ({ page, viewport, hasTouch }) => {
   const response = await page.goto(origin);
   expect(response.status()).toBe(200);
   await expect(page.getByRole("heading", { name: "Game Catalog" })).toBeVisible();
@@ -49,10 +48,9 @@ test("the built Catalog lists all sixteen games with covers, and the ten Genre S
   expect(await page.evaluate(() => navigator.maxTouchPoints > 0)).toBe(hasTouch);
 
   const grid = page.getByRole("region", { name: "Play now" });
-  // Ten Genre Slices and seven External Games share one grid.
-  await expect(grid.getByRole("link")).toHaveCount(17);
+  await expect(grid.getByRole("link")).toHaveCount(playNowCount);
   for (const card of await grid.getByRole("link").all()) await expect(card.locator("svg.art")).toBeVisible();
-  for (const { title, profile } of genreSlices) {
+  for (const { title, profile } of playable) {
     const game = grid.getByRole("link", { name: title, exact: true });
     await expect(game.locator(".genre")).toBeVisible();
     const chipCount = await game.locator(".tech .tech-chip").count();
@@ -73,7 +71,7 @@ test("each Catalog Preview loads on demand through hover, keyboard focus or touc
   expect(requests).toEqual([]);
 
   const cards = page.getByRole("region", { name: "Play now" }).getByRole("listitem");
-  await expect(cards).toHaveCount(17);
+  await expect(cards).toHaveCount(playNowCount);
   const dialog = page.getByRole("dialog");
   const expectScreenshot = async image => {
     await expect(image).toBeVisible();
@@ -125,7 +123,7 @@ test("each Catalog Preview loads on demand through hover, keyboard focus or touc
     }
     await expect(cards.first().locator("img")).toBeHidden();
   }
-  expect(new Set(requests).size).toBe(17);
+  expect(new Set(requests).size).toBe(playNowCount);
 });
 
 test("New is one row of playable Genre Slices above Play now", async ({ page, hasTouch }) => {
@@ -136,21 +134,16 @@ test("New is one row of playable Genre Slices above Play now", async ({ page, ha
   await expect(row.locator(".genre, .tech-chip")).toHaveCount(0);
   const band = await row.boundingBox();
   expect(band.y + band.height).toBeLessThanOrEqual((await grid.boundingBox()).y);
-  const links = await row.getByRole("link").all();
-  expect(links.length).toBe(8);
-  const titles = [];
-  const first = await links[0].boundingBox();
-  for (const link of links) {
+  const links = row.getByRole("link");
+  await expect(links).toHaveCount(newReleases.length);
+  await expect(links.getByRole("heading")).toHaveText(newReleases.map(game => game.title));
+  const first = await links.first().boundingBox();
+  for (const link of await links.all()) {
     expect((await link.boundingBox()).y).toBe(first.y);
     const title = await link.getByRole("heading").textContent();
-    titles.push(title);
     await expect(grid.getByRole("link", { name: title, exact: true })).toHaveAttribute("href", await link.getAttribute("href"));
   }
-  expect(titles).toEqual([
-    "Watchfires", "Sunset Claim", "Ice Cut", "Breach Line", "Beltline", "Deep Vein", "Crown & Frontier", "Rift Blade",
-  ]);
-  const firstTitle = await links[0].getByRole("heading").textContent();
-  await openGame(page, "New", genreSlices.find(game => game.title === firstTitle), hasTouch);
+  await openGame(page, "New", newReleases[0], hasTouch);
 });
 
 test("tabbing through New brings each highlighted game fully into view", async ({ page }) => {
@@ -163,23 +156,14 @@ test("tabbing through New brings each highlighted game fully into view", async (
   }
 });
 
-test("Play now lists the seven External Games after the Genre Slices and opens them in a new tab", async ({ page, context }) => {
+test("Play now lists External Games after the Genre Slices and opens them in a new tab", async ({ page, context }) => {
   await page.goto(origin);
   // External Games are not set apart in a section of their own.
   await expect(page.getByRole("region", { name: "More Games" })).toHaveCount(0);
   const grid = page.getByRole("region", { name: "Play now" });
-  const destinations = [
-    ["Wire Report", "https://wire.stephens.page"],
-    ["Clowder & Crest", "https://clowderandcrest.com"],
-    ["Thereish", "https://thereish.app/game"],
-    ["The Channel Zero News", "https://channelzeronews.app"],
-    ["Clave", "https://clave.dance/"],
-    ["Princess Rosie", "https://rosie.stephens.page"],
-    ["The Public City", "https://publiccity.stephens.page"],
-  ];
   const titles = await grid.getByRole("heading", { level: 3 }).allTextContents();
-  expect(titles.slice(genreSlices.length)).toEqual(destinations.map(([title]) => title));
-  for (const [title, href] of destinations) {
+  expect(titles.slice(playable.length)).toEqual(externalGames.map(game => game.title));
+  for (const { title, url: href } of externalGames) {
     const link = grid.getByRole("link", { name: title, exact: true });
     await expect(link).toHaveAttribute("href", href);
     await expect(link).toHaveAttribute("target", "_blank");
@@ -249,7 +233,8 @@ async function openGame(page, section, { title, slug }, hasTouch) {
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
 }
 
-for (const game of [...roundOne, riftBlade, breachLine, crownAndFrontier, watchfires]) {
+// Deep Vein and Beltline have their own launch and return tests below.
+for (const game of playable.filter(game => game !== deepVein && game !== beltline)) {
   test(`${game.title} opens from Play now and returns to the Catalog`, async ({ page, hasTouch, activate, expectedFailures }) => {
     // The click back to the Catalog is the first gesture in Sunset Claim, so it unlocks the audio and leaves
     // in the same breath: the browser abandons the Adaptive Stems the page had just begun to fetch.

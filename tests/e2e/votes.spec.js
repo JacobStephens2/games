@@ -7,15 +7,11 @@ import sirv from "sirv";
 import { preview } from "vite";
 import { listen } from "../../src/api/listen.ts";
 import { createVoteServer } from "../../src/api/server.ts";
-import { playable } from "../../src/games.ts";
+import { externalGames, newReleases, playable } from "../../src/games.ts";
 import { assertNoBrowserErrors, expect, test } from "./browser.js";
 import { mockVoteApi } from "./vote-api.js";
 
-const registryOrder = [
-  "Sunset Claim", "Supply Line", "Ice Cut", "Order Ledger", "Rift Blade", "Crown & Frontier", "Deep Vein",
-  "Beltline", "Breach Line", "Watchfires", "Wire Report", "Clowder & Crest", "Thereish", "The Channel Zero News",
-  "Clave", "Princess Rosie", "The Public City",
-];
+const registryOrder = [...playable, ...externalGames].map(game => game.title);
 const playNow = page => page.getByRole("region", { name: "Play now" });
 const titles = page => playNow(page).getByRole("heading", { level: 3 }).allTextContents();
 const voteOn = (page, title) => page.getByRole("group", { name: `Vote on ${title}`, exact: true });
@@ -24,6 +20,17 @@ const thumbsDown = group => group.getByRole("button", { name: /^Thumbs down/ });
 // Ranking tests reload immediately after voting. Keyboard activation leaves Preview fetches alone.
 const voteActivation = hasTouch => control => hasTouch ? control.tap() : control.press("Enter");
 const fontAbortedDuringNavigation = (url, error) => url.endsWith(".woff2") && error.endsWith("net::ERR_ABORTED");
+
+function rankedTitles(first, last = []) {
+  const moved = new Set([...first, ...last]);
+  return [...first, ...registryOrder.filter(title => !moved.has(title)), ...last];
+}
+
+async function expectStaticCatalog(page) {
+  await expect(playNow(page).getByRole("link")).toHaveCount(registryOrder.length);
+  expect(await titles(page)).toEqual(registryOrder);
+  await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(0);
+}
 
 const feedbackToken = "playwright-owner";
 const liveTest = test.extend({
@@ -91,7 +98,7 @@ test("every Catalog card shows its Vote counts, and Play now ranks by Votes and 
     "supply-line": { launches: 5 },
   });
   await page.goto(origin);
-  await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(17);
+  await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(registryOrder.length);
   for (const title of registryOrder) {
     await expect(thumbsUp(voteOn(page, title))).toBeVisible();
     await expect(thumbsDown(voteOn(page, title))).toBeVisible();
@@ -101,16 +108,14 @@ test("every Catalog card shows its Vote counts, and Play now ranks by Votes and 
   await expect(thumbsUp(voteOn(page, "Princess Rosie"))).toHaveText("👍 0");
   await expect(thumbsUp(voteOn(page, "Rift Blade"))).toHaveAttribute("aria-pressed", "false");
 
-  expect(await titles(page)).toEqual([
-    "Clave", "Rift Blade", "Beltline", "Wire Report", "Supply Line", "Sunset Claim", "Order Ledger",
-    "Crown & Frontier", "Deep Vein", "Breach Line", "Watchfires", "Clowder & Crest", "Thereish",
-    "The Channel Zero News", "Princess Rosie", "The Public City", "Ice Cut",
-  ]);
+  expect(await titles(page)).toEqual(rankedTitles(
+    ["Clave", "Rift Blade", "Beltline", "Wire Report", "Supply Line"], ["Ice Cut"],
+  ));
 
   // New keeps its own order and its place above the ranked grid.
   const band = page.getByRole("region", { name: "New", exact: true });
   expect(await band.getByRole("heading", { level: 3 }).allTextContents())
-    .toEqual(["Watchfires", "Sunset Claim", "Ice Cut", "Breach Line", "Beltline", "Deep Vein", "Crown & Frontier", "Rift Blade"]);
+    .toEqual(newReleases.map(game => game.title));
   await expect(band.getByRole("button")).toHaveCount(0);
   const { y, height } = await band.boundingBox();
   expect(y + height).toBeLessThanOrEqual((await playNow(page).boundingBox()).y);
@@ -255,7 +260,7 @@ test("a thumb casts, flips and clears the player's Vote, and the next visit keep
   await page.goto(origin);
   const vote = voteOn(page, "Ice Cut");
   const status = vote.getByRole("status");
-  const loaded = ["Supply Line", "Sunset Claim", "Ice Cut", ...registryOrder.slice(3)];
+  const loaded = rankedTitles(["Supply Line"]);
   await expect(thumbsUp(vote)).toHaveText("👍 0");
   expect(await titles(page)).toEqual(loaded);
   // A screen reader announces a live region only if it is there before its first message.
@@ -272,7 +277,8 @@ test("a thumb casts, flips and clears the player's Vote, and the next visit keep
   await page.reload();
   await expect(thumbsUp(vote)).toHaveAttribute("aria-pressed", "true");
   await expect(thumbsUp(vote)).toHaveText("👍 1");
-  expect(await titles(page)).toEqual(["Supply Line", "Ice Cut", "Sunset Claim", ...registryOrder.slice(3)]);
+  const tiedLeaders = registryOrder.filter(title => title === "Supply Line" || title === "Ice Cut");
+  expect(await titles(page)).toEqual(rankedTitles(tiedLeaders));
 
   await activate(thumbsDown(vote));
   await expect(thumbsDown(vote)).toHaveAttribute("aria-pressed", "true");
@@ -419,7 +425,7 @@ for (const [name, mocked] of [["ranks by net Votes", true], ["finds no Vote API"
     if (mocked) await expect(voteOn(page, "Ice Cut")).toBeVisible();
     else await page.waitForTimeout(200);
     await expect(link).toBeFocused();
-    expect((await titles(page))[0]).toBe(mocked ? "Clave" : "Sunset Claim");
+    expect((await titles(page))[0]).toBe(mocked ? "Clave" : registryOrder[0]);
   });
 }
 
@@ -433,9 +439,7 @@ test("on a plain static host the Catalog follows links without recording launche
     const answered = page.waitForResponse(/\/api\/votes$/);
     await page.goto(address);
     expect((await answered).status()).toBe(200);
-    await expect(playNow(page).getByRole("link")).toHaveCount(17);
-    expect(await titles(page)).toEqual(registryOrder);
-    await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(0);
+    await expectStaticCatalog(page);
     await openClave(page, activate);
     const riftVoteAnswer = page.waitForResponse(/\/api\/votes$/);
     await activate(playNow(page).getByRole("link", { name: "Rift Blade" }));
@@ -449,9 +453,7 @@ test("a static preview shows the Catalog and a Run end-screen without Vote contr
   const answered = page.waitForResponse(/\/api\/votes$/);
   await page.goto(origin);
   await answered;
-  await expect(playNow(page).getByRole("link")).toHaveCount(17);
-  expect(await titles(page)).toEqual(registryOrder);
-  await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(0);
+  await expectStaticCatalog(page);
   await expect(page.getByRole("button", { name: /^(Thumbs (up|down)|(?:Send )?Feedback)/ })).toHaveCount(0);
   await expect(page.getByRole("textbox")).toHaveCount(0);
 
@@ -481,9 +483,7 @@ test("a Vote and Feedback the Vote API cannot save are undone and say so, and th
   await expect(note).toHaveValue("Kept for another try.");
 
   await page.reload();
-  await expect(playNow(page).getByRole("link")).toHaveCount(17);
-  expect(await titles(page)).toEqual(registryOrder);
-  await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(0);
+  await expectStaticCatalog(page);
 });
 
 test("a Run end-screen takes a Vote and typed Feedback beside the Share Card", async ({ page, origin, activate, hasTouch }) => {
