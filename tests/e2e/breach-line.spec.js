@@ -49,6 +49,10 @@ const test = base.extend({
   },
 });
 
+// Every command plays out on the board unless the player asks for less motion. The suite asks, so
+// each command lands at once. The Playback tests below turn motion back on.
+test.use({ reducedMotion: "reduce" });
+
 /** The first move after which a squad unit can hit the swarm with Line Shot or Shield Bash. */
 function planAttack(encounter) {
   for (const role of ["marksman", "vanguard"]) {
@@ -481,3 +485,45 @@ test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after th
   await expect(page.getByRole("button", { name: "Music", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
+
+test.describe("Playback", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("an attack plays out on the board before it settles, and a press skips the swarm's turn", async ({ page, board, activate }) => {
+    const plan = planAttack(firstEncounter());
+    const hint = page.getByRole("region", { name: "Squad commands" }).getByRole("status");
+    // The swarm rises out of the breach, then the board is still.
+    await expect(board.canvas).not.toHaveAttribute("data-playback");
+
+    await board.command(plan);
+    await expect(board.canvas).toHaveAttribute("data-playback", "playing");
+    // The Encounter is already final: the status line and roster say so while the board catches up.
+    await expect(board.roster(plan.role)).toContainText("acted");
+    await expect(board.canvas).not.toHaveAttribute("data-playback");
+    await expect(hint).toContainText(`${plan.victim} takes`);
+
+    await activate(page.getByRole("button", { name: "End Turn" }));
+    await expect(status(page, "Turn")).toHaveText("2/6");
+    await expect(board.canvas).toHaveAttribute("data-playback", "playing");
+    // A press on the board skips the rest of the swarm's turn.
+    await board.confirm({ x: 0, y: 0 });
+    await expect(board.canvas).not.toHaveAttribute("data-playback");
+  });
+
+  test("the board draws something different mid-Playback than at rest", async ({ page, board }) => {
+    const plan = planAttack(firstEncounter());
+    await expect(board.canvas).not.toHaveAttribute("data-playback");
+    await board.command(plan);
+    const frame = () => page.evaluate(() => document.querySelector("canvas").toDataURL());
+    const during = await frame();
+    await expect(board.canvas).not.toHaveAttribute("data-playback");
+    expect(await frame()).not.toBe(during);
+  });
+});
+
+test("with reduced motion a command lands at once, with no Playback", async ({ page, board }) => {
+  const plan = planAttack(firstEncounter());
+  await board.command(plan);
+  expect(await board.canvas.getAttribute("data-playback")).toBeNull();
+  await expect(page.getByRole("region", { name: "Squad commands" }).getByRole("status")).toContainText(`${plan.victim} takes`);
+});

@@ -1,7 +1,8 @@
 import {
-  boardSize, coverHp, fullHp, isShove, nameOf, terrainAt,
+  boardSize, coverHp, fullHp, isShove, nameOf, sameTile, terrainAt,
   type Encounter, type EncounterEvent, type IntentForecast, type SquadRole, type Tile, type Unit,
 } from "./encounter";
+import { coverIn, type Pose } from "./timeline";
 
 export interface BoardView {
   /** The board to draw: the Encounter, or the outcome of the command being previewed. */
@@ -21,6 +22,11 @@ export interface BoardView {
   options: Tile[];
   optionKind: "move" | "target";
   focus: Tile | null;
+  /**
+   * A command's Playback at the moment being drawn. While it plays the board shows its units, Cover and
+   * effects instead of the Encounter's, and holds back the Intents and the event marks until it ends.
+   */
+  pose: Pose | null;
 }
 
 const font = '"Space Grotesk Variable", system-ui, sans-serif';
@@ -156,6 +162,7 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
 
   function drawTerrain(at: Tile) {
     const terrain = terrainAt(encounter, at);
+    const cover = view.pose ? coverIn(view.pose, at) : terrain.cover;
     const left = at.x * tile;
     const top = at.y * tile;
     context.fillStyle = (at.x + at.y) % 2 ? "#1d2745" : "#212c4f";
@@ -193,14 +200,17 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
         context.fill();
       }
     }
-    if (terrain.cover) {
+    if (cover) {
+      // Cover just deployed grows up out of the ground.
+      const grown = view.pose?.rising.find(rising => sameTile(rising.at, at))?.progress ?? 1;
+      const height = tile * 0.56 * grown;
       context.fillStyle = "#8a93b8";
       context.beginPath();
-      context.roundRect(left + tile * 0.14, top + tile * 0.24, tile * 0.72, tile * 0.56, tile * 0.08);
+      context.roundRect(left + tile * 0.14, top + tile * 0.8 - height, tile * 0.72, height, tile * 0.08);
       context.fill();
       context.fillStyle = "#5c6690";
-      context.fillRect(left + tile * 0.14, top + tile * 0.48, tile * 0.72, tile * 0.07);
-      pips(at, terrain.cover, coverHp, "#e9ecff");
+      if (grown === 1) context.fillRect(left + tile * 0.14, top + tile * 0.48, tile * 0.72, tile * 0.07);
+      pips(at, cover, coverHp, "#e9ecff");
     }
     if (terrain.relay) {
       const { x, y } = centre(at);
@@ -235,9 +245,9 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
   }
 
   /** Draws a unit at a tile position, which is fractional while the unit slides. */
-  function drawUnit(unit: Unit, at: Tile, alpha = 1) {
+  function drawUnit(unit: Unit, at: Tile, alpha = 1, scale = 1) {
     const { x, y } = centre(at);
-    const r = tile * 0.3;
+    const r = tile * 0.3 * scale;
     const squad = unit.side === "squad";
     context.save();
     context.globalAlpha = alpha * (squad && unit.acted ? 0.55 : 1);
@@ -283,7 +293,7 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     context.fillText(squad ? name[0] : name.slice(0, 2), x, y + r * 0.08);
     pips(at, unit.hp, fullHp(encounter, unit), squad ? "#98ebff" : "#ff9fb0");
     context.restore();
-    if (unit.id === view.selected) {
+    if (unit.id === view.selected && !view.pose) {
       context.strokeStyle = lime;
       context.globalAlpha = 0.65 + 0.35 * pulse;
       context.lineWidth = Math.max(2, tile * 0.05);
@@ -304,6 +314,60 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
       if (encounter.units.some(standing => standing.id === unit.id)) continue;
       const fell = view.events.flatMap(event => event.type === "down" && event.id === unit.id ? [event.at] : [])[0] ?? unit;
       drawUnit(unit, between(unit, fell), 1 - slide);
+    }
+  }
+
+  /** A Playback frame: flashes under the units, then the units, then streaks and damage numbers over them. */
+  function drawPose({ figures, streaks, flashes, floaters }: Pose) {
+    for (const { at, strength, relay } of flashes) {
+      context.fillStyle = relay ? `rgba(110, 251, 247, ${0.6 * strength})` : `rgba(255, 246, 214, ${0.55 * strength})`;
+      context.fillRect(at.x * tile, at.y * tile, tile, tile);
+    }
+    for (const figure of figures) drawUnit(figure.unit, figure.at, figure.alpha, figure.scale);
+    for (const { style, from, to, head, fade } of streaks) {
+      const a = centre(from);
+      const b = centre(to);
+      const tip = { x: a.x + (b.x - a.x) * head, y: a.y + (b.y - a.y) * head };
+      const colour = { shot: "#fff6d6", spit: intentColour, tether: "#98ebff" }[style];
+      context.save();
+      context.globalAlpha = fade;
+      context.strokeStyle = context.fillStyle = colour;
+      context.lineCap = "round";
+      if (style === "tether") {
+        context.lineWidth = Math.max(2, tile * 0.05);
+        context.setLineDash([tile * 0.1, tile * 0.08]);
+        context.lineDashOffset = march;
+      } else {
+        // A glow under a bright core.
+        context.shadowColor = colour;
+        context.shadowBlur = tile * 0.3;
+        context.lineWidth = Math.max(3, tile * (style === "shot" ? 0.09 : 0.12));
+      }
+      context.beginPath();
+      context.moveTo(a.x, a.y);
+      context.lineTo(tip.x, tip.y);
+      context.stroke();
+      context.setLineDash([]);
+      context.beginPath();
+      context.arc(tip.x, tip.y, tile * (style === "tether" ? 0.07 : 0.12), 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    }
+    for (const { at, text, cause, progress } of floaters) {
+      const { x, y } = centre(at);
+      const colours = { attack: "#fff6d6", bump: pushColour, fire: pushColour, relay: "#6efbf7" };
+      context.save();
+      context.globalAlpha = 1 - progress ** 2;
+      context.font = `800 ${tile * 0.4 * overshoot(Math.min(1, progress * 3))}px ${font}`;
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.lineWidth = Math.max(3, tile * 0.08);
+      context.strokeStyle = "#0b1024";
+      const lift = y - tile * 0.2 - tile * 0.4 * progress;
+      context.strokeText(text, x, lift);
+      context.fillStyle = colours[cause];
+      context.fillText(text, x, lift);
+      context.restore();
     }
   }
 
@@ -375,7 +439,8 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     for (let x = 0; x < boardSize; x++) drawTerrain({ x, y });
   }
 
-  for (const option of view.options) {
+  // The lit tiles wait for the board to settle.
+  for (const option of view.pose ? [] : view.options) {
     const left = option.x * tile;
     const top = option.y * tile;
     context.globalAlpha = 0.7 + 0.3 * pulse;
@@ -399,12 +464,15 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     context.globalAlpha = 1;
   }
 
-  view.intents.forEach(drawIntent);
-  flash(view.events);
-  drawUnits();
-  const slots = new Map<string, number>();
-  for (const intent of view.intents) drawEvents(intent.events, intentColour, "#2b0716", slots);
-  drawEvents(view.events, "#fff6d6", "#2a2203", slots);
+  if (view.pose) drawPose(view.pose);
+  else {
+    view.intents.forEach(drawIntent);
+    flash(view.events);
+    drawUnits();
+    const slots = new Map<string, number>();
+    for (const intent of view.intents) drawEvents(intent.events, intentColour, "#2b0716", slots);
+    drawEvents(view.events, "#fff6d6", "#2a2203", slots);
+  }
 
   if (view.focus) {
     context.strokeStyle = "#ffffff";

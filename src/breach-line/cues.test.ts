@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { existsSync } from "node:fs";
-import { cueFor, cues, sampleFor, samples, stemFor, takes } from "./cues";
+import { cueEventFor, cueFor, cues, sampleFor, samples, stemFor, takes } from "./cues";
 import { type EncounterEvent, type Tile } from "./encounter";
 
 const at = (x: number, y: number): Tile => ({ x, y });
@@ -18,6 +18,14 @@ test("a command sounds one cue: its gravest event, with a Relay Node hit above a
   expect(cueFor([attack, bump])).toBe(cues.bump);
   expect(cueFor([attack, bump, down])).toBe(cues.down);
   expect(cueFor([attack, down, relay, bump])).toBe(cues.relay);
+});
+
+test("a cue sounds with the event that decided it", () => {
+  expect(cueEventFor([])).toBe(-1);
+  expect(cueEventFor([move])).toBe(0);
+  expect(cueEventFor([attack, bump, down])).toBe(2);
+  expect(cueEventFor([attack, down, relay, bump])).toBe(2);
+  expect(cueEventFor([move, attack, bump])).toBe(2);
 });
 
 test("every cue is an audible tone", () => {

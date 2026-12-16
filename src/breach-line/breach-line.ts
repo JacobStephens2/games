@@ -7,7 +7,7 @@ import { mountShareCard } from "../kit/share";
 import { nextTake } from "../kit/takes";
 import { mountVote } from "../kit/vote-controls";
 import { drawBoard, tileAtPoint, type BoardView } from "./board-view";
-import { cueFor, cues, sampleFor, samples, stemFor, takes, type Cue } from "./cues";
+import { cueEventFor, cueFor, cues, sampleFor, samples, stemFor, takes, type Cue } from "./cues";
 import { describeEvents, describeTile, scorecardRows, sentences, shareMetrics, summarizeEvents } from "./describe";
 import {
   abilities, abilityTargets, endTurn, forecastIntents, fullGridIntegrity, moveUnit, nameOf, reachableTiles,
@@ -16,6 +16,7 @@ import {
 } from "./encounter";
 import { createOperation, draftPerk, encounterCount, progress, scorecard, type Operation } from "./operation";
 import { perkNames, perks, type PerkId } from "./perks";
+import { introFor, playbackFor, poseAt, type Command, type Playback } from "./timeline";
 
 type Mode = "move" | AbilityId;
 
@@ -64,6 +65,13 @@ let finger = false;
 let context: CanvasRenderingContext2D;
 let size = 0;
 let view: BoardView | null = null;
+/**
+ * The Playback on the board, if one is running. The Encounter is already final, so a press or key
+ * meanwhile skips to its end first.
+ */
+let playing: { playback: Playback; since: number; cue: Cue | null; cueAt: number; cued: boolean } | null = null;
+/** Where the mouse went while a Playback held the board, to preview once it ends. */
+let heldHover: Tile | null | undefined;
 
 /** Clears what the board and the status line still show of the latest command or key press. */
 function clearFeedback() {
@@ -73,12 +81,14 @@ function clearFeedback() {
 }
 
 const rosterButtons = addButtons(find(".roster"), squadRoleIds, role => {
+  skipPlayback();
   notice = "";
   select(role);
   hud.playTone(...cues.select);
   render();
 });
 const modeButtons = addButtons(find(".modes"), modes, next => {
+  skipPlayback();
   notice = "";
   mode = next;
   focus = inspected = null;
@@ -121,16 +131,34 @@ function playCue(cue: Cue) {
 /** This Run's soundtrack, one of two takes. */
 let music: { select(stem: ReturnType<typeof stemFor>): void } | undefined;
 
-/** Takes the Encounter a command produced, plays its cue and opens whichever dialog its outcome calls for. */
-function advance(next: Encounter, cue: Cue | null = cueFor(next.events)) {
-  before = operation.encounter;
+/**
+ * Takes the Encounter a command produced and plays it out: a Playback of what the command did, with
+ * its cue sounding as the event that decided it lands. Without motion, or for an Undo Move, the board
+ * goes straight to the result. Then it opens whichever dialog the outcome calls for.
+ */
+function advance(next: Encounter, cue: Cue | null = cueFor(next.events), command: Command | null = null) {
+  const from = operation.encounter;
+  skipPlayback();
   operation = progress(operation, next);
   recent = next.events;
-  if (cue) playCue(cue);
   music?.select(stemFor(operation));
-  if (!next.outcome) return;
+  if (command && !stillMotion.matches) {
+    before = null;
+    const playback = playbackFor(from, next, command);
+    const decider = cue === cueFor(next.events) ? cueEventFor(next.events) : -1;
+    play(playback, cue, decider >= 0 ? playback.eventTimes[decider] : 0);
+    return;
+  }
+  before = from;
+  if (cue) playCue(cue);
+  settle();
+}
+
+/** Opens the dialog an ended Encounter calls for, once the board has shown the last blow. */
+function settle() {
+  if (!operation.encounter.outcome) return;
   const settled = operation;
-  // Let the board show the last blow before a dialog covers it. A restart in the meantime cancels it.
+  // A restart in the meantime cancels it.
   setTimeout(() => {
     if (operation !== settled) return;
     if (settled.offer) showDraft(settled.offer);
@@ -138,19 +166,45 @@ function advance(next: Encounter, cue: Cue | null = cueFor(next.events)) {
   }, stillMotion.matches ? 0 : settleMs);
 }
 
-function commit(next: Encounter) {
+function play(playback: Playback, cue: Cue | null, cueAt: number) {
+  playing = { playback, since: performance.now(), cue, cueAt, cued: false };
+  canvas.dataset.playback = "playing";
+}
+
+/** Ends the running Playback where it would have ended, cue and all. */
+function skipPlayback() {
+  if (!playing) return;
+  const { cue, cued } = playing;
+  playing = null;
+  delete canvas.dataset.playback;
+  if (cue && !cued) playCue(cue);
+  settle();
+  render();
+  if (heldHover !== undefined) {
+    const tile = heldHover;
+    heldHover = undefined;
+    hover(tile);
+  }
+}
+
+function commit(next: Encounter, tile: Tile) {
   const acted = mode !== "move";
-  advance(next);
+  const command: Command = mode === "move"
+    ? { kind: "move", role: selected! }
+    : { kind: "ability", role: selected!, ability: mode, target: tile };
+  advance(next, cueFor(next.events), command);
   if (acted || !selectedUnit()) selectNextReady();
   else select(selected);
 }
 
 function press(tile: Tile) {
+  // A press during a Playback skips to its end, then counts. It cannot confirm anything by itself: focus is clear.
+  skipPlayback();
   clearFeedback();
   const { encounter } = operation;
   if (encounter.outcome) return;
   if (isOption(options(), tile)) {
-    if (focus && sameTile(focus, tile)) commit(preview(tile));
+    if (focus && sameTile(focus, tile)) commit(preview(tile), tile);
     else focus = tile;
     inspected = null;
   } else {
@@ -163,6 +217,10 @@ function press(tile: Tile) {
 }
 
 function hover(tile: Tile | null) {
+  if (playing) {
+    heldHover = tile;
+    return;
+  }
   const lit = tile && isOption(options(), tile) ? tile : null;
   const described = lit ? null : tile;
   const unchanged = (now: Tile | null, earlier: Tile | null) => now && earlier ? sameTile(now, earlier) : now === earlier;
@@ -176,6 +234,7 @@ function hover(tile: Tile | null) {
 
 /** Number keys reach only a unit that can still do something this turn. */
 function selectByKey(role: SquadRole) {
+  skipPlayback();
   const unit = squadUnit(operation.encounter, role);
   if (!unit || operation.encounter.outcome) return;
   recent = [];
@@ -189,6 +248,7 @@ function selectByKey(role: SquadRole) {
 }
 
 function undoLastMove() {
+  skipPlayback();
   const { encounter } = operation;
   if (!encounter.undo || encounter.outcome) return;
   const moved = squadRoleIds.filter(role => squadUnit(encounter, role)?.moved);
@@ -203,10 +263,11 @@ function undoLastMove() {
 }
 
 function finishTurn() {
+  skipPlayback();
   if (operation.encounter.outcome) return;
   notice = "";
   const next = endTurn(operation.encounter);
-  advance(next, cueFor(next.events) ?? cues.endTurn);
+  advance(next, cueFor(next.events) ?? cues.endTurn, { kind: "end-turn" });
   selectNextReady();
   render();
 }
@@ -360,6 +421,7 @@ function render() {
     options: previewed ? [] : lit,
     optionKind: mode === "move" ? "move" : "target",
     focus,
+    pose: null,
   };
   // The slide plays once: whatever redraws the board next finds the units where they stand.
   before = null;
@@ -368,10 +430,20 @@ function render() {
 
 /** Draws the board at a moment in time. Without motion it draws every animation at rest. */
 function draw(now: number) {
-  if (view) drawBoard(context, size, view, stillMotion.matches ? null : now);
+  if (!view) return;
+  const shown = playing ? { ...view, pose: poseAt(playing.playback, now - playing.since) } : view;
+  drawBoard(context, size, shown, stillMotion.matches ? null : now);
 }
 
 function animate(now: number) {
+  if (playing) {
+    const elapsed = now - playing.since;
+    if (!playing.cued && elapsed >= playing.cueAt) {
+      playing.cued = true;
+      if (playing.cue) playCue(playing.cue);
+    }
+    if (elapsed >= playing.playback.duration) skipPlayback();
+  }
   if (!stillMotion.matches) draw(now);
   requestAnimationFrame(animate);
 }
@@ -384,8 +456,14 @@ function resize() {
 
 /** Readies the board for the Encounter now in play: the first of a Run, or the next after a Perk Draft. */
 function readyBoard() {
+  // A restart drops whatever was still playing, and its cue with it.
+  playing = null;
+  heldHover = undefined;
+  delete canvas.dataset.playback;
   clearFeedback();
   selectNextReady();
+  // The swarm rises out of the breach.
+  if (!stillMotion.matches) play(introFor(operation.encounter), null, 0);
   render();
 }
 
@@ -424,6 +502,8 @@ document.fonts.ready.then(resize);
 
 window.addEventListener("keydown", event => {
   if (event.ctrlKey || event.metaKey || event.altKey || result.open || draftDialog.open || !operation) return;
+  // Any key skips a Playback, and then does what it does.
+  if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) skipPlayback();
   const role = squadRoleIds[Number(event.key) - 1];
   if (role) {
     selectByKey(role);
