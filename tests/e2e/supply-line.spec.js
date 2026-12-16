@@ -190,10 +190,8 @@ test("desktop 1–4 hotkeys dispatch orders accurately without double-triggers o
 });
 
 test("unified Run HUD supports mid-run Replay, New Seed, Mute persistence, long Seeds, and Back to Catalog", async ({
-  page, viewport, origin, activate, expectedFailures,
+  page, viewport, origin, activate,
 }) => {
-  // The reload and the Catalog link abort stems and Sampled Cues still loading (#147).
-  expectedFailures.push("/audio/supply-line/");
   await page.goto(`${origin}supply-line/?seed=first+snow%2B%E2%9D%84`);
 
   const hud = page.getByRole("group", { name: "Run controls" });

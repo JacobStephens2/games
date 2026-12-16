@@ -235,12 +235,7 @@ async function openGame(page, section, { title, slug }, hasTouch) {
 
 // Deep Vein and Beltline have their own launch and return tests below.
 for (const game of playable.filter(game => game !== deepVein && game !== beltline)) {
-  test(`${game.title} opens from Play now and returns to the Catalog`, async ({ page, hasTouch, activate, expectedFailures }) => {
-    // The click back to the Catalog is the first gesture in Sunset Claim, so it unlocks the audio and leaves
-    // in the same breath: the browser abandons the Adaptive Stems the page had just begun to fetch.
-    // Leaving the page aborts any Adaptive Stem or Sampled Cue still loading (#147). A missing
-    // file still fails the test through its 404 response.
-    expectedFailures.push(`/audio/${game.slug}/`);
+  test(`${game.title} opens from Play now and returns to the Catalog`, async ({ page, hasTouch, activate }) => {
     await page.goto(origin);
     await openGame(page, "Play now", game, hasTouch);
     const hud = page.getByRole("group", { name: "Run controls" });
@@ -257,9 +252,7 @@ for (const game of playable.filter(game => game !== deepVein && game !== beltlin
   });
 }
 
-test("Deep Vein launches from Play now and offers a one-tap return on touch devices", async ({ page, hasTouch, activate, expectedFailures }) => {
-  // The return link aborts stems and Sampled Cues still loading (#147).
-  expectedFailures.push("/audio/deep-vein/");
+test("Deep Vein launches from Play now and offers a one-tap return on touch devices", async ({ page, hasTouch, activate }) => {
   await page.goto(origin);
   await openGame(page, "Play now", deepVein, hasTouch);
   if (hasTouch) {
@@ -460,9 +453,7 @@ test("Deep Vein cancels context loss during boot", async ({ page, hasTouch }) =>
   expect(await page.evaluate(() => window.initialLoss)).toBe(true);
 });
 
-test("Beltline opens from the Catalog and its HUD returns there", async ({ page, hasTouch, activate, expectedFailures }) => {
-  // Leaving for the Catalog aborts stems and Sampled Cues still loading (#147).
-  expectedFailures.push("/audio/beltline/");
+test("Beltline opens from the Catalog and its HUD returns there", async ({ page, hasTouch, activate }) => {
   await page.goto(origin);
   await openGame(page, "Play now", beltline, hasTouch);
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
@@ -483,9 +474,7 @@ test("the Catalog hides Coming soon once every Genre Slice is live", async ({ pa
   await expect(page.getByRole("heading", { name: "Play now" })).toBeVisible();
 });
 
-test("the Rift Blade HUD shows the Seed, remembers mute and returns to the Catalog", async ({ page, activate, expectedFailures }) => {
-  // Reload and the Catalog link abort Rift Blade's stems and Sampled Cues still loading (#147).
-  expectedFailures.push("/audio/rift-blade/");
+test("the Rift Blade HUD shows the Seed, remembers mute and returns to the Catalog", async ({ page, activate }) => {
   await page.goto(`${origin}rift-blade/?seed=first+snow%2B%E2%9D%84`);
   const hud = page.getByRole("group", { name: "Run controls" });
   const seed = hud.getByRole("status", { name: "Seed" });
@@ -508,9 +497,7 @@ test("the Rift Blade HUD shows the Seed, remembers mute and returns to the Catal
   await expect(page.getByRole("heading", { name: "Game Catalog" })).toBeVisible();
 });
 
-test("the Rift Blade HUD replays the daily Seed and starts a fresh shareable Run", async ({ page, activate, expectedFailures }) => {
-  // Replay and New Seed restart the soundtrack, aborting stems still loading (#147).
-  expectedFailures.push("/audio/rift-blade/");
+test("the Rift Blade HUD replays the daily Seed and starts a fresh shareable Run", async ({ page, activate }) => {
   await page.goto(`${origin}rift-blade/?mode=solo&seed=#play`);
   const seed = page.getByRole("status", { name: "Seed" });
   await expect(seed).toHaveText(/^\d{4}-\d{2}-\d{2}$/);

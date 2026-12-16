@@ -1,8 +1,6 @@
 import { expect, expectFreshSeed, expectScreenToStayOpen, test } from "./browser.js";
 
-test.beforeEach(async ({ page, origin, expectedFailures }) => {
-  // Replay and New Seed restart the soundtrack, aborting stems still loading (#147).
-  expectedFailures.push("/audio/rift-blade/");
+test.beforeEach(async ({ page, origin }) => {
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
   await page.goto(origin + "rift-blade/?seed=starfall");

@@ -28,6 +28,8 @@ export async function assertNoBrowserErrors({ page, expectedFailures }, use) {
   page.on("requestfailed", request => {
     const url = request.url();
     const error = request.failure().errorText;
+    // Leaving on the first gesture abandons the Adaptive Stem fetches that gesture started.
+    if (error === "net::ERR_ABORTED" && new URL(url).pathname.includes("/audio/")) return;
     if (!expected(url, error)) errors.push(`${url}: ${error}`);
   });
   page.on("response", response => {
