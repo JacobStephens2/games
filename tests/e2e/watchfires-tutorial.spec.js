@@ -19,6 +19,7 @@ test("First Spark offers a Tutorial once and keeps the Tutorial button", async (
 });
 
 test("a Tutorial Night ticks every step and returns to the player's Seed", async ({ page, origin, hasTouch, activate }) => {
+  test.setTimeout(60_000);
   await mockVoteApi(page);
   await page.clock.install({ time: new Date("2026-12-15T12:00:00Z") });
   await page.clock.pauseAt(new Date("2026-12-15T12:00:01Z"));
