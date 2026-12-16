@@ -207,6 +207,38 @@ test("Play now lists the six External Games after the Genre Slices and opens the
   await expect(page).toHaveURL(origin);
 });
 
+test("the Catalog footer links to the author's sites in the same tab", async ({ page, context, hasTouch, activate }) => {
+  await page.goto(origin);
+  const grid = page.getByRole("region", { name: "Play now" });
+  const footer = page.getByRole("contentinfo");
+  await expect(footer.getByRole("link")).toHaveCount(2);
+  const gridBox = await grid.boundingBox();
+  expect((await footer.boundingBox()).y).toBeGreaterThanOrEqual(gridBox.y + gridBox.height);
+
+  const sites = [
+    ["stephens.page", "https://stephens.page/"],
+    ["jacobstephens.net", "https://jacobstephens.net/"],
+  ];
+  const lastGameControl = hasTouch ? grid.getByRole("button", { name: /^Preview / }).last() : grid.getByRole("link").last();
+  await lastGameControl.focus();
+  for (const [name, href] of sites) {
+    const link = footer.getByRole("link", { name, exact: true });
+    await expect(link).toHaveAttribute("href", href);
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    await expect(link).toBeInViewport({ ratio: 1 });
+    const { width, height } = await link.boundingBox();
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+  }
+
+  for (const [name, href] of sites) {
+    await context.route(href, route => route.fulfill({ contentType: "text/html", body: name }));
+    await activate(footer.getByRole("link", { name, exact: true }));
+    await expect(page).toHaveURL(href);
+    await page.goBack();
+  }
+});
+
 async function openGame(page, section, { title, slug }, hasTouch) {
   const game = page.getByRole("region", { name: section }).getByRole("link", { name: title, exact: true });
   await expect(game).toHaveAttribute("href", `/${slug}/`);
