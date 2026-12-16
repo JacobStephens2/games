@@ -7,10 +7,11 @@ let mounted = 0;
  * Adds a game's 👍 and 👎 Vote counts and its private Feedback box to a Catalog card or a Run
  * end-screen. They stay hidden until the Vote API answers, so a static preview shows none.
  * Pass one `connectVotes()` to every call on a page that mounts more than one game.
+ * `feedbackPrompt` suggests what to write about, such as a Genre Slice's new audio (ADR 0005).
  */
 export function mountVote(
   container: HTMLElement,
-  { slug, title }: { slug: string; title: string },
+  { slug, title, feedbackPrompt }: { slug: string; title: string; feedbackPrompt?: string },
   votes: Votes = connectVotes(),
 ) {
   const group = document.createElement("div");
@@ -39,6 +40,7 @@ export function mountVote(
   const note = group.querySelector<HTMLButtonElement>(".note")!;
   const form = group.querySelector("form")!;
   const text = form.querySelector("textarea")!;
+  if (feedbackPrompt) text.placeholder = feedbackPrompt;
   const name = form.querySelector("input")!;
   const send = form.querySelector("button")!;
   const status = group.querySelector<HTMLElement>("[role=status]")!;

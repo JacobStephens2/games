@@ -42,7 +42,32 @@ const music = hud.playMusic({
 music.select("night");
 ```
 
+Stems play on their own music bus. `playMusic` adds a **Music** toggle beside Mute, which silences only the stems, keeps their place, and is remembered in `localStorage` as `games:music-off`. Pass `feedbackPrompt: audioFeedbackPrompt` (from `audio.ts`) to `mountVote` so Feedback asks about the audio.
+
 `music.select` crossfades the stems over about a second. A selection made while loading sets the initial mix. `music.ready` resolves to `true` when playback is scheduled and `false` if there is no audio implementation, loading fails or playback is cancelled. A refused unlock leaves it pending, and the next user gesture retries that same player. Use `music.stop()` to end playback. Calling `playMusic` again replaces the previous player.
+
+### Sampled Cues
+
+A Sampled Cue replaces a synthesized Cue for a physical or ambient sound (ADR 0005). Call `loadSamples` once at setup. Every `play` call names the synthesized Cue it replaces, which plays instead while the sample is loading, missing or undecodable, and under `?audio=classic`.
+
+```ts
+const samples = hud.loadSamples({ shot: "/audio/deep-vein/cues/shot.mp3" });
+samples.play("shot", [{ frequency: 180, seconds: 0.08, type: "square" }], { pan: -0.4 });
+```
+
+Samples play on the Cue bus, so Mute silences them and the Music toggle does not. `samples.ready` resolves to whether every sample decoded.
+
+To generate a Sampled Cue, describe it in `public/audio/<game>/cues.json`, then run `npm run cues -- <game> [cue...]`:
+
+```json
+{ "cues": { "shot": { "prompt": "Suppressed pistol shot in a stone tunnel", "duration_seconds": 0.8, "prompt_influence": 0.5 } } }
+```
+
+With no Cue names, the script generates every Cue that has no `generated` stamp yet. It writes `cues/<name>.mp3` and stamps the date, plan and model back into `cues.json`. It uses ElevenLabs (`ELEVENLABS_API_KEY`) by default and refuses to run on a free plan. Set `"loop": true` for an ambience bed, or `"provider": "fal-sa3"` to use Stable Audio 3 through fal (`FAL_AI_API_KEY`), which has no loop option. `npm run check:bundle` fails if a game's audio is over 1.5 MB.
+
+### A/B listening
+
+Add `?audio=classic` to any Genre Slice URL to hear it as it sounded before ADR 0005: synthesized Cues only, with no Adaptive Stems, Sampled Cues or Music toggle.
 
 ### Run controls
 

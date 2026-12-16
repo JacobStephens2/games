@@ -116,6 +116,23 @@ for (const missing of ["index.html", "sunset-claim/index.html", ...assets, "asse
   });
 }
 
+test("deploy refuses to sync a Genre Slice whose audio is over the 1.5 MB budget", t => {
+  const { root, run } = fakeRepo(t);
+  const folder = join(root, "dist", "audio", "deep-vein");
+  mkdirSync(join(folder, "cues"), { recursive: true });
+  // Provenance files do not count toward the budget.
+  writeFileSync(join(folder, "README.md"), "x".repeat(1024 * 1024));
+  writeFileSync(join(folder, "day.mp3"), Buffer.alloc(1024 * 1024));
+  writeFileSync(join(folder, "cues", "shot.mp3"), Buffer.alloc(512 * 1024));
+  assert.equal(run().status, 0, "exactly 1.5 MB fits");
+
+  writeFileSync(join(folder, "cues", "hit.mp3"), Buffer.alloc(1));
+  const over = run();
+  assert.equal(over.status, 1, over.stdout);
+  assert.match(over.stderr, /dist\/audio\/deep-vein\/ holds 1\.50 MB of audio, over the 1\.5 MB budget/);
+  assert.equal(over.stdout, "", "rsync must not run");
+});
+
 test("the deploy guard tracks a renamed Sunset Claim Day Stem", t => {
   const { root, run } = fakeRepo(t);
   const renamed = "/audio/sunset-claim/day-calm-remix.mp3";

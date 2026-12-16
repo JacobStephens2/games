@@ -161,6 +161,74 @@ test("Adaptive Stems unlock on the first gesture and follow the HUD mute toggle"
   await expect.poll(audible).toBe(false);
 });
 
+test("the Music toggle silences only the Adaptive Stems and is remembered", async ({ page, hasTouch, activate }) => {
+  const mount = () => page.evaluate(async () => {
+    // Listen at the destination, after both the music and Cue buses.
+    window.AudioContext = class extends AudioContext {
+      constructor() {
+        super();
+        this.monitor = this.createAnalyser();
+        this.monitor.connect(super.destination);
+        window.monitor = this.monitor;
+      }
+      get destination() { return this.monitor; }
+    };
+    const { mountHud } = await import("/kit/hud.ts");
+    const play = document.createElement("button");
+    play.textContent = "Start Run";
+    play.style.cssText = "position:fixed;top:50%;left:50%";
+    document.body.replaceChildren(play);
+    window.hud = mountHud(document.body, () => {});
+    window.music = window.hud.playMusic({
+      day: "/audio/sunset-claim/day-calm.mp3",
+      night: "/audio/sunset-claim/night-raid.mp3",
+    }, "day");
+  });
+  const audible = () => page.evaluate(() => {
+    const samples = new Float32Array(window.monitor.fftSize);
+    window.monitor.getFloatTimeDomainData(samples);
+    return samples.some(sample => Math.abs(sample) > 0.0001);
+  });
+  const start = async () => {
+    const button = page.getByRole("button", { name: "Start Run" });
+    if (hasTouch) await button.tap();
+    else await button.press("Space");
+    expect(await page.evaluate(() => window.music.ready)).toBe(true);
+  };
+
+  await mount();
+  const music = page.getByRole("button", { name: "Music", exact: true });
+  await expect(music).toHaveAttribute("aria-pressed", "true");
+  await start();
+  await expect.poll(audible).toBe(true);
+  await activate(music);
+  await expect(music).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(audible).toBe(false);
+  // A Cue still sounds with the music off.
+  expect(await page.evaluate(() => window.hud.playTone(440, 0.6))).toBe(true);
+  await expect.poll(audible).toBe(true);
+
+  await page.reload();
+  await mount();
+  await expect(page.getByRole("button", { name: "Music", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await start();
+  await page.waitForTimeout(300);
+  expect(await audible()).toBe(false);
+});
+
+test("?audio=classic hides the Music toggle and plays no Adaptive Stems", async ({ page }) => {
+  await page.evaluate(async () => {
+    history.replaceState(null, "", "?audio=classic");
+    const { mountHud } = await import("/kit/hud.ts");
+    const hud = mountHud(document.body, () => {});
+    window.music = hud.playMusic({ day: "/audio/sunset-claim/day-calm.mp3" }, "day");
+  });
+  await page.keyboard.press("Space");
+  expect(await page.evaluate(() => window.music.ready)).toBe(false);
+  await expect(page.getByRole("button", { name: "Music", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Mute", exact: true })).toBeVisible();
+});
+
 // Taps a page-wide button with the HUD mounted, and plays two Adaptive Stems through a monitored
 // AudioContext. `refusals` makes that many resume() calls fail, as a browser may.
 async function mountMonitoredMusic(page, { refusals: refused = 0 } = {}) {

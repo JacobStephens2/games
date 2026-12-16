@@ -1,4 +1,5 @@
 import "./sunset-claim.css";
+import { audioFeedbackPrompt } from "../kit/audio";
 import { sizeCanvas } from "../kit/canvas";
 import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
@@ -27,7 +28,7 @@ const panel = find(".panel");
 const endDayButton = find<HTMLButtonElement>("#end-day");
 const draft = find<HTMLDialogElement>("#draft");
 const result = find<HTMLDialogElement>("#result");
-mountVote(find("#vote"), { slug: "sunset-claim", title: "Sunset Claim" });
+mountVote(find("#vote"), { slug: "sunset-claim", title: "Sunset Claim", feedbackPrompt: audioFeedbackPrompt });
 const stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** Fixed steps the sky takes to turn between sunset and midnight. */
