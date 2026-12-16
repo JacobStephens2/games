@@ -89,6 +89,47 @@ main[data-watch="4"] .watch { color: var(--ember); }
 .feats i { width: 0.42rem; height: 0.7rem; border-radius: 1px; background: #2a2f4f; }
 .feats i.earned { background: currentColor; }
 
+/* A Feat count still being announced by its banner. */
+.standing td.fresh { background: color-mix(in srgb, currentColor 22%, transparent); box-shadow: inset 0 0 0 1px currentColor; }
+.standing td.fresh .feats i.earned:nth-last-child(1 of .earned) { box-shadow: 0 0 0.35rem currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .standing td.fresh { animation: feat-pulse 0.7s ease-out 3; }
+}
+@keyframes feat-pulse {
+  from { background: color-mix(in srgb, currentColor 55%, transparent); }
+}
+
+/* Feat banners over the top of the ridge: each Feat either side earns, in its side's color. They never take a press. */
+#feat-news {
+  position: absolute;
+  inset: 0.4rem 0.4rem auto;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  pointer-events: none;
+}
+#feat-news p {
+  max-width: 100%;
+  padding: 0.4rem 0.75rem;
+  border: 2px solid currentColor;
+  border-radius: 0.55rem;
+  background: #0b0d1aee;
+  box-shadow: 0 0.3rem 1.2rem #000a;
+  font-size: 1rem;
+  font-weight: 750;
+  line-height: 1.25;
+  text-align: center;
+}
+#feat-news [data-side="you"] { color: var(--ember); border-color: var(--amber); background: #2a1708f2; }
+#feat-news [data-side="rival"] { color: #d6ecff; border-color: var(--frost); background: #0c1a2cf2; }
+@media (prefers-reduced-motion: no-preference) {
+  #feat-news p { animation: feat-in 0.35s ease-out; }
+}
+@keyframes feat-in {
+  from { opacity: 0; transform: translateY(-0.5rem) scale(0.96); }
+}
+
 #note { min-height: 1.3em; padding-inline: 0.25rem; color: var(--ember); font-size: 0.82rem; font-weight: 650; line-height: 1.3; }
 
 .board {
@@ -128,6 +169,38 @@ canvas {
 
 /* Three columns: Hearth, Torch, then the Forge over the Guard. */
 .tools { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); grid-auto-columns: minmax(0, 1fr); gap: 0.35rem; }
+.order { position: relative; display: grid; }
+
+/* What an order does: shown above its button on mouse hover or keyboard focus, never on a tap. It takes no presses. */
+.order-help {
+  position: absolute;
+  bottom: calc(100% + 0.35rem);
+  z-index: 2;
+  width: min(17rem, calc(100vw - 1rem));
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--amber);
+  border-radius: 0.55rem;
+  color: #eef0ff;
+  background: #0b0d1af5;
+  box-shadow: 0 0.3rem 1.2rem #000c;
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  pointer-events: none;
+  visibility: hidden;
+}
+/* The Hearth column opens rightward, the Torch column centered and the Forge column leftward, so none leaves the page. */
+.order:nth-child(-n + 2) .order-help { left: 0; }
+.order:nth-child(n + 3):nth-child(-n + 4) .order-help { left: 50%; translate: -50% 0; }
+.order:nth-child(n + 5) .order-help { right: 0; }
+/* The second row's popovers sit above the first row's buttons. */
+.order:nth-child(even) .order-help { bottom: calc(200% + 0.7rem); }
+.order:has(button:focus-visible) .order-help { visibility: visible; }
+@media (hover: hover) and (pointer: fine) {
+  .order:hover .order-help { visibility: visible; }
+}
+.tools.help-dismissed .order .order-help { visibility: hidden; }
 
 button, select, #share a {
   min-width: 44px;
@@ -254,6 +327,7 @@ dialog .run-actions { justify-content: center; }
     width: min((100dvh - 7.5rem) * 0.91, 100vw - 32rem);
   }
   #report, #inspect { padding: 0; font-size: 0.95rem; }
+  #feat-news p { font-size: 1.15rem; }
   #first-spark h2 { position: static; width: auto; height: auto; clip-path: none; color: var(--amber); font: 400 1.8rem/1 "Jersey 10", monospace; }
   button { font-size: 0.9rem; }
 }

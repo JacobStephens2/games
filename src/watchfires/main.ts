@@ -13,14 +13,14 @@ import { mountVote } from "../kit/vote-controls";
 import { createBot, createTutorialRival, temperaments, type Temperament } from "./bots";
 import { cueFor, cues, samples, stemFor, takes, type Cue, type Stem } from "./cues";
 import {
-  campName, clockText, describeEvents, describeHex, holdUp, ordered, outcome, scorecardRows, shareMetrics, toolLine,
-  watchNote, watchText, whyNot,
+  campName, clockText, describeEvents, describeHex, featNews, holdUp, orderHelp, ordered, outcome, scorecardRows, shareMetrics,
+  toolLine, watchNote, watchText, whyNot,
 } from "./describe";
 import { digitFor, issue, nextCraft, player, quote, rival, toolNames, tools, type Hand, type Tool } from "./input";
 import { hexAtPoint, layoutFor, stepFrom, type Layout } from "./layout";
 import { drawRidge } from "./render";
 import { createRidge } from "./ridge";
-import { avenues, type Night } from "./rules";
+import { avenues, second, winningFeats, type Night, type Side } from "./rules";
 import { createNight, step, watch } from "./simulation";
 import { mountTutorial, tutorialCamps, tutorialSeed } from "./tutorial";
 
@@ -75,7 +75,7 @@ find(".standing tbody").innerHTML = seats.map(([, seat, name, whose]) => `
   <tr data-side="${seat}">
     <th scope="row">${name}</th>
     <td><output aria-label="${whose} Fuel"></output></td>
-    <td><output aria-label="${whose} Feats"></output><span class="feats" aria-hidden="true">${"<i></i>".repeat(5)}</span></td>
+    <td><output aria-label="${whose} Feats"></output><span class="feats" aria-hidden="true">${"<i></i>".repeat(winningFeats)}</span></td>
     <td><output aria-label="${whose} hexes"></output></td>
     ${avenues.map(avenue => `<td><output aria-label="${whose} ${avenue} clock"></output></td>`).join("")}
   </tr>`).join("");
@@ -84,6 +84,33 @@ const standing = seats.map(([side, seat]) => {
   const [fuel, feats, hexes, ...clocks] = Array.from(row.querySelectorAll("output"), output => ({ output, set: writer(output) }));
   return { side, fuel, feats, hexes, clocks, pips: Array.from(row.querySelectorAll(".feats i")) };
 });
+
+/** How long a Feat's banner stays up, in seconds of Night. */
+const featBannerSeconds = 5;
+const featBanner = find("#feat-news");
+/** The Feat banners still up, each with the tick it comes down. */
+let featsShown: { line: HTMLElement; side: Side; until: number }[] = [];
+/** Raises a banner for each Feat the latest step earned, colored by side. The live region reads each one once. */
+function showFeats(night: Night) {
+  for (const { side, text } of featNews(night)) {
+    const line = document.createElement("p");
+    line.dataset.side = side === player ? "you" : "rival";
+    line.textContent = text;
+    featBanner.append(line);
+    featsShown.push({ line, side, until: night.tick + featBannerSeconds * second });
+  }
+}
+/** Takes down the Feat banners whose time is up, or all of them, and lights the Feat counts still being announced. */
+function settleFeats(tick: number | null) {
+  featsShown = featsShown.filter(shown => {
+    if (tick !== null && tick < shown.until) return true;
+    shown.line.remove();
+    return false;
+  });
+  for (const { side, feats } of standing) {
+    feats.output.parentElement!.classList.toggle("fresh", featsShown.some(shown => shown.side === side));
+  }
+}
 
 for (const choice of temperaments) temperament.add(new Option(choice, choice));
 
@@ -94,9 +121,27 @@ const toolButtons = new Map(tools.map((tool, index) => {
   button.append(toolNames[tool], detail);
   prependHotkeyBadge(button, String(index + 1));
   button.addEventListener("click", () => selectTool(tool));
-  toolBar.append(button);
+  // What the order does, shown on mouse hover and keyboard focus. It sits beside the button, not inside it,
+  // so it describes the button without joining its name.
+  const help = document.createElement("span");
+  help.id = `order-help-${tool}`;
+  help.className = "order-help";
+  help.setAttribute("role", "tooltip");
+  help.textContent = orderHelp[tool];
+  button.setAttribute("aria-describedby", help.id);
+  const slot = document.createElement("span");
+  slot.className = "order";
+  slot.append(button, help);
+  toolBar.append(slot);
   return [tool, { button, line: writer(detail) }];
 }));
+// Escape puts a shown popover away until the pointer or focus moves on.
+const hideHelp = () => toolBar.classList.remove("help-dismissed");
+toolBar.addEventListener("keydown", event => {
+  if (event.key === "Escape") toolBar.classList.add("help-dismissed");
+});
+toolBar.addEventListener("pointerleave", hideHelp);
+toolBar.addEventListener("focusout", hideHelp);
 
 let seed: string;
 let ridge: ReturnType<typeof createRidge>;
@@ -251,6 +296,7 @@ const advance = createStepper(() => {
     // What the ridge just did outranks why the last press did nothing; the cursor line still says why.
     notice = "";
   }
+  showFeats(night);
   play(cueFor(night));
   music?.select(stemFor(night, watch(night).number));
   // The Forge moves on once the Craft in hand stands.
@@ -281,6 +327,7 @@ function render() {
     for (const [choice, button] of campButtons) button.setAttribute("aria-pressed", String(choice === pick));
     return;
   }
+  settleFeats(night.tick);
   const { title, clock } = watchText(night);
   write.watch(title);
   write.horn(clock);
@@ -365,6 +412,7 @@ function resetFirstSpark() {
   hand = { tool: "light", craft: "Bellows" };
   cursor = null;
   report = notice = "";
+  settleFeats(null);
   quietRidge();
   for (const { fuel, feats, hexes, clocks, pips } of standing) {
     fuel.set("");
