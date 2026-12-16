@@ -1,7 +1,10 @@
 import type { Temperament } from "./bots";
 import { orderReadiness, player, quote, rival, tellVerb, toolNames, type Hand, type Quote, type Tool } from "./input";
 import type { Hex } from "./ridge";
-import { charSeconds, second, shelterFeats, type Clock, type FeatCause, type Night, type NightEvent, type Side } from "./rules";
+import {
+  charSeconds, flareSeconds, flareWindupSeconds, graceSeconds, guardSeconds, pitchFlareSeconds, preDawnHearthMultiplier, second,
+  shelterFeats, winningFeats, type Clock, type FeatCause, type Night, type NightEvent, type Side,
+} from "./rules";
 import { guarded, watch, type Refusal, type Refused } from "./simulation";
 
 /** Joins the sentences that have something to say. */
@@ -184,6 +187,45 @@ function describeEvent(event: NightEvent, tutorial: boolean) {
     case "feat": return `A Feat for ${who(event.side)}: ${featWords[event.by]}.`;
   }
 }
+
+/** A Feat the latest step earned, for the Feat banner: whose it is, and that side's count once it was earned. */
+export interface FeatNews {
+  side: Side;
+  text: string;
+}
+
+/** Every Feat in the latest step, in the order earned, each with its side's running count toward the win. */
+export function featNews(night: Night): FeatNews[] {
+  const feats = night.events.filter(event => event.type === "feat");
+  return feats.map((event, index) => {
+    const later = feats.slice(index + 1).filter(other => other.side === event.side).length;
+    const count = night.sides[event.side].feats - later;
+    const text = event.side === player
+      ? `Your Feat: ${featWords[event.by]}. You hold ${count} of ${winningFeats}.`
+      : `Rival Feat: ${featWords[event.by]}. The rival holds ${count} of ${winningFeats}.`;
+    return { side: event.side, text };
+  });
+}
+
+/** How many times over Pre-Dawn prices a Hearth order, in words. */
+const hearthPremium = preDawnHearthMultiplier === 2 ? "double" : `${preDawnHearthMultiplier} times as much`;
+
+/** What each order does, for the popover on its button: what it targets, its effect and the rule to remember. */
+export const orderHelp: Record<Tool, string> = {
+  light: "Hearth: light a Watchfire on an empty hex of your Link. It earns Fuel and pushes your claim outward. " +
+    `12 and 18 hexes each earn a Feat. In Pre-Dawn (Watch 4) Hearth orders cost ${hearthPremium}.`,
+  stoke: "Hearth: stoke one of your Watchfires into a Bonfire for more Fuel and push. A Douse or Flare can't touch it, " +
+    `but cut from its Camp for ${graceSeconds}s it collapses and the rival takes a Feat. 2 and 4 Bonfires each earn a Feat. ` +
+    `In Pre-Dawn (Watch 4) Hearth orders cost ${hearthPremium}.`,
+  douse: `Torch: douse a rival Watchfire or a hex on the rival's Link to leave it Charred for ${charSeconds}s, cutting the Link through it. ` +
+    "Deeper in rival ground costs more and winds up longer. Camps, Bonfires and Crafts resist it, and a rival Guard fines it.",
+  flare: `Torch: flare one of your Watchfires. After a ${flareWindupSeconds}s wind-up it doubles its push on neighboring hexes ` +
+    `for ${flareSeconds}s (${pitchFlareSeconds}s with a linked Pitch). Bonfires can't be Flared.`,
+  forge: "Forge: build a Craft on your Link: the Bellows (more Fuel), the Stone Rings (a heavier Guard fine) or the Pitch (longer Flares). " +
+    "The first of each on the ridge costs more and earns a Feat. Press Forge again for the next Craft.",
+  guard: "Guard: post your one watchman on a hex you control. He catches and fines a rival Douse on his hex " +
+    `or on your linked hexes beside it. He stays ${guardSeconds}s before he can move.`,
+};
 
 /** The latest step in words, the Horn first, or nothing for a quiet step. */
 export function describeEvents(events: readonly NightEvent[], tutorial = false) {

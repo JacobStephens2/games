@@ -8,6 +8,8 @@ export const second = stepsPerSecond;
 // The rule numbers the page restates in words and pictures. The simulation, describe.ts and render.ts
 // read them here, and how-to-play.test.ts holds the static How to play list to them.
 export const watchSeconds = 90;
+/** Pre-Dawn (Watch 4) multiplies the Fuel cost of new Hearth orders by this. */
+export const preDawnHearthMultiplier = 2;
 /** How long a completed Douse leaves a hex Charred. */
 export const charSeconds = 15;
 export const flareFuelCost = 2;
@@ -20,6 +22,8 @@ export const flarePushMultiplier = 2;
 export const graceSeconds = 10;
 /** How long a posted Guard stays where it stands. */
 export const guardSeconds = 10;
+/** A side wins at once when it reaches this many Feats. */
+export const winningFeats = 5;
 /** A Camp shelters the hexes beside it while its owner holds fewer Feats than this. */
 export const shelterFeats = 2;
 

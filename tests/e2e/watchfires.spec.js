@@ -232,6 +232,11 @@ test("Hearth, Forge and Guard orders go out by tap or click with visible tells, 
   await ridge.run(79);
   await expect(report(page)).toHaveText("You finish the Stone Rings. A Feat for you: first Stone Rings.");
   await expect(status(page, "Your Feats")).toHaveText("1");
+  // The Feat gets its own banner in the player's color, and the Feat count lights up while it shows.
+  const featNews = status(page, "Feat news");
+  await expect(featNews).toHaveText("Your Feat: first Stone Rings. You hold 1 of 5.");
+  await expect(featNews.locator("p")).toHaveAttribute("data-side", "you");
+  await expect(page.locator('.standing [data-side="you"] td.fresh')).toHaveCount(1);
   await expect(status(page, "Your Forge clock")).toHaveText("4s");
   // The built Craft leaves the Forge's hand for the next one.
   await expect(ridge.order("Forge")).toContainText("Pitch:");
@@ -303,6 +308,53 @@ test("Torch orders flare a Watchfire, lose a Douse to the rival Guard and leave 
   await expect(status(page, "Rival hexes")).toHaveText(String(ridge.night.sides[1].controlled));
   // The rival keeps growing elsewhere, but the Charred hex is no longer its ground.
   expect(ridge.night.hexes[bare].owner).not.toBe(1);
+});
+
+test("each order explains itself in a popover on mouse hover and keyboard focus, never on a tap", async ({ page, ridge, hasTouch, viewport }) => {
+  await ridge.lightCamp("Banked Night");
+  // Lighting the Camp by mouse leaves the pointer over the orders that take First Spark's place.
+  if (!hasTouch) await page.mouse.move(...await ridge.point(18));
+  await ridge.run(1);
+  const help = name => page.locator(`#order-help-${name.toLowerCase()}`);
+  const descriptions = {
+    Light: /^Hearth: light a Watchfire on an empty hex of your Link\..* In Pre-Dawn \(Watch 4\) Hearth orders cost double\.$/,
+    Stoke: /^Hearth: stoke one of your Watchfires into a Bonfire.* cut from its Camp for 10s it collapses/,
+    Douse: /^Torch: douse a rival Watchfire or a hex on the rival's Link to leave it Charred for 15s/,
+    Flare: /^Torch: flare one of your Watchfires\. After a 3s wind-up it doubles its push .* for 12s \(18s with a linked Pitch\)\./,
+    Forge: /^Forge: build a Craft on your Link.* The first of each on the ridge costs more and earns a Feat\./,
+    Guard: /^Guard: post your one watchman on a hex you control\..* He stays 10s before he can move\.$/,
+  };
+  for (const [name, description] of Object.entries(descriptions)) {
+    await expect(ridge.order(name)).toHaveAccessibleDescription(description);
+  }
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+
+  if (hasTouch) {
+    // A tap gives the order and shows no popover.
+    await page.getByRole("group", { name: "Orders" }).getByRole("button", { name: /^Douse/ }).tap();
+    await ridge.run(1);
+    await expect(ridge.order("Douse")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+  } else {
+    await ridge.order("Guard").hover();
+    await expect(help("Guard")).toBeVisible();
+    await expect(help("Guard")).toBeInViewport({ ratio: 1 });
+    // The popover never takes a press: a click lands on the button beneath it.
+    expect(await help("Guard").evaluate(element => getComputedStyle(element).pointerEvents)).toBe("none");
+    await page.mouse.move(...await ridge.point(18));
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+  }
+
+  // Keyboard focus shows the focused order's popover on every device, inside the viewport, and Escape puts it away.
+  await page.keyboard.press("Shift");
+  for (const name of Object.keys(descriptions)) {
+    await ridge.order(name).focus();
+    await expect(page.getByRole("tooltip")).toHaveCount(1);
+    await expect(help(name)).toBeInViewport({ ratio: 1 });
+  }
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
 });
 
 test("desktop 1 to 6 hotkeys pick orders, hover previews a hex, and arrows with Enter order once", async ({ page, ridge, hasTouch }) => {
@@ -419,6 +471,28 @@ test.describe("a whole Night", () => {
     await expect(watchLine(page)).toHaveText("First Spark");
     await expect(status(page, "Seed")).toHaveText("gold");
     await expect(page.getByRole("combobox", { name: "Rival Temperament" })).toHaveValue("Banked Night");
+  });
+
+  test("a Feat the rival earns raises a rival-colored banner and lights its Feat count until the banner comes down", async ({ page, ridge }) => {
+    await ridge.lightCamp("Banked Night");
+    const featNews = status(page, "Feat news");
+    await ridge.run(1);
+    await expect(featNews).toBeEmpty();
+    // The first Horn sounds 90s in, and Banked Night holds the Beacon Hills.
+    await ridge.run(360);
+    await expect(report(page)).toHaveText("The Horn ends Watch 1. A Feat for the rival: Beacon Hills.");
+    await expect(featNews).toHaveText("Rival Feat: Beacon Hills. The rival holds 1 of 5.");
+    await expect(featNews.locator("p")).toHaveAttribute("data-side", "rival");
+    await expect(featNews.locator("p")).toBeInViewport({ ratio: 1 });
+    const rivalCount = page.locator('.standing [data-side="rival"] td.fresh');
+    await expect(rivalCount).toHaveCount(1);
+    await expect(page.locator('.standing [data-side="you"] td.fresh')).toHaveCount(0);
+    // The banner never takes a press: the ridge under it still answers.
+    expect(await featNews.evaluate(element => getComputedStyle(element).pointerEvents)).toBe("none");
+    // Five seconds of Night later the banner and the highlight are gone.
+    await ridge.run(20);
+    await expect(featNews).toBeEmpty();
+    await expect(rivalCount).toHaveCount(0);
   });
 
   test.describe("against the Seed's own Temperament", () => {

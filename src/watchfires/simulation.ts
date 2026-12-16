@@ -2,7 +2,7 @@ import { createRandom } from "../kit/seed";
 import { createRidge } from "./ridge";
 import {
   avenues, charSeconds, crafts, flareFuelCost, flareSeconds, flareWindupSeconds, graceSeconds, guardSeconds,
-  pitchFlareSeconds, second, shelterFeats, sides, watchSeconds,
+  pitchFlareSeconds, preDawnHearthMultiplier, second, shelterFeats, sides, watchSeconds, winningFeats,
   type Action, type Avenue, type Clock, type Craft, type Milestone, type Night, type Player, type Side,
 } from "./rules";
 import { supply } from "./supply";
@@ -126,7 +126,7 @@ function previewOrder(night: Night, side: Side, action: Action): OrderTerms | Re
     return { avenue: "Torch", cost, windup: seconds * second, cooldown: 12 * second } as const;
   }
   const linked = site.linked && site.owner === side;
-  const hearth = night.tick >= 3 * watchTicks ? 2 : 1;
+  const hearth = night.tick >= 3 * watchTicks ? preDawnHearthMultiplier : 1;
   if (action.kind === "stoke" || action.kind === "flare") {
     if (fire?.side === side) {
       if (fire.kind === "Camp") return { refused: "camp-instead-of-watchfire" };
@@ -289,7 +289,7 @@ export function step(night: Night) {
   // A Tutorial Night keeps its Horns and orders available until the checklist is done.
   if (night.tutorial) return;
   const [west, east] = night.sides;
-  const won = west.feats >= 5 || east.feats >= 5;
+  const won = west.feats >= winningFeats || east.feats >= winningFeats;
   if (won || night.tick === 4 * watchTicks) {
     const lead = west.feats - east.feats || west.controlled - east.controlled;
     night.result = { winner: lead > 0 ? 0 : lead < 0 ? 1 : null, reason: won ? "five Feats" : "Dawn" };
