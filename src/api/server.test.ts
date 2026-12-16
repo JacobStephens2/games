@@ -55,13 +55,13 @@ test("health reports that the Vote API is up", async () => {
   expect(await response.json()).toEqual({ ok: true });
 });
 
-test("an empty Catalog reports zero totals for all ten Genre Slices and six External Games", async () => {
+test("an empty Catalog reports zero totals for all ten Genre Slices and seven External Games", async () => {
   const api = await start();
   const totals = await summaries(api);
   expect(Object.keys(totals).sort()).toEqual([
     "beltline", "breach-line", "channel-zero-news", "clave", "clowder-and-crest",
     "crown-and-frontier", "deep-vein", "ice-cut", "order-ledger", "princess-rosie",
-    "rift-blade", "sunset-claim", "supply-line", "thereish", "watchfires", "wire-report",
+    "rift-blade", "sunset-claim", "supply-line", "the-public-city", "thereish", "watchfires", "wire-report",
   ]);
   for (const summary of Object.values(totals)) {
     expect(summary).toEqual({ up: 0, down: 0, net: 0, launches: 0 });

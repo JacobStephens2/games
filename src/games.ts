@@ -138,4 +138,9 @@ export const externalGames: ExternalGame[] = [
     genre: "Adventure", hook: "Fly across Sicily to collect seven birthday stars.",
     techStack: ["Phaser 4", "PWA"], profile: "Either",
   },
+  {
+    slug: "the-public-city", title: "The Public City", url: "https://publiccity.stephens.page",
+    genre: "City Builder", hook: "Steer Philadelphia’s sociological fabric across centuries.",
+    techStack: ["React", "LLM"], profile: "Laptop + Mouse",
+  },
 ];
