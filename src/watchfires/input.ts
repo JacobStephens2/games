@@ -1,5 +1,5 @@
 import { crafts, type Action, type Avenue, type Craft, type Night, type Side } from "./rules";
-import { guardWait, order, postGuard, preview } from "./simulation";
+import { order, postGuard, preview, type Refused } from "./simulation";
 
 /** The seats at this page: the player holds the west Camp and the Temperament bot the east. */
 export const player: Side = 0;
@@ -8,6 +8,11 @@ export const rival: Side = 1;
 /** The six orders, in hotkey order: `1` to `6`. */
 export const tools = ["light", "stoke", "douse", "flare", "forge", "guard"] as const;
 export type Tool = typeof tools[number];
+export const toolNames: Record<Tool, string> = {
+  light: "Light", stoke: "Stoke", douse: "Douse", flare: "Flare", forge: "Forge", guard: "Guard",
+};
+
+export const tellVerb = (kind: Action["kind"]) => toolNames[Object.hasOwn(toolNames, kind) ? kind as Tool : "forge"];
 
 /** The order in hand: a tool, and the Craft the Forge builds next. */
 export interface Hand {
@@ -29,14 +34,13 @@ export interface Quote {
 const action = (tool: Exclude<Tool, "guard">, craft: Craft, target: number): Action =>
   ({ kind: tool === "forge" ? craft : tool, target });
 
-/** The terms for the tool in hand on a hex, or null where the simulation refuses it outright. */
-export function quote(night: Night, { tool, craft }: Hand, target: number): Quote | null {
-  if (tool === "guard") {
-    const wait = guardWait(night, player, target);
-    return wait === null ? null : { clock: "Guard", cost: 0, windup: 0, wait, first: false };
+/** The terms for the tool in hand on a hex, or the simulation's refusal. */
+export function quote(night: Night, { tool, craft }: Hand, target: number): Quote | Refused {
+  const terms = preview(night, player, tool === "guard" ? { kind: tool, target } : action(tool, craft, target));
+  if ("refused" in terms) return terms;
+  if (terms.avenue === "Guard") {
+    return { clock: "Guard", cost: 0, windup: 0, wait: terms.wait, first: false };
   }
-  const terms = preview(night, player, action(tool, craft, target));
-  if (!terms) return null;
   const wait = Math.max(0, night.sides[player].clocks[terms.avenue].readyAt - night.tick);
   return { clock: terms.avenue, cost: terms.cost, windup: terms.windup, wait, first: terms.avenue === "Forge" && terms.first };
 }
@@ -47,14 +51,11 @@ export function issue(night: Night, { tool, craft }: Hand, target: number) {
   return order(night, player, action(tool, craft, target));
 }
 
-const built = (night: Night, craft: Craft) =>
-  night.hexes.some(site => site.craft?.side === player && site.craft.kind === craft);
-
 /** The Craft after this one that the player has yet to build, or the same Craft when none is left. */
 export function nextCraft(night: Night, craft: Craft) {
   const from = crafts.indexOf(craft);
   const order = crafts.map((_, step) => crafts[(from + 1 + step) % crafts.length]);
-  return order.find(next => !built(night, next)) ?? craft;
+  return order.find(next => !("refused" in preview(night, player, next))) ?? craft;
 }
 
 /** The digit a shortcut key means, from 1 up to `count`. */

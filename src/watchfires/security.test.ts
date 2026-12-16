@@ -9,7 +9,7 @@ import { createNight, guarded, order, postGuard, preview, step } from "./simulat
 test("an out-of-domain Craft kind cannot mint a Forge Feat", () => {
   const night = createNight("gold");
   const fake = { kind: "Free Feat", target: 5 } as unknown as Action;
-  expect(preview(night, 0, fake)).toBeNull();
+  expect(preview(night, 0, fake)).toEqual({ refused: "invalid-order" });
   expect(order(night, 0, fake)).toBe(false);
   for (let i = 0; i < 1200; i++) step(night);
   expect(night.hexes[5].craft).toBeNull();
@@ -33,12 +33,12 @@ test("guard checks tolerate out-of-range targets and sides", () => {
   expect(guarded(night, 0, -1)).toBe(false);
   expect(guarded(night, 2 as Side, 5)).toBe(false);
   expect(postGuard(night, 0, 999)).toBe(false);
-  expect(preview(night, 2 as Side, { kind: "douse", target: 5 })).toBeNull();
+  expect(preview(night, 2 as Side, { kind: "douse", target: 5 })).toEqual({ refused: "invalid-order" });
   expect(order(night, 2 as Side, { kind: "douse", target: 5 })).toBe(false);
 });
 
 test("empty orders are refused instead of throwing", () => {
   const night = createNight("gold");
-  expect(preview(night, 0, null as unknown as Action)).toBeNull();
+  expect(preview(night, 0, null as unknown as Action)).toEqual({ refused: "invalid-order" });
   expect(order(night, 0, undefined as unknown as Action)).toBe(false);
 });

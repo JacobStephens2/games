@@ -289,7 +289,7 @@ test("Torch orders flare a Watchfire, lose a Douse to the rival Guard and leave 
   await expect(torch).toHaveText("Ready");
   await ridge.bank(3);
   const exposed = () => ridge.night.hexes.find(site => !site.fire && !site.craft &&
-    preview(ridge.night, 0, { kind: "douse", target: site.id }) && !guarded(ridge.night, 1, site.id))?.id;
+    !("refused" in preview(ridge.night, 0, { kind: "douse", target: site.id })) && !guarded(ridge.night, 1, site.id))?.id;
   for (let wait = 0; wait < 60 && exposed() === undefined; wait++) await ridge.run(4);
   await ridge.bank(4);
   const bare = exposed();

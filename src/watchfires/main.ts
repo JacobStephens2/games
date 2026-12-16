@@ -15,7 +15,7 @@ import {
   campName, clockText, describeEvents, describeHex, holdUp, ordered, outcome, scorecardRows, shareMetrics, toolLine,
   watchNote, watchText, whyNot,
 } from "./describe";
-import { digitFor, issue, nextCraft, player, quote, rival, tools, type Hand, type Tool } from "./input";
+import { digitFor, issue, nextCraft, player, quote, rival, toolNames, tools, type Hand, type Tool } from "./input";
 import { hexAtPoint, layoutFor, stepFrom, type Layout } from "./layout";
 import { drawRidge } from "./render";
 import { createRidge } from "./ridge";
@@ -66,9 +66,6 @@ const standing = seats.map(([side, seat]) => {
 
 for (const choice of temperaments) temperament.add(new Option(choice, choice));
 
-const toolNames: Record<Tool, string> = {
-  light: "Light", stoke: "Stoke", douse: "Douse", flare: "Flare", forge: "Forge", guard: "Guard",
-};
 const toolButtons = new Map(tools.map((tool, index) => {
   const button = document.createElement("button");
   button.type = "button";
@@ -155,8 +152,8 @@ function press(target: number) {
   cursor = target;
   if (night.result) return;
   const terms = quote(night, hand, target);
-  const refusal = terms ? holdUp(night, terms) : whyNot(night, hand, target);
-  if (terms && !refusal && issue(night, hand, target)) {
+  const refusal = "refused" in terms ? whyNot(terms, hand) : holdUp(night, terms);
+  if (!("refused" in terms) && !refusal && issue(night, hand, target)) {
     notice = "";
     report = ordered(hand, terms);
     play(hand.tool === "guard" ? cues.guard : cues.order);

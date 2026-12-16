@@ -19,7 +19,7 @@ test("the six orders answer to 1 through 6", () => {
 test("a quote carries the simulation's terms and how long the order's clock is busy", () => {
   const night = createNight("gold");
   expect(quote(night, hand("light"), 5)).toEqual({ clock: "Hearth", cost: 3, windup: 240, wait: 0, first: false });
-  expect(quote(night, hand("light"), 36)).toBeNull();
+  expect(quote(night, hand("light"), 36)).toEqual({ refused: "light-link" });
   expect(quote(night, hand("forge", "Pitch"), 5)).toEqual({ clock: "Forge", cost: 10, windup: 1200, wait: 0, first: true });
   expect(issue(night, hand("light"), 5)).toBe(true);
   expect(night.sides[0].fuel).toBe(7);
@@ -32,12 +32,12 @@ test("a quote carries the simulation's terms and how long the order's clock is b
 
 test("the Guard is posted on the player's own ground and waits out its move", () => {
   const night = createNight("gold");
-  expect(quote(night, hand("guard"), 36)).toBeNull();
+  expect(quote(night, hand("guard"), 36)).toEqual({ refused: "guard-ground" });
   expect(quote(night, hand("guard"), 5)).toEqual({ clock: "Guard", cost: 0, windup: 0, wait: 0, first: false });
   expect(issue(night, hand("guard"), 5)).toBe(true);
   expect(night.sides[0].guard?.target).toBe(5);
   ticks(night, 120);
-  expect(quote(night, hand("guard"), 0)?.wait).toBe(480);
+  expect(quote(night, hand("guard"), 0)).toMatchObject({ wait: 480 });
   expect(issue(night, hand("guard"), 0)).toBe(false);
 });
 

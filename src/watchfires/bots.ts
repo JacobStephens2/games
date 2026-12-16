@@ -21,13 +21,14 @@ function choose(night: Night, side: Side, style: Temperament, vie: boolean): Act
     return 2 * nearby - distance(hexes[hills[0]], site);
   };
 
-  function best(kind: Action["kind"], score: (site: Site) => number) {
+  function best(kind: Action["kind"], score: (site: Site, windup: number) => number) {
     let action: Action | undefined;
     let high = -Infinity;
     for (const site of hexes) {
       const move = { kind, target: site.id };
-      if (!preview(night, side, move)) continue;
-      const value = score(site) + random.range(0, 2);
+      const terms = preview(night, side, move);
+      if ("refused" in terms) continue;
+      const value = score(site, terms.windup) + random.range(0, 2);
       if (value > high) {
         high = value;
         action = move;
@@ -44,9 +45,8 @@ function choose(night: Night, side: Side, style: Temperament, vie: boolean): Act
   // A player Guards any Douse they see coming, so a vying rival strikes only while their Guard is
   // busy elsewhere and cannot be re-posted before the Douse lands.
   const guardFree = night.sides[enemy].guard?.readyAt ?? 0;
-  const raid = () => best("douse", site => {
+  const raid = () => best("douse", (site, windup) => {
     if (guarded(night, enemy, site.id)) return -Infinity;
-    const windup = preview(night, side, { kind: "douse", target: site.id })?.windup ?? 0;
     if (vie && guardFree <= night.tick + windup) return -Infinity;
     if (!site.fire && !site.craft && !hills.includes(site.id)) return -Infinity;
     return (site.fire ? 6 : 0) + (site.craft ? 3 : 0) - distance(site, hexes[night.sides[enemy].camp]);

@@ -102,7 +102,7 @@ test("Torch quenches an empty Link for precisely 15s and leaves sheltered ground
   light(night, 0, -2, 0);
   const link = at(night, -1, 0);
   const cut = { kind: "douse", target: link.id } as const;
-  expect(preview(night, 1, { kind: "douse", target: 5 })).toBeNull();
+  expect(preview(night, 1, { kind: "douse", target: 5 })).toEqual({ refused: "sheltered" });
   expect(preview(night, 1, cut)).toMatchObject({ cost: 4, windup: 8 * 60 });
   expect(order(night, 1, cut)).toBe(true);
   ticks(night, 479);
@@ -145,8 +145,8 @@ function severBonfire() {
   const peak = at(night, 0, 0);
   expect(order(night, 0, { kind: "stoke", target: peak.id })).toBe(true);
   ticks(night, 8 * 60);
-  expect(preview(night, 1, { kind: "douse", target: peak.id })).toBeNull();
-  expect(preview(night, 0, { kind: "flare", target: peak.id })).toBeNull();
+  expect(preview(night, 1, { kind: "douse", target: peak.id })).toEqual({ refused: "douse-bonfire" });
+  expect(preview(night, 0, { kind: "flare", target: peak.id })).toEqual({ refused: "bonfire-instead-of-watchfire" });
   expect(order(night, 1, { kind: "douse", target: at(night, -1, 0).id })).toBe(true);
   ticks(night, 8 * 60);
   return { night, peak };
@@ -211,8 +211,8 @@ test("Forge reserves the premium, then refunds the runner-up when the first Bell
   step(night);
   expect(night.hexes[5].craft).toMatchObject({ kind: "Bellows", side: 0, dark: false });
   expect(night.sides[0].feats).toBe(1);
-  expect(preview(night, 0, { kind: "Bellows", target: 1 })).toBeNull();
-  expect(preview(night, 1, second)?.cost).toBe(6);
+  expect(preview(night, 0, { kind: "Bellows", target: 1 })).toEqual({ refused: "craft-built" });
+  expect(preview(night, 1, second)).toMatchObject({ cost: 6 });
   ticks(night, 60);
   expect(night.sides[1].feats).toBe(0);
   expect(night.sides[1].fuel).toBeCloseTo(7.5);
@@ -267,7 +267,7 @@ test("Hearth awards 12 and 18 controlled hexes once, lifting shelter at two Feat
   light(night, 0, 0, 0);
   expect(west.feats).toBe(1);
   const cut = { kind: "douse", target: 5 } as const;
-  expect(preview(night, 1, cut)).toBeNull();
+  expect(preview(night, 1, cut)).toEqual({ refused: "sheltered" });
   light(night, 0, -1, 1);
   light(night, 0, -1, 2);
   expect(west.controlled).toBe(18);
@@ -318,15 +318,15 @@ test("the third Horn announces Pre-Dawn before doubling only new Hearth spending
   expect(watch(night)).toMatchObject({ number: 3, preDawnWarning: true });
   const stoke = { kind: "stoke", target: 5 } as const;
   const lightEast = { kind: "light", target: 31 } as const;
-  expect(preview(night, 0, stoke)?.cost).toBe(5);
+  expect(preview(night, 0, stoke)).toMatchObject({ cost: 5 });
   ticks(night, 599);
   expect(order(night, 0, { kind: "light", target: 1 })).toBe(true);
   const fuel = night.sides[0].fuel;
   step(night);
   expect(watch(night)).toMatchObject({ number: 4, preDawnWarning: false });
-  expect(preview(night, 0, stoke)?.cost).toBe(10);
-  expect(preview(night, 1, lightEast)?.cost).toBe(6);
-  expect(preview(night, 0, { kind: "flare", target: 5 })?.cost).toBe(2);
+  expect(preview(night, 0, stoke)).toMatchObject({ cost: 10 });
+  expect(preview(night, 1, lightEast)).toMatchObject({ cost: 6 });
+  expect(preview(night, 0, { kind: "flare", target: 5 })).toMatchObject({ cost: 2 });
   ticks(night, 239);
   expect(night.hexes[1].fire?.kind).toBe("Watchfire");
   expect(night.sides[0].fuel).toBeCloseTo(fuel + 1);
@@ -411,7 +411,7 @@ test("a Craft without a Watchfire occupies its Link hex", () => {
   expect(night.hexes[11]).toMatchObject({
     fire: null, linked: true, craft: { kind: "Bellows", dark: false },
   });
-  expect(preview(night, 1, { kind: "douse", target: 11 })).toBeNull();
+  expect(preview(night, 1, { kind: "douse", target: 11 })).toEqual({ refused: "douse-craft" });
 });
 
 test("simultaneous Forge completions award a single premium independent of order submission", () => {

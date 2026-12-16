@@ -15,7 +15,7 @@ function human(night: Night, side: Side, style: Style) {
   const hillScore = (id: number) => 2 * night.hills.filter(h => distance(hexes[h], hexes[id]) <= 1).length - distance(hexes[night.hills[0]], hexes[id]);
   const best = (kind: Action["kind"], score: (id: number) => number) => {
     let move: Action | undefined; let high = -Infinity;
-    for (const site of hexes) { const m = { kind, target: site.id }; if (!preview(night, side, m)) continue; const v = score(site.id); if (v > high) { high = v; move = m; } }
+    for (const site of hexes) { const m = { kind, target: site.id }; if ("refused" in preview(night, side, m)) continue; const v = score(site.id); if (v > high) { high = v; move = m; } }
     return move;
   };
   const fires = hexes.filter(s => s.fire?.side === side && s.fire.kind === "Watchfire").length;

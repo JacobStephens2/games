@@ -1,8 +1,8 @@
 import type { Temperament } from "./bots";
-import { player, quote, rival, type Hand, type Quote, type Tool } from "./input";
+import { player, quote, rival, tellVerb, toolNames, type Hand, type Quote, type Tool } from "./input";
 import type { Hex } from "./ridge";
-import { charSeconds, second, shelterFeats, type Action, type Clock, type FeatCause, type Night, type NightEvent, type Side } from "./rules";
-import { guarded, watch } from "./simulation";
+import { charSeconds, second, shelterFeats, type Clock, type FeatCause, type Night, type NightEvent, type Side } from "./rules";
+import { guarded, watch, type Refusal, type Refused } from "./simulation";
 
 /** Joins the sentences that have something to say. */
 const sentences = (parts: readonly string[]) => parts.filter(Boolean).join(" ");
@@ -12,13 +12,9 @@ export const secondsLeft = (ticks: number) => Math.ceil(ticks / second);
 
 const whose = (side: Side) => side === player ? "Your" : "Rival";
 
-const tellVerbs: Record<Action["kind"], string> = {
-  light: "Light", stoke: "Stoke", douse: "Douse", flare: "Flare", Bellows: "Forge", "Stone Rings": "Forge", Pitch: "Forge",
-};
-
 /** An Avenue's public clock: the tell it is winding up, then the cooldown left, then Ready. */
 export function clockText({ readyAt, tell }: Clock, tick: number) {
-  if (tell && tell.end > tick) return `${tellVerbs[tell.kind]} ${secondsLeft(tell.end - tick)}s`;
+  if (tell && tell.end > tick) return `${tellVerb(tell.kind)} ${secondsLeft(tell.end - tick)}s`;
   return readyAt > tick ? `${secondsLeft(readyAt - tick)}s` : "Ready";
 }
 
@@ -98,7 +94,10 @@ export const ordered = (hand: Hand, terms: Quote) => orderedLines[hand.tool](han
 /** The line under an order button: its Guard, its busy clock, or its Fuel price across the hexes it fits. */
 export function toolLine(night: Night, hand: Hand) {
   const { fuel, guard } = night.sides[player];
-  const quotes = night.hexes.flatMap(site => quote(night, hand, site.id) ?? []);
+  const quotes = night.hexes.flatMap(site => {
+    const terms = quote(night, hand, site.id);
+    return "refused" in terms ? [] : [terms];
+  });
   if (hand.tool === "guard") {
     // The Guard's wait is the same on every hex it may stand on.
     const wait = quotes[0]?.wait ?? 0;
@@ -119,46 +118,37 @@ export function holdUp(night: Night, { clock, cost, wait }: Quote) {
   return night.sides[player].fuel < cost ? `It costs ${cost} Fuel and you hold ${fuel}.` : "";
 }
 
-/** Why the simulation refuses the tool in hand on a hex outright. */
-export function whyNot(night: Night, { tool, craft }: Hand, target: number) {
-  const site = night.hexes[target];
-  const { fire } = site;
-  const mine = site.linked && site.owner === player;
-  if (tool === "guard") return "Post your Guard on a hex you control.";
-  if (site.charredUntil > night.tick) {
-    return `Charred ground takes no orders for ${secondsLeft(site.charredUntil - night.tick)}s.`;
-  }
-  switch (tool) {
-    case "light":
-      return mine ? "A fire already burns here." : "Light Watchfires on your own Link.";
-    case "stoke":
-    case "flare": {
-      const verb = tool === "stoke" ? "Stoke" : "Flare";
-      if (fire?.side === player && fire.kind !== "Watchfire") return `${verb} a Watchfire, not a ${fire.kind}.`;
-      return `${verb} one of your Watchfires on your Link.`;
-    }
-    case "douse": {
-      const enemy = night.sides[rival];
-      if (enemy.feats < shelterFeats && site.neighbors.includes(enemy.camp)) {
-        return `The rival Camp shelters this hex until the rival holds ${shelterFeats} Feats.`;
-      }
-      if (fire?.side === player) return "Douse rival fires and Links, not your own.";
-      if (fire) return fire.kind === "Camp" ? "A Camp cannot be doused." : "A Bonfire resists a Douse. Cut its Link instead.";
-      if (site.craft) return "A Craft cannot be doused. Cut its Link instead.";
-      return "Douse a rival Watchfire or a hex on the rival's Link.";
-    }
-    case "forge":
-      if (!mine) return "Build Crafts on your own Link.";
-      if (site.craft) return "A Craft already stands here.";
-      if (fire?.kind === "Camp") return "A Craft cannot share the Camp's hex.";
-      return `You have already built the ${craft}.`;
-  }
+const refusalText: Record<Refusal, string | ((hand: Hand, ticks: number) => string)> = {
+  "invalid-order": "",
+  "night-ended": "",
+  "guard-ground": "Post your Guard on a hex you control.",
+  charred: (_, ticks) => `Charred ground takes no orders for ${secondsLeft(ticks)}s.`,
+  sheltered: `The rival Camp shelters this hex until the rival holds ${shelterFeats} Feats.`,
+  "own-fire": "Douse rival fires and Links, not your own.",
+  "douse-camp": "A Camp cannot be doused.",
+  "douse-bonfire": "A Bonfire resists a Douse. Cut its Link instead.",
+  "douse-craft": "A Craft cannot be doused. Cut its Link instead.",
+  "douse-ground": "Douse a rival Watchfire or a hex on the rival's Link.",
+  "light-link": "Light Watchfires on your own Link.",
+  "occupied-fire": "A fire already burns here.",
+  "camp-instead-of-watchfire": ({ tool }) => `${toolNames[tool]} a Watchfire, not a Camp.`,
+  "bonfire-instead-of-watchfire": ({ tool }) => `${toolNames[tool]} a Watchfire, not a Bonfire.`,
+  "watchfire-required": ({ tool }) => `${toolNames[tool]} one of your Watchfires on your Link.`,
+  "forge-link": "Build Crafts on your own Link.",
+  "occupied-craft": "A Craft already stands here.",
+  "forge-camp": "A Craft cannot share the Camp's hex.",
+  "craft-built": ({ craft }) => `You have already built the ${craft}.`,
+};
+
+export function whyNot(refusal: Refused, hand: Hand) {
+  const text = refusalText[refusal.refused];
+  return typeof text === "string" ? text : text(hand, "ticks" in refusal ? refusal.ticks : 0);
 }
 
 /** The cursor line: what stands on a hex and what the order in hand would do there. */
 export function describeHex(night: Night, target: number, hand: Hand) {
   const terms = quote(night, hand, target);
-  const effect = night.result ? "" : terms ? sentences([orderLines[hand.tool](hand, terms), holdUp(night, terms)]) : whyNot(night, hand, target);
+  const effect = night.result ? "" : "refused" in terms ? whyNot(terms, hand) : sentences([orderLines[hand.tool](hand, terms), holdUp(night, terms)]);
   return sentences([standing(night, target), effect, `(${place(night.hexes[target])})`]);
 }
 
@@ -184,7 +174,7 @@ function describeEvent(event: NightEvent) {
     case "flared": return `${mine ? "Your" : "A rival"} Watchfire flares at double push.`;
     case "crafted": return `${mine ? "You finish" : "The rival finishes"} the ${event.craft}.`;
     case "collapsed": return `${mine ? "Your" : "A rival"} Bonfire starves in the Dark and collapses.`;
-    case "fizzled": return `${mine ? "Your" : "A rival"} ${tellVerbs[event.kind]} order fizzles: its ground changed under it.`;
+    case "fizzled": return `${mine ? "Your" : "A rival"} ${tellVerb(event.kind)} order fizzles: its ground changed under it.`;
     case "feat": return `A Feat for ${who(event.side)}: ${featWords[event.by]}.`;
   }
 }
