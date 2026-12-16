@@ -2,7 +2,7 @@ import { createRandom } from "../kit/seed";
 import { createRidge } from "./ridge";
 import {
   avenues, charSeconds, crafts, graceSeconds, guardSeconds, second, shelterFeats, sides, watchSeconds,
-  type Action, type Clock, type Craft, type Milestone, type Night, type Player, type Side,
+  type Action, type Avenue, type Clock, type Craft, type Milestone, type Night, type Player, type Side,
 } from "./rules";
 import { supply } from "./supply";
 
@@ -44,9 +44,8 @@ export function createNight(seed: string, picks?: [number, number]): Night {
 
 /** Ticks until a side may post its Guard on a hex, or null where it never may. */
 export function guardWait(night: Night, side: Side, target: number) {
-  if (side !== 0 && side !== 1) return null;
-  if (night.result || night.hexes[target]?.owner !== side) return null;
-  return Math.max(0, (night.sides[side].guard?.readyAt ?? 0) - night.tick);
+  const terms = previewGuard(night, side, target);
+  return "refused" in terms ? null : terms.wait;
 }
 
 export function postGuard(night: Night, side: Side, target: number) {
@@ -74,29 +73,33 @@ export type Refused =
 export type Refusal = Refused["refused"];
 
 type OrderTerms = { cost: number; windup: number; cooldown: number } &
-  ({ avenue: "Hearth" | "Torch" } | { avenue: "Forge"; first: boolean });
+  ({ avenue: Exclude<Avenue, "Forge"> } | { avenue: "Forge"; first: boolean });
 type GuardAction = { kind: "guard"; target: number };
-type GuardTerms = { avenue: "Guard"; wait: number };
+type GuardTerms = { wait: number };
+type CraftAvailability = { first: boolean } | { refused: "invalid-order" | "craft-built" };
 
-function forgeTerms(night: Night, side: Side, craft: Craft): OrderTerms | Refused {
+function previewGuard(night: Night, side: Side, target: number): GuardTerms | Refused {
+  const site = night.hexes[target];
+  if (!site || (side !== 0 && side !== 1)) return { refused: "invalid-order" };
+  if (night.result) return { refused: "night-ended" };
+  if (site.owner !== side) return { refused: "guard-ground" };
+  return { wait: Math.max(0, (night.sides[side].guard?.readyAt ?? 0) - night.tick) };
+}
+
+function previewCraft(night: Night, side: Side, craft: Craft): CraftAvailability {
+  if ((side !== 0 && side !== 1) || !crafts.includes(craft)) return { refused: "invalid-order" };
   const built = night.hexes.filter(hex => hex.craft?.kind === craft);
   if (built.some(hex => hex.craft?.side === side)) return { refused: "craft-built" };
-  const first = built.length === 0;
-  return { avenue: "Forge", first, cost: first ? 10 : 6, windup: 20 * second, cooldown: 24 * second };
+  return { first: built.length === 0 };
 }
 
 /** Previews an order on its hex, or a Craft choice before the player picks a hex. */
-export function preview(night: Night, side: Side, action: Action | Craft): OrderTerms | Refused;
-export function preview(night: Night, side: Side, action: Action | GuardAction | Craft): OrderTerms | GuardTerms | Refused;
-export function preview(night: Night, side: Side, action: Action | GuardAction | Craft): OrderTerms | GuardTerms | Refused {
-  if (typeof action === "string") {
-    if ((side !== 0 && side !== 1) || !crafts.includes(action)) return { refused: "invalid-order" };
-    return forgeTerms(night, side, action);
-  }
-  if (action?.kind === "guard") {
-    const wait = guardWait(night, side, action.target);
-    return wait === null ? { refused: "guard-ground" } : { avenue: "Guard", wait };
-  }
+export function preview(night: Night, side: Side, action: Craft): CraftAvailability;
+export function preview(night: Night, side: Side, action: Action): OrderTerms | Refused;
+export function preview(night: Night, side: Side, action: Action | GuardAction): OrderTerms | GuardTerms | Refused;
+export function preview(night: Night, side: Side, action: Action | GuardAction | Craft): OrderTerms | GuardTerms | Refused | CraftAvailability {
+  if (typeof action === "string") return previewCraft(night, side, action);
+  if (action?.kind === "guard") return previewGuard(night, side, action.target);
   return previewOrder(night, side, action);
 }
 
@@ -139,11 +142,13 @@ function previewOrder(night: Night, side: Side, action: Action): OrderTerms | Re
     if (fire) return { refused: "occupied-fire" };
     return { avenue: "Hearth", cost: 3 * hearth, windup: 4 * second, cooldown: 12 * second } as const;
   }
-  if (!(crafts as readonly string[]).includes(action.kind)) return { refused: "invalid-order" };
   if (!linked) return { refused: "forge-link" };
   if (site.craft) return { refused: "occupied-craft" };
   if (fire?.kind === "Camp") return { refused: "forge-camp" };
-  return forgeTerms(night, side, action.kind);
+  const availability = previewCraft(night, side, action.kind);
+  if ("refused" in availability) return availability;
+  const { first } = availability;
+  return { avenue: "Forge", first, cost: first ? 10 : 6, windup: 20 * second, cooldown: 24 * second };
 }
 
 export function order(night: Night, side: Side, action: Action) {

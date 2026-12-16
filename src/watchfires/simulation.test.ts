@@ -1,6 +1,17 @@
 import { expect, test } from "vitest";
 import { createRidge } from "./ridge";
 import { createNight, guardWait, order, postGuard, preview, step, watch } from "./simulation";
+
+test("a Guard preview on a friendly Camp reports that Dawn has ended the Night", () => {
+  const night = createNight("gold");
+  while (!night.result) step(night);
+
+  const target = night.sides[0].camp;
+  expect(night.hexes[target].owner).toBe(0);
+  expect(preview(night, 0, { kind: "guard", target })).toEqual({
+    refused: "night-ended",
+  });
+});
 import type { Night, Side } from "./rules";
 
 test("First Spark offers seeded, mirrored Camp picks around three central Beacon Hills", () => {

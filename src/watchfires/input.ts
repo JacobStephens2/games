@@ -38,7 +38,7 @@ const action = (tool: Exclude<Tool, "guard">, craft: Craft, target: number): Act
 export function quote(night: Night, { tool, craft }: Hand, target: number): Quote | Refused {
   const terms = preview(night, player, tool === "guard" ? { kind: tool, target } : action(tool, craft, target));
   if ("refused" in terms) return terms;
-  if (terms.avenue === "Guard") {
+  if ("wait" in terms) {
     return { clock: "Guard", cost: 0, windup: 0, wait: terms.wait, first: false };
   }
   const wait = Math.max(0, night.sides[player].clocks[terms.avenue].readyAt - night.tick);

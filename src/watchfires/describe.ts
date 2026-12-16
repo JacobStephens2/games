@@ -119,8 +119,8 @@ export function holdUp(night: Night, { clock, cost, wait }: Quote) {
 }
 
 const refusalText: Record<Refusal, string | ((hand: Hand, ticks: number) => string)> = {
-  "invalid-order": "",
-  "night-ended": "",
+  "invalid-order": "This order cannot be given.",
+  "night-ended": "The Night has ended.",
   "guard-ground": "Post your Guard on a hex you control.",
   charred: (_, ticks) => `Charred ground takes no orders for ${secondsLeft(ticks)}s.`,
   sheltered: `The rival Camp shelters this hex until the rival holds ${shelterFeats} Feats.`,

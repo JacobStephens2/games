@@ -145,8 +145,8 @@ test("a Douse is quoted by its ground and refused where the rules shelter the ta
 test("every tool words the simulation's refusal across the ridge as the Night advances", () => {
   const verb = ({ tool }: Hand) => tool === "stoke" ? "Stoke" : "Flare";
   const wording: Record<Refusal, (hand: Hand, ticks: number) => string> = {
-    "invalid-order": () => "",
-    "night-ended": () => "",
+    "invalid-order": () => "This order cannot be given.",
+    "night-ended": () => "The Night has ended.",
     "guard-ground": () => "Post your Guard on a hex you control.",
     charred: (_, ticks) => `Charred ground takes no orders for ${Math.ceil(ticks / 60)}s.`,
     sheltered: () => "The rival Camp shelters this hex until the rival holds 2 Feats.",
@@ -209,6 +209,23 @@ test("the Forge and the Guard say what stands in their way", () => {
   expect(toolLine(night, hand("guard"))).toEqual({ text: "Moves in 10s", ready: false });
   ticks(night, 600);
   expect(toolLine(night, hand("guard"))).toEqual({ text: "Posted", ready: true });
+});
+
+test("Guard previews distinguish an ended Night from an invalid target", () => {
+  const night = createNight("gold");
+  const target = night.sides[player].camp;
+
+  expect.soft(preview(night, player, { kind: "guard", target: -1 }))
+    .toEqual({ refused: "invalid-order" });
+
+  night.result = { winner: null, reason: "Dawn" };
+  expect.soft(preview(night, player, { kind: "guard", target }))
+    .toEqual({ refused: "night-ended" });
+});
+
+test("an invalid order and an ended Night each have refusal wording", () => {
+  expect.soft(whyNot({ refused: "invalid-order" }, hand("light")).trim()).not.toBe("");
+  expect.soft(whyNot({ refused: "night-ended" }, hand("light")).trim()).not.toBe("");
 });
 
 test("First Spark names its candidates down the west edge", () => {

@@ -283,7 +283,7 @@ test("Torch orders flare a Watchfire, lose a Douse to the rival Guard and leave 
   expect(ridge.night.hexes[18].charredUntil).toBe(0);
   await expect(status(page, "Your Fuel")).toHaveText(String(Math.floor(ridge.night.sides[0].fuel)));
 
-  // Out of the Guard's reach, a Douse lands: bare rival ground goes dark for 15s. The vying rival
+  // Out of the Guard's reach, a Douse lands: bare rival ground becomes Charred for 15s. The vying rival
   // spreads differently from Seed to Seed, so the mirror names the hex.
   await ridge.run(28);
   await expect(torch).toHaveText("Ready");
