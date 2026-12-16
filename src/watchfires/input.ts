@@ -57,17 +57,9 @@ export function nextCraft(night: Night, craft: Craft) {
   return order.find(next => !built(night, next)) ?? craft;
 }
 
-export interface KeyPress {
-  key: string;
-  repeat: boolean;
-  ctrlKey: boolean;
-  metaKey: boolean;
-  altKey: boolean;
-}
-
-/** The digit a key press means, from 1 up to `count`. A held key or a browser chord means none. */
-export function digitFor({ key, repeat, ctrlKey, metaKey, altKey }: KeyPress, count: number) {
-  if (repeat || ctrlKey || metaKey || altKey || !/^[1-9]$/.test(key)) return null;
+/** The digit a shortcut key means, from 1 up to `count`. */
+export function digitFor(key: string, count: number) {
+  if (!/^[1-9]$/.test(key)) return null;
   const digit = Number(key);
   return digit <= count ? digit : null;
 }

@@ -7,19 +7,13 @@ function ticks(night: Night, count: number) {
   for (let i = 0; i < count; i++) step(night);
 }
 const hand = (tool: Hand["tool"], craft: Hand["craft"] = "Bellows"): Hand => ({ tool, craft });
-const press = (key: string, held: Partial<Parameters<typeof digitFor>[0]> = {}) =>
-  ({ key, repeat: false, ctrlKey: false, metaKey: false, altKey: false, ...held });
-
 // Seed "gold" camps the player on hex 0 and the rival on hex 36. Hex 5 is the player's Link beside the Camp.
 
-test("the six orders answer to 1 through 6, never to a held key or a browser chord", () => {
-  expect(tools.map((_, index) => digitFor(press(String(index + 1)), tools.length))).toEqual([1, 2, 3, 4, 5, 6]);
-  expect(tools[digitFor(press("3"), tools.length)! - 1]).toBe("douse");
-  for (const key of ["0", "7", "a", "Enter", "12"]) expect(digitFor(press(key), tools.length)).toBeNull();
-  expect(digitFor(press("4"), 3)).toBeNull();
-  for (const chord of ["repeat", "ctrlKey", "metaKey", "altKey"] as const) {
-    expect(digitFor(press("1", { [chord]: true }), tools.length)).toBeNull();
-  }
+test("the six orders answer to 1 through 6", () => {
+  expect(tools.map((_, index) => digitFor(String(index + 1), tools.length))).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(tools[digitFor("3", tools.length)! - 1]).toBe("douse");
+  for (const key of ["0", "7", "a", "Enter", "12"]) expect(digitFor(key, tools.length)).toBeNull();
+  expect(digitFor("4", 3)).toBeNull();
 });
 
 test("a quote carries the simulation's terms and how long the order's clock is busy", () => {

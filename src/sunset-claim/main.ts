@@ -1,7 +1,9 @@
+import "../kit/keys.css";
 import "./sunset-claim.css";
 import { audioFeedbackPrompt } from "../kit/audio";
 import { sizeCanvas } from "../kit/canvas";
 import { mountHud, releasePointerFocus } from "../kit/hud";
+import { isConfirmKey, prependHotkeyBadge, shouldIgnoreHotkey, shouldIgnoreKeyRepeat } from "../kit/keys";
 import { mountShareCard } from "../kit/share";
 import { createStepper, stepsPerSecond } from "../kit/timestep";
 import { mountVote } from "../kit/vote-controls";
@@ -38,13 +40,12 @@ const tools: readonly Tool[] = ["Gather", ...structureKinds];
 const toolButtons = new Map(tools.map((tool, index) => {
   const button = document.createElement("button");
   button.type = "button";
-  const key = String(index + 1);
-  button.setAttribute("aria-keyshortcuts", key);
   // Two spans, so a phone can stack the cost where a laptop sets it on one line.
   const cost = tool === "Gather" ? null : structures[tool].cost;
   const price = cost ? `<span>${cost.Wood} Wood</span><span>${cost.Stone} Stone</span>` : "";
   const name = tool === "Gather" ? "Explore / Gather" : tool;
-  button.innerHTML = `<kbd aria-hidden="true">${key}</kbd> ${name}<small>${price}</small>`;
+  button.innerHTML = `${name}<small>${price}</small>`;
+  prependHotkeyBadge(button, String(index + 1));
   button.addEventListener("click", () => selectTool(tool));
   find(".tools").append(button);
   return [tool, button];
@@ -161,11 +162,8 @@ function showDraft(offer: readonly Boon[]) {
   find("#draft-boons").replaceChildren(...offer.map((boon, index) => {
     const button = document.createElement("button");
     button.type = "button";
-    const key = document.createElement("kbd");
-    key.textContent = String(index + 1);
-    key.setAttribute("aria-hidden", "true");
-    button.setAttribute("aria-keyshortcuts", key.textContent);
-    button.append(key, " ", ...boonLabel(boon));
+    button.append(...boonLabel(boon));
+    prependHotkeyBadge(button, String(index + 1));
     button.addEventListener("click", () => chooseBoon(boon));
     return button;
   }));
@@ -315,10 +313,8 @@ const cursorKeys: Record<string, [rows: number, columns: number]> = {
 };
 
 window.addEventListener("keydown", event => {
-  if (event.ctrlKey || event.metaKey || event.altKey || result.open || !island) return;
+  if (result.open || !island || shouldIgnoreHotkey(event) || shouldIgnoreKeyRepeat(event, { wasd: true })) return;
   const key = event.key.toLowerCase();
-  // A held key repeats: only cursor moves should. A held Enter would explore a tile and then harvest it.
-  if (event.repeat && !cursorKeys[key]) return;
   // At a draft the number keys take a Dawn Boon, not a tool.
   const offered = island.offer?.[Number(key) - 1];
   const picked = tools[Number(key) - 1];
@@ -326,13 +322,11 @@ window.addEventListener("keydown", event => {
     chooseBoon(offered);
   } else if (picked) {
     selectTool(picked);
-  } else if (cursorKeys[key]) {
+  } else if (Object.hasOwn(cursorKeys, key)) {
     // Arrow keys would otherwise scroll the page.
     event.preventDefault();
     moveCursor(...cursorKeys[key]);
-  } else if (key === "enter" || key === " ") {
-    // A focused control keeps Enter and Space for itself.
-    if (event.target instanceof HTMLElement && event.target.closest("button, a, summary")) return;
+  } else if (isConfirmKey(event.key)) {
     event.preventDefault();
     press(cursor);
   } else if (key === "e") {

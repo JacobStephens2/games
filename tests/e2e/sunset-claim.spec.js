@@ -390,6 +390,38 @@ test("holding Enter acts once: auto-repeat does not spend a second action", asyn
   await expectStock(page, run);
 });
 
+test("the End Day hotkey badge stays visible with touch and a secondary fine pointer", async ({ origin, hasTouch, playwright }) => {
+  test.skip(hasTouch, "The hybrid pointer is emulated in desktop Chromium");
+  const browser = await playwright.chromium.launch({
+    // Blink uses pointer bits 2 for coarse and 4 for fine, and hover bits 1 for none and 2 for hover.
+    args: ["--blink-settings=availablePointerTypes=6,primaryPointerType=2,availableHoverTypes=3,primaryHoverType=1,maxTouchPoints=1"],
+  });
+
+  try {
+    const page = await browser.newPage();
+    await page.goto(`${origin}sunset-claim/?seed=${seed}`);
+    await page.evaluate(() => {
+      const matches = query => matchMedia(query).matches;
+      if (
+        navigator.maxTouchPoints === 0 ||
+        !matches("(any-pointer: coarse)") ||
+        !matches("(any-pointer: fine)") ||
+        !matches("(hover: none)")
+      ) {
+        throw new Error("This check requires primary touch input and a secondary fine pointer.");
+      }
+
+      const badge = document.querySelector("#end-day > .hotkey");
+      if (!badge) throw new Error("Load Sunset Claim before running this check.");
+      if (getComputedStyle(badge).display === "none") {
+        throw new Error("The End Day hotkey badge is hidden with a fine pointer available.");
+      }
+    });
+  } finally {
+    await browser.close();
+  }
+});
+
 test("a lost Run opens a result that Escape cannot put away, with its scorecard, Replay, New Seed, a Copy and WhatsApp Share Card and a link back to the Catalog", async ({ page, island, context, origin, activate }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   const endDayButton = page.getByRole("button", { name: "End Day" });
