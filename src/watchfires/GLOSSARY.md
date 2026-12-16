@@ -72,7 +72,7 @@ The growth **Avenue**, used to light new **Watchfires** wide across the ridge or
 _Avoid_: Economy, Boom
 
 **Torch**:
-The disruption **Avenue**, used to **Douse** enemy hexes (with home-ground cost and wind-up scaling) or **Flare** a friendly **Watchfire**. A **Flare** spends **Fuel** and winds up before temporarily doubling the **Watchfire**'s **Push**. A linked **Pitch** lengthens the **Flare**. **Bonfires** can't be Flared.
+The disruption **Avenue**, used to **Douse** enemy hexes (with home-ground cost and wind-up scaling) or **Flare** a friendly **Watchfire**. A **Flare** spends **Fuel** and winds up before temporarily doubling the **Watchfire**'s **Push** on neighboring hexes. A linked **Pitch** lengthens the **Flare**. **Bonfires** can't be Flared.
 _Avoid_: Military, Attack, Aggro
 
 **Forge**:

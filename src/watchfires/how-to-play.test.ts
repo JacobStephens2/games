@@ -32,7 +32,8 @@ test("How to play gives Flare's Fuel cost, wind-up, push and durations", () => {
 
   expect(page).toContain(
     `<b>Flare</b> spends ${flare.cost} Fuel on one of your Watchfires and winds up for ${flare.windup / second} seconds ` +
-    `before doubling its push for ${flareSeconds} seconds (${pitchFlareSeconds} seconds with a linked Pitch).`,
+    `before doubling its push on neighboring hexes for ${flareSeconds} seconds ` +
+    `(${pitchFlareSeconds} seconds with a linked Pitch).`,
   );
   expect(flarePushMultiplier).toBe(2);
 });
