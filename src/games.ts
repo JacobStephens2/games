@@ -140,10 +140,10 @@ export const externalGames: ExternalGame[] = [
 
 // New reads newest first, in explicit display order, covering both Genre
 // Slices and External Games. Playable/External order cannot carry that order,
-// so prepend newly released or graduated slugs here.
+// so prepend newly released or graduated slugs here. Breach Line and Beltline sit last by choice.
 const allReleased: (CatalogEntry | ExternalGame)[] = [...playable, ...externalGames];
 const newSlugs = [
-  "the-public-city", "watchfires", "sunset-claim", "ice-cut", "breach-line", "beltline", "deep-vein", "crown-and-frontier", "rift-blade",
+  "the-public-city", "watchfires", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
 ];
 export const newReleases: (CatalogEntry | ExternalGame)[] = newSlugs.map(
   slug => allReleased.find(game => game.slug === slug)!,
