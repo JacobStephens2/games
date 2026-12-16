@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { cueFor, cues } from "./cues";
+import { existsSync } from "node:fs";
+import { cueFor, cues, sampleFor, samples, stemFor, takes } from "./cues";
 import { type EncounterEvent, type Tile } from "./encounter";
 
 const at = (x: number, y: number): Tile => ({ x, y });
@@ -25,5 +26,28 @@ test("every cue is an audible tone", () => {
     expect(frequency).toBeLessThanOrEqual(2000);
     expect(seconds).toBeGreaterThan(0);
     expect(seconds).toBeLessThan(1);
+  }
+});
+
+test("the Intense Stem comes in at half Grid Integrity, the last two turns, or the final Encounter", () => {
+  const state = (gridIntegrity: number, turn: number, encounterNumber: number) =>
+    ({ encounter: { gridIntegrity, turn }, encounterNumber }) as unknown as Parameters<typeof stemFor>[0];
+  expect(stemFor(state(6, 1, 1))).toBe("calm");
+  expect(stemFor(state(4, 4, 2))).toBe("calm");
+  expect(stemFor(state(3, 1, 1))).toBe("intense");
+  expect(stemFor(state(6, 5, 1))).toBe("intense");
+  expect(stemFor(state(6, 1, 3))).toBe("intense");
+});
+
+test("every stem and Sampled Cue ships in public/", () => {
+  const urls = [...Object.values(takes).flatMap(Object.values), ...Object.values(samples)];
+  for (const url of urls) expect(existsSync(new URL(`../../public${url}`, import.meta.url)), url).toBe(true);
+});
+
+test("the physical cues are sampled; selection, turns, Perks and the result stay tones", () => {
+  expect([cues.deploy, cues.hit, cues.bump, cues.down, cues.relay].map(cue => sampleFor.get(cue)))
+    .toEqual(["deploy", "hit", "bump", "down", "relay"]);
+  for (const cue of [cues.select, cues.move, cues.undo, cues.endTurn, cues.perk, cues.victory, cues.defeat]) {
+    expect(sampleFor.has(cue)).toBe(false);
   }
 });
