@@ -53,6 +53,7 @@ test("a canceled drag leaves the Pond intact, then mouse or thumb cuts exactly 2
   await expect(page.locator("#cleared")).toHaveText("0%");
   await cut(20);
   await expect(page.locator("#cleared")).toHaveText("20%");
+  await expect(page.locator("#notice")).toContainText("Watch its wake");
   await expect(page.locator("#score")).toHaveText(/^(79|80|81)$/);
   await expect(page.locator("#rewards .reward")).toHaveText(/^\d Golden Fish × [\d.]+%\s+\+(79|80|81)$/);
   expect(await page.evaluate(() => scrollY)).toBe(0);
@@ -66,12 +67,18 @@ test("a canceled drag leaves the Pond intact, then mouse or thumb cuts exactly 2
 test("clear three Ponds, draft twice, share the Victory with its exact Seed and Vote on Ice Cut", async ({ page, context, origin, activate, hasTouch }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const expectRunEndVote = await mockRunEndVote(page, { title: "Ice Cut", slug: "ice-cut" });
+  // Take the same opening between patrols on the mouse and touch runs.
+  await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-14T12:00:01Z"));
   await page.goto(origin + route);
   const cut = await horizontalCut(page, hasTouch);
   for (const number of [1, 2, 3]) {
     await expect(page.locator("#pond-number")).toHaveText(`${number} / 3`);
     await expect(page.locator("#cleared")).toHaveText("0%");
-    for (const y of number === 3 ? [20, 42, 64, 80.4] : [20, 40, 61, 80.4]) await cut(y);
+    for (const y of number === 3 ? [20, 42, 64, 80.4] : [20, 40, 61, 80.4]) {
+      await cut(y);
+      await page.clock.runFor(160);
+    }
     await expect(page.locator("#lives")).toHaveText("3");
     if (number === 3) break;
     const draft = page.getByRole("dialog", { name: "Choose a Pond Perk" });
@@ -80,6 +87,7 @@ test("clear three Ponds, draft twice, share the Victory with its exact Seed and 
     await expect(draft.getByRole("button")).toHaveCount(3);
     const perk = number === 1 ? "Golden Lure" : "Cold Snap";
     await activate(draft.getByRole("button", { name: new RegExp(perk) }));
+    await page.clock.runFor(160);
     await expect(draft).toBeHidden();
     await expect(page.locator("#active")).toContainText(perk);
     await expect(page.getByText("Muskie", { exact: true })).toBeVisible();
@@ -172,3 +180,41 @@ test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after th
   await expect(page.getByRole("button", { name: "Music", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
+test("the Ice Cut card launches a Remix that keeps rules across rolls and awards a star for clearing all three ponds", async ({ page, origin, activate, hasTouch }) => {
+  await page.goto(origin);
+  await activate(page.getByRole("link", { name: "Play remix of Ice Cut" }));
+  await expect(page.locator("#lives")).toHaveText("2");
+  await activate(page.getByRole("button", { name: "Remix rules" }));
+  await expect(page.locator(".remix-rules")).toBeVisible();
+  await expect(page.locator(".remix-rules")).toContainText("Feeding Frenzy");
+  await activate(page.getByRole("button", { name: "Remix rules" }));
+  await activate(page.getByRole("button", { name: "New Seed" }));
+  await expect(page).toHaveURL(/seed=remix%3A[0-9a-f]{16}/);
+  await expect(page.locator("#lives")).toHaveText("2");
+  // Leave a full pond unit of clearance on either side of the winning threshold.
+  // These lines stay clear of crossing patrols for 7–11 ticks between swipes.
+  await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-14T12:00:01Z"));
+  await page.goto(origin + "ice-cut/?seed=remix:ice538");
+  await page.evaluate(() => document.fonts.ready);
+  const cut = await horizontalCut(page, hasTouch);
+  for (const number of [1, 2, 3]) {
+    await expect(page.locator("#pond-number")).toHaveText(`${number} / 3`);
+    for (const y of [20, 42, 65, 81.5]) {
+      await cut(y);
+      await page.clock.runFor(150);
+      if (y < 80) await expect(page.locator("#cleared")).toHaveText(`${y}%`);
+    }
+    if (number !== 3) {
+      await activate(page.getByRole("button", { name: /Golden Lure/ }));
+      await page.clock.runFor(150);
+    }
+  }
+  const result = page.getByRole("dialog", { name: "Victory" });
+  await expect(result).toContainText("Star earned");
+  const share = new URL(await result.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href"));
+  expect(share.searchParams.get("text")).toContain("Ice Cut · Remix · Feeding Frenzy");
+  await activate(result.getByRole("button", { name: "Replay" }));
+  await activate(page.getByRole("link", { name: "Back to Catalog" }));
+  await expect(page.getByRole("link", { name: "Play remix of Ice Cut" })).toContainText("★");
+});

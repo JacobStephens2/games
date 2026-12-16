@@ -14,7 +14,7 @@ import {
 } from "./describe";
 import { commandForKey, movePlot } from "./input";
 import {
-  advanceSeason, applyOrder, calculateHarvest, canApplyOrder, DRAFT_HAND_SIZE, endSeason, ORDERS_PER_SEASON, outcomeOf, seasonAt, startRun, VALLEY_WIDTH, VICTORY_SEASON,
+  advanceSeason, applyOrder, calculateHarvest, canApplyOrder, DRAFT_HAND_SIZE, endSeason, isProducer, ORDERS_PER_SEASON, outcomeOf, seasonAt, startRun, VALLEY_WIDTH, VICTORY_SEASON,
   type Harvest, type HoldingType, type Order, type Run,
 } from "./simulation";
 
@@ -119,7 +119,13 @@ function chooseHolding(type: HoldingType) {
   selectedPlot = null;
   selectedHolding = selectedHolding === type ? null : type;
   if (selectedHolding) void hud.playNotes(DRAFT_HAND_CUE);
-  render(draftHandPrompt(selectedHolding));
+  const producer = run.draftHand.find(isProducer);
+  if (selectedHolding && !isProducer(selectedHolding) && producer && !run.valley.some(plot => plot.holding && isProducer(plot.holding.type))) {
+    render(selectedHolding === "Mill" ? "Mills need a Farm or Orchard next door to add Harvest." :
+      `${selectedHolding} needs a producer next door. Try building ${producer} first.`);
+  } else {
+    render(draftHandPrompt(selectedHolding));
+  }
 }
 
 /** Adopts the Run an Order or an early Harvest returned: the open Season, or its Harvest Cascade. */
@@ -148,13 +154,17 @@ function harvestNow() {
   if (!run.harvest) continueWith(endSeason(run), EARLY_HARVEST_STATUS);
 }
 
+const gainFormat = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 3, signDisplay: "always" });
+
 function renderValley(harvest: Harvest) {
   const dormant = new Set(harvest.producerResults.filter(producer => producer.dormant).map(producer => producer.plotIndex));
   for (const [index, plot] of run.valley.entries()) {
     const { terrain, holding } = plot;
     const button = plots[index];
     button.dataset.terrain = terrain.toLowerCase();
-    button.classList.toggle("buildable", buildOrder(index) !== null);
+    const build = buildOrder(index);
+    button.classList.toggle("buildable", build !== null);
+    button.removeAttribute("aria-description");
     button.classList.toggle("occupied", holding !== null);
     button.classList.remove("harvesting");
     button.disabled = run.harvest !== null;
@@ -162,6 +172,16 @@ function renderValley(harvest: Harvest) {
     button.setAttribute("aria-label", plotLabel(plot, index, dormant.has(index)));
     button.toggleAttribute("data-dormant", dormant.has(index));
     button.replaceChildren(plotArt(terrain, holding), textElement("span", holding?.type ?? terrain));
+    if (build) {
+      const next = applyOrder(run, build);
+      const gain = (next.harvest ?? calculateHarvest(next)).total - harvest.total;
+      if (gain > 0) {
+        const badge = textElement("small", gainFormat.format(gain));
+        badge.className = "gain";
+        button.append(badge);
+      }
+      button.setAttribute("aria-description", `${build.holding} adds ${formatHarvest(gain)} Harvest`);
+    }
     if (holding) {
       // The terrain under a Holding still governs its bonuses, so it stays named, tucked into the corner.
       const ground = textElement("small", terrain);
@@ -202,6 +222,7 @@ function renderResult(harvest: Harvest) {
     byId("season-reached").textContent = seasonReached(run.season);
     resultShare.replaceChildren();
     mountShareCard(resultShare, {
+      won: outcome === "Victory",
       title: "Order Ledger", seed: run.seed, metrics: shareMetrics(run), url: window.location.href,
     });
   } else {
@@ -302,6 +323,9 @@ function render(message: string) {
   byId("quota").textContent = formatHarvest(season.quota);
   byId("orders").textContent = `${orders} / ${ORDERS_PER_SEASON}`;
   projectedHarvest.textContent = formatHarvest(harvest.total);
+  const forecast = byId("harvest-forecast");
+  forecast.textContent = harvest.passed ? "Quota met" : `Short by ${formatHarvest(season.quota - harvest.total)}`;
+  byId("end-season").classList.toggle("primary", harvest.passed);
   music?.select(stemFor(run, harvest.total));
   byId("season-year").textContent = season.number > VICTORY_SEASON ? `Endless · Year ${season.year}` : `Year ${season.year}`;
   byId("season-rule").textContent = season.modifier;

@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// On macOS, pointer lock requires full Chromium. Keep the other checks in the default headless shell.
+const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } };
+const webgl = process.platform === "darwin" ? /Deep Vein/ : undefined;
+
 export default defineConfig({
   testDir: "./tests/e2e",
   // On CI a test gets one retry, so one known flake (#164, #165) can't block a deploy.
@@ -9,7 +13,8 @@ export default defineConfig({
   projects: [
     {
       name: "desktop-chrome",
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } },
+      use: desktop,
+      grepInvert: webgl,
     },
     {
       name: "mobile-chrome",
@@ -17,5 +22,10 @@ export default defineConfig({
       testIgnore: "**/beltline.spec.js",
       use: { ...devices["Pixel 5"], viewport: { width: 390, height: 844 }, hasTouch: true },
     },
+    ...(webgl ? [{
+      name: "desktop-webgl",
+      use: { ...desktop, channel: "chromium" },
+      grep: webgl,
+    }] : []),
   ],
 });

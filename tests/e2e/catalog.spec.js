@@ -16,6 +16,22 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => server?.close());
 
+test("Remix rules, the seed and a way back to the original fit every phone game", async ({ page, hasTouch, activate }) => {
+  test.skip(!hasTouch, "Touch layout");
+  for (const { slug } of playable.filter(game => game.profile === "Either")) {
+    await page.goto(`${origin}${slug}/?seed=remix:learn`);
+    const button = page.getByRole("button", { name: "Remix rules" });
+    await expect(button).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const hud = page.locator(".run-hud");
+    expect(await hud.evaluate(el => el.scrollWidth <= el.clientWidth), slug).toBe(true);
+    await expect(hud.getByRole("button", { name: "New Seed" })).toBeInViewport({ ratio: 1 });
+    await activate(button);
+    await expect(page.getByRole("status", { name: "Seed" })).toHaveText("remix:learn");
+    await expect(page.getByRole("link", { name: "Play original" })).toHaveAttribute("href", `/${slug}/`);
+  }
+});
+
 test("Round 1 URLs load in dev and preview, with bare links redirecting and preserving the Seed", async ({ request }) => {
   const roundOneSlugs = ["sunset-claim", "supply-line", "ice-cut", "order-ledger"];
   const dev = await createServer({ server: { host: "127.0.0.1", port: 0, hmr: false } });
@@ -48,8 +64,9 @@ test("the built Catalog lists playable Genre Slices and External Games with cove
   expect(await page.evaluate(() => navigator.maxTouchPoints > 0)).toBe(hasTouch);
 
   const grid = page.getByRole("region", { name: "Play now" });
-  await expect(grid.getByRole("link")).toHaveCount(playNowCount);
-  for (const card of await grid.getByRole("link").all()) await expect(card.locator("svg.art")).toBeVisible();
+  await expect(grid.locator(".game-link")).toHaveCount(playNowCount);
+  await expect(grid.getByRole("link", { name: /^Play remix of / })).toHaveCount(hasTouch ? 7 : 10);
+  for (const card of await grid.locator(".game-link").all()) await expect(card.locator("svg.art")).toBeVisible();
   for (const { title, profile } of playable) {
     const game = grid.getByRole("link", { name: title, exact: true });
     await expect(game.locator(".genre")).toBeVisible();
@@ -59,6 +76,40 @@ test("the built Catalog lists playable Genre Slices and External Games with cove
     await expect(game.locator(".tech .tech-chip").first()).toBeVisible();
     await expect(game.getByText(profile, { exact: true })).toBeVisible();
     await expect(game).toHaveAccessibleDescription(/^.+ .+\. Built with .+ (Laptop \+ Mouse|Phone|Either)$/);
+  }
+});
+
+test("the card opens the original and its Remix link explains the variation", async ({ page, hasTouch, activate }) => {
+  await page.goto(origin);
+  await expect(page.getByRole("heading", { name: /Daily pick/i })).toHaveCount(0);
+  await expect(page.getByRole("combobox")).toHaveCount(0);
+  const card = page.getByRole("region", { name: "Play now" }).getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Ice Cut" }) });
+  const remix = card.getByRole("link", { name: "Play remix of Ice Cut" });
+  await expect(remix).toHaveAccessibleDescription(/Feeding Frenzy.*Start with two lives/);
+  await expect(remix).toHaveAttribute("href", /^\/ice-cut\/\?seed=remix:/);
+  const tip = card.getByRole("tooltip");
+  await expect(tip).toBeHidden();
+  if (!hasTouch) {
+    await remix.hover();
+    await expect(tip).toContainText("Feeding Frenzy");
+    await expect(tip).toContainText("Start with two lives");
+    await page.keyboard.press("Escape");
+    await expect(tip).toBeHidden();
+    await card.locator(".hook").hover();
+    await remix.hover();
+    await expect(tip).toBeVisible();
+    await card.locator(".hook").hover();
+    await expect(tip).toBeHidden();
+  }
+  await activate(card.locator(".hook"));
+  await expect(page).toHaveURL(origin + "ice-cut/");
+  await expect(page.locator("#lives")).toHaveText("3");
+  if (hasTouch) {
+    await page.goto(origin);
+    await card.getByRole("button", { name: "Preview Ice Cut" }).tap();
+    await page.getByRole("dialog").getByRole("link", { name: "Play remix" }).tap();
+    await expect(page).toHaveURL(/ice-cut\/\?seed=remix:/);
+    await expect(page.locator("#lives")).toHaveText("2");
   }
 });
 
@@ -80,7 +131,7 @@ test("each Catalog Preview loads on demand through hover, keyboard focus or touc
 
   if (hasTouch) {
     for (const card of await cards.all()) {
-      const game = card.getByRole("link");
+      const game = card.locator(".game-link");
       const title = await game.getByRole("heading").textContent();
       const preview = card.getByRole("button", { name: `Preview ${title}`, exact: true });
       await expect(game.getByRole("button")).toHaveCount(0);
@@ -89,7 +140,16 @@ test("each Catalog Preview loads on demand through hover, keyboard focus or touc
       expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
       await expect(dialog).toHaveAccessibleName(`${title} Preview`);
       await expectScreenshot(dialog.getByRole("img", { name: `${title} gameplay` }));
-      const play = dialog.getByRole("link", { name: "Play" });
+      const remix = card.locator(".remix-link");
+      const variation = dialog.getByRole("link", { name: "Play remix" });
+      if (await remix.count()) {
+        await expect(variation).toHaveAttribute("href", await remix.getAttribute("href"));
+        await expect(dialog.locator("#preview-remix")).toContainText(await card.locator(".remix-tip strong").textContent());
+      } else {
+        await expect(variation).toBeHidden();
+        await expect(dialog.locator("#preview-remix")).toBeHidden();
+      }
+      const play = dialog.getByRole("link", { name: /^(Play|Original)$/ });
       await expect(play).toHaveAttribute("href", await game.getAttribute("href"));
       if (await game.getAttribute("target") === "_blank") {
         await expect(play).toHaveAttribute("target", "_blank");
@@ -118,8 +178,13 @@ test("each Catalog Preview loads on demand through hover, keyboard focus or touc
     await page.getByRole("region", { name: "New", exact: true }).getByRole("link").last().focus();
     for (const card of await cards.all()) {
       await page.keyboard.press("Tab");
-      await expect(card.getByRole("link")).toBeFocused();
+      await expect(card.locator(".game-link")).toBeFocused();
       await expectScreenshot(card.locator("img"));
+      if (await card.locator(".remix-link").count()) {
+        await page.keyboard.press("Tab");
+        await expect(card.locator(".remix-link")).toBeFocused();
+        await expect(card.getByRole("tooltip")).toBeVisible();
+      }
     }
     await expect(cards.first().locator("img")).toBeHidden();
   }

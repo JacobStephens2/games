@@ -58,7 +58,7 @@ export function mountInput(
   getViewport: () => ViewportTransform,
   camera: ViewportCamera,
   onUiChange: () => void,
-  onOrderAudio?: (kind: OrderAudioKind) => void,
+  onOrder?: (kind: OrderAudioKind) => void,
 ): InputController {
   const selectedUnitIds = new Set<number>();
   const controlGroups: [Set<number>, Set<number>, Set<number>] = [new Set(), new Set(), new Set()];
@@ -67,6 +67,7 @@ export function mountInput(
   let dragOrigin: Vec2 | null = null;
   let hoverWorld: Vec2 | null = null;
   let cursorMode: CursorMode = "normal";
+  let chaining = false;
   let statusMessage = "Drag to box-select, right-click to move, B/N to build, Q/W/E/R to train.";
 
   const overlay: RenderOverlay = {
@@ -90,10 +91,11 @@ export function mountInput(
       setStatus("Select units first.");
       return;
     }
+    chaining = false;
     cursorMode = mode;
     canvas.dataset.cursorMode = mode;
-    if (mode === "attackMove") setStatus("Attack-move: left-click target location.");
-    else if (mode === "move") setStatus("Move: left-click destination.");
+    if (mode === "attackMove") setStatus("Attack-move · Shift-click to queue points.");
+    else if (mode === "move") setStatus("Move · Shift-click to queue points.");
     else onUiChange();
   }
 
@@ -164,27 +166,28 @@ export function mountInput(
     return [...selectedUnitIds];
   }
 
-  function assignVillagersOrRally(state: SkirmishState, ids: readonly number[], node: ResourceNode): boolean {
+  function assignVillagersOrRally(state: SkirmishState, ids: readonly number[], node: ResourceNode, append = false): boolean {
     const villagerIds = ids.filter(id => state.units.some(u => u.id === id && u.kind === "villager"));
     if (villagerIds.length > 0) {
-      if (applyCommand(state, { type: "gather", side: "player", unitIds: villagerIds, nodeId: node.id })) {
-        onOrderAudio?.("gather");
-        setStatus(`Assigned ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}.`);
+      if (applyCommand(state, { type: "gather", side: "player", append, unitIds: villagerIds, nodeId: node.id })) {
+        onOrder?.("gather");
+        setStatus(`${append ? "Queued" : "Assigned"} ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}.`);
         return true;
       }
     } else if (ids.length === 0 && applyCommand(state, { type: "setRallyNode", side: "player", nodeId: node.id })) {
-      onOrderAudio?.("gather");
+      onOrder?.("gather");
       setStatus(`Keep rallied to ${node.kind} node.`);
       return true;
     }
     return false;
   }
 
-  function issueSmartOrder(world: Vec2, mode: "smart" | "attackMove" | "move") {
+  function issueSmartOrder(world: Vec2, mode: "smart" | "attackMove" | "move", append = false) {
     const state = getState();
     if (!state) return;
     const ids = livingSelectedIds(state);
 
+    const verb = append ? "queued" : "ordered";
     const enemyUnit = pickUnit(state, world, "rival");
     const enemyBuilding = pickBuilding(state, world, "rival");
     const node = pickNode(state, world);
@@ -196,22 +199,22 @@ export function mountInput(
       }
       if (enemyUnit || enemyBuilding) {
         const targetId = (enemyUnit ?? enemyBuilding)!.id;
-        if (applyCommand(state, { type: "attackTarget", side: "player", unitIds: ids, targetId })) {
-          onOrderAudio?.("attack");
-          setStatus(`Attack-move focus-fire ordered for ${ids.length} ${ids.length === 1 ? "unit" : "units"}.`);
+        if (applyCommand(state, { type: "attackTarget", side: "player", append, unitIds: ids, targetId })) {
+          onOrder?.("attack");
+          setStatus(`Attack-move focus-fire ${verb} for ${ids.length} ${ids.length === 1 ? "unit" : "units"}.`);
         }
-      } else if (applyCommand(state, { type: "attackMove", side: "player", unitIds: ids, target: world })) {
-        onOrderAudio?.("attack");
-        setStatus(`Attack-move ordered for ${ids.length} ${ids.length === 1 ? "unit" : "units"}.`);
+      } else if (applyCommand(state, { type: "attackMove", side: "player", append, unitIds: ids, target: world })) {
+        onOrder?.("attack");
+        setStatus(`Attack-move ${verb} for ${ids.length} ${ids.length === 1 ? "unit" : "units"}.`);
       }
       return;
     }
 
     if (mode === "smart" && (enemyUnit || enemyBuilding) && ids.length > 0) {
       const targetId = (enemyUnit ?? enemyBuilding)!.id;
-      if (applyCommand(state, { type: "attackTarget", side: "player", unitIds: ids, targetId })) {
-        onOrderAudio?.("attack");
-        setStatus(`Focus-fire ordered for ${ids.length} ${ids.length === 1 ? "unit" : "units"}.`);
+      if (applyCommand(state, { type: "attackTarget", side: "player", append, unitIds: ids, targetId })) {
+        onOrder?.("attack");
+        setStatus(`Focus-fire ${verb} for ${ids.length} ${ids.length === 1 ? "unit" : "units"}.`);
       }
       return;
     }
@@ -224,31 +227,31 @@ export function mountInput(
         return kind !== undefined && kind !== "villager";
       });
       if (villagerIds.length > 0 && combatIds.length > 0) {
-        const gathered = applyCommand(state, { type: "gather", side: "player", unitIds: villagerIds, nodeId: node.id });
-        const moved = applyCommand(state, { type: "move", side: "player", unitIds: combatIds, target: world });
+        const gathered = applyCommand(state, { type: "gather", side: "player", append, unitIds: villagerIds, nodeId: node.id });
+        const moved = applyCommand(state, { type: "move", side: "player", append, unitIds: combatIds, target: world });
         if (gathered && moved) {
-          onOrderAudio?.("gather");
-          setStatus(`Assigned ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}. Move ordered for ${combatIds.length} ${combatIds.length === 1 ? "unit" : "units"}.`);
+          onOrder?.("gather");
+          setStatus(`${append ? "Queued" : "Assigned"} ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}. Move ${verb} for ${combatIds.length} ${combatIds.length === 1 ? "unit" : "units"}.`);
           return;
         }
         if (gathered) {
-          onOrderAudio?.("gather");
-          setStatus(`Assigned ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}.`);
+          onOrder?.("gather");
+          setStatus(`${append ? "Queued" : "Assigned"} ${villagerIds.length} ${villagerIds.length === 1 ? "Villager" : "Villagers"} to ${node.kind}.`);
           return;
         }
         if (moved) {
-          onOrderAudio?.("move");
-          setStatus(`Move ordered for ${combatIds.length} ${combatIds.length === 1 ? "unit" : "units"}.`);
+          onOrder?.("move");
+          setStatus(`Move ${verb} for ${combatIds.length} ${combatIds.length === 1 ? "unit" : "units"}.`);
           return;
         }
-      } else if (assignVillagersOrRally(state, ids, node)) {
+      } else if (assignVillagersOrRally(state, ids, node, append)) {
         return;
       }
     }
 
-    if (ids.length > 0 && applyCommand(state, { type: "move", side: "player", unitIds: ids, target: world })) {
-      onOrderAudio?.("move");
-      setStatus(`Move ordered for ${ids.length} ${ids.length === 1 ? "unit" : "units"}.`);
+    if (ids.length > 0 && applyCommand(state, { type: "move", side: "player", append, unitIds: ids, target: world })) {
+      onOrder?.("move");
+      setStatus(`Move ${verb} for ${ids.length} ${ids.length === 1 ? "unit" : "units"}.`);
     }
   }
 
@@ -258,10 +261,10 @@ export function mountInput(
     const label = BUILDING_STATS[kind].label;
     const ok = applyCommand(state, { type: "build", side: "player", kind });
     if (ok) {
-      onOrderAudio?.("build");
+      onOrder?.("build");
       setStatus(`Constructing ${label}...`);
     } else {
-      onOrderAudio?.("error");
+      onOrder?.("error");
       const b = findBuilding(state.buildings, "player", kind);
       if (b?.status === "built") setStatus(`${label} already stands.`);
       else if (b?.status === "building") setStatus(`${label} is already under construction.`);
@@ -276,10 +279,10 @@ export function mountInput(
     const stats = UNIT_STATS[kind];
     const ok = applyCommand(state, { type: "queue", side: "player", kind });
     if (ok) {
-      onOrderAudio?.("queue");
+      onOrder?.("queue");
       setStatus(`Queued ${stats.label}.`);
     } else {
-      onOrderAudio?.("error");
+      onOrder?.("error");
       const building = findBuilding(state.buildings, "player", stats.trainedAt);
       if (!building || building.status !== "built") {
         const neededStats = BUILDING_STATS[stats.trainedAt];
@@ -332,27 +335,16 @@ export function mountInput(
     const world = screenToWorld(getViewport(), screen);
     hoverWorld = world;
 
-    // Right-click smart order (never requires Shift+Right-Click; contextmenu suppressed).
-    if (event.button === 2) {
+    if (event.button === 2 || (event.button === 0 && cursorMode !== "normal")) {
       event.preventDefault();
-      if (cursorMode !== "normal") setCursorMode("normal");
-      issueSmartOrder(world, "smart");
+      const mode = event.button === 2 && !event.shiftKey ? "normal" : cursorMode;
+      if (event.shiftKey && mode !== "normal") chaining = true;
+      else if (cursorMode !== "normal") setCursorMode("normal");
+      issueSmartOrder(world, mode === "normal" ? "smart" : mode, event.shiftKey);
       return;
     }
 
     if (event.button !== 0) return;
-
-    if (cursorMode === "attackMove") {
-      setCursorMode("normal");
-      issueSmartOrder(world, "attackMove");
-      return;
-    }
-
-    if (cursorMode === "move") {
-      setCursorMode("normal");
-      issueSmartOrder(world, "move");
-      return;
-    }
 
     // Left-drag marquee box selection using setPointerCapture so dragging past the canvas edge never drops selection.
     activePointerId = event.pointerId;
@@ -432,6 +424,15 @@ export function mountInput(
         selectedUnitIds.add(unit.id);
       }
       setStatus(`Selected ${selectedUnitIds.size} ${selectedUnitIds.size === 1 ? "unit" : "units"}.`);
+      return;
+    }
+
+    // After a plain A-click, Shift-clicking ground continues the squad's attack-move.
+    // Shift-click on a friendly unit and Shift-drag still edit the selection.
+    if (event.shiftKey && selectedUnitIds.size > 0) {
+      const attacking = state.units.some(u => selectedUnitIds.has(u.id)
+        && (u.queuedOrders.at(-1) ?? u.order).type === "attackMove");
+      issueSmartOrder(world, attacking ? "attackMove" : "smart", true);
       return;
     }
 
@@ -527,6 +528,12 @@ export function mountInput(
     }
   }
 
+  function finishChain(event: Event) {
+    if (chaining && (!(event instanceof KeyboardEvent) || event.key === "Shift")) setCursorMode("normal");
+  }
+
+  window.addEventListener("keyup", finishChain);
+  window.addEventListener("blur", finishChain);
   canvas.addEventListener("contextmenu", onContextMenu);
   canvas.addEventListener("pointerdown", onPointerDown);
   canvas.addEventListener("pointermove", onPointerMove);
@@ -551,6 +558,7 @@ export function mountInput(
       activePointerId = null;
       dragOrigin = null;
       cursorMode = "normal";
+      chaining = false;
       canvas.dataset.cursorMode = "normal";
       statusMessage = "Drag to box-select, right-click to move, B/N to build, Q/W/E/R to train.";
     },
@@ -573,6 +581,8 @@ export function mountInput(
       canvas.removeEventListener("pointercancel", onPointerCancel);
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", finishChain);
+      window.removeEventListener("blur", finishChain);
     },
   };
 }

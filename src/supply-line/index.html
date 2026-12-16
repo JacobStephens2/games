@@ -24,6 +24,7 @@
           <progress id="supply-bar" max="160" value="90"></progress>
         </section>
 
+        <p id="hint"><strong>Break the red Keep</strong> Flags earn +2 Supply/sec each.<br>Your first order starts the battle.</p>
         <section class="telemetry" aria-label="Battlefield status">
           <div class="pill pill-enemy">
             <span>Enemy Keep</span>
@@ -50,7 +51,6 @@
         </section>
 
         <section class="board" aria-label="Battlefield">
-          <p id="hint">Send Skirmishers to capture flags.</p>
           <div class="stage">
             <canvas id="lane" role="img" aria-label="Supply Line battlefield"></canvas>
           </div>
@@ -61,24 +61,28 @@
             <kbd class="hotkey" aria-hidden="true">1</kbd>
             <span class="glyph mill-glyph" aria-hidden="true"></span>
             <span class="order-name">Mill</span>
+            <span class="purpose">+2.5/sec</span>
             <span class="cost">40 Supply</span>
           </button>
           <button type="button" data-order="Skirmisher" aria-keyshortcuts="2" title="Send a fast flag-capturing unit (Key 2)" disabled>
             <kbd class="hotkey" aria-hidden="true">2</kbd>
             <span class="glyph skirmisher-glyph" aria-hidden="true"></span>
             <span class="order-name">Skirmisher</span>
+            <span class="purpose">Fast capture</span>
             <span class="cost">25 Supply</span>
           </button>
           <button type="button" data-order="Vanguard" aria-keyshortcuts="3" title="Send an armored heavy siege unit (Key 3)" disabled>
             <kbd class="hotkey" aria-hidden="true">3</kbd>
             <span class="glyph vanguard-glyph" aria-hidden="true"></span>
             <span class="order-name">Vanguard</span>
+            <span class="purpose">Break forts</span>
             <span class="cost">55 Supply</span>
           </button>
           <button type="button" data-order="Fortify" aria-keyshortcuts="4" title="Fortify your forward Milepost Flag or Base (Key 4)" disabled>
             <kbd class="hotkey" aria-hidden="true">4</kbd>
             <span class="glyph fortify-glyph" aria-hidden="true"></span>
             <span class="order-name">Fortify</span>
+            <span class="purpose">Guard base</span>
             <span class="cost">35 Supply</span>
           </button>
         </section>

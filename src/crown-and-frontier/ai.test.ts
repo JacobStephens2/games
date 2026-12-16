@@ -105,6 +105,7 @@ test("seeded AI adapts unit mix against a skewed player army and decisively wins
       carryKind: null,
       carryAmount: 0,
       order: { type: "idle" },
+      queuedOrders: [],
       hitFlash: 0,
     });
   }

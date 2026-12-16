@@ -1,3 +1,4 @@
+import { isRemix } from "../kit/remix";
 import { clear, createCavern, distance, type Point, type Position } from "./cavern";
 import { stepsPerSecond } from "../kit/timestep";
 import { extractionTicks, eyeHeight, maxHealth, maxShield, weaponOrder, type Weapon } from "./rules";
@@ -32,6 +33,7 @@ export function createRun(seed: string) {
   const cave = createCavern(seed);
   return {
     cave,
+    remix: isRemix(seed),
     ticks: 0,
     director: createDirector(seed),
     enemies: [] as Enemy[],
@@ -58,17 +60,22 @@ export function createRun(seed: string) {
 
 export type Run = ReturnType<typeof createRun>;
 
+export function inFlareLight(run: Run) {
+  return run.remix && run.flares.some(flare => distance(run.player, flare) <= 6);
+}
+
 function move(run: Run, input: Input) {
   const { player } = run;
   const yaw = player.yaw + (input.turn ?? 0);
   const pitch = Math.max(-1.4, Math.min(1.4, player.pitch + (input.tilt ?? 0)));
   const { forward = 0, right = 0 } = input;
   const sprinting = input.sprint && (forward || right) && !player.exhausted;
-  const stamina = sprinting ? Math.max(0, player.stamina - 1) : Math.min(fullStamina, player.stamina + 0.5);
+  const change = inFlareLight(run) ? 3 : sprinting ? (run.remix ? -2 : -1) : 0.5;
+  const stamina = Math.max(0, Math.min(fullStamina, player.stamina + change));
   const exhausted = stamina <= 0 || (player.exhausted && stamina < fullStamina / 3);
-  const distance = (sprinting ? 7 : 4) / stepsPerSecond / Math.max(1, Math.hypot(forward, right));
-  const dx = (forward * Math.sin(yaw) + right * Math.cos(yaw)) * distance;
-  const dz = (right * Math.sin(yaw) - forward * Math.cos(yaw)) * distance;
+  const stride = (sprinting ? 7 : 4) / stepsPerSecond / Math.max(1, Math.hypot(forward, right));
+  const dx = (forward * Math.sin(yaw) + right * Math.cos(yaw)) * stride;
+  const dz = (right * Math.sin(yaw) - forward * Math.cos(yaw)) * stride;
   const x = clear(run, player.x + dx, player.z, 0.48) ? player.x + dx : player.x;
   const z = clear(run, x, player.z + dz, 0.48) ? player.z + dz : player.z;
   return { ...player, x, z, yaw, pitch, stamina, exhausted };

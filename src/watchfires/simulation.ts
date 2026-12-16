@@ -1,3 +1,4 @@
+import { isRemix } from "../kit/remix";
 import { createRandom } from "../kit/seed";
 import { createRidge } from "./ridge";
 import {
@@ -105,6 +106,14 @@ export function preview(night: Night, side: Side, action: Action | GuardAction |
 }
 
 function previewOrder(night: Night, side: Side, action: Action): OrderTerms | Refused {
+  const terms = baseOrder(night, side, action);
+  if (!("refused" in terms) && terms.avenue === "Hearth" && isRemix(night.seed) && guarded(night, side, action.target)) {
+    return { ...terms, cost: terms.cost / 2, cooldown: terms.cooldown / 2, windup: terms.windup / 2 };
+  }
+  return terms;
+}
+
+function baseOrder(night: Night, side: Side, action: Action): OrderTerms | Refused {
   const site = action ? night.hexes[action.target] : undefined;
   if (!site || (side !== 0 && side !== 1)) return { refused: "invalid-order" };
   if (night.result) return { refused: "night-ended" };

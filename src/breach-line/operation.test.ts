@@ -185,3 +185,11 @@ test.each(seeds.slice(0, 8))("Seed %s: an Operation played the same way ends the
   expect(perks).toHaveLength(operation.encounterNumber - 1);
   expect(["victory", "defeat"]).toContain(operation.outcome);
 });
+
+test("Last Stand carries both starting perks through the first draft", () => {
+  const operation = createOperation("remix:bridge");
+  const next = firstOffer(finished(operation, "routed"));
+  expect(next.encounter.gridIntegrity).toBe(3);
+  expect(next.encounter.perks.slice(0, 2)).toEqual(["servo-legs", "breaching-bash"]);
+  expect(new Set(next.encounter.perks).size).toBe(3);
+});

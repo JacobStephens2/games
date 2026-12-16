@@ -9,6 +9,7 @@ import {
   getOrderCost,
   getRunSummary,
   order,
+  orderWait,
   SUPPLY_CAP,
   TICKS_PER_SECOND,
   type Run,
@@ -317,4 +318,50 @@ describe("Supply Line 60Hz simulation", () => {
     expect(simulateAtHz(120)).toEqual(at60);
     expect(simulateAtHz(144)).toEqual(at60);
   });
+});
+
+test("Catch Up gives no free units on capture and discounts only the trailing side", () => {
+  const run = order(createRun("remix:flags"), "player", "Skirmisher");
+  run.commander.nextDecision = 500;
+  const next = advance(run, 162);
+  expect(next.flags[0].owner).toBe("player");
+  expect(next.units).toHaveLength(1);
+  expect(getOrderCost(next, "player", "Mill")).toBe(40);
+  expect(getOrderCost(next, "enemy", "Mill")).toBe(25);
+  expect(getOrderCost(next, "enemy", "Vanguard")).toBe(55);
+  next.flags[2].owner = "enemy";
+  next.flags[1].owner = "player";
+  expect(getOrderCost(next, "enemy", "Mill")).toBe(40);
+});
+
+test("Catch Up uses the displayed price for affordability and spending", () => {
+  const run = createRun("remix:flags");
+  run.flags[2].owner = "enemy";
+  run.sides.player.supply = 25;
+  expect(order(run, "player", "Mill").sides.player.supply).toBe(0);
+  expect(order(run, "player", "Fortify").sides.player.supply).toBe(5);
+  expect(canOrder({ ...run, seed: "flags" }, "player", "Fortify")).toBe(false);
+});
+
+test("the affordability estimate adjusts when a flag changes income or activates a discount", () => {
+  const run = createRun("remix:prices");
+  run.sides.player.supply = 10;
+  expect(orderWait(run, "player", "Mill")).toBe(10);
+  run.flags[0].owner = "enemy";
+  expect(orderWait(run, "player", "Mill")).toBe(5);
+  run.flags[0].owner = "player";
+  expect(orderWait(run, "player", "Mill")).toBe(6);
+  run.sides.player.mills = 3;
+  expect(orderWait(run, "player", "Mill")).toBe(0);
+});
+
+test("unescorted Vanguards in Catch Up need twice as long to claim a flag", () => {
+  for (const seed of ["remix:race", "race"]) {
+    const run = order(createRun(seed), "player", "Vanguard");
+    run.commander.nextDecision = 500;
+    run.units[0].position = run.flags[0].position;
+    const half = advance(run, 96);
+    expect(half.flags[0].owner).toBe(seed === "race" ? "player" : null);
+    expect(advance(half, 96).flags[0].owner).toBe("player");
+  }
 });

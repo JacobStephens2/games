@@ -13,14 +13,17 @@ import { createLaneRenderer } from "./renderer";
 import {
   advanceRun,
   canOrder,
+  catchUpDiscount,
   createRun,
   formatFlagStatus,
   formatShareMetrics,
+  getFortifyTarget,
   getIncome,
   getOrderCost,
   getRunSummary,
   MILL_CAP,
   order,
+  orderWait,
   ORDER_KINDS,
   SUPPLY_CAP,
   type OrderKind,
@@ -76,16 +79,8 @@ let lastFrame: number | null = null;
 let hitstopTicks = 0;
 let resultShown = false;
 const resultScreen = mountScreen(resultDialog, { isStillNeeded: () => !!run?.result, returnFocus: canvas });
-let hintDismissed = false;
+let started = false;
 const flashTimers = new Map<OrderKind, number>();
-
-function dismissHint(): void {
-  if (hintDismissed) return;
-  hintDismissed = true;
-  hintEl.hidden = true;
-}
-
-document.addEventListener("pointerdown", dismissHint, { once: true, capture: true });
 
 function showScorecard(finished: Run): void {
   const won = finished.result === "win";
@@ -101,6 +96,7 @@ function showScorecard(finished: Run): void {
 
   resultShareEl.replaceChildren();
   mountShareCard(resultShareEl, {
+    won,
     title: "Supply Line",
     seed: finished.seed,
     metrics: formatShareMetrics(finished),
@@ -130,15 +126,25 @@ function syncHud(): void {
     entry.output.value = formatFlagStatus(flag, { includeFort: true });
   }
 
+  const target = getFortifyTarget(run, "player");
+  const location = "index" in target ? "flag " + (target.index + 1) : "base";
+  const purpose = target.fort ? (target.fort.hp <= target.fort.maxHp / 2 ? "Repair " : "Holding ") : "Guard ";
+  const fortLabel = orderButtons.get("Fortify")!.querySelector(".purpose")!;
+  if (fortLabel.textContent !== purpose + location) fortLabel.textContent = purpose + location;
+
   for (const [action, button] of orderButtons) {
     const cost = getOrderCost(run, "player", action);
     const costEl = button.querySelector<HTMLElement>(".cost")!;
     if (action === "Mill" && player.mills >= MILL_CAP) {
       costEl.textContent = "Max Mills";
     } else {
-      costEl.textContent = `${cost} Supply`;
+      const discount = catchUpDiscount(run, "player", action);
+      costEl.textContent = discount ? `${cost} Supply ↓${discount}` : `${cost} Supply`;
     }
     button.disabled = !canOrder(run, "player", action);
+    const seconds = button.disabled ? orderWait(run, "player", action) : 0;
+    if (seconds && button.dataset.wait !== seconds + "s") button.dataset.wait = seconds + "s";
+    if (!seconds && button.dataset.wait) delete button.dataset.wait;
   }
 
   if (run.result && !resultShown) {
@@ -180,9 +186,13 @@ function presentEvents(events: readonly SimEvent[], result: RunResult | null): v
 
 function dispatchPlayerOrder(action: OrderKind, viaKeyboard: boolean): void {
   if (!run || run.result) return;
-  dismissHint();
   const next = order(run, "player", action);
   if (next === run) return;
+  if (!started) {
+    started = true;
+    hintEl.hidden = true;
+    lastFrame = performance.now();
+  }
   run = next;
   if (viaKeyboard) flashHotkeyButton(action);
   presentEvents(run.events, run.result);
@@ -223,9 +233,11 @@ function startRun(seed: string): void {
   lastFrame = null;
   effects.reset();
   audio.reset();
+  started = false;
+  hintEl.hidden = false;
+  step = createStepper(stepSimulation);
   run = createRun(seed);
   music = hud.playMusic(takes[nextTake()], "calm");
-  step = createStepper(stepSimulation);
   resizeCanvas();
   syncHud();
 }
@@ -240,8 +252,10 @@ function frame(now: number): void {
   const elapsed = lastFrame === null ? 0 : (now - lastFrame) / 1000;
   lastFrame = now;
   if (run) {
-    step(elapsed);
-    syncHud();
+    if (started) {
+      step(elapsed);
+      syncHud();
+    }
     renderer.draw(run, effects, now, reducedMotionQuery.matches);
   }
   requestAnimationFrame(frame);

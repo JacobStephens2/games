@@ -11,7 +11,10 @@
     <div class="app-shell">
       <header class="top-strip">
         <div class="brand-block">
-          <h1>Crown &amp; Frontier</h1>
+          <div class="title-row">
+            <h1>Crown &amp; Frontier</h1>
+            <button type="button" id="btn-pause" aria-keyshortcuts="P Space" title="Pause or resume (P or Space)">Pause</button>
+          </div>
           <div class="keep-status" aria-label="Keep health">
             <span class="pill pill-player">Keep <output id="player-keep-hp" aria-label="Player Keep HP">750</output></span>
             <span class="pill pill-rival">Rival <output id="rival-keep-hp" aria-label="Rival Keep HP">750</output></span>
@@ -52,9 +55,11 @@
             Rival Shrines <output id="rival-shrine-clock" aria-label="Rival Shrine clock">00:00 / 01:30</output>
           </span>
         </div>
+        <div id="planning" hidden><strong>Paused</strong><span> · A then Shift-click to queue attack-moves</span> · Space to resume</div>
       </section>
 
       <main class="battlefield-shell">
+        <div id="opening"><strong>Hold two shrines for 90 seconds.</strong> Drag around your forward squad, then right-click a shrine to start.</div>
         <canvas id="battlefield" role="img" aria-label="Crown &amp; Frontier battlefield" tabindex="0"></canvas>
       </main>
 
@@ -93,7 +98,7 @@
           <span class="bar-label">Orders</span>
           <button type="button" class="cmd-btn" id="btn-attack-move" aria-pressed="false">
             <span class="cmd-top"><span class="hotkey">A</span><span>Attack-Move</span></span>
-            <span class="cost">A + Click</span>
+            <span class="cost">Shift-click to queue</span>
           </button>
           <button type="button" class="cmd-btn compact" id="btn-move" aria-pressed="false">
             <span class="cmd-top"><span class="hotkey">M</span><span>Move</span></span>
@@ -116,6 +121,7 @@
         <div class="status-panel">
           <div class="status-meta">
             <output id="selection-out" class="selection-out" aria-label="Selection">0 selected</output>
+            <output id="route-count" aria-label="Orders remaining" hidden></output>
             <span class="triangle-hint">Spear &gt; Rider &gt; Archer &gt; Spear</span>
           </div>
           <output id="order-status" class="order-status" aria-label="Order status"></output>

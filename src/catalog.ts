@@ -1,3 +1,6 @@
+import { hasStar, remixPrefix, remixes } from "./kit/remix";
+import { getSeed } from "./kit/seed";
+import { touchOnly } from "./kit/touch";
 import art from "./art.svg";
 import "./catalog.css";
 import { type CatalogEntry, type ExternalGame, externalGames, newReleases, playable, previewPath, upcoming } from "./games";
@@ -35,6 +38,20 @@ function gameInfo({ slug, title, hook, techStack, profile }: CatalogEntry, host?
     </div>`;
 }
 
+const touch = touchOnly();
+function remixLink({ slug, title, profile }: CatalogEntry) {
+  const remix = remixes[slug];
+  if (!remix || (touch && profile === "Laptop + Mouse")) return "";
+  return `
+      <a class="remix-link" href="/${slug}/?seed=${remixPrefix}${getSeed(location.origin)}" data-game-slug="${slug}"
+         aria-label="Play remix of ${title}" aria-describedby="${slug}-remix-info">
+        <span aria-hidden="true">☆</span> Remix
+      </a>
+      <span class="remix-tip" role="tooltip" id="${slug}-remix-info">
+        <strong>${remix.name}<span class="star-status"></span></strong> ${remix.rule}
+      </span>`;
+}
+
 function gameCard(game: CatalogEntry | ExternalGame, hasPreview: boolean) {
   const { slug, genre } = game;
   const { link, note, host } = "url" in game
@@ -44,13 +61,16 @@ function gameCard(game: CatalogEntry | ExternalGame, hasPreview: boolean) {
   const cover = coverArt(slug);
   return `
     <li>
-      <a ${link} data-game-slug="${slug}" aria-labelledby="${slug}" aria-describedby="${described}">
-        ${hasPreview ? `<div class="card-cover">${cover}<img class="card-preview" alt="" decoding="async"></div>` : cover}
-        <div class="info">
-          <span class="genre" id="${slug}-genre">${genre}</span>
-          ${gameInfo(game, host)}
-        </div>
-      </a>
+      <div class="card-main">
+        <a class="game-link" ${link} data-game-slug="${slug}" aria-labelledby="${slug}" aria-describedby="${described}">
+          ${hasPreview ? `<div class="card-cover">${cover}<img class="card-preview" alt="" decoding="async"></div>` : cover}
+          <div class="info">
+            <span class="genre" id="${slug}-genre">${genre}</span>
+            ${gameInfo(game, host)}
+          </div>
+        </a>
+        ${hasPreview && !("url" in game) ? remixLink(game) : ""}
+      </div>
       ${hasPreview ? `<button class="preview-button" type="button" aria-label="Preview ${game.title}" aria-haspopup="dialog">Preview</button>` : ""}
     </li>`;
 }
@@ -85,6 +105,30 @@ const grid = document.getElementById("playable")!;
 grid.innerHTML = games.map(game => gameCard(game, true)).join("");
 const cards = new Map(games.map((game, index) => [game, grid.children[index] as HTMLElement]));
 mountCatalogPreviews(cards);
+
+const remixLinks = grid.querySelectorAll<HTMLAnchorElement>(".remix-link");
+function refreshStars() {
+  for (const link of remixLinks) {
+    const won = hasStar(link.dataset.gameSlug!);
+    link.querySelector("span")!.textContent = won ? "★" : "☆";
+    link.parentElement!.querySelector(".star-status")!.textContent = won ? " · Star earned" : "";
+  }
+}
+refreshStars();
+window.addEventListener("pageshow", refreshStars);
+window.addEventListener("storage", refreshStars);
+
+for (const link of remixLinks) {
+  const reset = () => link.classList.remove("dismissed");
+  link.addEventListener("pointerenter", reset);
+  link.addEventListener("focus", reset);
+}
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  for (const link of remixLinks) {
+    if (link.matches(":hover, :focus-visible")) link.classList.add("dismissed");
+  }
+});
 const votes = connectVotes();
 function recordCardLaunch(event: MouseEvent) {
   // Click covers pointer, touch and keyboard activation. Middle-click opens a background tab.

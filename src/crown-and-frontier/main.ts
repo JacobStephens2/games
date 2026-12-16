@@ -108,6 +108,9 @@ if (touchOnly()) {
   const orderStatusOut = document.getElementById("order-status") as HTMLOutputElement;
   const attackMoveBtn = document.getElementById("btn-attack-move") as HTMLButtonElement;
   const moveBtn = document.getElementById("btn-move") as HTMLButtonElement;
+  const pauseBtn = document.querySelector<HTMLButtonElement>("#btn-pause")!;
+  const planning = document.getElementById("planning")!;
+  const routeCount = document.querySelector<HTMLOutputElement>("#route-count")!;
   const surrenderBtn = document.getElementById("btn-surrender") as HTMLButtonElement;
 
   const shrinePips = new Map<ShrineLabel, { pill: HTMLElement; output: HTMLOutputElement }>();
@@ -196,6 +199,10 @@ if (touchOnly()) {
 
 
     const selectedCount = input.overlay.selectedUnitIds.size;
+    const remaining = playerUnits.reduce((count, unit) => input.overlay.selectedUnitIds.has(unit.id)
+      ? Math.max(count, unit.queuedOrders.length + Number(unit.order.type !== "idle")) : count, 0);
+    routeCount.hidden = remaining === 0;
+    routeCount.value = remaining === 1 ? "1 order" : `${remaining} orders`;
     selectionOut.value = `${selectedCount} selected`;
     orderStatusOut.value = input.getStatusMessage();
 
@@ -232,7 +239,9 @@ if (touchOnly()) {
       count.textContent = String(input.overlay.controlGroups[index].size);
     }
 
+    pauseBtn.disabled = state.result !== null;
     surrenderBtn.disabled = state.result !== null;
+    if (state.result && paused) setPaused(false);
     if (state.result) disarmSurrender();
 
     if (state.result && !resultShown) {
@@ -253,6 +262,7 @@ if (touchOnly()) {
 
       resultShare.replaceChildren();
       mountShareCard(resultShare, {
+        won: state.result === "victory",
         title: "Crown & Frontier",
         seed: state.seed,
         metrics: [
@@ -268,6 +278,24 @@ if (touchOnly()) {
     }
   };
 
+  const opening = document.getElementById("opening")!;
+  let started = false;
+  let paused = false;
+
+  function setPaused(value: boolean) {
+    paused = value;
+    lastFrame = null;
+    disarmSurrender();
+    pauseBtn.dataset.paused = String(paused);
+    pauseBtn.textContent = paused ? "Resume" : "Pause";
+    planning.hidden = !paused;
+    opening.hidden = started || paused;
+  }
+
+  pauseBtn.addEventListener("click", event => {
+    if (state && !state.result) setPaused(!paused);
+    if (event.detail > 0) pauseBtn.blur();
+  });
   const input = mountInput(
     canvas,
     () => state,
@@ -277,7 +305,13 @@ if (touchOnly()) {
     },
     camera,
     syncHud,
-    kind => audioCues?.playOrder(kind),
+    kind => {
+      if (kind !== "error" && !started) {
+        started = true;
+        opening.hidden = true;
+      }
+      audioCues?.playOrder(kind);
+    },
   );
 
   // Surrender takes two presses: the first arms the button for a few seconds, the second concedes.
@@ -320,7 +354,11 @@ if (touchOnly()) {
   window.addEventListener("keydown", event => {
     if (event.metaKey || event.ctrlKey || event.altKey || !state || state.result) return;
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
-    if (event.code === "KeyS" && event.shiftKey) {
+    if (event.code === "KeyP" || event.code === "Space") {
+      if (event.code === "Space" && event.target instanceof Element && event.target.closest("button, a")) return;
+      event.preventDefault();
+      if (!event.repeat) setPaused(!paused);
+    } else if (event.code === "KeyS" && event.shiftKey) {
       event.preventDefault();
       pressSurrender();
     } else if (event.code === "Escape") {
@@ -384,6 +422,8 @@ if (touchOnly()) {
     lastClash = -Infinity;
     // Runs alternate between two soundtracks; each opens on its Muster Stem.
     music = hud.playMusic(takes[nextTake("games:crown-and-frontier-runs")], "calm");
+    started = false;
+    setPaused(false);
     state = createSkirmish(seed);
     step = createStepper(stepTick);
     input.resetForNewRun();
@@ -404,7 +444,7 @@ if (touchOnly()) {
   const frame = (now: number): void => {
     const elapsed = lastFrame === null ? 0 : (now - lastFrame) / 1000;
     lastFrame = now;
-    step(elapsed);
+    if (started && !paused) step(elapsed);
 
     if (state && (now - lastHudSync >= 100 || state.result)) {
       lastHudSync = now;

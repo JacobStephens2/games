@@ -183,7 +183,7 @@ test("Dash-Slice commits to a ten-tick burst, cuts on contact and must recharge"
 });
 
 test("Dash-Slice deflects on tick five, but the same hit on tick six ends the Run", () => {
-  const start = step(startRun("parry"), { dash: true, move: up });
+  const start = step({ ...startRun("parry"), shields: 0 }, { dash: true, move: up });
   function intercept(previous: Run) {
     const shot = { x: previous.player.x, y: previous.player.y - 32, direction: { x: 0, y: 1 }, parried: false };
     return step({ ...previous, shots: [shot] }, {});
@@ -210,7 +210,7 @@ test("a deflected blade can finish the last rival", () => {
 });
 
 test("rivals close on the player, telegraph their aim, then punish standing still", () => {
-  const run = startRun("warning");
+  const run = { ...startRun("warning"), shields: 0 };
   const start = { ...run, rivals: [run.rivals[0]] };
   const warning = advance(start, 100);
   expect(warning.rivals[0].y).toBeGreaterThan(start.rivals[0].y);
@@ -320,6 +320,15 @@ test("Giant Blade widens the cutting edge per stack without enlarging incoming s
   expect(cut(0).kills).toBe(0);
   expect(cut(1).kills).toBe(0);
   expect(cut(2)).toMatchObject({ kills: 1, outcome: null });
+});
+
+test("the opening shield blocks one hit and expires before round two", () => {
+  const run = startRun("practice");
+  const shot = { ...run.player, parried: false, direction: up };
+  const saved = step({ ...run, shots: [shot] }, {});
+  expect(saved).toMatchObject({ outcome: null, shields: 0 });
+  expect(step({ ...saved, shots: [shot] }, {}).outcome).toBe("defeat");
+  expect(chooseRelic({ ...run, draft: ["Frost Trail"] }, "Frost Trail").shields).toBe(0);
 });
 
 test("Guard Shield refreshes each round and absorbs one rival blade per stack, never pits", () => {
@@ -477,4 +486,12 @@ test("a Seed fixes all seven escalating arenas and six drafts before victory", (
   const other = play("eclipse");
   expect(other.arenas).not.toEqual(first.arenas);
   expect(other.drafts).not.toEqual(first.drafts);
+});
+
+test("Fireworks starts with a recall combo and rewards parries with shields", () => {
+  const run = startRun("remix:sky");
+  expect(run.relics).toEqual({ "Multi-Blade": 1, "Explosive Recall": 1 });
+  const shot = { x: run.player.x, y: run.player.y - 32, direction: { x: 0, y: 1 }, parried: false };
+  const next = step({ ...run, shots: [shot] }, { dash: true, move: up });
+  expect(next).toMatchObject({ deflections: 1, shields: 1 });
 });

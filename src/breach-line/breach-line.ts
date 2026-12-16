@@ -10,7 +10,7 @@ import { drawBoard, tileAtPoint, type BoardView } from "./board-view";
 import { cueEventFor, cueFor, cues, sampleFor, samples, stemFor, takes, type Cue } from "./cues";
 import { describeEvents, describeTile, scorecardRows, sentences, shareMetrics, summarizeEvents } from "./describe";
 import {
-  abilities, abilityTargets, endTurn, forecastIntents, fullGridIntegrity, moveUnit, nameOf, reachableTiles,
+  abilities, abilityTargets, endTurn, forecastTurn, fullGridIntegrity, moveUnit, nameOf, reachableTiles,
   sameTile, squadRoleIds, squadRoles, squadUnit, swarmOf, turnLimit, undoMove, unitAt, useAbility,
   type AbilityId, type Encounter, type EncounterEvent, type Outcome, type SquadRole, type Tile,
 } from "./encounter";
@@ -373,6 +373,7 @@ function showResult() {
   const share = find("#share");
   share.replaceChildren();
   mountShareCard(share, {
+    won: operation.outcome === "victory",
     title: "Breach Line",
     seed: operation.seed,
     metrics: shareMetrics(card),
@@ -446,6 +447,13 @@ function render() {
   }
   undo.disabled = over || !encounter.undo;
   end.disabled = over;
+  // End Turn always commits the current board. A hover is only a possibility.
+  const current = forecastTurn(encounter);
+  const projected = previewed ? forecastTurn(previewed) : current;
+  const loss = encounter.gridIntegrity - current.gridIntegrity;
+  find("#grid-risk").textContent = over ? "" : !current.gridIntegrity ? "Grid will fall" :
+    loss ? `−${loss} Grid` : "Grid safe";
+  end.classList.toggle("fatal", !over && !current.gridIntegrity);
 
   view = {
     encounter: shown,
@@ -454,10 +462,13 @@ function render() {
     since: performance.now(),
     previewing: previewed !== null,
     events: previewed?.events ?? recent,
-    intents: shown.outcome ? [] : forecastIntents(shown),
+    intents: projected.intents,
     callout: previewed && {
       title: mode === "move" ? "Move" : abilities[mode].name,
-      lines: summarizeEvents(previewed.events),
+      lines: [
+        ...summarizeEvents(previewed.events),
+        ...(current.gridIntegrity === projected.gridIntegrity ? [] : [`Grid after turn: ${projected.gridIntegrity}/${fullGridIntegrity}`]),
+      ],
     },
     selected,
     options: previewed ? [] : lit,

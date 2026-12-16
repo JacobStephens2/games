@@ -137,7 +137,7 @@ li a {
 /* The card clips its link, so the card wears the link's focus ring. */
 a:focus-visible { outline: 3px solid var(--lime); outline-offset: 4px; }
 li a:focus-visible { outline: none; }
-li:has(a:focus-visible) { outline: 3px solid var(--lime); outline-offset: 4px; }
+li:has(a:not(.remix-link):focus-visible) { outline: 3px solid var(--lime); outline-offset: 4px; }
 
 li:has(a:is(:hover, :focus-visible)) { border-color: var(--violet); }
 #playable li:has(a:is(:hover, :focus-visible)) { border-color: var(--lime); }
@@ -231,6 +231,7 @@ a:focus-visible .card-preview.is-loaded { visibility: visible; }
 .preview-actions {
   display: flex;
   gap: 0.5rem;
+  flex-wrap: wrap;
   justify-content: end;
   margin-top: 0.75rem;
 }
@@ -325,7 +326,7 @@ a:focus-visible .card-preview.is-loaded { visibility: visible; }
 .profile svg { width: 1.2rem; fill: currentColor; }
 
 #playable .title { font-size: clamp(1.05rem, 1.55vw, 1.3rem); }
-#playable .info { padding: clamp(0.75rem, 1.15vw, 1rem); }
+#playable .info { padding: var(--inset); }
 #playable .hook { font-size: 0.85rem; }
 
 #releases {
@@ -409,3 +410,67 @@ a:focus-visible .card-preview.is-loaded { visibility: visible; }
   .profile { font-size: 0.72rem; padding: 0.2rem 0.45rem; }
   #playable .title { font-size: 1.2rem; }
 }
+
+/* The two links are siblings. The original fills the space behind Remix. */
+.card-main {
+  --inset: clamp(0.75rem, 1.15vw, 1rem);
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.game-link, .info { min-width: 0; }
+.card-main:has(.remix-link) .details {
+  min-height: 44px;
+  padding-right: 5.75rem;
+}
+
+.remix-link, .preview-actions .preview-variation {
+  border: 1px solid #81643c;
+  border-radius: 0.5rem;
+  background: #322935;
+  color: var(--gold);
+}
+
+.remix-link {
+  position: absolute;
+  bottom: var(--inset);
+  right: var(--inset);
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  width: 5.25rem;
+  min-height: 44px;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.remix-link span { font-size: 1.05rem; }
+.remix-link:is(:hover, :focus-visible) { background: var(--gold); color: #21192b; }
+.remix-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+.remix-tip {
+  position: absolute;
+  bottom: calc(var(--inset) + 52px);
+  inset-inline: 0.6rem;
+  padding: 0.7rem 0.8rem;
+  background: #201c30;
+  border: 1px solid #ab8952;
+  box-shadow: 0 4px 16px #0a0919aa;
+  border-radius: 0.6rem;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.remix-tip strong, #preview-remix strong { display: block; color: var(--gold); margin-bottom: 0.2rem; }
+.remix-link:focus-visible:not(.dismissed) + .remix-tip { visibility: visible; }
+@media (any-hover: hover) {
+  .remix-link:hover:not(.dismissed) + .remix-tip { visibility: visible; }
+}
+#preview-remix { margin-top: 0.75rem; font-size: 0.875rem; line-height: 1.4; }
+#preview-sheet:has(#preview-remix:not([hidden])) img { max-height: max(6rem, calc(100dvh - 14rem)); }
+.preview-actions a[hidden] { display: none; }

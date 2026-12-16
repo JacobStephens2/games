@@ -16,7 +16,7 @@ The smaller piece separated by a completed **Crack**. It becomes snow that can s
 
 **Pike**
 
-A predator that swims back and forth at a steady speed, turning at the snow banks.
+A predator that swims at a steady speed. In the first **Pond** both **Pike** stay in lanes until the first complete cut. The lower **Pike** then roams if it survived. Roaming **Pike** swim in curves, turn off the snow banks made by cuts and leave a trail of bubbles. The second **Pond** starts with one roaming **Pike** and the third starts with two. In **Feeding Frenzy**, all **Pike** roam from the second **Pond** onward.
 
 **Muskie**
 

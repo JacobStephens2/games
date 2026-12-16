@@ -5,12 +5,14 @@ export function mountCatalogPreviews(cards: ReadonlyMap<CatalogEntry | ExternalG
   const heading = sheet.querySelector("h3")!;
   const screenshot = sheet.querySelector("img")!;
   const play = sheet.querySelector("a")!;
+  const description = sheet.querySelector<HTMLElement>("#preview-remix")!;
+  const playRemix = sheet.querySelector<HTMLAnchorElement>(".preview-variation")!;
   let opener: HTMLButtonElement | undefined;
 
   sheet.addEventListener("close", () => opener?.focus({ preventScroll: true }));
 
   for (const [game, card] of cards) {
-    const link = card.querySelector("a")!;
+    const link = card.querySelector<HTMLAnchorElement>(".game-link")!;
     const button = card.querySelector<HTMLButtonElement>(".preview-button")!;
     const source = previewPath(game);
     mountHoverPreview(card, source);
@@ -25,6 +27,15 @@ export function mountCatalogPreviews(cards: ReadonlyMap<CatalogEntry | ExternalG
         const value = link.getAttribute(attribute);
         if (value === null) play.removeAttribute(attribute);
         else play.setAttribute(attribute, value);
+      }
+      const remix = card.querySelector<HTMLAnchorElement>(".remix-link");
+      description.hidden = playRemix.hidden = !remix;
+      play.textContent = remix ? "Original" : "Play";
+      if (remix) {
+        const tip = card.querySelector(".remix-tip")!;
+        description.replaceChildren(...tip.cloneNode(true).childNodes);
+        playRemix.setAttribute("href", remix.getAttribute("href")!);
+        playRemix.dataset.gameSlug = game.slug;
       }
       sheet.showModal();
     });
@@ -53,12 +64,12 @@ export function mountHoverPreview(card: HTMLElement, source: string) {
     }, 150);
   };
 
-  card.addEventListener("pointerenter", event => {
+  link.addEventListener("pointerenter", event => {
     if (event.pointerType === "touch") return;
     card.classList.add("is-preview-hovered");
     queuePreview();
   });
-  card.addEventListener("pointerleave", () => card.classList.remove("is-preview-hovered"));
+  link.addEventListener("pointerleave", () => card.classList.remove("is-preview-hovered"));
   link.addEventListener("focus", queuePreview);
   link.addEventListener("click", () => window.clearTimeout(previewTimer));
 }

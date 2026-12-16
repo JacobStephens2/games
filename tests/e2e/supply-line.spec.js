@@ -78,9 +78,11 @@ test("Supply Line renders a HiDPI 60Hz Canvas lane with >=44px controls and zero
   }
 
   // Opening hint dismisses on order and Canvas animates as units march
-  const hint = page.getByText("Send Skirmishers to capture flags.");
+  const hint = page.getByText(/Your first order starts the battle/);
   await expect(hint).toBeVisible();
-  await page.clock.runFor(100);
+  for (let i = 0; i < 100; i++) await page.clock.fastForward(250);
+  await expect(page.locator("#supply")).toHaveText("90");
+  await expect(page.locator("#run-result")).toBeHidden();
   const beforeSig = await canvasSignature(canvas);
   await activate(page.getByRole("button", { name: /^Skirmisher / }));
   await expect(hint).toBeHidden();
@@ -120,9 +122,11 @@ test("tap buttons dispatch Mill, Skirmisher, Fortify, and Vanguard accurately wi
   await activate(skirmisher);
   await expect(supply).toHaveText("25");
   await expect(vanguard).toBeDisabled();
+  await expect(vanguard).toHaveAttribute("data-wait", "6s");
 
   for (let i = 0; i < 12; i += 1) await page.clock.fastForward(250);
   await expect(flag1).toHaveText("Player");
+  await expect(fortify).toContainText("Guard flag 1");
   await expect(income).toHaveText("+7.5/sec");
 
   await activate(fortify);
@@ -273,8 +277,9 @@ test("unified Run HUD supports mid-run Replay, New Seed, Mute persistence, long 
   await expect(page.getByRole("heading", { name: "Game Catalog" })).toBeVisible();
 });
 
-// Leaves the Run alone on a paused clock until the Commander ends it, and returns the scorecard.
+// Defend the base once, then let the Commander end the Run.
 async function runToScorecard(page) {
+  await page.getByRole("button", { name: /^Fortify / }).click();
   const dialog = page.locator("#run-result");
   for (let step = 0; step < 300; step += 1) {
     await page.clock.fastForward(250);

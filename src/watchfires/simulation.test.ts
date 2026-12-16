@@ -571,3 +571,15 @@ test("the Night counts the Watches each Horn has ended, and a Guard's wait befor
   expect(watch(night)).toMatchObject({ number: 4, survived: 4 });
   expect(guardWait(night, 0, 5)).toBeNull();
 });
+
+test("Firekeeper halves the preview and actual Hearth order on guarded ground", () => {
+  const night = createNight("remix:ember");
+  const target = night.hexes.findIndex(hex => hex.linked && hex.owner === 0 && !hex.fire);
+  const action = { kind: "light", target } as const;
+  expect(preview(night, 0, action)).toMatchObject({ cost: 3, windup: 240 });
+  expect(postGuard(night, 0, target)).toBe(true);
+  expect(preview(night, 0, action)).toMatchObject({ cost: 1.5, windup: 120 });
+  expect(order(night, 0, action)).toBe(true);
+  expect(night.sides[0].fuel).toBe(8.5);
+  expect(night.sides[0].clocks.Hearth.readyAt).toBe(360);
+});

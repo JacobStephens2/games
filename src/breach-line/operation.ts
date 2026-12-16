@@ -1,3 +1,4 @@
+import { isRemix } from "../kit/remix";
 import { createRandom } from "../kit/seed";
 import { createEncounter, isWon, squadOf, swarmOf, type Encounter } from "./encounter";
 import { bonusOf, perkIds, type PerkId } from "./perks";
@@ -40,7 +41,10 @@ const draftSeed = (seed: string, encounterNumber: number) => `${seed}#draft-${en
 export function createOperation(seed: string): Operation {
   return {
     seed, encounterNumber: 1, offer: null, outcome: null, past: { turnsUsed: 0, neutralized: 0 },
-    encounter: createEncounter(encounterSeed(seed, 1), { swarmSize: swarmSizes[0] }),
+    encounter: createEncounter(encounterSeed(seed, 1), {
+      swarmSize: swarmSizes[0],
+      ...(isRemix(seed) ? { gridIntegrity: 3, perks: ["servo-legs", "breaching-bash"] } : {}),
+    }),
   };
 }
 

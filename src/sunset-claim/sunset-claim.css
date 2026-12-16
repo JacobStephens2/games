@@ -164,6 +164,8 @@ button[aria-pressed="true"]:enabled { border-color: var(--ember); box-shadow: in
   border-color: var(--sunset);
   font-size: 0.95rem;
 }
+#dawn { font-weight: 600; margin-inline-start: 0.5rem; }
+#end-day.fatal { background: #ff9796; border-color: #ff9796; }
 #end-day:disabled { color: #8d7a8c; background: var(--panel); border-color: var(--line); }
 
 .raids, .boons { padding-inline: 0.25rem; }

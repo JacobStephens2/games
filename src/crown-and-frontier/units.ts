@@ -12,6 +12,7 @@ import {
   findNearestNode,
   maxHpForUnit,
   opponentOf,
+  type QueuedOrder,
   type Side,
   type SkirmishState,
   type Unit,
@@ -50,6 +51,7 @@ export function createUnit(
     carryKind: null,
     carryAmount: 0,
     order: { type: "idle" },
+    queuedOrders: [],
     hitFlash: 0,
   };
 }
@@ -80,6 +82,32 @@ export function formationTargets(state: SkirmishState, count: number, center: Ve
     targets.push(isPointPassable(state.map, offset, 12) ? offset : base);
   }
   return targets;
+}
+
+function startOrder(state: SkirmishState, unit: Unit, order: QueuedOrder): void {
+  if (order.type === "gather") {
+    const node = state.nodes.find(n => n.id === order.nodeId && n.amount > 0);
+    if (!node) return;
+    if (unit.carryKind && unit.carryKind !== node.kind) {
+      unit.carryAmount = 0;
+      unit.carryKind = null;
+    }
+    unit.order = { ...order, phase: "toNode" };
+  } else if (order.type === "attackTarget") {
+    if (findCombatTargetById(state, opponentOf(unit.side), order.targetId)) unit.order = order;
+  } else {
+    const path = findPath(state.map, unit, order.target);
+    unit.order = { ...order, target: path.at(-1) ?? order.target, path };
+  }
+}
+
+export function giveOrder(state: SkirmishState, unit: Unit, order: QueuedOrder, append = false): void {
+  if (append && unit.order.type !== "idle") {
+    unit.queuedOrders.push(order);
+    return;
+  }
+  unit.queuedOrders.length = 0;
+  startOrder(state, unit, order);
 }
 
 function findNearestDropOff(state: SkirmishState, side: Side, from: Vec2): Building | undefined {
@@ -122,6 +150,11 @@ function followPath(
   order: { target: Vec2; path: Vec2[] },
   dt: number,
 ): boolean {
+  // A tight bend can give two soldiers the same formation slot. Let the second
+  // finish alongside the first instead of pushing forever against an occupied spot.
+  if (order.path.length === 1 && distanceBetween(unit, order.target) <= unit.radius + 10 &&
+      state.units.some(other => other !== unit && other.side === unit.side
+        && distanceBetween(other, unit) <= other.radius + unit.radius + 2)) return true;
   while (order.path.length > 0 && distanceBetween(unit, order.path[0]) <= 10) {
     order.path.shift();
   }
@@ -268,6 +301,11 @@ function stepGather(state: SkirmishState, unit: Unit, dt: number): void {
       }
       unit.carryAmount = 0;
       unit.carryKind = null;
+      // A queued task follows this delivery instead of waiting for the whole node to run dry.
+      if (unit.queuedOrders.length) {
+        unit.order = { type: "idle" };
+        return;
+      }
       if (!node || node.amount <= 0) {
         const replacement = findNearestNode(state.nodes, dropOff, node?.kind)
           ?? findNearestNode(state.nodes, dropOff);
@@ -288,6 +326,10 @@ function stepGather(state: SkirmishState, unit: Unit, dt: number): void {
   if (!node || node.amount <= 0) {
     if (unit.carryAmount > 0 && unit.carryKind) {
       order.phase = "returning";
+      return;
+    }
+    if (unit.queuedOrders.length) {
+      unit.order = { type: "idle" };
       return;
     }
     const replacement = findNearestNode(state.nodes, unit, node?.kind)
@@ -441,6 +483,11 @@ export function stepUnits(state: SkirmishState, dt: number): void {
         if (threat) engageTarget(state, unit, threat, dt);
         break;
       }
+    }
+
+    // Skip vanished targets and depleted nodes without dropping the rest of the route.
+    while (unit.order.type === "idle" && unit.queuedOrders.length) {
+      startOrder(state, unit, unit.queuedOrders.shift()!);
     }
   }
 

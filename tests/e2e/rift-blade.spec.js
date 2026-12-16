@@ -50,7 +50,7 @@ async function throwWithStick(page) {
   const moving = { ...start, x: start.x + 60 };
   await send("touchMove", moving);
   await page.clock.runFor(150);
-  await expect(page.getByText("One hit is lethal.")).toBeVisible();
+  await expect(page.getByText("Shield blocks one shot.")).toBeVisible();
   await send("touchStart", moving, { x: target.x + 30, y: target.y + 30, id: 2 });
   await send("touchEnd");
   await touch.detach();
@@ -111,7 +111,7 @@ test("move and aim, throw, recall and recharge Dash", async ({ page, hasTouch })
 test("a lethal hit ends play until Replay starts the same Seed", async ({ page, activate, hasTouch }) => {
   if (hasTouch) await page.getByRole("button", { name: "Dash" }).tap();
   else await page.keyboard.press("Space");
-  await page.clock.runFor(4000);
+  await page.clock.runFor(6500);
   const result = page.getByRole("dialog", { name: "Defeat" });
   await expectScreenToStayOpen(page, result);
   await expect(result.getByText("Rounds cleared")).toBeVisible();
@@ -249,7 +249,7 @@ test("WASD resumes control after keyboard Replay", async ({ page, hasTouch }) =>
     await page.keyboard.down(key);
     await page.clock.runFor(250);
     await page.keyboard.up(key);
-    await expect(page.getByText("One hit is lethal.")).toBeVisible();
+    await expect(page.getByText("Shield blocks one shot.")).toBeVisible();
     const after = await playerCentre(arena);
     if (dx) {
       expect(Math.sign(after.x - before.x)).toBe(dx);

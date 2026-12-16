@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { createStepper } from "../kit/timestep";
 import {
-  act, campfireLimit, campfireTile, createIsland, daylightLimit, draftBoon, endDay, harvestOf, isLit, step,
+  act, campfireAtDawn, campfireLimit, campfireTile, createIsland, daylightLimit, draftBoon, endDay, harvestOf, isLit, step,
   structureRule, tickNight, tileAction, type Island, type Raid, type Tile,
 } from "./island";
 import { boonNames, type Boon } from "./rules";
@@ -591,4 +591,29 @@ test("the same Seed, commands and drafts replay the same Run, step for step, thr
   expect(run.boons).toHaveLength(1);
   expect(run.phase).not.toBe("Nightfall");
   expect(play()).toEqual(run);
+});
+
+test("the dawn forecast updates after building without touching the live island", () => {
+  const island = ember();
+  expect(campfireAtDawn(island)).toBe(1);
+  const defended = act(gather(island, 31, 23), 23, "Watchtower");
+  expect(campfireAtDawn(defended)).toBe(2);
+  expect(campfireAtDawn(act(defended, 31, "Palisade"))).toBe(2);
+  expect(campfireAtDawn(gather(defended, 30))).toBe(3);
+  expect(island).toEqual(ember());
+});
+
+test("Gold Rush gives one regular night to learn before the raids grow", () => {
+  const island = createIsland("remix:gold");
+  const shrine = island.tiles.findIndex(tile => tile.revealed && tile.terrain === "Relic Shrine");
+  expect(campfireAtDawn(island)).toBe(1);
+  const dawn = (start: Island) => {
+    let next = endDay(start);
+    while (next.phase === "Nightfall") next = tickNight(next);
+    return next;
+  };
+  expect(dawn(island).raids[0].count).toBe(dawn(createIsland("gold")).raids[0].count + 1);
+  const next = act({ ...island, daylight: 1 }, shrine, "Gather");
+  expect(next).toMatchObject({ phase: "Daylight", daylight: daylightLimit(island), stock: { Relics: 1 } });
+  expect(next.tiles[shrine].terrain).toBe("Meadow");
 });

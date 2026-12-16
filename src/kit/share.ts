@@ -1,3 +1,5 @@
+import { isRemix, remixes, winStar } from "./remix";
+
 interface ShareCard {
   title: string;
   seed: string;
@@ -15,11 +17,31 @@ export function formatShareCard({ title, seed, metrics, url }: ShareCard) {
   link.searchParams.set("seed", seed);
   // ?audio=classic is for the owner's A/B listening; a friend should hear the game as shipped.
   link.searchParams.delete("audio");
+  const remix = remixes[link.pathname.split("/")[1]];
+  if (isRemix(seed) && remix) title += " · Remix · " + remix.name;
   return [title, `Seed: ${seed}`, ...metrics].map(oneLine).concat(link.href).join("\n");
 }
 
-export function mountShareCard(container: HTMLElement, card: ShareCard) {
+export function mountShareCard(container: HTMLElement, card: ShareCard & { won: boolean }) {
   const text = formatShareCard(card);
+  const slug = new URL(card.url).pathname.split("/")[1];
+  if (isRemix(card.seed) && remixes[slug]) {
+    const badge = document.createElement("p");
+    badge.className = "remix-result";
+    badge.textContent = remixes[slug].name + " · ";
+    if (card.won) {
+      const star = document.createElement("span");
+      star.className = "earned-star";
+      star.textContent = "★";
+      badge.append(star, winStar(slug) ? " Star earned" : " Won · storage unavailable");
+    } else {
+      const original = document.createElement("a");
+      original.href = `/${slug}/`;
+      original.textContent = "Play original";
+      badge.append("☆ Try again or ", original);
+    }
+    container.append(badge);
+  }
   const copy = document.createElement("button");
   copy.type = "button";
   copy.textContent = "Copy Share Card";

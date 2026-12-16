@@ -61,9 +61,15 @@ const scenes = {
     const bounds = await battlefield.boundingBox();
     await selectStartingVanguard(page, bounds);
     await expect(page.getByRole("status", { name: "Selection" })).toHaveText("4 selected");
+    await page.keyboard.press("p");
     await page.keyboard.press("a");
-    await page.mouse.click(bounds.x + bounds.width * 0.70, bounds.y + bounds.height * 0.34);
-    await stepScene(page, 1200);
+    await page.keyboard.down("Shift");
+    for (const [x, y] of [[0.45, 0.8], [0.34, 0.73], [0.29, 0.5], [0.34, 0.28], [0.45, 0.16], [0.52, 0.21]]) {
+      await page.mouse.click(bounds.x + bounds.width * x, bounds.y + bounds.height * y);
+    }
+    await page.keyboard.up("Shift");
+    await expect(page.getByRole("status", { name: "Orders remaining" })).toHaveText("6 orders");
+    await stepScene(page, 200);
   } },
   "deep-vein": { seed: "quartz", async play(page) {
     await button(page, "Enter cavern").click();
@@ -182,7 +188,8 @@ try {
   delete process.env.VOTE_API;
   await build({ build: bundle, logLevel: "warn" });
   server = await preview({ build: bundle, preview: { host: "127.0.0.1", port: 0 } });
-  browser = await chromium.launch();
+  // Deep Vein needs pointer lock, which the macOS headless shell cannot provide.
+  browser = await chromium.launch(process.platform === "darwin" ? { channel: "chromium" } : {});
   for (const game of playable) {
     try {
       console.log(`Capturing ${game.title}`);

@@ -27,7 +27,7 @@ function rankedTitles(first, last = []) {
 }
 
 async function expectStaticCatalog(page) {
-  await expect(playNow(page).getByRole("link")).toHaveCount(registryOrder.length);
+  await expect(playNow(page).locator(".game-link")).toHaveCount(registryOrder.length);
   expect(await titles(page)).toEqual(registryOrder);
   await expect(page.getByRole("group", { name: /^Vote on / })).toHaveCount(0);
 }
@@ -149,7 +149,7 @@ test("each Catalog card activation reports one launch and follows the link", asy
     await page.goto(origin);
     await expect(voteOn(page, "Rift Blade")).toBeVisible();
     const riftVoteAnswer = page.waitForResponse(/\/api\/votes$/);
-    await activate(playNow(page).getByRole("link", { name: "Rift Blade" }));
+    await activate(playNow(page).getByRole("link", { name: "Rift Blade", exact: true }));
     await expect(page).toHaveURL(origin + "rift-blade/");
     await (await riftVoteAnswer).finished();
 
@@ -203,7 +203,7 @@ test("Catalog links still navigate when the Vote API drops after tallies load", 
   await openClave(page, activate);
   await failed;
 
-  await activate(playNow(page).getByRole("link", { name: "Rift Blade" }));
+  await activate(playNow(page).getByRole("link", { name: "Rift Blade", exact: true }));
   await expect(page).toHaveURL(origin + "rift-blade/");
 });
 
@@ -417,7 +417,7 @@ for (const [name, mocked] of [["ranks by net Votes", true], ["finds no Vote API"
     });
     const answered = page.waitForResponse(/\/api\/votes$/);
     await page.goto(origin);
-    const link = playNow(page).getByRole("link", { name: "Ice Cut" });
+    const link = playNow(page).getByRole("link", { name: "Ice Cut", exact: true });
     await link.focus();
     await expect(link).toBeFocused();
     release();
@@ -442,7 +442,7 @@ test("on a plain static host the Catalog follows links without recording launche
     await expectStaticCatalog(page);
     await openClave(page, activate);
     const riftVoteAnswer = page.waitForResponse(/\/api\/votes$/);
-    await activate(playNow(page).getByRole("link", { name: "Rift Blade" }));
+    await activate(playNow(page).getByRole("link", { name: "Rift Blade", exact: true }));
     await expect(page).toHaveURL(address + "rift-blade/");
     await (await riftVoteAnswer).finished();
     expect(launches).toEqual([]);

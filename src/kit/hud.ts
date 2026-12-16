@@ -1,3 +1,4 @@
+import { isRemix, remixPrefix, remixes } from "./remix";
 import { mountAudio } from "./audio";
 import { freshSeed, getSeed } from "./seed";
 import "./hud.css";
@@ -21,6 +22,33 @@ export function mountHud(container: HTMLElement, startRun: (seed: string) => voi
     <label>Seed <output></output></label>`;
   const seedOutput = hud.querySelector("output")!;
   seedOutput.value = getSeed();
+  const remix = remixes[location.pathname.split("/")[1]];
+  if (isRemix(seedOutput.value) && remix) {
+    const rules = document.createElement("div");
+    rules.popover = "auto";
+    rules.className = "remix-rules";
+    rules.textContent = remix.rule;
+    const title = document.createElement("strong");
+    title.textContent = remix.name;
+    rules.prepend(title);
+    const original = document.createElement("a");
+    original.href = location.pathname;
+    original.textContent = "Play original";
+    rules.append(original);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "remix-help";
+    button.textContent = "Remix ?";
+    button.setAttribute("aria-label", "Remix rules");
+    button.popoverTargetElement = rules;
+    rules.addEventListener("beforetoggle", () => {
+      rules.style.top = Math.min(hud.getBoundingClientRect().bottom + 8, innerHeight / 2) + "px";
+    });
+    const label = hud.querySelector("label")!;
+    label.replaceWith(button);
+    rules.insertBefore(label, original);
+    document.body.append(rules);
+  }
   container.append(hud);
   const audio = mountAudio(hud);
   releasePointerFocus(hud);
@@ -40,7 +68,9 @@ export function mountHud(container: HTMLElement, startRun: (seed: string) => voi
       <button type="button" class="replay">Replay</button>
       <button type="button" class="new-seed">New Seed</button>`;
     actions.querySelector(".replay")!.addEventListener("click", () => restart(seedOutput.value));
-    actions.querySelector(".new-seed")!.addEventListener("click", () => restart(freshSeed()));
+    actions.querySelector(".new-seed")!.addEventListener("click", () => {
+      restart((isRemix(seedOutput.value) ? remixPrefix : "") + freshSeed());
+    });
     releasePointerFocus(actions);
     target.append(actions);
   }

@@ -334,3 +334,12 @@ test("stepRun does not share mining progress with the previous Run", () => {
   expect(run.progress[0]).toBe(0);
   expect(reused.progress[0]).toBe(0);
 });
+
+test("Second Wind trades faster stamina drain for recovery near a flare", () => {
+  const start = createRun("remix:light");
+  const sprint = { forward: 1, sprint: true };
+  const tired = advance(start, 10, sprint);
+  expect(tired.player.stamina).toBe(start.player.stamina - 20);
+  const lit = stepRun(tired, { flare: true });
+  expect(stepRun(lit, sprint).player.stamina).toBe(lit.player.stamina + 3);
+});

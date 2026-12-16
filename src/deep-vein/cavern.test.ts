@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { createCavern, hasFloor } from "./cavern";
+import { createCavern, firstVeinRoute, hasFloor } from "./cavern";
 
 test("the Seed moves Core Veins among chambers and changes the number of chambers", () => {
   const caves = Array.from({ length: 12 }, (_, i) => createCavern(String(i)));
@@ -39,5 +39,17 @@ test("the entry has an unbroken walkable route to every chamber across Seeds", (
       queue.push({ x: x + 1, z }, { x: x - 1, z }, { x, z: z + 1 }, { x, z: z - 1 });
     }
     for (const room of cave.rooms) expect(reached.has(`${room.x},${room.z}`)).toBe(true);
+  }
+});
+
+test("the opening guide always follows connected tunnels to a vein", () => {
+  for (let i = 0; i < 31; i++) {
+    const cave = createCavern("route-" + i);
+    const path = firstVeinRoute(cave);
+    expect(path[0]).toEqual(cave.rooms[0]);
+    expect(cave.veins).toContainEqual(path.at(-1));
+    path.slice(1).forEach((room, index) => {
+      expect(cave.tunnels).toContainEqual([cave.rooms.indexOf(path[index]), cave.rooms.indexOf(room)]);
+    });
   }
 });

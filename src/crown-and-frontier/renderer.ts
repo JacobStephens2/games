@@ -1,6 +1,6 @@
 import { type ViewportTransform } from "./camera";
 import { drawBuildings } from "./render-buildings";
-import { drawEffects, drawMarquee, drawRallyLines, type RenderOverlay } from "./render-overlay";
+import { drawEffects, drawMarquee, drawRallyLines, drawRoutes, type RenderOverlay } from "./render-overlay";
 import { drawLabelPill, roundRect } from "./render-primitives";
 import { drawShrineLabels, drawShrines } from "./render-shrines";
 import { drawProjectiles, drawUnits } from "./render-units";
@@ -36,6 +36,7 @@ export function renderSkirmish(
   drawObstacles(ctx, state.map.obstacles);
   drawShrineLabels(ctx, state.shrines);
   drawEffects(ctx, state.effects);
+  drawRoutes(ctx, state, overlay, view.scale);
   drawUnits(ctx, state, overlay);
   drawProjectiles(ctx, state.projectiles);
 

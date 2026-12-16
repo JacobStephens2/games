@@ -628,7 +628,19 @@ test("a mouse click on the Rival Temperament list leaves it focused, so its own 
   const box = await list.boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(list).toBeFocused();
+  await list.evaluate(element => {
+    window.listKeys = [];
+    window.addEventListener("keydown", event => {
+      if (event.target === element && !event.defaultPrevented) window.listKeys.push(event.key);
+    });
+  });
   await page.keyboard.press("ArrowDown");
+  // Headless Chromium on macOS leaves the native picker closed on ArrowDown.
+  // Check the game left that key alone, then use the list's typeahead on that platform.
+  if (process.platform === "darwin") {
+    expect(await page.evaluate(() => window.listKeys)).toContain("ArrowDown");
+    await page.keyboard.press("s");
+  }
   await page.keyboard.press("Enter");
   await expect(list).toHaveValue("Sprawl");
   // Enter belonged to the list: the Night has not begun.

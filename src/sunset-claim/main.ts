@@ -14,7 +14,7 @@ import {
   shortfall, whyNot,
 } from "./describe";
 import {
-  act, campfireLimit, campfireTile, canAfford, createIsland, dayIsOpen, daylightLimit, draftBoon, endDay, isDark,
+  act, campfireAtDawn, campfireLimit, campfireTile, canAfford, createIsland, dayIsOpen, daylightLimit, draftBoon, endDay, isDark,
   step, tileAction, type Island, type Tool,
 } from "./island";
 import { layoutFor, tileAtPoint, type Layout } from "./layout";
@@ -187,7 +187,7 @@ function showResult() {
   }));
   const share = find("#share");
   share.replaceChildren();
-  mountShareCard(share, { title: "Sunset Claim", seed: island.seed, metrics: shareMetrics(island), url: location.href });
+  mountShareCard(share, { won: island.phase === "Victory", title: "Sunset Claim", seed: island.seed, metrics: shareMetrics(island), url: location.href });
   resultScreen.show();
 }
 
@@ -196,7 +196,7 @@ function reportText() {
   const latest = describeEvents(island);
   if (latest) return latest;
   if (island.result) return outcomeLine(island);
-  return `Daylight ${island.night} of ${nightCount}. Explore the Fog, gather Wood and Stone, and fortify before Nightfall.`;
+  return "Gather from the Forest and Quarry, then build a Watchtower beside the Campfire.";
 }
 
 function render() {
@@ -228,6 +228,10 @@ function render() {
     button.classList.toggle("short", key !== "Gather" && !canAfford(island, key));
   }
   endDayButton.disabled = !daylight;
+  const dawn = daylight ? campfireAtDawn(island) : island.campfire;
+  find("#dawn").textContent = !daylight ? "" : dawn === 0 ? "Campfire will fall" :
+    dawn === island.campfire ? "Campfire safe" : `−${island.campfire - dawn} Campfire HP tonight`;
+  endDayButton.classList.toggle("fatal", !dawn && daylight);
   if (stillMotion.matches) dusk = midnight();
 }
 

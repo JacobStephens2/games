@@ -1,6 +1,6 @@
-import { fullStamina, nearbyVein, veinCount, type Run } from "./run";
+import { fullStamina, inFlareLight, nearbyVein, veinCount, type Run } from "./run";
 import { stepsPerSecond } from "../kit/timestep";
-import { distance } from "./cavern";
+import { distance, firstVeinRoute } from "./cavern";
 import { maxHealth, maxShield, urgentTicks, weapons } from "./rules";
 
 export function instruments() {
@@ -34,8 +34,10 @@ export function instruments() {
     const rooms = cave.rooms.map(p => `<circle cx="${p.x}" cy="${p.z}" r="4"/>`);
     const veins = cave.veins.map(p =>
       `<path fill="var(--ice)" transform="translate(${p.x} ${p.z})" d="M0 -3 2 0 0 3 -2 0Z"/>`);
+    const route = firstVeinRoute(cave).map(p => `${p.x},${p.z}`).join(" ");
     map.innerHTML = `
       <g stroke="#597287" stroke-width="2.5" fill="#395068">${lines.join("")}${rooms.join("")}</g>
+      <polyline id="guide" points="${route}" stroke="var(--ice)" stroke-width="1.3" stroke-dasharray="2 1.5" fill="none"/>
       <circle id="pod" cx="${cave.pod.x}" cy="${cave.pod.z}" r="2.3" fill="var(--gold)"/>
       <g id="markers">${veins.join("")}</g>
       <g id="swarm" fill="#ff694f" stroke="#311222" stroke-width=".45"></g>
@@ -45,6 +47,7 @@ export function instruments() {
   function update(run: Run) {
     const { player, progress, recharge, extraction } = run;
     const rotation = player.yaw * 180 / Math.PI;
+    if (progress.includes(1)) map.querySelector("#guide")?.remove();
     map.querySelector("#position")!.setAttribute("transform", `translate(${player.x} ${player.z}) rotate(${rotation})`);
     map.querySelectorAll("#markers path").forEach((node, i) => {
       node.setAttribute("opacity", progress[i] === 1 ? "0" : "1");
@@ -66,6 +69,7 @@ export function instruments() {
     count.textContent = veinCount(run);
     kills.textContent = `${run.kills} ${run.kills === 1 ? "kill" : "kills"}`;
     flare.textContent = recharge ? `Flare · ${Math.ceil(recharge / stepsPerSecond)}s` : "F · Flare ready";
+    if (inFlareLight(run)) flare.textContent += " · Second Wind";
     health.value = player.health;
     shield.value = player.shield;
     healthValue.value = String(player.health);

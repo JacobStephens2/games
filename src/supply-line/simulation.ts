@@ -1,3 +1,4 @@
+import { isRemix } from "../kit/remix";
 import { createRandom } from "../kit/seed";
 import { stepsPerSecond } from "../kit/timestep";
 
@@ -157,7 +158,7 @@ function createSide(position: number): SideState {
   return { supply: 90, mills: 0, position, hp: STRONGHOLD_HP, maxHp: STRONGHOLD_HP, fort: null };
 }
 
-function getFortifyTarget(run: Run, side: SideId): MilepostFlag | SideState {
+export function getFortifyTarget(run: Run, side: SideId): MilepostFlag | SideState {
   if (side === "player") {
     for (let i = run.flags.length - 1; i >= 0; i -= 1) {
       if (run.flags[i].owner === side) return run.flags[i];
@@ -246,19 +247,31 @@ export function getIncome(run: Run, side: SideId): number {
   return BASE_INCOME + run.sides[side].mills * 2.5 + held * 2;
 }
 
+export function catchUpDiscount(run: Run, side: SideId, action: OrderKind): number {
+  if ((action !== "Mill" && action !== "Fortify") || !isRemix(run.seed)) return 0;
+  return !run.flags.some(flag => flag.owner === side) && run.flags.some(flag => flag.owner) ? 15 : 0;
+}
+
 export function getOrderCost(run: Run, side: SideId, action: OrderKind): number {
-  return ORDER_RULES[action].cost(run, side);
+  return ORDER_RULES[action].cost(run, side) - catchUpDiscount(run, side, action);
+}
+
+/** Estimated seconds until this order is affordable at the current income. */
+export function orderWait(run: Run, side: SideId, action: OrderKind): number {
+  if (run.result || !ORDER_RULES[action].hasRoom(run, side)) return 0;
+  const short = getOrderCost(run, side, action) - run.sides[side].supply;
+  return Math.max(0, Math.ceil(short / getIncome(run, side)));
 }
 
 export function canOrder(run: Run, side: SideId, action: OrderKind): boolean {
   return !run.result
     && ORDER_RULES[action].hasRoom(run, side)
-    && run.sides[side].supply >= ORDER_RULES[action].cost(run, side);
+    && run.sides[side].supply >= getOrderCost(run, side, action);
 }
 
 function applyOrder(run: Run, side: SideId, action: OrderKind): void {
   const rule = ORDER_RULES[action];
-  run.sides[side].supply = spendSupply(run.sides[side].supply, rule.cost(run, side));
+  run.sides[side].supply = spendSupply(run.sides[side].supply, getOrderCost(run, side, action));
   rule.apply(run, side);
 }
 
@@ -496,7 +509,8 @@ function captureFlags(run: Run): void {
     const strength: Record<SideId, number> = { player: 0, enemy: 0 };
     for (const unit of run.units) {
       if (isInCaptureRange(flag, unit)) {
-        strength[unit.side] = Math.max(strength[unit.side], UNIT_STATS[unit.type].capture);
+        const rate = unit.type === "Vanguard" && isRemix(run.seed) ? 0.5 : UNIT_STATS[unit.type].capture;
+        strength[unit.side] = Math.max(strength[unit.side], rate);
       }
     }
     const claimant: SideId | null = strength.player && !strength.enemy

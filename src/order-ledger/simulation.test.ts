@@ -342,3 +342,23 @@ test("ending a Season early seals the Harvest and an exact Quota passes", () => 
   expect(endSeason(run)).toBe(run);
   expect(applyOrder(run, { type: "Clear", plotIndex: brambles[3] })).toBe(run);
 });
+
+test("the first deal always offers a producer without duplicate cards", () => {
+  for (let i = 0; i < 100; i++) {
+    const { draftHand } = startRun("trial-" + i);
+    expect(new Set(draftHand).size).toBe(3);
+    expect(draftHand.some(type => ["Farm", "Orchard", "Quarry"].includes(type))).toBe(true);
+  }
+});
+
+test("Wild Growth rewards clearing and building in the same season", () => {
+  const run = startRun("remix:field");
+  const plotIndex = run.valley.findIndex(plot => plot.terrain === "Brambles");
+  const cleared = applyOrder(run, { type: "Clear", plotIndex });
+  expect(cleared.orders).toBe(4);
+  const second = applyOrder(cleared, { type: "Clear", plotIndex: plotsOf(cleared, "Brambles")[0] });
+  expect(second.orders).toBe(3);
+  const built = applyOrder(cleared, { type: "Build", holding: run.draftHand[0], plotIndex });
+  expect(built.valley[plotIndex].holding?.tier).toBe(2);
+  expect(built.orders).toBe(3);
+});

@@ -1,3 +1,4 @@
+import { isRemix } from "../kit/remix";
 import { audioFeedbackPrompt } from "../kit/audio";
 import { sizeCanvas } from "../kit/canvas";
 import { mountScreen } from "../kit/dialogs";
@@ -13,10 +14,10 @@ import { type Brush, type Camera, draw, drawIcon, drawItemIcon, fitGrid, panBy, 
 import {
   boosted, type Building, type BuildingKind, buildingAt, congestion, createRun, currentContract, demolish, entries,
   generateMap, inBounds, isObstacle, type Item, onHub, overclock, paintBelt, place, type RecipeId, recipeIds, recipes,
-  rotate, type Run, setRecipe, step, ticksLeft, type Tile, turned, type Vector, veinAt,
+  rotate, rushOrders, type Run, setRecipe, step, ticksLeft, type Tile, turned, type Vector, veinAt,
 } from "./sim";
 import { formatClock, summarize } from "./summary";
-import { tutorialStep, tutorialText } from "./tutorial";
+import { expansionHint, tutorialStep, tutorialText } from "./tutorial";
 
 const buildingNames: Record<BuildingKind, string> = {
   extractor: "Extractor",
@@ -69,6 +70,7 @@ const contractTitle = document.querySelector<HTMLElement>(".contract-title")!;
 const timeLeft = document.querySelector<HTMLOutputElement>(".contract header output")!;
 const progress = document.querySelector<HTMLOutputElement>(".quotas")!;
 const inspector = document.querySelector<HTMLOutputElement>(".inspector")!;
+const advice = document.querySelector<HTMLOutputElement>(".advice")!;
 const hint = document.querySelector<HTMLOutputElement>(".hint")!;
 const skipTutorial = document.querySelector<HTMLButtonElement>(".skip-tutorial")!;
 /** Set once a player has counted an Item or skipped the tutorial, so later Runs start without it. */
@@ -341,6 +343,7 @@ function showContract() {
   const seconds = Math.ceil(ticksLeft(run) / stepsPerSecond);
   show(timeLeft, formatClock(seconds));
   show(hint, hintText());
+  show(advice, started ? expansionHint(run) : "Clock starts on first build.");
   skipTutorial.hidden = tutorialDone;
   contractPanel.classList.toggle("urgent", seconds <= urgentSeconds);
 }
@@ -370,7 +373,7 @@ function showResult() {
   result.querySelector(".detail")!.textContent = detail;
   const share = result.querySelector<HTMLElement>(".share")!;
   share.replaceChildren();
-  mountShareCard(share, { title: "Beltline", seed: hud.currentSeed(), metrics, url: location.href });
+  mountShareCard(share, { won: run.status === "victory", title: "Beltline", seed: hud.currentSeed(), metrics, url: location.href });
   resultShown = true;
   resultScreen.show();
 }
@@ -393,13 +396,15 @@ function playCues(now: number) {
   heard.stalled = stalled;
 }
 
-const advance = createStepper(() => step(run));
+let started = false;
+let advance: ReturnType<typeof createStepper>;
 let lastFrame = performance.now();
 
 function frame(now: number) {
   const seconds = Math.min((now - lastFrame) / 1000, maxFrameSeconds);
   lastFrame = now;
-  advance(seconds, fast ? fastSpeed : 1);
+  if (!started && run.buildings.some(Boolean)) started = true;
+  if (started) advance(seconds, fast ? fastSpeed : 1);
   for (const key of heldKeys) panBy(camera, panKeys[key].x * panSpeed * seconds, panKeys[key].y * panSpeed * seconds);
   const hover = pointer && tileAtPointer(pointer);
   draw(context, { run, camera, width: window.innerWidth, height: window.innerHeight, hover, brush });
@@ -418,7 +423,9 @@ function frame(now: number) {
 
 resize();
 const hud = mountHud(document.body, seed => {
-  run = createRun(generateMap(seed));
+  run = createRun(generateMap(seed), isRemix(seed) ? rushOrders : undefined);
+  started = false;
+  advance = createStepper(() => step(run));
   resultShown = false;
   heard = nothingHeard();
   // Runs alternate between two soundtracks; each opens on its calm stem over the Factory Hum. A touch-only

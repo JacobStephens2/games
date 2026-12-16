@@ -74,5 +74,5 @@ export function renderScorecard(dialog: HTMLDialogElement, run: Run) {
 
   const share = dialog.querySelector<HTMLElement>("#share")!;
   share.replaceChildren();
-  mountShareCard(share, { title: "Rift Blade", seed: run.seed, metrics, url: location.href });
+  mountShareCard(share, { won, title: "Rift Blade", seed: run.seed, metrics, url: location.href });
 }

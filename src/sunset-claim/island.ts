@@ -1,3 +1,4 @@
+import { isRemix } from "../kit/remix";
 import { createRandom } from "../kit/seed";
 import {
   beatSteps, boardSize, boonNames, campfireTile, columnOf, dawnBoons, draftSize, fullCampfire, fullDaylight, harvests,
@@ -155,9 +156,9 @@ function dealBoons(seed: string, night: number, held: readonly Boon[]) {
   return createRandom(JSON.stringify([seed, "Dawn Boon", night])).shuffle(unheld).slice(0, draftSize);
 }
 
-function planRaids(vectors: Island["vectors"], night: number): Raid[] {
+function planRaids(vectors: Island["vectors"], night: number, seed: string): Raid[] {
   const used = perRaider(() => 0);
-  return nights[night - 1].map(({ kind, count }) => ({ kind, path: vectors[kind][used[kind]++], step: -1, count }));
+  return nights[night - 1].map(({ kind, count }) => ({ kind, path: vectors[kind][used[kind]++], step: -1, count: count + Number(night > 1 && isRemix(seed)) }));
 }
 
 export function createIsland(seed: string): Island {
@@ -188,7 +189,7 @@ export function createIsland(seed: string): Island {
     stock: { Wood: 0, Stone: 0, Relics: 0 },
     tiles,
     vectors,
-    raids: planRaids(vectors, 1),
+    raids: planRaids(vectors, 1, seed),
     beat: 0,
     nightsSurvived: 0,
     boons: [],
@@ -302,7 +303,9 @@ export function act(island: Island, tile: number, tool: Tool): Island {
     event = { type: "harvest", tile, resource, amount };
   }
 
-  const next = { ...island, tiles, stock, daylight: island.daylight - 1, events: [event] };
+  const refill = isRemix(island.seed) && event.type === "harvest" && event.resource === "Relics";
+  const daylight = refill ? daylightLimit(island) : island.daylight - 1;
+  const next = { ...island, tiles, stock, daylight, events: [event] };
   return next.daylight ? next : { ...endDay(next), events: [event, { type: "nightfall" }] };
 }
 
@@ -326,6 +329,13 @@ export function draftBoon(island: Island, boon: Boon): Island {
 export function endDay(island: Island): Island {
   if (!dayIsOpen(island)) return island;
   return { ...island, phase: "Nightfall", daylight: 0, events: [{ type: "nightfall" }] };
+}
+
+/** Resolve the visible raid on a copy, using the same march, volley and breach rules as Nightfall. */
+export function campfireAtDawn(island: Island): number {
+  let preview = endDay(island);
+  while (preview.phase === "Nightfall") preview = tickNight(preview);
+  return preview.campfire;
 }
 
 /** Tiles walked between two tiles, never diagonally. */
@@ -462,7 +472,7 @@ function endNight(island: Island): Island {
     const night = island.night + 1;
     return {
       ...island, phase: "Daylight", night, nightsSurvived, daylight: daylightLimit(island),
-      raids: planRaids(island.vectors, night), offer: dealBoons(island.seed, island.night, island.boons),
+      raids: planRaids(island.vectors, night, island.seed), offer: dealBoons(island.seed, island.night, island.boons),
       events: [{ type: "dawn" }],
     };
   }

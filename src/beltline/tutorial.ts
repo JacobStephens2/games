@@ -1,4 +1,4 @@
-import { type Run } from "./sim";
+import { currentContract, held, type Run } from "./sim";
 
 /** Where a new player stands on the way from ore to the first counted Item. */
 export type TutorialStep = "extract" | "belt" | "process" | "deliver" | "done";
@@ -20,4 +20,23 @@ export function tutorialStep(run: Run): TutorialStep {
   if (built.some(building => building.kind === "belt")) return "process";
   if (built.some(building => building.kind === "extractor")) return "belt";
   return "extract";
+}
+
+/** Even a perfect delivery line can run dry before the first deadline. Count its stock in transit too. */
+export function expansionHint(run: Run): string {
+  if (run.contractIndex || run.status !== "running" || !run.counted["iron-plate"]) return "";
+  const quotas = currentContract(run).quotas;
+  if (quotas["copper-wire"] && !run.counted["copper-wire"]) return "Iron is flowing. Run Copper Ore through a Copper Wire Processor to the Hub.";
+  let plates = run.counted["iron-plate"];
+  for (const [index, building] of run.buildings.entries()) {
+    if (!building) continue;
+    const vein = run.veins[index];
+    if (building.kind === "extractor" && vein?.ore === "iron-ore") plates += vein.amount;
+    for (const [item, count] of held(building)) {
+      if (item === "iron-ore" || item === "iron-plate") plates += count;
+    }
+  }
+  const short = (quotas["iron-plate"] ?? 0) - plates;
+  if (short <= 0) return "";
+  return `Short by ${short} ${short === 1 ? "plate" : "plates"}. Start a second line from another Iron Ore Vein.`;
 }

@@ -53,6 +53,66 @@ export function segmentsWithin(from: Point, to: Point, a: Point, b: Point, radiu
   ) <= radius;
 }
 
+// A swimming circle can touch a straight bank or the round tip of a corner before its
+// centre reaches the shoreline. Find the first such contact in this direction of travel.
+function bankContact(ice: Point[], start: Point, direction: Point, distance: number, radius: number) {
+  let normal: Point | undefined;
+  for (let index = 0; index < ice.length; index++) {
+    const a = ice[index];
+    const b = ice[(index + 1) % ice.length];
+    const reach = distance + radius;
+    if (start.x < Math.min(a.x, b.x) - reach || start.x > Math.max(a.x, b.x) + reach ||
+        start.y < Math.min(a.y, b.y) - reach || start.y > Math.max(a.y, b.y) + reach) continue;
+
+    const offset = subtract(start, a);
+    const edge = subtract(b, a);
+    const length = Math.hypot(edge.x, edge.y);
+    if (length < EPSILON) continue;
+    const perpendicular = { x: -edge.y / length, y: edge.x / length };
+    const gap = dot(offset, perpendicular);
+    const approach = dot(direction, perpendicular);
+    if (gap * approach < -EPSILON) {
+      const travel = Math.max(0, (Math.abs(gap) - radius) / Math.abs(approach));
+      const alongEdge = (dot(offset, edge) + travel * dot(direction, edge)) / length;
+      if (travel <= distance && alongEdge >= 0 && alongEdge <= length) {
+        distance = travel;
+        normal = perpendicular;
+      }
+    }
+
+    // The closest point on a bank can also be an endpoint, e.g. at a notch in the ice.
+    const toward = -dot(offset, direction);
+    const side = cross(offset, direction);
+    if (toward <= 0 || Math.abs(side) >= radius) continue;
+    const travel = Math.max(0, toward - Math.sqrt(radius ** 2 - side ** 2));
+    if (travel > distance) continue;
+    const x = offset.x + travel * direction.x;
+    const y = offset.y + travel * direction.y;
+    const separation = Math.hypot(x, y);
+    if (separation < EPSILON) continue;
+    distance = travel;
+    normal = { x: x / separation, y: y / separation };
+  }
+  return { distance, normal };
+}
+
+/** Trace every segment, including both legs of a bank turn within one simulation tick. */
+export function bankPath(ice: Point[], start: Point, heading: number, distance: number, radius: number) {
+  let direction = { x: Math.cos(heading), y: Math.sin(heading) };
+  const path = [{ x: start.x, y: start.y }];
+  // Limit repeated zero-distance contacts in tight corners.
+  for (let turn = 0; turn < 6 && distance > EPSILON; turn++) {
+    const from = path.at(-1)!;
+    const hit = bankContact(ice, from, direction, distance, radius);
+    path.push({ x: from.x + direction.x * hit.distance, y: from.y + direction.y * hit.distance });
+    if (!hit.normal) break;
+    distance -= hit.distance;
+    const bounce = 2 * dot(direction, hit.normal);
+    direction = { x: direction.x - bounce * hit.normal.x, y: direction.y - bounce * hit.normal.y };
+  }
+  return { path, heading: Math.atan2(direction.y, direction.x) };
+}
+
 export function insideIce(ice: Point[], point: Point) {
   let inside = false;
   for (let index = 0; index < ice.length; index += 1) {
