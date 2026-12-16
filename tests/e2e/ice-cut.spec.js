@@ -191,19 +191,23 @@ test("the Ice Cut card launches a Remix that keeps rules across rolls and awards
   await activate(page.getByRole("button", { name: "New Seed" }));
   await expect(page).toHaveURL(/seed=remix%3A[0-9a-f]{16}/);
   await expect(page.locator("#lives")).toHaveText("2");
-  // Fix the timing as well as the layout. Crossing patrols move between cuts.
+  // Leave a full pond unit of clearance on either side of the winning threshold.
+  // These lines stay clear of crossing patrols for 7–11 ticks between swipes.
   await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
   await page.clock.pauseAt(new Date("2026-12-14T12:00:01Z"));
-  await page.goto(origin + "ice-cut/?seed=remix:ice398");
+  await page.goto(origin + "ice-cut/?seed=remix:ice538");
+  await page.evaluate(() => document.fonts.ready);
   const cut = await horizontalCut(page, hasTouch);
   for (const number of [1, 2, 3]) {
-    for (const y of number === 3 ? [20, 42, 64, 80.4] : [20, 40, 61, 80.4]) {
+    await expect(page.locator("#pond-number")).toHaveText(`${number} / 3`);
+    for (const y of [20, 42, 65, 81.5]) {
       await cut(y);
-      await page.clock.runFor(64);
+      await page.clock.runFor(150);
+      if (y < 80) await expect(page.locator("#cleared")).toHaveText(`${y}%`);
     }
     if (number !== 3) {
       await activate(page.getByRole("button", { name: /Golden Lure/ }));
-      await page.clock.runFor(64);
+      await page.clock.runFor(150);
     }
   }
   const result = page.getByRole("dialog", { name: "Victory" });
