@@ -66,7 +66,7 @@ test("Watchfires is a playable Either Genre Slice", () => {
     slug: "watchfires",
     title: "Watchfires",
     genre: "Real-Time Strategy",
-    hook: "Out-burn a rival by Dawn.",
+    hook: "Link signal fires to out-burn a rival by Dawn.",
     techStack: ["2D Canvas"],
     profile: "Either",
   });
