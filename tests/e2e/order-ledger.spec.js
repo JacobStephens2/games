@@ -1,4 +1,4 @@
-import { expect, expectFreshSeed, test } from "./browser.js";
+import { expect, expectFreshSeed, expectScreenToStayOpen, test } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
 
 const demo = "order-ledger/?seed=ledger-demo";
@@ -134,9 +134,10 @@ test("a finished Run offers both Copy Share Card and Share on WhatsApp for the e
   const harvest = page.getByRole("button", { name: "Harvest now" });
   const share = page.locator("#result-share");
   const copy = share.getByRole("button", { name: "Copy Share Card" });
+  const result = page.getByRole("region", { name: "Quota missed" });
   const card = `Order Ledger\nSeed: first snow+❄\nCumulative Harvest: 0\nSeason reached: 1 (Year 1 Spring)\n${seededUrl}`;
   await activate(harvest);
-  await expect(page.getByRole("heading", { name: "Quota missed" })).toBeFocused();
+  await expectScreenToStayOpen(page, result);
   await expect(page.getByText("Cumulative Harvest", { exact: true })).toBeVisible();
 
   const whatsapp = new URL(await share.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href"));
@@ -158,6 +159,8 @@ test("a finished Run offers both Copy Share Card and Share on WhatsApp for the e
   await expect(share.getByRole("textbox", { name: "Share Card" })).toHaveValue(card);
 
   await activate(page.locator("#result-actions").getByRole("button", { name: "Replay" }));
+  await expect(result).toBeHidden();
+  await expect(page.getByRole("region", { name: "Draft Hand" }).getByRole("button").first()).toBeFocused();
   await expect(page).toHaveURL(seededUrl);
   await expect(page.getByTestId("orders")).toHaveText("4 / 4");
   await expect(hud.getByRole("button", { name: "Unmute" })).toBeVisible();

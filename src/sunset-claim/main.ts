@@ -2,6 +2,7 @@ import "../kit/keys.css";
 import "./sunset-claim.css";
 import { audioFeedbackPrompt } from "../kit/audio";
 import { sizeCanvas } from "../kit/canvas";
+import { mountScreen } from "../kit/dialogs";
 import { mountHud, releasePointerFocus } from "../kit/hud";
 import { isConfirmKey, prependHotkeyBadge, shouldIgnoreHotkey, shouldIgnoreKeyRepeat } from "../kit/keys";
 import { mountShareCard } from "../kit/share";
@@ -52,6 +53,8 @@ const toolButtons = new Map(tools.map((tool, index) => {
 }));
 
 let island: Island;
+const draftScreen = mountScreen(draft, { modal: false, isStillNeeded: () => !!island.offer, returnFocus: canvas });
+const resultScreen = mountScreen(result, { modal: false, isStillNeeded: () => !!island.result, returnFocus: canvas });
 let tool: Tool = "Gather";
 /** The tile the pointer and the keyboard act on. */
 let cursor = campfireTile;
@@ -147,7 +150,7 @@ function boonLabel(boon: Boon) {
 
 function chooseBoon(boon: Boon) {
   settle(draftBoon(island, boon), null);
-  draft.close();
+  draftScreen.hide();
 }
 
 /**
@@ -167,7 +170,7 @@ function showDraft(offer: readonly Boon[]) {
     button.addEventListener("click", () => chooseBoon(boon));
     return button;
   }));
-  if (!draft.open) draft.show();
+  draftScreen.show();
 }
 
 function showResult() {
@@ -185,8 +188,7 @@ function showResult() {
   const share = find("#share");
   share.replaceChildren();
   mountShareCard(share, { title: "Sunset Claim", seed: island.seed, metrics: shareMetrics(island), url: location.href });
-  // Not modal, so Escape cannot put away the Run's only scorecard and Share Card.
-  result.show();
+  resultScreen.show();
 }
 
 function reportText() {
@@ -274,8 +276,8 @@ const hud = mountHud(document.body, seed => {
   cursor = campfireTile;
   dusk = 0;
   settle(createIsland(seed), null);
-  result.close();
-  draft.close();
+  resultScreen.hide();
+  draftScreen.hide();
 });
 // Island Watch. Called once: the first key press, click or tap unlocks the audio, and both stems then loop from
 // one shared beat.

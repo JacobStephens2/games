@@ -4,7 +4,7 @@ import {
   act, campfireLimit, createIsland, daylightLimit, draftBoon, endDay, tickNight,
 } from "../../src/sunset-claim/island.ts";
 import { layoutFor, tileCenter } from "../../src/sunset-claim/layout.ts";
-import { expect, expectFreshSeed, test as base } from "./browser.js";
+import { expect, expectFreshSeed, expectScreenToStayOpen, test as base } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
 
 // Seed "ember" deals a Relic Shrine north of the Campfire (tile 17), a Quarry west (23), Meadow east (25) and
@@ -437,6 +437,7 @@ test("a lost Run opens a result that Escape cannot put away, with its scorecard,
   expect(run).toMatchObject({ phase: "Defeat", result: { relics: 1, nightsSurvived: 1, structures: 0, score: 150 } });
 
   const result = page.getByRole("dialog");
+  await expectScreenToStayOpen(page, result);
   await expect(result.getByRole("heading", { name: "Defeat" })).toBeVisible();
   await expect(result).toContainText("The Campfire went out on Night 2.");
   await expect(result.getByRole("definition")).toHaveText(["1/5", "1", "0", "0/3", "Far Sight", "150"]);
@@ -454,9 +455,6 @@ test("a lost Run opens a result that Escape cannot put away, with its scorecard,
   await expect(whatsapp).toHaveAttribute("href", `https://wa.me/?text=${encodeURIComponent(card)}`);
   await expect(whatsapp).toHaveAttribute("target", "_blank");
 
-  // The result holds the Run's only scorecard and Share Card, so Escape does not put it away.
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
   await expect(result.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
   await expect(whatsapp).toBeVisible();
   // The result carries its own way back to the Catalog and its own Replay and New Seed.

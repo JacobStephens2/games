@@ -1,6 +1,7 @@
 import "./style.css";
 import { audioFeedbackPrompt } from "../kit/audio";
 import { sizeCanvas } from "../kit/canvas";
+import { mountScreen } from "../kit/dialogs";
 import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { nextTake } from "../kit/takes";
@@ -139,6 +140,7 @@ if (touchOnly()) {
   const camera = createCamera();
   let viewport: ViewportTransform = computeViewport(1200, 720, camera);
   let resultShown = false;
+  const resultScreen = mountScreen(resultDialog, { isStillNeeded: () => !!state?.result, returnFocus: canvas });
   let lastFrame: number | null = null;
   let lastHudSync = -Infinity;
 
@@ -251,7 +253,7 @@ if (touchOnly()) {
         url: window.location.href,
       });
 
-      if (!resultDialog.open) resultDialog.showModal();
+      resultScreen.show();
     }
   };
 
@@ -269,7 +271,6 @@ if (touchOnly()) {
 
   const commandBar = document.querySelector<HTMLElement>(".command-bar")!;
   releasePointerFocus(commandBar);
-  resultDialog.addEventListener("cancel", event => event.preventDefault());
 
   for (const [kind, { button }] of buildButtons) {
     button.addEventListener("click", () => {
@@ -314,7 +315,7 @@ if (touchOnly()) {
   let lastClash = -Infinity;
 
   const startRun = (seed: string): void => {
-    if (resultDialog.open) resultDialog.close();
+    resultScreen.hide();
     resultShare.replaceChildren();
     resultShown = false;
     lastFrame = null;

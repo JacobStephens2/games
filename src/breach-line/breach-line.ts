@@ -1,5 +1,6 @@
 import "./breach-line.css";
 import { sizeCanvas } from "../kit/canvas";
+import { mountScreen } from "../kit/dialogs";
 import { mountHud, releasePointerFocus } from "../kit/hud";
 import { audioFeedbackPrompt } from "../kit/audio";
 import { mountShareCard } from "../kit/share";
@@ -45,6 +46,8 @@ function addButtons<Key extends string>(group: HTMLElement, keys: readonly Key[]
 }
 
 let operation: Operation;
+const draftScreen = mountScreen(draftDialog, { isStillNeeded: () => !!operation.offer, returnFocus: canvas });
+const resultScreen = mountScreen(result, { isStillNeeded: () => !!operation.outcome, returnFocus: canvas });
 let selected: SquadRole | null = null;
 let mode: Mode = "move";
 /** The lit tile whose command is previewed on the board. Pressing it again confirms. */
@@ -235,13 +238,13 @@ function showDraft(offer: PerkId[]) {
     button.addEventListener("click", () => {
       operation = draftPerk(operation, id);
       music?.select(stemFor(operation));
-      draftDialog.close();
+      draftScreen.hide();
       hud.playTone(...cues.perk);
       readyBoard();
     });
     return button;
   }));
-  draftDialog.showModal();
+  draftScreen.show();
 }
 
 function showResult() {
@@ -272,7 +275,7 @@ function showResult() {
     metrics: shareMetrics(card),
     url: location.href,
   });
-  result.showModal();
+  resultScreen.show();
 }
 
 function hintText(previewed: Encounter | null) {
@@ -393,8 +396,8 @@ const hud = mountHud(document.body, seed => {
   operation = createOperation(seed);
   // Runs alternate between two soundtracks.
   music = hud.playMusic(takes[nextTake("games:breach-line-runs")], stemFor(operation));
-  result.close();
-  draftDialog.close();
+  resultScreen.hide();
+  draftScreen.hide();
   readyBoard();
 });
 hud.mountReplayControls(result);
@@ -405,12 +408,6 @@ requestAnimationFrame(animate);
 // As in the Run HUD: a button pressed with a mouse or finger gives focus back, so Space still ends
 // the turn. Keyboard activation (detail 0) keeps focus.
 releasePointerFocus(command);
-// The squad cannot leave a won Encounter without drafting. A browser lets a page refuse only the first
-// Escape of a run, so a Perk Draft that closes with its offer still open comes straight back.
-draftDialog.addEventListener("cancel", event => event.preventDefault());
-draftDialog.addEventListener("close", () => {
-  if (operation.offer) draftDialog.showModal();
-});
 
 canvas.addEventListener("pointerdown", event => { finger = event.pointerType !== "mouse"; });
 canvas.addEventListener("pointermove", event => {

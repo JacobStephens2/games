@@ -5,7 +5,7 @@ import {
 import { createOperation, draftPerk, progress, scorecard } from "../../src/breach-line/operation.ts";
 import { perkNames, perks } from "../../src/breach-line/perks.ts";
 import { planTurn } from "./breach-line-bot.js";
-import { expect, expectFreshSeed, test as base } from "./browser.js";
+import { expect, expectFreshSeed, expectScreenToStayOpen, test as base } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
 
 const seed = "first-snow";
@@ -257,7 +257,7 @@ test("the Perk Draft stays open however often Escape is pressed", async ({ page,
     }
   }
   expect(operation.offer).toHaveLength(3);
-  await expect(draft).toBeVisible();
+  await expect(draft.getByRole("heading", { level: 2 })).toBeFocused();
   // Nothing between the presses: a page may refuse only the first Escape of a run.
   for (let i = 0; i < 4; i++) await page.keyboard.press("Escape");
   await expect(draft).toBeVisible();
@@ -367,6 +367,7 @@ test("ending every turn loses the Operation the way the Seed dictates, and Repla
     await activate(page.getByRole("button", { name: "End Turn" }));
   }
   await expect(result.getByRole("heading", { name: "Defeat" })).toBeVisible();
+  await expectScreenToStayOpen(page, result);
   await expect(result).toContainText("Operation lost at Encounter 1 of 3.");
   await expect(result.getByRole("definition")).toHaveText(
     ["0/3", `${card.gridIntegrity}/6`, `${card.turnsUsed}`, `${card.neutralized}/3`, "None"],

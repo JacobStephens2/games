@@ -1,5 +1,6 @@
 import "./style.css";
 import { audioFeedbackPrompt } from "../kit/audio";
+import { mountScreen } from "../kit/dialogs";
 import { mountHud } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { createStepper } from "../kit/timestep";
@@ -74,6 +75,7 @@ let run: Run | null = null;
 let lastFrame: number | null = null;
 let hitstopTicks = 0;
 let resultShown = false;
+const resultScreen = mountScreen(resultDialog, { isStillNeeded: () => !!run?.result, returnFocus: canvas });
 let hintDismissed = false;
 const flashTimers = new Map<OrderKind, number>();
 
@@ -105,7 +107,7 @@ function showScorecard(finished: Run): void {
     url: window.location.href,
   });
 
-  if (!resultDialog.open) resultDialog.showModal();
+  resultScreen.show();
 }
 
 function syncHud(): void {
@@ -167,7 +169,6 @@ hud.mountReplayControls(resultActionsEl);
 mountVote(document.querySelector<HTMLElement>("#result-vote")!, {
   slug: "supply-line", title: "Supply Line", feedbackPrompt: audioFeedbackPrompt,
 });
-resultDialog.addEventListener("cancel", event => event.preventDefault());
 
 function presentEvents(events: readonly SimEvent[], result: RunResult | null): void {
   const now = lastFrame ?? performance.now();
@@ -215,7 +216,7 @@ function resizeCanvas(): void {
 }
 
 function startRun(seed: string): void {
-  if (resultDialog.open) resultDialog.close();
+  resultScreen.hide();
   resultShareEl.replaceChildren();
   resultShown = false;
   hitstopTicks = 0;

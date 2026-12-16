@@ -1,5 +1,6 @@
 import { audioFeedbackPrompt } from "../kit/audio";
 import { sizeCanvas } from "../kit/canvas";
+import { mountScreen } from "../kit/dialogs";
 import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { nextTake } from "../kit/takes";
@@ -75,6 +76,7 @@ let context: CanvasRenderingContext2D;
 /** Where the pointer is over the grid canvas, in viewport pixels. */
 let pointer: { clientX: number; clientY: number } | null = null;
 let resultShown = false;
+const resultScreen = mountScreen(result, { isStillNeeded: () => run.status !== "running", returnFocus: canvas });
 /** Whether the speed toggle is on. */
 let fast = false;
 const camera: Camera = { x: 0, y: 0, zoom: 1 };
@@ -315,7 +317,7 @@ function showResult() {
   share.replaceChildren();
   mountShareCard(share, { title: "Beltline", seed: hud.currentSeed(), metrics, url: location.href });
   resultShown = true;
-  result.showModal();
+  resultScreen.show();
 }
 
 /** Sounds each change in the Run since the last frame. */
@@ -374,7 +376,7 @@ const hud = mountHud(document.body, seed => {
   setFast(false);
   // The result dialog can open mid-drag and swallow the pointerup that would have ended it.
   drag = null;
-  result.close();
+  resultScreen.hide();
   fitGrid(camera, run, window.innerWidth, window.innerHeight, panelMargin);
 });
 hud.mountReplayControls(result);
@@ -383,11 +385,5 @@ const sampled = hud.loadSamples(touchOnly ? ({} as typeof samples) : samples);
 if (!touchOnly) {
   mountVote(result.querySelector<HTMLElement>(".votes")!, { slug: "beltline", title: "Beltline", feedbackPrompt: audioFeedbackPrompt });
 }
-// The result holds the Run's only Scorecard and Share Card, so Escape must not put it away. A browser lets a
-// second Escape through without asking, so a result that closes while its Run is still over opens again.
-result.addEventListener("cancel", event => event.preventDefault());
-result.addEventListener("close", () => {
-  if (resultShown && run.status !== "running") result.showModal();
-});
 // The HUD starts the first Run in a microtask, which lands before the first frame.
 if (!touchOnly) requestAnimationFrame(frame);

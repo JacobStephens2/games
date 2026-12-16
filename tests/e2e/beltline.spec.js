@@ -1,4 +1,4 @@
-import { expect, expectFreshSeed, test } from "./browser.js";
+import { expect, expectFreshSeed, expectScreenToStayOpen, test } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
 import { beltTileCenter as center } from "../../scripts/playwright-game-input.js";
 
@@ -552,19 +552,13 @@ test("Escape on the result screen leaves the Run summary, Share Card and Vote re
   await page.keyboard.press("Space");
   // Contract 1 allows 2:30 and nothing is built, so it falls due after 75 s at 2×.
   await page.clock.runFor(80_000);
-  await expect(page.getByRole("dialog", { name: "Out of time" })).toBeVisible();
-
-  await page.keyboard.press("Escape");
-  await page.clock.runFor(1_000);
-  await expect(page.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
-
-  // A browser lets a second Escape close a dialog that refused the first. The result comes straight back.
-  await page.keyboard.press("Escape");
-  await page.clock.runFor(1_000);
-  await expect(page.getByRole("dialog", { name: "Out of time" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
+  const result = page.getByRole("dialog", { name: "Out of time" });
+  await expectScreenToStayOpen(page, result);
+  await expect(result.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
   await expectRunEndVote(activate);
   await expect(page.getByRole("group", { name: "Vote on Beltline" })).toBeInViewport({ ratio: 1 });
+  await activate(result.getByRole("button", { name: "Replay" }));
+  await expect(result).toBeHidden();
 });
 
 test("a Belt line dragged out of an Extractor sounds the placement cue", async ({ page }) => {

@@ -12,7 +12,7 @@ function addRelicIcon(element: HTMLElement, relic: Relic) {
   element.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${path}"/></svg>`;
 }
 
-export function showDraft(dialog: HTMLDialogElement, run: Run, select: (relic: Relic) => void) {
+export function renderDraft(dialog: HTMLDialogElement, run: Run, select: (relic: Relic) => void) {
   dialog.querySelector(".eyebrow")!.textContent = `Round ${run.round} cleared`;
   const choices = run.draft.map(relic => {
     const button = document.createElement("button");
@@ -21,14 +21,10 @@ export function showDraft(dialog: HTMLDialogElement, run: Run, select: (relic: R
     const name = document.createElement("strong");
     name.textContent = relicLabel(relic, level);
     button.append(name, relicDetails[relic].description);
-    button.addEventListener("click", () => {
-      dialog.close();
-      select(relic);
-    });
+    button.addEventListener("click", () => select(relic));
     return button;
   });
   dialog.querySelector("#choices")!.replaceChildren(...choices);
-  dialog.showModal();
 }
 
 export function relicBadges(run: Run) {
@@ -53,7 +49,7 @@ const losses = {
   shot: "A rival blade caught you.",
 };
 
-export function showScorecard(dialog: HTMLDialogElement, run: Run) {
+export function renderScorecard(dialog: HTMLDialogElement, run: Run) {
   const won = run.outcome === "victory";
   const result = won ? "Victory" : "Defeat";
   dialog.querySelector("h2")!.textContent = result;
@@ -79,5 +75,4 @@ export function showScorecard(dialog: HTMLDialogElement, run: Run) {
   const share = dialog.querySelector<HTMLElement>("#share")!;
   share.replaceChildren();
   mountShareCard(share, { title: "Rift Blade", seed: run.seed, metrics, url: location.href });
-  dialog.showModal();
 }

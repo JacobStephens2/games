@@ -1,10 +1,11 @@
 import { audioFeedbackPrompt } from "../kit/audio";
+import { mountScreen } from "../kit/dialogs";
 import { mountHud } from "../kit/hud";
 import { nextTake } from "../kit/takes";
 import { createStepper } from "../kit/timestep";
 import { mountVote } from "../kit/vote-controls";
 import { bindControls } from "./controls";
-import { relicBadges, showDraft, showScorecard } from "./dialogs";
+import { relicBadges, renderDraft, renderScorecard } from "./dialogs";
 import { createRenderer } from "./render";
 import {
   chooseRelic, cooldownSeconds, dashing, parrying, roundClock, rounds, startRun, step,
@@ -33,6 +34,8 @@ const clockLabels: Record<RoundPhase, string> = {
 };
 
 let run: Run;
+const draftScreen = mountScreen(draft, { isStillNeeded: () => run.draft.length > 0, returnFocus: canvas });
+const resultScreen = mountScreen(result, { isStillNeeded: () => !!run.outcome, returnFocus: canvas });
 let advance: (seconds: number) => void;
 let playing = false;
 let lastFrame = 0;
@@ -40,7 +43,8 @@ const impactTicks = 3;
 let hitstop = 0;
 let music: { select(stem: Stem): void } | undefined;
 const hud = mountHud(document.querySelector("header")!, seed => {
-  result.close();
+  resultScreen.hide();
+  draftScreen.hide();
   beginRound(startRun(seed));
   // Runs alternate between two soundtracks; each opens on its Calm Stem.
   music = hud.playMusic(takes[nextTake("games:rift-blade-runs")], "calm");
@@ -53,7 +57,6 @@ function play(cue: Cue) {
   if (cue.sample) void sampled.play(cue.sample, cue.fallback, { volume: cue.volume });
   else void hud.playNotes(cue.fallback);
 }
-for (const dialog of [draft, result]) dialog.addEventListener("cancel", event => event.preventDefault());
 
 function beginRound(next: Run) {
   controls.reset();
@@ -112,11 +115,16 @@ function tick() {
   music?.select(stemFor(roundClock(run).phase));
   showStatus();
   if (run.draft.length) {
-    showDraft(draft, run, relic => beginRound(chooseRelic(run, relic)));
+    renderDraft(draft, run, relic => {
+      draftScreen.hide();
+      beginRound(chooseRelic(run, relic));
+    });
+    draftScreen.show();
   } else if (run.outcome) {
     const won = run.outcome === "victory";
     play(won ? cues.victory : cues.defeat);
-    showScorecard(result, run);
+    renderScorecard(result, run);
+    resultScreen.show();
   }
 }
 

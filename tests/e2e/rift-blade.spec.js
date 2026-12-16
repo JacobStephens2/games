@@ -1,4 +1,4 @@
-import { expect, expectFreshSeed, test } from "./browser.js";
+import { expect, expectFreshSeed, expectScreenToStayOpen, test } from "./browser.js";
 
 test.beforeEach(async ({ page, origin, expectedFailures }) => {
   // Replay and New Seed restart the soundtrack, aborting stems still loading (#147).
@@ -103,7 +103,7 @@ test("a lethal hit ends play until Replay starts the same Seed", async ({ page, 
   else await page.keyboard.press("Space");
   await page.clock.runFor(4000);
   const result = page.getByRole("dialog", { name: "Defeat" });
-  await expect(result).toBeVisible();
+  await expectScreenToStayOpen(page, result);
   await expect(result.getByText("Rounds cleared")).toBeVisible();
   await expect(result.getByText("0 / 7")).toBeVisible();
   await expect(result.getByText("No Relics")).toBeVisible();
@@ -174,10 +174,8 @@ test("draft one Relic and export the finished Run as a seeded Share Card", async
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await clearStarfall(page, activate, firstRound);
   const draft = page.getByRole("dialog", { name: "Choose a Relic" });
-  await expect(draft).toBeVisible();
+  await expectScreenToStayOpen(page, draft);
   await expect(draft.getByRole("button")).toHaveCount(3);
-  await page.keyboard.press("Escape");
-  await page.clock.fastForward(1000);
   // Starfall's first draft offers Explosive Recall, Giant Blade and Frost Trail.
   const name = "Giant Blade";
   const choice = draft.getByRole("button", { name: /Giant Blade/ });
