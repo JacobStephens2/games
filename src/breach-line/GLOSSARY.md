@@ -55,3 +55,14 @@ _Avoid_: Upgrade, power-up, relic, buff
 **Perk Draft**:
 The choice of one **Perk** from three the **Seed** offers after each **Encounter** won, except the last. A **Perk** already drafted is not offered again.
 _Avoid_: Shop, reward screen, level-up
+
+## Sound
+
+**Calm Stem**:
+The synth and pad layer of a Breach Line soundtrack, heard while the line holds.
+_Avoid_: Quiet track, ambient music
+
+**Intense Stem**:
+The full mix of a Breach Line soundtrack, with drums and bass. It takes over when **Grid Integrity** falls to half, in the last two turns of an **Encounter**, and for the whole final **Encounter**. Runs alternate between two takes, each with its own Calm Stem and Intense Stem.
+_Avoid_: Battle music, danger track
+

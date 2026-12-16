@@ -1,4 +1,6 @@
-import { type EncounterEvent } from "./encounter";
+import { takeStems } from "../kit/takes";
+import { fullGridIntegrity, turnLimit, type EncounterEvent } from "./encounter";
+import { encounterCount, type Operation } from "./operation";
 
 /** A tone for the Slice Kit's `playTone`: frequency in hertz, length in seconds and waveform. */
 export type Cue = readonly [frequency: number, seconds: number, type: OscillatorType];
@@ -27,4 +29,37 @@ export function cueFor(events: EncounterEvent[]): Cue | null {
   if (hits.length) return cues.hit;
   if (events.some(event => event.type === "deploy")) return cues.deploy;
   return events.length ? cues.move : null;
+}
+
+/** Breach Line's Sampled Cues (ADR 0005); see public/audio/breach-line/cues.json. */
+export const samples = {
+  deploy: "/audio/breach-line/cues/deploy.mp3",
+  hit: "/audio/breach-line/cues/hit.mp3",
+  bump: "/audio/breach-line/cues/bump.mp3",
+  down: "/audio/breach-line/cues/down.mp3",
+  relay: "/audio/breach-line/cues/relay.mp3",
+};
+export type Sample = keyof typeof samples;
+
+/**
+ * The physical cues a sample replaces: Cover landing, blows, Bumps, a unit going down and a Relay Node
+ * struck. Selection, Undo, End Turn, Perks and the result stay synthesized tones.
+ */
+export const sampleFor = new Map<Cue, Sample>([
+  [cues.deploy, "deploy"], [cues.hit, "hit"], [cues.bump, "bump"], [cues.down, "down"], [cues.relay, "relay"],
+]);
+
+/** The Operation's Adaptive Stems. */
+export type Stem = "calm" | "intense";
+/** Two takes, alternated Run by Run (see public/audio/breach-line/README.md). */
+export const takes = takeStems("breach-line", ["calm", "intense"]);
+
+/**
+ * The Intense Stem comes in when the line is in danger: Grid Integrity at half or less, the last two
+ * turns of an Encounter, or the Operation's final Encounter.
+ */
+export function stemFor({ encounter, encounterNumber }: Pick<Operation, "encounter" | "encounterNumber">): Stem {
+  const danger = encounter.gridIntegrity <= fullGridIntegrity / 2 || encounter.turn >= turnLimit - 1
+    || encounterNumber === encounterCount;
+  return danger ? "intense" : "calm";
 }

@@ -1,0 +1,54 @@
+{
+  "cues": {
+    "deploy": {
+      "prompt": "Metal barricade slamming down onto concrete with a hydraulic hiss and heavy clank, sci-fi deployable cover",
+      "duration_seconds": 0.9,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "hit": {
+      "prompt": "Short punchy sci-fi impact, armored mech striking an alien bug, crunchy chitin hit with a metallic thud",
+      "duration_seconds": 0.5,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "bump": {
+      "prompt": "Heavy body slamming hard into a steel wall, deep metallic crash and crunch, short",
+      "duration_seconds": 0.7,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "down": {
+      "prompt": "Large alien insect creature dying, short shriek then wet crumpling collapse onto metal floor",
+      "duration_seconds": 1.2,
+      "prompt_influence": 0.5,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "relay": {
+      "prompt": "Sci-fi power relay struck and shorting out, loud electric zap, sparks and a falling power-down whine, alarming",
+      "duration_seconds": 1.3,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    }
+  }
+}

@@ -15,7 +15,9 @@ const firstEncounter = () => createOperation(seed).encounter;
 // controls and status line say what happened.
 const test = base.extend({
   board: async ({ page, origin, hasTouch, activate }, use) => {
-    await page.goto(`${origin}breach-line/?seed=${seed}`);
+    // The board's tests count synthesized tones, so they play the pre-ADR 0005 audio. The Sampled Cue
+    // path has its own test below.
+    await page.goto(`${origin}breach-line/?seed=${seed}&audio=classic`);
     const canvas = page.getByRole("img", { name: /^Breach Line board/ });
     await expect(page.getByRole("status", { name: "Turn" })).toHaveText("1/6");
     const point = async ({ x, y }) => {
@@ -327,7 +329,8 @@ test("a full Operation: three Encounters, two Perk Drafts, the Run scorecard, th
   const text = [
     "Breach Line", `Seed: ${seed}`, "Victory", "Encounters won: 3/3", `Grid Integrity: ${card.gridIntegrity}/6`,
     `Turns used: ${card.turnsUsed}`, `Swarm neutralized: ${card.neutralized}/12`, `Perks: ${perkNames(card.perks)}`,
-    page.url(),
+    // A Share Card never passes on ?audio=classic.
+    page.url().replace("&audio=classic", ""),
   ].join("\n");
   const copy = result.getByRole("button", { name: "Copy Share Card" });
   const whatsapp = result.getByRole("link", { name: "Share on WhatsApp" });
@@ -460,3 +463,22 @@ test.describe("tactical cues", () => {
     await expect.poll(tones).toBeGreaterThanOrEqual(1);
   });
 });
+
+test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after the first gesture", async ({ page, origin }) => {
+  const loaded = new Set();
+  page.on("response", response => {
+    const { pathname } = new URL(response.url());
+    if (pathname.startsWith("/audio/breach-line/") && response.ok()) loaded.add(pathname);
+  });
+  await page.goto(`${origin}breach-line/?seed=${seed}`);
+  await expect(page.getByRole("status", { name: "Turn" })).toHaveText("1/6");
+  expect(loaded.size).toBe(0);
+  await page.keyboard.press("Shift");
+  await expect.poll(() => [...loaded].sort()).toEqual([
+    ...["bump", "deploy", "down", "hit", "relay"].map(cue => `/audio/breach-line/cues/${cue}.mp3`),
+    "/audio/breach-line/take-a/calm.mp3",
+    "/audio/breach-line/take-a/intense.mp3",
+  ].sort());
+  await expect(page.getByRole("button", { name: "Music", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+

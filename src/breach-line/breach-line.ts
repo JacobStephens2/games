@@ -1,10 +1,12 @@
 import "./breach-line.css";
 import { sizeCanvas } from "../kit/canvas";
 import { mountHud, releasePointerFocus } from "../kit/hud";
+import { audioFeedbackPrompt } from "../kit/audio";
 import { mountShareCard } from "../kit/share";
+import { nextTake } from "../kit/takes";
 import { mountVote } from "../kit/vote-controls";
 import { drawBoard, tileAtPoint, type BoardView } from "./board-view";
-import { cueFor, cues, type Cue } from "./cues";
+import { cueFor, cues, sampleFor, samples, stemFor, takes, type Cue } from "./cues";
 import { describeEvents, describeTile, scorecardRows, sentences, shareMetrics, summarizeEvents } from "./describe";
 import {
   abilities, abilityTargets, endTurn, forecastIntents, fullGridIntegrity, moveUnit, nameOf, reachableTiles,
@@ -106,12 +108,23 @@ function selectNextReady() {
   select(squadRoleIds.find(role => squadUnit(operation.encounter, role)?.acted === false) ?? null);
 }
 
+/** Plays a cue's Sampled Cue once it has loaded, and its tone until then or under ?audio=classic. */
+function playCue(cue: Cue) {
+  const sample = sampleFor.get(cue);
+  if (sample) void sampled.play(sample, () => hud.playTone(...cue));
+  else void hud.playTone(...cue);
+}
+
+/** This Run's soundtrack, one of two takes. */
+let music: { select(stem: ReturnType<typeof stemFor>): void } | undefined;
+
 /** Takes the Encounter a command produced, plays its cue and opens whichever dialog its outcome calls for. */
 function advance(next: Encounter, cue: Cue | null = cueFor(next.events)) {
   before = operation.encounter;
   operation = progress(operation, next);
   recent = next.events;
-  if (cue) hud.playTone(...cue);
+  if (cue) playCue(cue);
+  music?.select(stemFor(operation));
   if (!next.outcome) return;
   const settled = operation;
   // Let the board show the last blow before a dialog covers it. A restart in the meantime cancels it.
@@ -221,6 +234,7 @@ function showDraft(offer: PerkId[]) {
     button.append(name, effect);
     button.addEventListener("click", () => {
       operation = draftPerk(operation, id);
+      music?.select(stemFor(operation));
       draftDialog.close();
       hud.playTone(...cues.perk);
       readyBoard();
@@ -377,12 +391,15 @@ resize();
 
 const hud = mountHud(document.body, seed => {
   operation = createOperation(seed);
+  // Runs alternate between two soundtracks.
+  music = hud.playMusic(takes[nextTake("games:breach-line-runs")], stemFor(operation));
   result.close();
   draftDialog.close();
   readyBoard();
 });
 hud.mountReplayControls(result);
-mountVote(find("#vote"), { slug: "breach-line", title: "Breach Line" });
+const sampled = hud.loadSamples(samples);
+mountVote(find("#vote"), { slug: "breach-line", title: "Breach Line", feedbackPrompt: audioFeedbackPrompt });
 requestAnimationFrame(animate);
 
 // As in the Run HUD: a button pressed with a mouse or finger gives focus back, so Space still ends
