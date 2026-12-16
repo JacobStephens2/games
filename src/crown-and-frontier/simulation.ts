@@ -357,6 +357,14 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
   if (state.result) return false;
 
   switch (command.type) {
+    case "surrender": {
+      // A Surrender concedes the Run on the spot: the yielding side loses, whatever the board says.
+      state.result = command.side === "player" ? "defeat" : "victory";
+      state.victoryReason = "surrender";
+      state.events.push({ type: "runEnded", result: state.result, reason: "surrender" });
+      return true;
+    }
+
     case "build": {
       const building = findBuilding(state.buildings, command.side, command.kind);
       if (!building || building.status !== "footprint") return false;

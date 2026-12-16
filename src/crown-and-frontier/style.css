@@ -99,6 +99,34 @@ body {
   color: #ffc4cf;
 }
 
+.surrender-btn {
+  min-height: 24px;
+  padding: 0.16rem 0.55rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.surrender-btn:hover:not(:disabled),
+.surrender-btn:focus-visible {
+  border-color: var(--crimson);
+  color: #ffc4cf;
+}
+
+.surrender-btn[data-armed="true"] {
+  border-color: var(--crimson);
+  background: rgba(242, 84, 109, 0.18);
+  color: #ffc4cf;
+}
+
+.surrender-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .resource-strip {
   display: flex;
   align-items: center;

@@ -535,3 +535,24 @@ test("finishing the War Forge Steel Upgrade emits a techUpgrade effect instead o
   expect(state.effects.some(fx => fx.kind === "techUpgrade" && fx.x === forge.x && fx.y === forge.y)).toBe(true);
   expect(state.effects.some(fx => fx.kind === "burst")).toBe(false);
 });
+
+test("a Surrender ends the Run at once as a defeat, never a win, and ignores later ticks and commands", () => {
+  const run = createSkirmish("surrender", { aiEnabled: false });
+  advanceSeconds(run, 3);
+  const surrenderedAt = run.elapsed;
+
+  expect(applyCommand(run, { type: "surrender", side: "player" })).toBe(true);
+  expect(run.result).toBe("defeat");
+  expect(run.victoryReason).toBe("surrender");
+  expect(run.events).toContainEqual({ type: "runEnded", result: "defeat", reason: "surrender" });
+
+  stepSkirmish(run, FIXED_DT);
+  expect(run.elapsed).toBe(surrenderedAt);
+  expect(applyCommand(run, { type: "surrender", side: "player" })).toBe(false);
+  expect(applyCommand(run, { type: "queue", side: "player", kind: "villager" })).toBe(false);
+
+  const rivalYields = createSkirmish("surrender", { aiEnabled: false });
+  expect(applyCommand(rivalYields, { type: "surrender", side: "rival" })).toBe(true);
+  expect(rivalYields.result).toBe("victory");
+  expect(rivalYields.victoryReason).toBe("surrender");
+});
