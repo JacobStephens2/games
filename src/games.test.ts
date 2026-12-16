@@ -7,16 +7,17 @@ test("New highlights releases from the full Catalog exactly once", () => {
   expect(new Set(slugs).size).toBe(slugs.length);
   expect(slugs).toEqual(expect.arrayContaining(["sunset-claim", "ice-cut", "supply-line", "order-ledger"]));
   // Pin membership and order, not just that some highlight exists: New is
-  // Watchfires, the newest release, then the Round 1 graduations, newest
+  // The Public City, then Watchfires, then the Round 1 graduations, newest
   // first, then the five Wave 2 releases, newest first. Play now keeps the
   // original Round 1 order.
   expect(playable.map(game => game.slug).slice(0, 3)).toEqual(["sunset-claim", "supply-line", "ice-cut"]);
   expect(newReleases.map(game => game.slug)).toEqual([
-    "watchfires", "sunset-claim", "ice-cut", "breach-line", "beltline", "deep-vein", "crown-and-frontier", "rift-blade",
+    "the-public-city", "watchfires", "sunset-claim", "ice-cut", "breach-line", "beltline", "deep-vein", "crown-and-frontier", "rift-blade",
   ]);
   expect(new Set(newReleases).size).toBe(newReleases.length);
+  const releasedPool = [...playable, ...externalGames];
   for (const release of newReleases) {
-    expect(playable).toContain(release);
+    expect(releasedPool).toContain(release);
     expect(upcoming.map(game => game.slug)).not.toContain(release.slug);
   }
 });

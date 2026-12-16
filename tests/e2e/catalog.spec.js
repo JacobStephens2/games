@@ -126,7 +126,7 @@ test("each Catalog Preview loads on demand through hover, keyboard focus or touc
   expect(new Set(requests).size).toBe(playNowCount);
 });
 
-test("New is one row of playable Genre Slices above Play now", async ({ page, hasTouch }) => {
+test("New is one row of releases above Play now", async ({ page, context, hasTouch }) => {
   await page.goto(origin);
   const row = page.getByRole("region", { name: "New", exact: true });
   const grid = page.getByRole("region", { name: "Play now" });
@@ -143,7 +143,21 @@ test("New is one row of playable Genre Slices above Play now", async ({ page, ha
     const title = await link.getByRole("heading").textContent();
     await expect(grid.getByRole("link", { name: title, exact: true })).toHaveAttribute("href", await link.getAttribute("href"));
   }
-  await openGame(page, "New", newReleases[0], hasTouch);
+  const newestExternal = newReleases[0];
+  if ("url" in newestExternal) {
+    const newestLink = row.getByRole("link", { name: newestExternal.title, exact: true });
+    await expect(newestLink).toHaveAttribute("target", "_blank");
+    await expect(newestLink).toHaveAttribute("rel", "noopener");
+    await context.route("https://publiccity.stephens.page/**", route => route.fulfill({ contentType: "text/html", body: "The Public City" }));
+    const opened = context.waitForEvent("page");
+    await newestLink.click();
+    const tab = await opened;
+    await expect(tab).toHaveURL(/^https:\/\/publiccity\.stephens\.page/);
+    expect(await tab.evaluate(() => window.opener)).toBeNull();
+    await tab.close();
+  }
+  const firstLocal = newReleases.find(game => !("url" in game));
+  await openGame(page, "New", firstLocal, hasTouch);
 });
 
 test("tabbing through New brings each highlighted game fully into view", async ({ page }) => {
