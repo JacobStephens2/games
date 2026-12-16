@@ -134,7 +134,7 @@ export const externalGames: ExternalGame[] = [
   },
   {
     slug: "the-public-city", title: "The Public City", url: "https://publiccity.stephens.page",
-    genre: "City Builder", hook: "Steer Philadelphia’s society from 1682 to 1854.",
+    genre: "City Builder", hook: "Steer Philadelphia’s society from 1682 to 2050.",
     techStack: ["React", "LLM"], profile: "Laptop + Mouse",
   },
   {
