@@ -1,0 +1,44 @@
+{
+  "cues": {
+    "build": {
+      "prompt": "Loud hammer striking a wooden peg twice, building a wooden farm shed, punchy, close, dry",
+      "duration_seconds": 0.7,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "clear": {
+      "prompt": "Sickle slashing through dry brambles with a short leafy rustle, close, outdoors",
+      "duration_seconds": 0.7,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "redraw": {
+      "prompt": "Quick shuffle of a few stiff paper cards on a wooden table, close, dry",
+      "duration_seconds": 0.6,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "charter": {
+      "prompt": "Quill pen scratching a signature on parchment, then a firm wax seal stamp pressed down, close, dry",
+      "duration_seconds": 1.4,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    }
+  }
+}

@@ -1,10 +1,12 @@
 import "./style.css";
+import { audioFeedbackPrompt } from "../kit/audio";
 import { mountHud } from "../kit/hud";
+import { nextTake } from "../kit/takes";
 import { mountVote } from "../kit/vote-controls";
 import { mountShareCard } from "../kit/share";
 import { charterSeal, holdingArt, mountArtDefs, plotArt, seasonEmblem } from "./art";
 import { CHARTER_SLOTS, type Charter } from "./charters";
-import { cascadePitch, CHARTER_CUE, DRAFT_HAND_CUE, ORDER_CUES } from "./cues";
+import { cascadePitch, CHARTER_CUE, CHARTER_SAMPLE, DRAFT_HAND_CUE, ORDER_CUES, ORDER_SAMPLES, samples, stemFor, takes } from "./cues";
 import {
   breakdownLines, cascadeLine, cascadeValue, charterSwapPrompt, describeHolding, draftHandPrompt, EARLY_HARVEST_STATUS,
   formatHarvest, orderStatus, plotLabel, plotSummary, seasonOpening, seasonReached, shareMetrics,
@@ -130,7 +132,9 @@ function continueWith(next: Run, message: string) {
 function spend(order: Order) {
   const next = applyOrder(run, order);
   if (next === run) return;
-  void hud.playNotes(ORDER_CUES[order.type]);
+  const sample = ORDER_SAMPLES[order.type];
+  if (sample) void sampled.play(sample, ORDER_CUES[order.type]);
+  else void hud.playNotes(ORDER_CUES[order.type]);
   continueWith(next, orderStatus(run, order));
 }
 
@@ -297,6 +301,7 @@ function render(message: string) {
   byId("quota").textContent = formatHarvest(season.quota);
   byId("orders").textContent = `${orders} / ${ORDERS_PER_SEASON}`;
   projectedHarvest.textContent = formatHarvest(harvest.total);
+  music?.select(stemFor(run, harvest.total));
   byId("season-year").textContent = season.number > VICTORY_SEASON ? `Endless · Year ${season.year}` : `Year ${season.year}`;
   byId("season-rule").textContent = season.modifier;
   byId("next-season").textContent = `Next ${upcoming.name}`;
@@ -329,7 +334,7 @@ function beginNextSeason(choice: { charterId: string; replaceSlot?: number }) {
   if (next === run) return;
   run = next;
   selectedCharter = null;
-  void hud.playNotes(CHARTER_CUE);
+  void sampled.play(CHARTER_SAMPLE, CHARTER_CUE);
   render(seasonOpening(run.season));
   offers[0].focus();
 }
@@ -377,10 +382,15 @@ window.addEventListener("keydown", event => {
   }
 });
 
+/** The Run's soundtrack: calm while the Quota is in reach, intense when it is at risk. */
+let music: { select(stem: "calm" | "intense"): void } | undefined;
+
 const hud = mountHud(byId("ledger-header"), seed => {
   // A restart from the result hides the button that asked for it, so focus moves to the new Season.
   const fromResult = result.contains(document.activeElement);
   run = startRun(seed);
+  // Runs alternate between two soundtracks; each opens on its Calm Stem.
+  music = hud.playMusic(takes[nextTake("games:order-ledger-runs")], "calm");
   selectedPlot = null;
   selectedHolding = null;
   selectedCharter = null;
@@ -389,4 +399,5 @@ const hud = mountHud(byId("ledger-header"), seed => {
   if (fromResult) offers[0].focus();
 });
 hud.mountReplayControls(byId("result-actions"));
-mountVote(byId("result-vote"), { slug: "order-ledger", title: "Order Ledger" });
+const sampled = hud.loadSamples(samples);
+mountVote(byId("result-vote"), { slug: "order-ledger", title: "Order Ledger", feedbackPrompt: audioFeedbackPrompt });
