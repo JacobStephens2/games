@@ -298,4 +298,17 @@
     <circle cx="57" cy="30" r="4" fill="#d4a046" fill-opacity=".85"/>
     <circle cx="54" cy="27" r="2.2" fill="#faf6ed" stroke="#1e1a15" stroke-width=".9"/>
   </g>
+
+  <g id="patzer">
+    <path fill="#2b2925" d="M0 0h112v56H0z"/>
+    <path fill="#f0d9b5" d="M28 4h56v48H28z"/>
+    <path fill="#b58863" d="M35 4h7v6h-7zm14 0h7v6h-7zm14 0h7v6h-7zm14 0h7v6h-7zM28 10h7v6h-7zm14 0h7v6h-7zm14 0h7v6h-7zm14 0h7v6h-7zM35 16h7v6h-7zm14 0h7v6h-7zm14 0h7v6h-7zm14 0h7v6h-7zM28 22h7v6h-7zm14 0h7v6h-7zm14 0h7v6h-7zm14 0h7v6h-7zM35 28h7v6h-7zm14 0h7v6h-7zm14 0h7v6h-7zm14 0h7v6h-7zM28 34h7v6h-7zm14 0h7v6h-7zm14 0h7v6h-7zm14 0h7v6h-7zM35 40h7v6h-7zm14 0h7v6h-7zm14 0h7v6h-7zm14 0h7v6h-7zM28 46h7v6h-7zm14 0h7v6h-7zm14 0h7v6h-7zm14 0h7v6h-7z"/>
+    <path fill="#f5f0e6" d="M18 4h4v48h-4z"/>
+    <path fill="#1e1c19" d="M18 4h4v18h-4z"/>
+    <path fill="#f6a416" d="M45 30h3v-3h2v-3h6v2h2v7h-4v4h5v4H45v-4h3v-3h-3z"/>
+    <path fill="#1e1c19" d="M54 26h1v1h-1z"/>
+    <path fill="#629a4e" d="M90 14h14v5H90zm0 8h14v5H90z"/>
+    <path fill="#e0883a" d="M90 30h14v5H90z"/>
+    <path fill="#5d8fb3" d="M90 38h14v5H90z"/>
+  </g>
 </svg>
