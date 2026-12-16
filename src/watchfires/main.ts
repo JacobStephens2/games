@@ -2,7 +2,7 @@ import "../kit/keys.css";
 import "./watchfires.css";
 import { sizeCanvas } from "../kit/canvas";
 import { mountHud, releasePointerFocus } from "../kit/hud";
-import { hotkeyBadge, isArrowKey, isConfirmKey, shouldIgnoreHotkey, shouldIgnoreKeyRepeat } from "../kit/keys";
+import { isArrowKey, isConfirmKey, prependHotkeyBadge, shouldIgnoreHotkey, shouldIgnoreKeyRepeat } from "../kit/keys";
 import { mountShareCard } from "../kit/share";
 import { createStepper } from "../kit/timestep";
 import { mountVote } from "../kit/vote-controls";
@@ -69,10 +69,9 @@ const toolNames: Record<Tool, string> = {
 const toolButtons = new Map(tools.map((tool, index) => {
   const button = document.createElement("button");
   button.type = "button";
-  const key = String(index + 1);
-  button.setAttribute("aria-keyshortcuts", key);
   const detail = document.createElement("small");
-  button.append(hotkeyBadge(key), ` ${toolNames[tool]}`, detail);
+  button.append(toolNames[tool], detail);
+  prependHotkeyBadge(button, String(index + 1));
   button.addEventListener("click", () => selectTool(tool));
   toolBar.append(button);
   return [tool, { button, line: writer(detail) }];
@@ -244,9 +243,8 @@ function dealCamps() {
   campButtons = camps.map((choice, index) => {
     const button = document.createElement("button");
     button.type = "button";
-    const key = String(index + 1);
-    button.setAttribute("aria-keyshortcuts", key);
-    button.append(hotkeyBadge(key), ` ${campName(ridge.hexes[choice])}`);
+    button.textContent = campName(ridge.hexes[choice]);
+    prependHotkeyBadge(button, String(index + 1));
     button.addEventListener("click", () => chooseCamp(choice));
     return [choice, button] as const;
   });

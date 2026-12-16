@@ -55,9 +55,12 @@ export function shouldIgnoreKeyRepeat({ key, repeat }: Pick<KeyPress, "key" | "r
 
 /** The button's text names the action, so its visual shortcut can stay out of the accessible name. */
 export function hotkeyBadge(label: string) {
-  const badge = document.createElement("kbd");
-  badge.className = "hotkey";
-  badge.setAttribute("aria-hidden", "true");
-  badge.textContent = label;
-  return badge;
+  const text = label.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  return `<kbd class="hotkey" aria-hidden="true">${text}</kbd>`;
+}
+
+/** Adds a button shortcut whose visible badge uses the same label. */
+export function prependHotkeyBadge(button: HTMLButtonElement, key: string) {
+  button.setAttribute("aria-keyshortcuts", key);
+  button.insertAdjacentHTML("afterbegin", `${hotkeyBadge(key)} `);
 }

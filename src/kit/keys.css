@@ -7,6 +7,6 @@
   font: 0.75rem ui-monospace, monospace;
 }
 
-@media (any-pointer: coarse) and (hover: none) {
+@media (any-pointer: coarse) and (hover: none) and (not (any-pointer: fine)) {
   .hotkey { display: none; }
 }

@@ -3,7 +3,7 @@ import "./sunset-claim.css";
 import { audioFeedbackPrompt } from "../kit/audio";
 import { sizeCanvas } from "../kit/canvas";
 import { mountHud, releasePointerFocus } from "../kit/hud";
-import { hotkeyBadge, isConfirmKey, shouldIgnoreHotkey, shouldIgnoreKeyRepeat } from "../kit/keys";
+import { isConfirmKey, prependHotkeyBadge, shouldIgnoreHotkey, shouldIgnoreKeyRepeat } from "../kit/keys";
 import { mountShareCard } from "../kit/share";
 import { createStepper, stepsPerSecond } from "../kit/timestep";
 import { mountVote } from "../kit/vote-controls";
@@ -40,14 +40,12 @@ const tools: readonly Tool[] = ["Gather", ...structureKinds];
 const toolButtons = new Map(tools.map((tool, index) => {
   const button = document.createElement("button");
   button.type = "button";
-  const key = String(index + 1);
-  button.setAttribute("aria-keyshortcuts", key);
   // Two spans, so a phone can stack the cost where a laptop sets it on one line.
   const cost = tool === "Gather" ? null : structures[tool].cost;
   const price = cost ? `<span>${cost.Wood} Wood</span><span>${cost.Stone} Stone</span>` : "";
   const name = tool === "Gather" ? "Explore / Gather" : tool;
   button.innerHTML = `${name}<small>${price}</small>`;
-  button.prepend(hotkeyBadge(key), " ");
+  prependHotkeyBadge(button, String(index + 1));
   button.addEventListener("click", () => selectTool(tool));
   find(".tools").append(button);
   return [tool, button];
@@ -164,9 +162,8 @@ function showDraft(offer: readonly Boon[]) {
   find("#draft-boons").replaceChildren(...offer.map((boon, index) => {
     const button = document.createElement("button");
     button.type = "button";
-    const key = String(index + 1);
-    button.setAttribute("aria-keyshortcuts", key);
-    button.append(hotkeyBadge(key), " ", ...boonLabel(boon));
+    button.append(...boonLabel(boon));
+    prependHotkeyBadge(button, String(index + 1));
     button.addEventListener("click", () => chooseBoon(boon));
     return button;
   }));

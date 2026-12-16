@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { isConfirmKey, isCursorKey, shouldIgnoreHotkey, shouldIgnoreKeyRepeat, type KeyPress } from "./keys";
+import { hotkeyBadge, isConfirmKey, isCursorKey, shouldIgnoreHotkey, shouldIgnoreKeyRepeat, type KeyPress } from "./keys";
 
 const press = (key: string, options: Partial<KeyPress> = {}): KeyPress => ({
   key, ctrlKey: false, metaKey: false, altKey: false, repeat: false, target: null, ...options,
@@ -55,4 +55,9 @@ test("Enter and Space confirm once and other non-cursor keys do not repeat eithe
     expect(isConfirmKey(key)).toBe(false);
     expect(shouldIgnoreKeyRepeat(press(key, { repeat: true }))).toBe(true);
   }
+});
+
+test("a hotkey badge is aria-hidden markup that can be built without a DOM", () => {
+  expect(hotkeyBadge("1")).toBe('<kbd class="hotkey" aria-hidden="true">1</kbd>');
+  expect(hotkeyBadge("<A&B>")).toBe('<kbd class="hotkey" aria-hidden="true">&lt;A&amp;B&gt;</kbd>');
 });
