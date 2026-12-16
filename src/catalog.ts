@@ -56,13 +56,19 @@ function gameCard(game: CatalogEntry | ExternalGame, hasPreview: boolean) {
 }
 
 const releases = document.getElementById("releases")!;
-releases.innerHTML = newReleases.map(({ slug, title }) => `
+releases.innerHTML = newReleases.map(game => {
+  const { slug, title } = game;
+  const { link, note } = "url" in game
+    ? { link: `href="${game.url}" target="_blank" rel="noopener"`, note: " external-note" }
+    : { link: `href="/${slug}/"`, note: "" };
+  return `
   <li>
-    <a href="/${slug}/" data-game-slug="${slug}" aria-describedby="${slug}-hook ${slug}-profile">
+    <a ${link} data-game-slug="${slug}" aria-describedby="${slug}-hook ${slug}-profile${note}">
       ${coverArt(slug)}
       <h3 class="title">${title}</h3>
     </a>
-  </li>`).join("");
+  </li>`;
+}).join("");
 
 // Native Tab navigation can leave a partially visible cover clipped at the edge.
 releases.addEventListener("focusin", ({ target }) => {
