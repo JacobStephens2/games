@@ -49,7 +49,7 @@ export interface CatalogEntry {
 export const playable: CatalogEntry[] = [
   {
     slug: "sunset-claim", title: "Sunset Claim", genre: "Tower Defense",
-    hook: "Fortify before nightfall.", techStack: ["2D Canvas"], profile: "Either",
+    hook: "Scout by day. Hold the Campfire by night.", techStack: ["2D Canvas"], profile: "Either",
   },
   {
     slug: "supply-line", title: "Supply Line", genre: "Real-Time Strategy",
@@ -57,35 +57,35 @@ export const playable: CatalogEntry[] = [
   },
   {
     slug: "ice-cut", title: "Ice Cut", genre: "Arcade",
-    hook: "Slice the ice to catch fish.", techStack: ["2D Canvas"], profile: "Either",
+    hook: "Cut the ice to trap pike and muskie.", techStack: ["2D Canvas"], profile: "Either",
   },
   {
     slug: "order-ledger", title: "Order Ledger", genre: "City Builder",
-    hook: "Build for the Harvest.", techStack: ["HTML/CSS"], profile: "Either",
+    hook: "Four Orders a Season. Meet every Quota.", techStack: ["HTML/CSS"], profile: "Either",
   },
   {
     slug: "rift-blade", title: "Rift Blade", genre: "Action Roguelike",
-    hook: "Dash, throw and catch.", techStack: ["2D Canvas"], profile: "Either",
+    hook: "Dash-slice through seven arena rounds.", techStack: ["2D Canvas"], profile: "Either",
   },
   {
     slug: "crown-and-frontier", title: "Crown & Frontier", genre: "Real-Time Strategy",
-    hook: "Seize the rival keep.", techStack: ["2D Canvas"], profile: "Laptop + Mouse",
+    hook: "Hold two of three shrines to win.", techStack: ["2D Canvas"], profile: "Laptop + Mouse",
   },
   {
     slug: "deep-vein", title: "Deep Vein", genre: "First-Person Shooter",
-    hook: "Mine deep. Get out.", techStack: ["Three.js"], profile: "Laptop + Mouse",
+    hook: "Crack four veins, then race to the pod.", techStack: ["Three.js"], profile: "Laptop + Mouse",
   },
   {
     slug: "beltline", title: "Beltline", genre: "Automation",
-    hook: "Race to route the ore.", techStack: ["2D Canvas"], profile: "Laptop + Mouse",
+    hook: "Route ore through Processors on deadline.", techStack: ["2D Canvas"], profile: "Laptop + Mouse",
   },
   {
     slug: "breach-line", title: "Breach Line", genre: "Turn-Based Tactics",
-    hook: "Outflank the swarm.", techStack: ["2D Canvas"], profile: "Either",
+    hook: "See the swarm’s next move. Hold the line.", techStack: ["2D Canvas"], profile: "Either",
   },
   {
     slug: "watchfires", title: "Watchfires", genre: "Real-Time Strategy",
-    hook: "Out-burn a rival by Dawn.", techStack: ["2D Canvas"], profile: "Either",
+    hook: "Link signal fires to out-burn a rival by Dawn.", techStack: ["2D Canvas"], profile: "Either",
   },
 ];
 
@@ -103,7 +103,7 @@ export function previewPath(game: CatalogEntry | ExternalGame) {
 export const externalGames: ExternalGame[] = [
   {
     slug: "wire-report", title: "Wire Report", url: "https://wire.stephens.page",
-    genre: "Real-Time Strategy", hook: "Contest relays solo or head to head.",
+    genre: "Real-Time Strategy", hook: "Send fireteams to seize relays, solo or live 1v1.",
     techStack: ["Three.js", "WebSockets"], profile: "Laptop + Mouse",
   },
   {
@@ -113,7 +113,7 @@ export const externalGames: ExternalGame[] = [
   },
   {
     slug: "thereish", title: "Thereish", url: "https://thereish.app/game",
-    genre: "Word Game", hook: "Bridge two words on 2–6 phones and a laptop.",
+    genre: "Word Game", hook: "Bridge two far-apart words on 2–6 phones.",
     techStack: ["Elixir", "LiveView", "LLM"], profile: "Phone",
   },
   {
@@ -133,7 +133,7 @@ export const externalGames: ExternalGame[] = [
   },
   {
     slug: "the-public-city", title: "The Public City", url: "https://publiccity.stephens.page",
-    genre: "City Builder", hook: "Steer Philadelphia’s sociological fabric across centuries.",
+    genre: "City Builder", hook: "Steer Philadelphia’s society from 1682 to 1854.",
     techStack: ["React", "LLM"], profile: "Laptop + Mouse",
   },
 ];
