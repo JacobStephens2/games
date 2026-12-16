@@ -1,5 +1,5 @@
 import { distance } from "./ridge";
-import { sides, type Night, type Side, type Site } from "./rules";
+import { flarePushMultiplier, sides, type Night, type Side, type Site } from "./rules";
 
 function trace(night: Night, side: Side) {
   const root = night.hexes[night.sides[side].camp];
@@ -26,7 +26,7 @@ function project(night: Night, lit: Set<Site>) {
     const { side, kind } = site.fire!;
     const camp = hexes[night.sides[side].camp];
     const base = (kind === "Bonfire" ? 3 : 2) - Math.floor(distance(site, camp) / 5);
-    const power = base * (site.flareUntil > night.tick ? 2 : 1);
+    const power = base * (site.flareUntil > night.tick ? flarePushMultiplier : 1);
     site.push[side] = Math.max(site.push[side], kind === "Camp" ? 10 : power + 1);
     for (const id of site.neighbors) {
       const push = hexes[id].push;

@@ -10,6 +10,10 @@ export const second = stepsPerSecond;
 export const watchSeconds = 90;
 /** How long a completed Douse leaves a hex Charred. */
 export const charSeconds = 15;
+/** How long a Flare lasts after its wind-up, with and without a linked Pitch. */
+export const flareSeconds = 12;
+export const pitchFlareSeconds = 18;
+export const flarePushMultiplier = 2;
 /** How long a Dark Bonfire lasts before it collapses. */
 export const graceSeconds = 10;
 /** How long a posted Guard stays where it stands. */

@@ -1,7 +1,8 @@
 import { createRandom } from "../kit/seed";
 import { createRidge } from "./ridge";
 import {
-  avenues, charSeconds, crafts, graceSeconds, guardSeconds, second, shelterFeats, sides, watchSeconds,
+  avenues, charSeconds, crafts, flareSeconds, graceSeconds, guardSeconds, pitchFlareSeconds, second, shelterFeats,
+  sides, watchSeconds,
   type Action, type Avenue, type Clock, type Craft, type Milestone, type Night, type Player, type Side,
 } from "./rules";
 import { supply } from "./supply";
@@ -229,7 +230,8 @@ function resolve(night: Night) {
         site.charredUntil = night.tick + charSeconds * second;
         night.events.push({ type: "doused", side, target });
       } else if (tell.kind === "flare") {
-        site.flareUntil = night.tick + (activeCraft(night, side, "Pitch") ? 18 : 12) * second;
+        const duration = activeCraft(night, side, "Pitch") ? pitchFlareSeconds : flareSeconds;
+        site.flareUntil = night.tick + duration * second;
         night.events.push({ type: "flared", side, target });
       } else if (tell.kind === "light" || tell.kind === "stoke") {
         const fire = tell.kind === "light" ? "Watchfire" : "Bonfire";
