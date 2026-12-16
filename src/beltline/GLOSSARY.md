@@ -59,3 +59,17 @@ _Avoid_: Order, quest, objective, level
 **Scorecard**:
 How an ended **Run** is measured: Contracts cleared, simulated time played and the share of the **Seed**'s ore still in the veins.
 _Avoid_: Score, rating, grade
+
+## Sound
+
+**Calm Stem**:
+The melodic layer of a Beltline soundtrack, heard while the current **Contract** has 30 seconds or more left.
+_Avoid_: Quiet track, ambient music
+
+**Intense Stem**:
+The full mix of a Beltline soundtrack, with drums and bass added. It takes over in each **Contract**'s last 30 seconds. **Runs** alternate between two takes, each with its own Calm Stem and Intense Stem.
+_Avoid_: Panic music, timer track
+
+**Factory Hum**:
+The looping machine-hum ambience that plays under the music for the whole **Run**.
+_Avoid_: Background noise, ambient loop

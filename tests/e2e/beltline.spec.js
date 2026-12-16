@@ -12,7 +12,8 @@ test.beforeEach(async ({ page, origin }) => {
       return start.apply(this, args);
     };
   });
-  await page.goto(`${origin}beltline/?seed=first+snow`);
+  // These tests count synthesized Cues, so they play the pre-ADR 0005 audio. The Sampled Cue path has its own test.
+  await page.goto(`${origin}beltline/?seed=first+snow&audio=classic`);
   await expect(page.getByRole("heading", { name: "Beltline" })).toBeVisible();
 });
 
@@ -74,7 +75,7 @@ async function demolish(page, tiles) {
 // ticks at 1× speed, and nothing moves between steps.
 async function pauseClock(page, origin) {
   await page.clock.install();
-  await page.goto(`${origin}beltline/?seed=first+snow`);
+  await page.goto(`${origin}beltline/?seed=first+snow&audio=classic`);
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
 }
 
@@ -575,3 +576,25 @@ test("a Belt line dragged out of an Extractor sounds the placement cue", async (
   for (const y of [6, 7, 8, 9]) await expect(await readouts(page).at(14, y)).toHaveText(/^Belt facing south/);
   await expect.poll(async () => (await tones(page)).filter(tone => tone === 520).length).toBeGreaterThan(1);
 });
+
+test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after the first gesture", async ({ page, origin }) => {
+  const loaded = new Set();
+  page.on("response", response => {
+    const { pathname } = new URL(response.url());
+    if (pathname.startsWith("/audio/beltline/") && response.ok()) loaded.add(pathname);
+  });
+  // The page beforeEach loaded counted one Run; a player's first Run is the one with none before it.
+  await page.evaluate(() => localStorage.removeItem("games:beltline-runs"));
+  await page.goto(`${origin}beltline/?seed=first+snow`);
+  await expect(page.getByRole("heading", { name: "Beltline" })).toBeVisible();
+  expect(loaded.size).toBe(0);
+  await page.keyboard.press("Shift");
+  const cues = ["place", "demolish", "delivery", "stall", "factory-hum"];
+  await expect.poll(() => [...loaded].sort()).toEqual([
+    ...cues.map(cue => `/audio/beltline/cues/${cue}.mp3`),
+    "/audio/beltline/take-a/calm.mp3",
+    "/audio/beltline/take-a/intense.mp3",
+  ].sort());
+  await expect(page.getByRole("button", { name: "Music", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+

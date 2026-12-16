@@ -1,0 +1,55 @@
+{
+  "cues": {
+    "place": {
+      "prompt": "Small metal machine part set down and locking into place on a factory floor, short solid clunk with a mechanical click",
+      "duration_seconds": 0.5,
+      "prompt_influence": 0.7,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "demolish": {
+      "prompt": "Small metal machine being pried apart and dismantled, quick clattering metal clank and rattle, factory",
+      "duration_seconds": 0.7,
+      "prompt_influence": 0.7,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "delivery": {
+      "prompt": "Small metal part dropping into a hopper with a soft pneumatic thunk and a bright little bell ding, factory",
+      "duration_seconds": 0.5,
+      "prompt_influence": 0.7,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "stall": {
+      "prompt": "Conveyor machine jamming, motor straining and grinding to a halt with a clunk, factory",
+      "duration_seconds": 1.2,
+      "prompt_influence": 0.7,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "factory-hum": {
+      "prompt": "Distant factory floor ambience, steady low machine hum with soft rhythmic conveyor rattle, no voices",
+      "duration_seconds": 20,
+      "loop": true,
+      "prompt_influence": 0.5,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    }
+  }
+}
