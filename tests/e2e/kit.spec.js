@@ -426,6 +426,34 @@ test("Adaptive Stems start on the next gesture when the first unlock is refused"
   await expect.poll(audible).toBe(true);
 });
 
+test("a first gesture on the Music toggle starts the Adaptive Stems instead of turning them off", async ({ page, activate }) => {
+  const audible = await mountMonitoredMusic(page);
+  const music = page.getByRole("button", { name: "Music", exact: true });
+  await expect(music).toHaveAttribute("aria-pressed", "true");
+  await activate(music);
+  expect(await page.evaluate(() => window.music.ready)).toBe(true);
+  await expect(music).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(audible).toBe(true);
+  // Once the music is playing, one press turns it off and the next turns it back on.
+  await activate(music);
+  await expect(music).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(audible).toBe(false);
+  await activate(music);
+  await expect(music).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(audible).toBe(true);
+});
+
+test("a first gesture on the Music toggle turns remembered-off music on", async ({ page, activate }) => {
+  await page.evaluate(() => localStorage.setItem("games:music-off", "true"));
+  const audible = await mountMonitoredMusic(page);
+  const music = page.getByRole("button", { name: "Music", exact: true });
+  await expect(music).toHaveAttribute("aria-pressed", "false");
+  await activate(music);
+  expect(await page.evaluate(() => window.music.ready)).toBe(true);
+  await expect(music).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(audible).toBe(true);
+});
+
 test("the HUD schedules a note sequence and a pluck only after activation and while unmuted", async ({ page, activate }) => {
   await page.evaluate(async () => {
     const { mountHud } = await import("/kit/hud.ts");

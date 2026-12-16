@@ -43,6 +43,8 @@ export function mountAudio(container = document.body) {
   let musicToggle: HTMLButtonElement | undefined;
   let ready: Promise<boolean> | undefined;
   let finishTouch: ((result: boolean | Promise<boolean>) => void) | undefined;
+  // Whether audio was still locked when the latest press began, so the press unlocks it.
+  let gestureFoundLocked = false;
   const toggle = document.createElement("button");
   toggle.type = "button";
   if (container === document.body) {
@@ -75,6 +77,9 @@ export function mountAudio(container = document.body) {
     musicToggle.textContent = "Music";
     toggle.before(musicToggle);
     musicToggle.addEventListener("click", () => {
+      // A press that unlocks audio is the player asking to hear music that was on but
+      // silent, so it starts the music rather than turning it off.
+      if (!musicOff && gestureFoundLocked) return;
       musicOff = !musicOff;
       applyMusic();
       writeStoredFlag(musicOffKey, musicOff);
@@ -92,6 +97,9 @@ export function mountAudio(container = document.body) {
   }
 
   function unlock(event: Event) {
+    if (event.type === "pointerdown" || event.type === "keydown") {
+      gestureFoundLocked = event.isTrusted && Boolean(AudioCtor) && context?.state !== "running";
+    }
     if (!event.isTrusted || !AudioCtor || context?.state === "running") return;
     if (event instanceof PointerEvent) {
       if (!event.isPrimary) return;

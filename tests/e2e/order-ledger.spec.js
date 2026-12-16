@@ -595,3 +595,17 @@ test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after th
   await expect(page.getByRole("button", { name: "Music", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
+
+test("pressing Music as the first gesture starts the soundtrack instead of turning it off", async ({ page, origin, activate }) => {
+  const loaded = new Set();
+  page.on("response", response => {
+    const { pathname } = new URL(response.url());
+    if (pathname.startsWith("/audio/order-ledger/take-") && response.ok()) loaded.add(pathname);
+  });
+  await page.goto(origin + demo);
+  const music = page.getByRole("button", { name: "Music", exact: true });
+  await expect(music).toHaveAttribute("aria-pressed", "true");
+  await activate(music);
+  await expect.poll(() => loaded.size).toBe(2);
+  await expect(music).toHaveAttribute("aria-pressed", "true");
+});
