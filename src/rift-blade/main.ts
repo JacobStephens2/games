@@ -1,4 +1,6 @@
+import { audioFeedbackPrompt } from "../kit/audio";
 import { mountHud } from "../kit/hud";
+import { nextTake } from "../kit/takes";
 import { createStepper } from "../kit/timestep";
 import { mountVote } from "../kit/vote-controls";
 import { bindControls } from "./controls";
@@ -8,6 +10,7 @@ import {
   chooseRelic, cooldownSeconds, dashing, parrying, roundClock, rounds, startRun, step,
   type BladePhase, type RoundPhase, type Run,
 } from "./simulation";
+import { cues, cuesFor, samples, stemFor, takes, type Cue, type Stem } from "./sound";
 import "./style.css";
 
 const canvas = document.querySelector("canvas")!;
@@ -35,12 +38,21 @@ let playing = false;
 let lastFrame = 0;
 const impactTicks = 3;
 let hitstop = 0;
+let music: { select(stem: Stem): void } | undefined;
 const hud = mountHud(document.querySelector("header")!, seed => {
   result.close();
   beginRound(startRun(seed));
+  // Runs alternate between two soundtracks; each opens on its Calm Stem.
+  music = hud.playMusic(takes[nextTake("games:rift-blade-runs")], "calm");
 });
 hud.mountReplayControls(result.querySelector("#restart")!);
-mountVote(result.querySelector("#vote")!, { slug: "rift-blade", title: "Rift Blade" });
+mountVote(result.querySelector("#vote")!, { slug: "rift-blade", title: "Rift Blade", feedbackPrompt: audioFeedbackPrompt });
+const sampled = hud.loadSamples(samples);
+
+function play(cue: Cue) {
+  if (cue.sample) void sampled.play(cue.sample, cue.fallback, { volume: cue.volume });
+  else void hud.playNotes(cue.fallback);
+}
 for (const dialog of [draft, result]) dialog.addEventListener("cancel", event => event.preventDefault());
 
 function beginRound(next: Run) {
@@ -94,19 +106,16 @@ function tick() {
   const previous = run;
   run = step(previous, input);
   const { kill, parry, blocked } = effects.update(previous, run);
-  if (parry || kill) {
-    hitstop = impactTicks;
-    if (parry) hud.playTone(1320, 0.09, "sine");
-    if (kill) hud.playTone(880, 0.12, "triangle");
-  } else if (blocked) hud.playTone(330, 0.16, "sine");
-  else if (input.blade) hud.playTone(previous.blades.length ? 580 : 430, 0.08, "triangle");
-  else if (run.cooldown > previous.cooldown) hud.playTone(160, 0.1, "triangle");
+  if (parry || kill) hitstop = impactTicks;
+  const recalled = Boolean(input.blade) && previous.blades.length > 0;
+  cuesFor({ kill, parry, blocked, threw: Boolean(input.blade) && !recalled, recalled, dashed: run.cooldown > previous.cooldown }).forEach(play);
+  music?.select(stemFor(roundClock(run).phase));
   showStatus();
   if (run.draft.length) {
     showDraft(draft, run, relic => beginRound(chooseRelic(run, relic)));
   } else if (run.outcome) {
     const won = run.outcome === "victory";
-    hud.playTone(won ? 660 : 90, 0.45, "triangle");
+    play(won ? cues.victory : cues.defeat);
     showScorecard(result, run);
   }
 }

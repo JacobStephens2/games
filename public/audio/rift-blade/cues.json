@@ -1,0 +1,64 @@
+{
+  "cues": {
+    "throw": {
+      "prompt": "Energy blade thrown, sharp spinning whoosh with a bright sci-fi shimmer, short and clean",
+      "duration_seconds": 0.6,
+      "prompt_influence": 0.7,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "recall": {
+      "prompt": "Thrown energy blade magnetically pulled back, reverse whoosh rising in pitch with a metallic hum, short",
+      "duration_seconds": 0.6,
+      "prompt_influence": 0.7,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "dash": {
+      "prompt": "Fast sci-fi dash, punchy air burst whoosh with a quick electric zip, very short",
+      "duration_seconds": 0.5,
+      "prompt_influence": 0.7,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "parry": {
+      "prompt": "Energy sword parry, bright sharp metallic clang with a crackling electric ring, punchy",
+      "duration_seconds": 0.7,
+      "prompt_influence": 0.7,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "kill": {
+      "prompt": "Energy blade slicing through a robot enemy, sharp slash then a crunchy electric burst, punchy and short",
+      "duration_seconds": 0.8,
+      "prompt_influence": 0.7,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "blocked": {
+      "prompt": "Energy shield absorbing a heavy hit and shattering, glassy electric crack with a low thud, short",
+      "duration_seconds": 0.9,
+      "prompt_influence": 0.7,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    }
+  }
+}
