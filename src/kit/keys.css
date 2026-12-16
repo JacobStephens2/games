@@ -1,0 +1,12 @@
+.hotkey,
+.keyboard-instructions kbd {
+  padding: 0 0.3em;
+  border: 1px solid var(--hotkey-border, var(--line, currentColor));
+  border-radius: 0.25rem;
+  color: var(--hotkey-color, var(--muted, currentColor));
+  font: 0.75rem ui-monospace, monospace;
+}
+
+@media (any-pointer: coarse) and (hover: none) {
+  .hotkey { display: none; }
+}

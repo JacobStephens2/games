@@ -156,18 +156,14 @@ button[aria-pressed="true"]:enabled { border-color: var(--ember); box-shadow: in
   .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-kbd {
-  padding: 0 0.3em;
-  border: 1px solid var(--line);
-  border-radius: 0.25rem;
-  color: var(--muted);
-  font: 0.75rem ui-monospace, monospace;
+#end-day {
+  --hotkey-color: currentColor;
+  --hotkey-border: #2a162066;
+  color: #2a1620;
+  background: var(--sunset);
+  border-color: var(--sunset);
+  font-size: 0.95rem;
 }
-/* A phone has no keys to hint at. */
-@media (hover: none) { button kbd { display: none; } }
-
-#end-day { color: #2a1620; background: var(--sunset); border-color: var(--sunset); font-size: 0.95rem; }
-#end-day kbd { color: inherit; border-color: #2a162066; }
 #end-day:disabled { color: #8d7a8c; background: var(--panel); border-color: var(--line); }
 
 .raids, .boons { padding-inline: 0.25rem; }

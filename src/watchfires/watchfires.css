@@ -142,16 +142,6 @@ button small { display: block; color: var(--muted); font-size: 0.68rem; font-wei
 /* An order whose clock is busy or whose Fuel is short still takes a press: the report says why. */
 .tools .short small { color: #ff8f8f; }
 
-kbd {
-  padding: 0 0.3em;
-  border: 1px solid var(--line);
-  border-radius: 0.25rem;
-  color: var(--muted);
-  font: 0.75rem ui-monospace, monospace;
-}
-/* A phone has no keys to hint at. */
-@media (hover: none) { button kbd { display: none; } }
-
 .temperament {
   display: grid;
   gap: 0.15rem;
@@ -163,8 +153,15 @@ kbd {
 }
 select { width: 100%; color: #eef0ff; font-weight: 500; letter-spacing: normal; text-transform: none; }
 
-#light-camp { padding-inline: 0.9rem; color: #23160a; background: var(--amber); border-color: var(--amber); font-size: 0.95rem; }
-#light-camp kbd { color: inherit; border-color: #23160a66; }
+#light-camp {
+  --hotkey-color: currentColor;
+  --hotkey-border: #23160a66;
+  padding-inline: 0.9rem;
+  color: #23160a;
+  background: var(--amber);
+  border-color: var(--amber);
+  font-size: 0.95rem;
+}
 
 details { color: #cfd3ee; font-size: 0.85rem; line-height: 1.45; }
 summary { min-height: 44px; padding: 0.75rem 0.25rem; color: var(--amber); font-weight: 700; cursor: pointer; }

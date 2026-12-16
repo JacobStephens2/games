@@ -1,6 +1,8 @@
+import "../kit/keys.css";
 import "./watchfires.css";
 import { sizeCanvas } from "../kit/canvas";
 import { mountHud, releasePointerFocus } from "../kit/hud";
+import { hotkeyBadge, isArrowKey, isConfirmKey, shouldIgnoreHotkey, shouldIgnoreKeyRepeat } from "../kit/keys";
 import { mountShareCard } from "../kit/share";
 import { createStepper } from "../kit/timestep";
 import { mountVote } from "../kit/vote-controls";
@@ -11,7 +13,7 @@ import {
   watchNote, watchText, whyNot,
 } from "./describe";
 import { digitFor, issue, nextCraft, player, quote, rival, tools, type Hand, type Tool } from "./input";
-import { hexAtPoint, isArrowKey, layoutFor, stepFrom, type Layout } from "./layout";
+import { hexAtPoint, layoutFor, stepFrom, type Layout } from "./layout";
 import { drawRidge } from "./render";
 import { createRidge } from "./ridge";
 import { avenues, type Night } from "./rules";
@@ -69,10 +71,11 @@ const toolButtons = new Map(tools.map((tool, index) => {
   button.type = "button";
   const key = String(index + 1);
   button.setAttribute("aria-keyshortcuts", key);
-  button.innerHTML = `<kbd aria-hidden="true">${key}</kbd> ${toolNames[tool]}<small></small>`;
+  const detail = document.createElement("small");
+  button.append(hotkeyBadge(key), ` ${toolNames[tool]}`, detail);
   button.addEventListener("click", () => selectTool(tool));
   toolBar.append(button);
-  return [tool, { button, line: writer(button.querySelector("small")!) }];
+  return [tool, { button, line: writer(detail) }];
 }));
 
 let seed: string;
@@ -243,7 +246,7 @@ function dealCamps() {
     button.type = "button";
     const key = String(index + 1);
     button.setAttribute("aria-keyshortcuts", key);
-    button.innerHTML = `<kbd aria-hidden="true">${key}</kbd> ${campName(ridge.hexes[choice])}`;
+    button.append(hotkeyBadge(key), ` ${campName(ridge.hexes[choice])}`);
     button.addEventListener("click", () => chooseCamp(choice));
     return [choice, button] as const;
   });
@@ -330,26 +333,23 @@ canvas.addEventListener("click", event => {
 });
 
 window.addEventListener("keydown", event => {
-  if (event.ctrlKey || event.metaKey || event.altKey || result.open || !ridge) return;
-  const control = event.target instanceof HTMLElement ? event.target.closest("button, a, summary, select") : null;
-  // The Temperament list keeps its own digits, arrows and Enter.
-  if (control instanceof HTMLSelectElement) return;
-  const confirms = (event.key === "Enter" || event.key === " ") && !event.repeat && !control;
+  if (result.open || !ridge || shouldIgnoreHotkey(event) || shouldIgnoreKeyRepeat(event)) return;
+  const key = event.key;
   if (!night) {
-    const camp = digitFor(event, camps.length);
+    const camp = digitFor(key, camps.length);
     if (camp) chooseCamp(camps[camp - 1]);
-    else if (confirms && event.key === "Enter") lightCamp();
+    else if (key === "Enter") lightCamp();
     return;
   }
-  const order = digitFor(event, tools.length);
+  const order = digitFor(key, tools.length);
   if (order) {
     selectTool(tools[order - 1]);
-  } else if (isArrowKey(event.key)) {
+  } else if (isArrowKey(key)) {
     // Arrow keys would otherwise scroll the page.
     event.preventDefault();
-    cursor = stepFrom(night.hexes, cursor ?? night.sides[player].camp, event.key);
+    cursor = stepFrom(night.hexes, cursor ?? night.sides[player].camp, key);
     notice = "";
-  } else if (confirms && cursor !== null) {
+  } else if (isConfirmKey(key) && cursor !== null) {
     event.preventDefault();
     press(cursor);
   }

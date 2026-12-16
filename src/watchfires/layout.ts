@@ -1,3 +1,4 @@
+import type { ArrowKey } from "../kit/keys";
 import type { Hex } from "./ridge";
 
 /** The ridge in CSS pixels: flat-topped hexes in seven columns, west to east. */
@@ -41,9 +42,7 @@ const arrowSteps = {
   // A flat-topped row zigzags: an even column steps up to its neighbour and an odd one steps down.
   ArrowLeft: (q: number) => q % 2 ? [[-1, 1], [-1, 0]] : [[-1, 0], [-1, 1]],
   ArrowRight: (q: number) => q % 2 ? [[1, 0], [1, -1]] : [[1, -1], [1, 0]],
-} satisfies Record<string, (q: number) => number[][]>;
-export type ArrowKey = keyof typeof arrowSteps;
-export const isArrowKey = (key: string): key is ArrowKey => Object.hasOwn(arrowSteps, key);
+} satisfies Record<ArrowKey, (q: number) => number[][]>;
 
 /** The hex an arrow key moves the cursor to: the neighbour that way, or the same hex at the ridge's edge. */
 export function stepFrom(hexes: readonly Hex[], from: number, key: ArrowKey) {
