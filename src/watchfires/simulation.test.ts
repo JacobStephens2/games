@@ -148,6 +148,31 @@ test("Home-Ground Douse follows a contested border into a Flare and back", () =>
   expect(preview(night, 1, cut)).toMatchObject({ windup: 5 * 60, cost: 3 });
 });
 
+test("a Flare doubles Push on a neighboring hex without reaching farther", () => {
+  const night = createNight("gold");
+  light(night, 0, -2, 0);
+  const fire = at(night, -2, 0);
+  const neighbor = at(night, -1, 0);
+  const beyond = at(night, 0, 0);
+  expect(neighbor.push[0]).toBe(2);
+  expect(beyond.push[0]).toBe(0);
+  expect(order(night, 0, { kind: "flare", target: fire.id })).toBe(true);
+  ticks(night, 3 * 60);
+  expect(neighbor.push[0]).toBe(4);
+  expect(beyond.push[0]).toBe(0);
+});
+
+test("Flare adds to Push on the Watchfire's own hex while retaining its home advantage", () => {
+  const night = createNight("gold");
+  light(night, 0, -2, 0);
+  const fire = at(night, -2, 0);
+  const before = fire.push[0];
+  expect(before).toBe(3);
+  expect(order(night, 0, { kind: "flare", target: fire.id })).toBe(true);
+  ticks(night, 3 * 60);
+  expect(fire.push[0]).toBe(5);
+});
+
 function severBonfire() {
   const night = createNight("gold");
   light(night, 0, -2, 0);

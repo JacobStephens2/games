@@ -38,6 +38,9 @@ _Avoid_: Campfire, Base, HQ, Keep
 An ordinary lit signal fire that generates **Fuel** and projects influence outward; **Watchfire** influence decays by one step every five hexes from **Camp**.
 _Avoid_: Torch, Tower, Outpost
 
+**Push**:
+How strongly a fire claims its hex and its neighbors.
+
 **Bonfire**:
 A stoked second-tier fire producing higher **Fuel** and stronger influence that resists direct **Douse** and **Flare** actions, collapsible only by starving its **Link** until **Dark** expires.
 _Avoid_: Fortress, Keep, Stronghold
@@ -69,7 +72,7 @@ The growth **Avenue**, used to light new **Watchfires** wide across the ridge or
 _Avoid_: Economy, Boom
 
 **Torch**:
-The disruption **Avenue**, used to **Douse** enemy hexes (with home-ground cost and wind-up scaling) or **Flare** a friendly **Watchfire** to temporarily double its push.
+The disruption **Avenue**, used to **Douse** enemy hexes (with home-ground cost and wind-up scaling) or **Flare** a friendly **Watchfire**. A **Flare** spends **Fuel** and winds up before temporarily doubling the **Watchfire**'s **Push** on neighboring hexes. A linked **Pitch** lengthens the **Flare**. **Bonfires** can't be Flared.
 _Avoid_: Military, Attack, Aggro
 
 **Forge**:
