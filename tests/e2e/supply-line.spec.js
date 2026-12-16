@@ -48,7 +48,8 @@ test("Supply Line renders a HiDPI 60Hz Canvas lane with >=44px controls and zero
   // Verify all HUD controls stay inside the Run HUD container border (no horizontal overflow) and >=44px
   const hud = page.getByRole("group", { name: "Run controls" });
   const hudTargets = hud.locator("a, button");
-  await expect(hudTargets).toHaveCount(4);
+  // Replay, New Seed, Music, Mute and Back to Catalog: the soundtrack adds the Music toggle.
+  await expect(hudTargets).toHaveCount(5);
   const hudBounds = await hud.evaluate(el => {
     const rect = el.getBoundingClientRect();
     const rights = [...el.querySelectorAll("a, button")].map(item => item.getBoundingClientRect().right);
@@ -189,8 +190,10 @@ test("desktop 1–4 hotkeys dispatch orders accurately without double-triggers o
 });
 
 test("unified Run HUD supports mid-run Replay, New Seed, Mute persistence, long Seeds, and Back to Catalog", async ({
-  page, viewport, origin, activate,
+  page, viewport, origin, activate, expectedFailures,
 }) => {
+  // The reload and the Catalog link abort stems and Sampled Cues still loading (#147).
+  expectedFailures.push("/audio/supply-line/");
   await page.goto(`${origin}supply-line/?seed=first+snow%2B%E2%9D%84`);
 
   const hud = page.getByRole("group", { name: "Run controls" });
@@ -355,4 +358,23 @@ test("the Run scorecard takes a Vote on Supply Line", async ({ page, origin, act
   await expect(dialog.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
   await expectRunEndVote(activate);
   await expect(dialog.getByRole("group", { name: "Vote on Supply Line" })).toBeInViewport({ ratio: 1 });
+});
+
+test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after the first gesture", async ({ page, origin }) => {
+  const loaded = new Set();
+  page.on("response", response => {
+    const { pathname } = new URL(response.url());
+    if (pathname.startsWith("/audio/supply-line/") && response.ok()) loaded.add(pathname);
+  });
+  await page.goto(`${origin}supply-line/?seed=advance`);
+  await expect(page.getByRole("heading", { name: "Supply Line", exact: true })).toBeVisible();
+  expect(loaded.size).toBe(0);
+  await page.keyboard.press("Shift");
+  const cues = ["clash-1", "clash-2", "stronghold-hit", "barricade-break", "fortify", "mill"];
+  await expect.poll(() => [...loaded].sort()).toEqual([
+    ...cues.map(cue => `/audio/supply-line/cues/${cue}.mp3`),
+    "/audio/supply-line/take-a/calm.mp3",
+    "/audio/supply-line/take-a/intense.mp3",
+  ].sort());
+  await expect(page.getByRole("button", { name: "Music", exact: true })).toHaveAttribute("aria-pressed", "true");
 });

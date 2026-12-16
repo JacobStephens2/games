@@ -1,9 +1,11 @@
 import "./style.css";
+import { audioFeedbackPrompt } from "../kit/audio";
 import { mountHud } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { createStepper } from "../kit/timestep";
 import { mountVote } from "../kit/vote-controls";
 import { createSupplyAudio } from "./audio";
+import { nextTake, sampleVolume, samples, stemFor, takes, type Stem } from "./soundtrack";
 import { createBattleEffects } from "./effects";
 import { bindOrderInputs } from "./input";
 import { createLaneRenderer } from "./renderer";
@@ -157,9 +159,14 @@ function flashHotkeyButton(action: OrderKind): void {
 }
 
 const hud = mountHud(masthead, startRun);
-const audio = createSupplyAudio(hud.playNotes);
+const sampled = hud.loadSamples(samples);
+const audio = createSupplyAudio(hud.playNotes, (name, notes) => sampled.play(name, notes, { volume: sampleVolume[name] }));
+/** This Run's soundtrack: one of two takes, alternated Run by Run. */
+let music: { select(stem: Stem): void } | undefined;
 hud.mountReplayControls(resultActionsEl);
-mountVote(document.querySelector<HTMLElement>("#result-vote")!, { slug: "supply-line", title: "Supply Line" });
+mountVote(document.querySelector<HTMLElement>("#result-vote")!, {
+  slug: "supply-line", title: "Supply Line", feedbackPrompt: audioFeedbackPrompt,
+});
 resultDialog.addEventListener("cancel", event => event.preventDefault());
 
 function presentEvents(events: readonly SimEvent[], result: RunResult | null): void {
@@ -167,6 +174,7 @@ function presentEvents(events: readonly SimEvent[], result: RunResult | null): v
   const { hitstopTicks: addedStop } = effects.ingest(events, now, reducedMotionQuery.matches);
   hitstopTicks = Math.max(hitstopTicks, addedStop);
   audio.playEvents(events, result, now);
+  if (run) music?.select(stemFor(run));
 }
 
 function dispatchPlayerOrder(action: OrderKind, viaKeyboard: boolean): void {
@@ -215,6 +223,7 @@ function startRun(seed: string): void {
   effects.reset();
   audio.reset();
   run = createRun(seed);
+  music = hud.playMusic(takes[nextTake()], "calm");
   step = createStepper(stepSimulation);
   resizeCanvas();
   syncHud();

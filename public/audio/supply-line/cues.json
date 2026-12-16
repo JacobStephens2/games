@@ -1,0 +1,64 @@
+{
+  "cues": {
+    "clash-1": {
+      "prompt": "Loud punchy sword hit on a wooden shield, hard metallic clang and wood thump, battle sound effect, close and loud",
+      "duration_seconds": 0.8,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "clash-2": {
+      "prompt": "Loud punchy axe hit on a wooden shield with a metal rim, hard wooden thwack and metallic clang, battle sound effect, close and loud",
+      "duration_seconds": 1,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "stronghold-hit": {
+      "prompt": "Heavy battering ram slamming into a thick wooden castle gate, deep booming thud with creaking timber",
+      "duration_seconds": 0.9,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "barricade-break": {
+      "prompt": "Wooden palisade barricade smashed apart, loud splintering crack of timber stakes falling, outdoors",
+      "duration_seconds": 1.3,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "fortify": {
+      "prompt": "Soldiers quickly hammering wooden stakes into the ground, three fast mallet knocks on timber, outdoors",
+      "duration_seconds": 1,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "mill": {
+      "prompt": "Wooden windmill sails starting to turn, creaking timber gears and a soft whoosh, short",
+      "duration_seconds": 1.2,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    }
+  }
+}

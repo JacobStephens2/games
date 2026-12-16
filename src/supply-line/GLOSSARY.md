@@ -39,3 +39,11 @@ _Avoid_: Castle, citadel, fortress, enemy base
 **Commander Tendency**:
 One of three deterministic AI strategies selected by the **Seed** - **Rush** (early **Skirmisher** flood), **Boom** (two opening **Mills** into heavy **Vanguards**), or **Turtle** (opening **Fortify** and **Vanguard** defense) - forming a Rush > Boom > Turtle > Rush counter cycle and revealed on the end-of-**Run** scorecard.
 _Avoid_: Difficulty, AI mode, personality, script
+
+**Calm Stem**:
+The melodic layer of a Supply Line soundtrack, heard until the fighting reaches a stronghold.
+_Avoid_: Quiet track, ambient music
+
+**Intense Stem**:
+The full march of a Supply Line soundtrack, with field drums and bass. It takes over once the **Base** or **Keep** is struck, or the rival holds two **Milepost Flags**. Runs alternate between two takes, each with its own Calm Stem and Intense Stem.
+_Avoid_: Battle music, combat track
