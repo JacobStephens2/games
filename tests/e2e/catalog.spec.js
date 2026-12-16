@@ -463,7 +463,9 @@ test("the Catalog hides Coming soon once every Genre Slice is live", async ({ pa
   await expect(page.getByRole("heading", { name: "Play now" })).toBeVisible();
 });
 
-test("the Rift Blade HUD shows the Seed, remembers mute and returns to the Catalog", async ({ page, activate }) => {
+test("the Rift Blade HUD shows the Seed, remembers mute and returns to the Catalog", async ({ page, activate, expectedFailures }) => {
+  // Reload and the Catalog link abort Rift Blade's stems and Sampled Cues still loading (#147).
+  expectedFailures.push("/audio/rift-blade/");
   await page.goto(`${origin}rift-blade/?seed=first+snow%2B%E2%9D%84`);
   const hud = page.getByRole("group", { name: "Run controls" });
   const seed = hud.getByRole("status", { name: "Seed" });
@@ -486,7 +488,9 @@ test("the Rift Blade HUD shows the Seed, remembers mute and returns to the Catal
   await expect(page.getByRole("heading", { name: "Game Catalog" })).toBeVisible();
 });
 
-test("the Rift Blade HUD replays the daily Seed and starts a fresh shareable Run", async ({ page, activate }) => {
+test("the Rift Blade HUD replays the daily Seed and starts a fresh shareable Run", async ({ page, activate, expectedFailures }) => {
+  // Replay and New Seed restart the soundtrack, aborting stems still loading (#147).
+  expectedFailures.push("/audio/rift-blade/");
   await page.goto(`${origin}rift-blade/?mode=solo&seed=#play`);
   const seed = page.getByRole("status", { name: "Seed" });
   await expect(seed).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
@@ -525,7 +529,8 @@ test("the Rift Blade HUD keeps all tap targets in view with a long Seed", async 
   await expect(hud.getByRole("status", { name: "Seed" })).toHaveText(longSeed);
   await expect(hud).toBeInViewport({ ratio: 1 });
   const targets = hud.locator("a, button");
-  await expect(targets).toHaveCount(4);
+  // Catalog, Music, Mute and the Replay controls: the soundtrack adds the Music toggle.
+  await expect(targets).toHaveCount(5);
   for (const target of await targets.all()) {
     await expect(target).toBeInViewport({ ratio: 1 });
     const { width, height } = await target.boundingBox();

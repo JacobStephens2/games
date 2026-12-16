@@ -1,6 +1,8 @@
 import { expect, expectFreshSeed, test } from "./browser.js";
 
-test.beforeEach(async ({ page, origin }) => {
+test.beforeEach(async ({ page, origin, expectedFailures }) => {
+  // Replay and New Seed restart the soundtrack, aborting stems still loading (#147).
+  expectedFailures.push("/audio/rift-blade/");
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
   await page.goto(origin + "rift-blade/?seed=starfall");
@@ -266,4 +268,26 @@ test("mouse aim alone sets the Dash direction", async ({ page, hasTouch }) => {
   const after = await playerCentre(arena);
   expect(after.x).toBeLessThan(before.x - 40);
   expect(Math.abs(after.y - before.y)).toBeLessThan(20);
+});
+
+test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after the first gesture", async ({ page, origin, activate }) => {
+  const loaded = new Set();
+  page.on("response", response => {
+    const { pathname } = new URL(response.url());
+    if (pathname.startsWith("/audio/rift-blade/") && response.ok()) loaded.add(pathname);
+  });
+  // beforeEach already counted one Run; a player's first Run plays Take A.
+  await page.evaluate(() => localStorage.removeItem("games:rift-blade-runs"));
+  await page.goto(origin + "rift-blade/?seed=starfall");
+  await expect(page.getByRole("status", { name: "Seed" })).toHaveText("starfall");
+  expect(loaded.size).toBe(0);
+  await activate(page.getByRole("img", { name: "Rift Blade arena" }));
+  const cues = ["throw", "recall", "dash", "parry", "kill", "blocked"];
+  await expect.poll(() => [...loaded].sort()).toEqual([
+    ...cues.map(cue => `/audio/rift-blade/cues/${cue}.mp3`),
+    "/audio/rift-blade/take-a/calm.mp3",
+    "/audio/rift-blade/take-a/intense.mp3",
+  ].sort());
+  await expect(page.getByRole("group", { name: "Run controls" }).getByRole("button", { name: "Music", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
 });

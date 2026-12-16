@@ -12,3 +12,14 @@ A lasting bonus chosen from three after each of the first six **Arena Rounds**. 
 
 **Dash-Slice**:
 A short burst of movement that cuts through rivals and carries the player over pits. Its opening moments can parry a rival blade. Landing in a pit still ends the **Run**.
+
+## Sound
+
+**Calm Stem**:
+A Rift Blade soundtrack without its drums. It plays while the arena holds between waves and once an **Arena Round** is cleared.
+_Avoid_: Quiet track, menu music
+
+**Intense Stem**:
+The full mix of a Rift Blade soundtrack. It takes over while rivals are in the arena, through the ring warning and in overtime. **Runs** alternate between two takes, each with its own Calm Stem and Intense Stem.
+_Avoid_: Battle music, combat track
+
