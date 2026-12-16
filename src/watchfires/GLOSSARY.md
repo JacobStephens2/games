@@ -8,6 +8,9 @@ A 1v1 real-time hex signal-fire timing duel with no units to steer, where two ri
 A six-minute match divided into four 90-second **Watches**, ending early when a side reaches five **Feats** or at Dawn when the last **Horn** blows.
 _Avoid_: Round, Turn, Session
 
+**Tutorial Night**:
+A guided practice **Night** on a fixed **Seed** with a passive rival. The Tutorial Checklist ticks each completed order and holding a **Beacon Hill** at a **Horn**. Horns keep sounding until the checklist is complete, and the player can return to **First Spark** on their own Seed. The Tutorial Night has no Run result, **Share Card**, **Vote** or **Temperament** reveal.
+
 **Watch**:
 One 90-second phase of the **Night**; the fourth **Watch** (Pre-Dawn) doubles new **Hearth** costs, announced ahead of the third **Horn**.
 _Avoid_: Wave, Stage, Age

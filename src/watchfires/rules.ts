@@ -76,6 +76,7 @@ export type NightEvent =
 
 export interface Night {
   seed: string;
+  tutorial: boolean;
   tick: number;
   /** The latest step's events. The next step clears them. */
   events: NightEvent[];

@@ -1,5 +1,5 @@
 import type { Temperament } from "./bots";
-import { player, quote, rival, tellVerb, toolNames, type Hand, type Quote, type Tool } from "./input";
+import { orderReadiness, player, quote, rival, tellVerb, toolNames, type Hand, type Quote, type Tool } from "./input";
 import type { Hex } from "./ridge";
 import { charSeconds, second, shelterFeats, type Clock, type FeatCause, type Night, type NightEvent, type Side } from "./rules";
 import { guarded, watch, type Refusal, type Refused } from "./simulation";
@@ -29,7 +29,7 @@ export function watchText(night: Night) {
 export function watchNote(night: Night) {
   const { number, ticksToHorn, warning, preDawnWarning } = watch(night);
   if (night.result) return "";
-  const horn = warning ? `${number === 4 ? "Dawn" : "Horn"} in ${secondsLeft(ticksToHorn)}s.` : "";
+  const horn = warning ? `${number === 4 && !night.tutorial ? "Dawn" : "Horn"} in ${secondsLeft(ticksToHorn)}s.` : "";
   if (preDawnWarning) return `${horn} Watch 4 is Pre-Dawn: new Hearth orders will cost double.`;
   return sentences([horn, number === 4 ? "Pre-Dawn: new Hearth orders cost double." : ""]);
 }
@@ -112,10 +112,13 @@ export function toolLine(night: Night, hand: Hand) {
 }
 
 /** What keeps an order the simulation allows from going out now: a busy clock first, then short Fuel. */
-export function holdUp(night: Night, { clock, cost, wait }: Quote) {
-  if (wait > 0) return clock === "Guard" ? `Your Guard moves in ${secondsLeft(wait)}s.` : `${clock} is busy for ${secondsLeft(wait)}s.`;
-  const fuel = Math.floor(night.sides[player].fuel);
-  return night.sides[player].fuel < cost ? `It costs ${cost} Fuel and you hold ${fuel}.` : "";
+export function holdUp(night: Night, terms: Quote) {
+  const { clock, cost, wait } = terms;
+  switch (orderReadiness(night, terms)) {
+    case "cooldown": return clock === "Guard" ? `Your Guard moves in ${secondsLeft(wait)}s.` : `${clock} is busy for ${secondsLeft(wait)}s.`;
+    case "fuel": return `It costs ${cost} Fuel and you hold ${Math.floor(night.sides[player].fuel)}.`;
+    case "ready": return "";
+  }
 }
 
 const refusalText: Record<Refusal, string | ((hand: Hand, ticks: number) => string)> = {
@@ -160,8 +163,11 @@ const featWords: Record<FeatCause, string> = {
   collapse: "a starved Bonfire", hills: "Beacon Hills",
 };
 
-function describeEvent(event: NightEvent) {
-  if (event.type === "horn") return event.watch === 4 ? "The last Horn sounds: Dawn." : `The Horn ends Watch ${event.watch}.`;
+function describeEvent(event: NightEvent, tutorial: boolean) {
+  if (event.type === "horn") {
+    if (tutorial) return "The Horn sounds.";
+    return event.watch === 4 ? "The last Horn sounds: Dawn." : `The Horn ends Watch ${event.watch}.`;
+  }
   const mine = event.side === player;
   switch (event.type) {
     case "lit": return event.fire === "Bonfire"
@@ -180,9 +186,9 @@ function describeEvent(event: NightEvent) {
 }
 
 /** The latest step in words, the Horn first, or nothing for a quiet step. */
-export function describeEvents(events: readonly NightEvent[]) {
+export function describeEvents(events: readonly NightEvent[], tutorial = false) {
   const horn = events.filter(event => event.type === "horn");
-  return sentences([...horn, ...events.filter(event => event.type !== "horn")].map(describeEvent));
+  return sentences([...horn, ...events.filter(event => event.type !== "horn")].map(event => describeEvent(event, tutorial)));
 }
 
 export function outcome(night: Night) {

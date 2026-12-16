@@ -29,7 +29,7 @@
       </table>
       <p id="note" role="status" aria-label="Watch announcement"></p>
       <div class="board">
-        <canvas role="img" aria-label="Watchfires ridge, 37 hexes in seven columns. The cursor line below describes the hex under the cursor."></canvas>
+        <canvas tabindex="-1" role="img" aria-label="Watchfires ridge, 37 hexes in seven columns. The cursor line below describes the hex under the cursor."></canvas>
       </div>
       <section class="panel" aria-label="Commands">
         <p id="report" role="status" aria-label="Night report"></p>
@@ -45,8 +45,21 @@
             </label>
             <button type="button" id="light-camp" aria-keyshortcuts="Enter"><kbd class="hotkey" aria-hidden="true">Enter</kbd> Light the Camp</button>
           </div>
+          <div class="tutorial-offer">
+            <button type="button" id="start-tutorial">Tutorial</button>
+            <p id="tutorial-offer" hidden>Practice the orders at your own pace.</p>
+            <button type="button" id="decline-tutorial" hidden>Not now</button>
+          </div>
         </section>
+        <div id="tutorial-guide" hidden>
+          <p id="tutorial-hint" role="status" aria-label="Tutorial hint"></p>
+          <button type="button" id="play-real" hidden>Play a real Night</button>
+        </div>
         <div class="tools" role="group" aria-label="Orders" hidden></div>
+        <section id="tutorial" aria-labelledby="tutorial-title" hidden>
+          <h2 id="tutorial-title">Tutorial Night</h2>
+          <div id="tutorial-steps"></div>
+        </section>
         <details>
           <summary>How to play</summary>
           <ul>

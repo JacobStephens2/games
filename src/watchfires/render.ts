@@ -24,6 +24,7 @@ export interface RidgeView {
   hand: Hand;
   /** The hex the pointer or the keyboard is on. */
   cursor: number | null;
+  tutorialTarget?: number;
 }
 
 /** Amber for the player's fires, blue-white for the rival's. */
@@ -457,4 +458,10 @@ export function drawRidge(context: Context, layout: Layout, view: RidgeView, sec
     if (!night.result) drawTells(context, layout, night);
   }
   drawHand(context, layout, view);
+  if (view.tutorialTarget !== undefined) {
+    hexPath(context, hexCenter(layout, hexes[view.tutorialTarget]), size * 0.72);
+    context.lineWidth = size * 0.09;
+    context.strokeStyle = "#f4a6ff";
+    context.stroke();
+  }
 }

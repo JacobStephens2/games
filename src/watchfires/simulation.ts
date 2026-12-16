@@ -11,14 +11,14 @@ const watchTicks = watchSeconds * second;
 
 export function watch(night: Night) {
   const number = Math.min(4, 1 + Math.floor(night.tick / watchTicks));
-  const ticksToHorn = number * watchTicks - night.tick;
+  const ticksToHorn = night.tutorial ? watchTicks - night.tick % watchTicks : number * watchTicks - night.tick;
   const warning = ticksToHorn > 0 && ticksToHorn <= 10 * second;
   const survived = Math.min(4, Math.floor(night.tick / watchTicks));
   return { number, ticksToHorn, warning, preDawnWarning: number === 3 && warning, survived };
 }
 
 // Keep both picks private until they can be revealed in one operation.
-export function createNight(seed: string, picks?: [number, number]): Night {
+export function createNight(seed: string, picks?: [number, number], { tutorial = false } = {}): Night {
   const { candidates, hexes, hills } = createRidge(seed);
   const [west, east] = picks ?? [candidates[0][0], candidates[1][0]];
   if (!candidates[0].includes(west) || !candidates[1].includes(east)) {
@@ -30,7 +30,7 @@ export function createNight(seed: string, picks?: [number, number]): Night {
     clocks: { Hearth: clock(), Torch: clock(), Forge: clock() },
   });
   const night: Night = {
-    seed, tick: 0, events: [], nextChange: Infinity, result: null, hills, sides: [player(west), player(east)],
+    seed, tutorial, tick: 0, events: [], nextChange: Infinity, result: null, hills, sides: [player(west), player(east)],
     hexes: hexes.map(hex => ({
       ...hex, owner: null, linked: false, push: [0, 0], fire: null, craft: null, charredUntil: 0, flareUntil: 0,
     })),
@@ -286,6 +286,8 @@ export function step(night: Night) {
       }
     }
   }
+  // A Tutorial Night keeps its Horns and orders available until the checklist is done.
+  if (night.tutorial) return;
   const [west, east] = night.sides;
   const won = west.feats >= 5 || east.feats >= 5;
   if (won || night.tick === 4 * watchTicks) {
