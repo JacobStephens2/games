@@ -4,6 +4,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
+import { externalGames, playable } from "../games";
 import { listen } from "./listen";
 import { createVoteServer, type VoteServerOptions } from "./server";
 
@@ -55,14 +56,11 @@ test("health reports that the Vote API is up", async () => {
   expect(await response.json()).toEqual({ ok: true });
 });
 
-test("an empty Catalog reports zero totals for all ten Genre Slices and seven External Games", async () => {
+test("an empty Catalog reports zero totals for every registered game", async () => {
   const api = await start();
   const totals = await summaries(api);
-  expect(Object.keys(totals).sort()).toEqual([
-    "beltline", "breach-line", "channel-zero-news", "clave", "clowder-and-crest",
-    "crown-and-frontier", "deep-vein", "ice-cut", "order-ledger", "princess-rosie",
-    "rift-blade", "sunset-claim", "supply-line", "the-public-city", "thereish", "watchfires", "wire-report",
-  ]);
+  const registeredSlugs = [...playable, ...externalGames].map(game => game.slug);
+  expect(Object.keys(totals).sort()).toEqual(registeredSlugs.sort());
   for (const summary of Object.values(totals)) {
     expect(summary).toEqual({ up: 0, down: 0, net: 0, launches: 0 });
   }
