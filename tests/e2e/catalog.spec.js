@@ -49,8 +49,8 @@ test("the built Catalog lists all sixteen games with covers, and the ten Genre S
   expect(await page.evaluate(() => navigator.maxTouchPoints > 0)).toBe(hasTouch);
 
   const grid = page.getByRole("region", { name: "Play now" });
-  // Ten Genre Slices and six External Games share one grid.
-  await expect(grid.getByRole("link")).toHaveCount(16);
+  // Ten Genre Slices and seven External Games share one grid.
+  await expect(grid.getByRole("link")).toHaveCount(17);
   for (const card of await grid.getByRole("link").all()) await expect(card.locator("svg.art")).toBeVisible();
   for (const { title, profile } of genreSlices) {
     const game = grid.getByRole("link", { name: title, exact: true });
@@ -73,7 +73,7 @@ test("each Catalog Preview loads on demand through hover, keyboard focus or touc
   expect(requests).toEqual([]);
 
   const cards = page.getByRole("region", { name: "Play now" }).getByRole("listitem");
-  await expect(cards).toHaveCount(16);
+  await expect(cards).toHaveCount(17);
   const dialog = page.getByRole("dialog");
   const expectScreenshot = async image => {
     await expect(image).toBeVisible();
@@ -125,7 +125,7 @@ test("each Catalog Preview loads on demand through hover, keyboard focus or touc
     }
     await expect(cards.first().locator("img")).toBeHidden();
   }
-  expect(new Set(requests).size).toBe(16);
+  expect(new Set(requests).size).toBe(17);
 });
 
 test("New is one row of playable Genre Slices above Play now", async ({ page, hasTouch }) => {
@@ -163,7 +163,7 @@ test("tabbing through New brings each highlighted game fully into view", async (
   }
 });
 
-test("Play now lists the six External Games after the Genre Slices and opens them in a new tab", async ({ page, context }) => {
+test("Play now lists the seven External Games after the Genre Slices and opens them in a new tab", async ({ page, context }) => {
   await page.goto(origin);
   // External Games are not set apart in a section of their own.
   await expect(page.getByRole("region", { name: "More Games" })).toHaveCount(0);
@@ -175,6 +175,7 @@ test("Play now lists the six External Games after the Genre Slices and opens the
     ["The Channel Zero News", "https://channelzeronews.app"],
     ["Clave", "https://clave.dance/"],
     ["Princess Rosie", "https://rosie.stephens.page"],
+    ["The Public City", "https://publiccity.stephens.page"],
   ];
   const titles = await grid.getByRole("heading", { level: 3 }).allTextContents();
   expect(titles.slice(genreSlices.length)).toEqual(destinations.map(([title]) => title));

@@ -283,4 +283,19 @@
     <path fill="#ffd75e" d="M24 30h9v1h-9zm-6 2h7v1h-7zm22-11h1v1h-1zm3 0h1v1h-1zm-3 1h4v2h-4z"/>
     <path fill="#ff7eb6" d="M40 24h4v3h-4zm-1 3h6v5h-6zm-4 1h4v2h-4z"/>
   </g>
+
+  <g id="the-public-city">
+    <path fill="#efe6d2" d="M0 0h112v56H0z"/>
+    <path fill="#8cb1c2" d="M26 0h7v56h-7zm52 0h9l-4 56h-9z"/>
+    <path fill="#82a67d" d="M35 8h18v16H35zm21 0h17v14H56zM8 22h15v22H8z"/>
+    <path fill="#b6c79a" d="M35 26h18v14H35zm21-2h16v14H56z"/>
+    <path fill="#d6b478" d="M35 42h18v9H35z"/>
+    <path fill="#c97b63" d="M56 40h15v11H56z"/>
+    <path fill="none" stroke="#2c4c3e" stroke-width="1.4" d="M33 25h39M54 8v43"/>
+    <circle cx="51" cy="24" r="4" fill="#468567" fill-opacity=".85"/>
+    <circle cx="57" cy="24" r="4" fill="#c9543b" fill-opacity=".85"/>
+    <circle cx="51" cy="30" r="4" fill="#598ba6" fill-opacity=".85"/>
+    <circle cx="57" cy="30" r="4" fill="#d4a046" fill-opacity=".85"/>
+    <circle cx="54" cy="27" r="2.2" fill="#faf6ed" stroke="#1e1a15" stroke-width=".9"/>
+  </g>
 </svg>
