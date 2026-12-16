@@ -1,6 +1,6 @@
 import { mountChecklist } from "../kit/tutorial";
 import { place } from "./describe";
-import { player, quote, rival, toolNames, tools, type Tool } from "./input";
+import { orderReadiness, player, quote, rival, toolNames, tools, type Tool } from "./input";
 import { distance } from "./ridge";
 import type { Night, Site } from "./rules";
 
@@ -78,8 +78,9 @@ export function mountTutorial(container: HTMLElement, done: () => void) {
       const terms = quote(night, { tool, craft: "Bellows" }, target.id);
       let instruction = "Choose";
       if (!("refused" in terms)) {
-        if (terms.wait > 0) instruction = `When ${terms.clock} is ready, choose`;
-        else if (night.sides[player].fuel < terms.cost) instruction = `At ${terms.cost} Fuel, choose`;
+        const readiness = orderReadiness(night, terms);
+        if (readiness === "cooldown") instruction = `When ${terms.clock} is ready, choose`;
+        else if (readiness === "fuel") instruction = `At ${terms.cost} Fuel, choose`;
       }
       return {
         target: target.id,

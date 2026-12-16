@@ -1,5 +1,5 @@
 import type { Temperament } from "./bots";
-import { player, quote, rival, tellVerb, toolNames, type Hand, type Quote, type Tool } from "./input";
+import { orderReadiness, player, quote, rival, tellVerb, toolNames, type Hand, type Quote, type Tool } from "./input";
 import type { Hex } from "./ridge";
 import { charSeconds, second, shelterFeats, type Clock, type FeatCause, type Night, type NightEvent, type Side } from "./rules";
 import { guarded, watch, type Refusal, type Refused } from "./simulation";
@@ -112,10 +112,13 @@ export function toolLine(night: Night, hand: Hand) {
 }
 
 /** What keeps an order the simulation allows from going out now: a busy clock first, then short Fuel. */
-export function holdUp(night: Night, { clock, cost, wait }: Quote) {
-  if (wait > 0) return clock === "Guard" ? `Your Guard moves in ${secondsLeft(wait)}s.` : `${clock} is busy for ${secondsLeft(wait)}s.`;
-  const fuel = Math.floor(night.sides[player].fuel);
-  return night.sides[player].fuel < cost ? `It costs ${cost} Fuel and you hold ${fuel}.` : "";
+export function holdUp(night: Night, terms: Quote) {
+  const { clock, cost, wait } = terms;
+  switch (orderReadiness(night, terms)) {
+    case "cooldown": return clock === "Guard" ? `Your Guard moves in ${secondsLeft(wait)}s.` : `${clock} is busy for ${secondsLeft(wait)}s.`;
+    case "fuel": return `It costs ${cost} Fuel and you hold ${Math.floor(night.sides[player].fuel)}.`;
+    case "ready": return "";
+  }
 }
 
 const refusalText: Record<Refusal, string | ((hand: Hand, ticks: number) => string)> = {

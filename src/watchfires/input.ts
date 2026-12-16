@@ -45,6 +45,12 @@ export function quote(night: Night, { tool, craft }: Hand, target: number): Quot
   return { clock: terms.avenue, cost: terms.cost, windup: terms.windup, wait, first: terms.avenue === "Forge" && terms.first };
 }
 
+/** What keeps an order with valid ground from going out now. */
+export function orderReadiness(night: Night, { wait, cost }: Quote) {
+  if (wait > 0) return "cooldown";
+  return night.sides[player].fuel < cost ? "fuel" : "ready";
+}
+
 /** Gives the order in hand on a hex. False when the simulation refuses it. */
 export function issue(night: Night, { tool, craft }: Hand, target: number) {
   if (tool === "guard") return postGuard(night, player, target);
