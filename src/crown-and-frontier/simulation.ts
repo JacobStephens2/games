@@ -3,6 +3,7 @@ import { createAiState, stepAi } from "./ai";
 import {
   clampToWorld,
   createBuilding,
+  defaultRallyPoint,
   findPath,
   generateMap,
   isPointPassable,
@@ -14,6 +15,7 @@ import {
   type Building,
   canAfford,
   canBuildingTrain,
+  canRally,
   type Command,
   distanceBetween,
   findBuilding,
@@ -24,8 +26,7 @@ import {
   maxHpForUnit,
   opponentOf,
   type ResourceCost,
-  type ResourceKind,
-  type ResourceNode,
+  chooseVillagerRallyNode,
   SHRINE_VICTORY_SECONDS,
   type Side,
   type SideState,
@@ -89,7 +90,7 @@ export function createSkirmish(seed: string, options: SkirmishOptions = {}): Ski
       units.push(villager);
     }
 
-    // Starting frontier vanguard stationed cleanly ahead of the Barracks and Range-Stable footprints.
+    // Starting frontier vanguard stationed cleanly ahead of the training sites.
     for (const { kind, offset } of STARTING_VANGUARD_OFFSETS) {
       const playerPos = clampToWorld({ x: playerKeep.x + offset.x, y: playerKeep.y + offset.y });
       const pos = side === "player" ? playerPos : mirrorPoint(playerPos);
@@ -128,25 +129,6 @@ function spendResources(resources: ResourceCost, cost: ResourceCost): void {
   resources.gold -= cost.gold;
 }
 
-function chooseVillagerRallyNode(state: SkirmishState, keep: Building): ResourceNode | undefined {
-  if (keep.rallyNodeId !== null) {
-    const manual = state.nodes.find(n => n.id === keep.rallyNodeId && n.amount > 0);
-    if (manual) return manual;
-  }
-  const villagers = state.units.filter(u => u.side === keep.side && u.kind === "villager");
-  let onFood = 0;
-  let onGold = 0;
-  for (const villager of villagers) {
-    const order = villager.order;
-    if (order.type !== "gather") continue;
-    const node = state.nodes.find(n => n.id === order.nodeId);
-    if (node?.kind === "gold") onGold++;
-    else if (node?.kind === "food") onFood++;
-  }
-  const preferred: ResourceKind = onGold * 2 < onFood ? "gold" : "food";
-  return findNearestNode(state.nodes, keep, preferred) ?? findNearestNode(state.nodes, keep);
-}
-
 function spawnProducedUnit(state: SkirmishState, building: Building, kind: UnitKind): void {
   const angle = Math.atan2(building.rallyPoint.y - building.y, building.rallyPoint.x - building.x);
   const spawnDist = building.radius + UNIT_STATS[kind].radius + 6;
@@ -162,7 +144,9 @@ function spawnProducedUnit(state: SkirmishState, building: Building, kind: UnitK
     angle,
     state.sides[building.side].upgradeTier,
   );
-  if (kind === "villager") {
+  // Read the building’s current rally only when training finishes. A Keep
+  // with a ground flag sends villagers there instead of assigning a resource.
+  if (kind === "villager" && building.rallyNodeId !== null) {
     const rallyNode = chooseVillagerRallyNode(state, building);
     if (rallyNode) {
       unit.order = { type: "gather", nodeId: rallyNode.id, phase: "toNode" };
@@ -265,11 +249,12 @@ function cleanupAndCheckOutcome(state: SkirmishState): void {
       }
       continue;
     }
-    // Home Barracks / Range-Stable raze back to rebuildable footprints.
+    // Razed home production buildings leave rebuildable footprints.
     building.status = "footprint";
     building.buildProgress = 0;
     building.hp = 0;
     building.queue = [];
+    building.rallyPoint = defaultRallyPoint(building, building.radius);
     survivingBuildings.push(building);
   }
   state.buildings = survivingBuildings;
@@ -415,10 +400,26 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
       return true;
     }
 
+    case "setRallyPoint": {
+      const building = state.buildings.find(b => b.id === command.buildingId && b.side === command.side);
+      if (!building || !canRally(building)) return false;
+      if (command.target) {
+        building.rallyPoint = resolvePassableTarget(state.map, command.target);
+        building.rallyNodeId = null;
+      } else {
+        building.rallyPoint = defaultRallyPoint(building, building.radius);
+        if (building.kind === "keep") {
+          building.rallyNodeId = (findNearestNode(state.nodes, building, "food") ?? findNearestNode(state.nodes, building))?.id ?? null;
+        }
+      }
+      return true;
+    }
+
     case "setRallyNode": {
       const keep = getKeep(state, command.side);
       const node = state.nodes.find(n => n.id === command.nodeId && n.amount > 0);
       if (!keep || !node) return false;
+      keep.rallyPoint = defaultRallyPoint(keep, keep.radius);
       keep.rallyNodeId = node.id;
       if (command.side === "player") {
         state.effects.push({ kind: "gather", x: node.x, y: node.y, age: 0, duration: 0.45 });

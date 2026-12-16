@@ -3,7 +3,6 @@ import {
   AI_TENDENCIES,
   type AiState,
   type AiTendency,
-  type BuildableKind,
   BUILDING_STATS,
   type Building,
   canAfford,
@@ -31,8 +30,6 @@ export interface AiProfile {
   signatureBuilding: SignatureBuildingKind;
   targetVillagers: number;
   goldVillagerRatio: number;
-  primaryBuilding: BuildableKind;
-  secondaryBuilding: BuildableKind;
   primaryUnit: CombatUnitKind;
   secondaryUnit: CombatUnitKind;
   firstWaveSize: number;
@@ -52,8 +49,6 @@ export const AI_PROFILES: Readonly<Record<AiTendency, AiProfile>> = {
     signatureBuilding: "forwardBarracks",
     targetVillagers: 3,
     goldVillagerRatio: 0.34,
-    primaryBuilding: "barracks",
-    secondaryBuilding: "rangeStable",
     primaryUnit: "spearman",
     secondaryUnit: "rider",
     firstWaveSize: 5,
@@ -71,8 +66,6 @@ export const AI_PROFILES: Readonly<Record<AiTendency, AiProfile>> = {
     signatureBuilding: "econDepot",
     targetVillagers: 7,
     goldVillagerRatio: 0.43,
-    primaryBuilding: "rangeStable",
-    secondaryBuilding: "barracks",
     primaryUnit: "rider",
     secondaryUnit: "archer",
     firstWaveSize: 7,
@@ -90,8 +83,6 @@ export const AI_PROFILES: Readonly<Record<AiTendency, AiProfile>> = {
     signatureBuilding: "forge",
     targetVillagers: 5,
     goldVillagerRatio: 0.55,
-    primaryBuilding: "rangeStable",
-    secondaryBuilding: "barracks",
     primaryUnit: "archer",
     secondaryUnit: "spearman",
     firstWaveSize: 6,
@@ -308,11 +299,14 @@ function stepMacro(state: SkirmishState, profile: AiProfile, dispatch: (command:
   const totalVillagers = villagers + queuedVillagers;
 
   const signature = findBuilding(state.buildings, "rival", profile.signatureBuilding);
-  const primary = findBuilding(state.buildings, "rival", profile.primaryBuilding);
-  const secondary = findBuilding(state.buildings, "rival", profile.secondaryBuilding);
+  const primaryKind = UNIT_STATS[profile.primaryUnit].trainedAt;
+  const primary = findBuilding(state.buildings, "rival", primaryKind);
   const playerDominant = dominantPlayerCombatKind(state);
-  const wantsCounterBuilding = playerDominant !== null
-    && !hasProductionFor(state, COUNTER_TO_PLAYER[playerDominant]);
+  const counter = playerDominant && COUNTER_TO_PLAYER[playerDominant];
+  // A counter may require a third building outside this profile's usual pair.
+  const wantsCounterBuilding = counter !== null && !hasProductionFor(state, counter);
+  const secondaryKind = UNIT_STATS[wantsCounterBuilding ? counter : profile.secondaryUnit].trainedAt;
+  const secondary = findBuilding(state.buildings, "rival", secondaryKind);
 
   // 1. Always recover workers first if raided below 2 Villagers.
   if (totalVillagers < Math.min(2, profile.targetVillagers)
@@ -329,12 +323,12 @@ function stepMacro(state: SkirmishState, profile: AiProfile, dispatch: (command:
     }
     if (primary?.status === "footprint"
       && (totalVillagers >= profile.minVillagersBeforePrimary || state.elapsed >= profile.primaryBuildTimeoutSeconds)
-      && canAfford(resources, BUILDING_STATS[profile.primaryBuilding].cost)) {
-      dispatch({ type: "build", side: "rival", kind: profile.primaryBuilding });
+      && canAfford(resources, BUILDING_STATS[primaryKind].cost)) {
+      dispatch({ type: "build", side: "rival", kind: primaryKind });
     }
   } else {
-    if (primary?.status === "footprint" && canAfford(resources, BUILDING_STATS[profile.primaryBuilding].cost)) {
-      dispatch({ type: "build", side: "rival", kind: profile.primaryBuilding });
+    if (primary?.status === "footprint" && canAfford(resources, BUILDING_STATS[primaryKind].cost)) {
+      dispatch({ type: "build", side: "rival", kind: primaryKind });
     }
     if (primary && primary.status !== "footprint") {
       tryBuildSignature(state, keep, profile, dispatch);
@@ -370,10 +364,10 @@ function stepMacro(state: SkirmishState, profile: AiProfile, dispatch: (command:
     : profile.signatureBeforePrimary
       ? (primary?.status === "built" && (wantsCounterBuilding || state.elapsed >= profile.secondaryBuildAfterSeconds))
       : (signature !== undefined && (wantsCounterBuilding || state.elapsed >= profile.secondaryBuildAfterSeconds));
-  if (secondary?.status === "footprint"
+  if (secondary !== primary && secondary?.status === "footprint"
     && secondaryReady
-    && canAfford(resources, BUILDING_STATS[profile.secondaryBuilding].cost)) {
-    dispatch({ type: "build", side: "rival", kind: profile.secondaryBuilding });
+    && canAfford(resources, BUILDING_STATS[secondaryKind].cost)) {
+    dispatch({ type: "build", side: "rival", kind: secondaryKind });
   }
 
   // 6. Queue combat units (up to 2 attempts per macro tick so twin Barracks pump fast).

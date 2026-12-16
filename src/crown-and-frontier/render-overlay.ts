@@ -1,4 +1,4 @@
-import { findBuilding, type QueuedOrder, type SkirmishState, type UnitOrder, type Vec2, type VisualEffect } from "./rules";
+import { chooseVillagerRallyNode, findBuilding, type Building, type QueuedOrder, type SkirmishState, type UnitOrder, type Vec2, type VisualEffect } from "./rules";
 
 export interface MarqueeBox {
   startX: number;
@@ -8,6 +8,7 @@ export interface MarqueeBox {
 }
 
 export interface RenderOverlay {
+  readonly selectedBuilding: Building | null;
   selectedUnitIds: ReadonlySet<number>;
   controlGroups: readonly ReadonlySet<number>[];
   marquee: MarqueeBox | null;
@@ -91,6 +92,52 @@ export function drawRallyLines(ctx: CanvasRenderingContext2D, state: SkirmishSta
   ctx.beginPath();
   ctx.moveTo(keep.x, keep.y);
   ctx.lineTo(rallyNode.x, rallyNode.y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawRallyFlag(ctx: CanvasRenderingContext2D, state: SkirmishState, building: Building, scale: number) {
+  const node = building.rallyNodeId === null ? undefined : chooseVillagerRallyNode(state, building);
+  const point = node ?? building.rallyPoint;
+  const angle = Math.atan2(point.y - building.y, point.x - building.x);
+  const radius = building.radius + 6;
+  const gold = "#ffdc79";
+  const ink = "#151426";
+  ctx.save();
+  ctx.lineWidth = 2 / scale;
+  ctx.strokeStyle = gold;
+  ctx.beginPath();
+  ctx.arc(building.x, building.y, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(building.x + Math.cos(angle) * radius, building.y + Math.sin(angle) * radius);
+  ctx.lineTo(point.x, point.y);
+  ctx.setLineDash([6 / scale, 4 / scale]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.translate(point.x, point.y);
+  ctx.scale(1 / scale, 1 / scale);
+  ctx.lineWidth = 2;
+  ctx.fillStyle = ink;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 8, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, -28);
+  ctx.lineTo(19, -28);
+  ctx.lineTo(14, -22);
+  ctx.lineTo(19, -16);
+  ctx.lineTo(0, -16);
+  ctx.fillStyle = gold;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+  ctx.fill();
+  ctx.strokeStyle = gold;
+  ctx.lineWidth = 2;
   ctx.stroke();
   ctx.restore();
 }

@@ -108,6 +108,7 @@ if (touchOnly()) {
   const orderStatusOut = document.getElementById("order-status") as HTMLOutputElement;
   const attackMoveBtn = document.getElementById("btn-attack-move") as HTMLButtonElement;
   const moveBtn = document.getElementById("btn-move") as HTMLButtonElement;
+  const resetRally = document.querySelector<HTMLButtonElement>("#reset-rally")!;
   const pauseBtn = document.querySelector<HTMLButtonElement>("#btn-pause")!;
   const planning = document.getElementById("planning")!;
   const routeCount = document.querySelector<HTMLOutputElement>("#route-count")!;
@@ -123,7 +124,7 @@ if (touchOnly()) {
   const buildButtons = new Map<BuildableKind, { button: HTMLButtonElement; status: HTMLElement }>();
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-build]")) {
     const rawKind = button.dataset.build;
-    if (rawKind !== "barracks" && rawKind !== "rangeStable") continue;
+    if (rawKind !== "barracks" && rawKind !== "range" && rawKind !== "stable") continue;
     const kind: BuildableKind = rawKind;
     const status = button.querySelector<HTMLElement>("[data-build-status]")!;
     buildButtons.set(kind, { button, status });
@@ -136,6 +137,8 @@ if (touchOnly()) {
     const kind = rawKind as UnitKind;
     const badge = button.querySelector<HTMLElement>("[data-queue-badge]")!;
     const cost = button.querySelector<HTMLElement>("[data-queue-cost]")!;
+    const stats = UNIT_STATS[kind];
+    button.title = `Train ${stats.label} at the ${BUILDING_STATS[stats.trainedAt].label}`;
     queueButtons.set(kind, { button, badge, cost });
   }
 
@@ -203,7 +206,10 @@ if (touchOnly()) {
       ? Math.max(count, unit.queuedOrders.length + Number(unit.order.type !== "idle")) : count, 0);
     routeCount.hidden = remaining === 0;
     routeCount.value = remaining === 1 ? "1 order" : `${remaining} orders`;
-    selectionOut.value = `${selectedCount} selected`;
+    const selected = input.overlay.selectedBuilding;
+    selectionOut.value = selected ? BUILDING_STATS[selected.kind].label : `${selectedCount} selected`;
+    resetRally.hidden = !selected;
+    attackMoveBtn.disabled = moveBtn.disabled = !!selected;
     orderStatusOut.value = input.getStatusMessage();
 
     attackMoveBtn.setAttribute("aria-pressed", String(input.getCursorMode() === "attackMove"));
@@ -213,13 +219,14 @@ if (touchOnly()) {
       const building = findBuilding(state.buildings, "player", kind);
       const stats = BUILDING_STATS[kind];
       const costText = formatCost(stats.cost);
-      if (building?.status === "built") {
-        status.textContent = "Standing";
-        button.disabled = true;
-      } else if (building?.status === "building") {
-        status.textContent = `${Math.round(building.buildProgress * 100)}%`;
-        button.disabled = true;
+      if (building && building.status !== "footprint") {
+        status.textContent = building.status === "built" ? "Standing" : `${Math.round(building.buildProgress * 100)}%`;
+        button.title = `Select ${stats.label} to set its rally point`;
+        button.setAttribute("aria-pressed", String(building === selected));
+        button.disabled = state.result !== null;
       } else {
+        button.removeAttribute("aria-pressed");
+        button.title = `Build ${stats.label}`;
         status.textContent = costText;
         button.disabled = state.result !== null || !canAfford(playerRes, stats.cost);
       }
@@ -306,7 +313,7 @@ if (touchOnly()) {
     camera,
     syncHud,
     kind => {
-      if (kind !== "error" && !started) {
+      if (kind !== "error" && kind !== "rally" && !started) {
         started = true;
         opening.hidden = true;
       }
@@ -380,6 +387,8 @@ if (touchOnly()) {
       input.triggerQueue(kind);
     });
   }
+
+  resetRally.addEventListener("click", input.resetRally);
 
   attackMoveBtn.addEventListener("click", () => {
     input.setCursorMode(input.getCursorMode() === "attackMove" ? "normal" : "attackMove");

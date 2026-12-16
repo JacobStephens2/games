@@ -78,11 +78,11 @@ test("Crown & Frontier desktop smoke: marquee box-select, suppressed right-click
   await expect(page.locator('[data-queue-badge="villager"]')).toHaveText("1");
   await expect(selection).toHaveText("4 selected");
 
-  // Construct Barracks [B] and Range-Stable [N] on their build footprints, then queue via W and E.
+  // Construct Barracks [B] and Range [N] on their build footprints, then queue via W and E.
   await page.keyboard.press("KeyB");
   await page.keyboard.press("KeyN");
   await expect(page.locator('[data-build-status="barracks"]')).toHaveText("Standing", { timeout: 6000 });
-  await expect(page.locator('[data-build-status="rangeStable"]')).toHaveText("Standing", { timeout: 6000 });
+  await expect(page.locator('[data-build-status="range"]')).toHaveText("Standing", { timeout: 6000 });
 
   await page.keyboard.press("KeyW");
   await page.keyboard.press("KeyE");
@@ -415,4 +415,89 @@ test("pause before or during play and plan a six-point attack-move with Shift", 
   await expect(time).toHaveText("00:00");
   await expect(orders).toBeHidden();
   await expect(page.locator("#opening")).toBeVisible();
+});
+
+test("select production buildings, change flags during training and send a recruit to the new point", async ({ page, hasTouch, origin }) => {
+  test.skip(hasTouch, "Desktop orders");
+  await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-14T12:00:01Z"));
+  await page.goto(origin + "crown-and-frontier/?seed=frontier-alpha");
+  await page.evaluate(() => document.fonts.ready);
+  const field = page.locator("#battlefield");
+  const click = async (x, y, button = "left") => {
+    const box = await field.boundingBox();
+    const scale = Math.min(box.width / 1200, box.height / 720);
+    await page.mouse.click(box.x + box.width / 2 + (x - 600) * scale, box.y + box.height / 2 + (y - 360) * scale, { button });
+  };
+  const selection = page.getByRole("status", { name: "Selection" });
+  const order = page.getByRole("status", { name: "Order status" });
+  const reset = page.getByRole("button", { name: "Reset rally" });
+  await click(157, 478);
+  await expect(selection).toHaveText("Keep");
+  await click(254, 569, "right");
+  await expect(order).toHaveText("New Villagers will gather gold.");
+  await click(350, 250, "right");
+  await expect(order).toHaveText("New units will move to the flag.");
+  await reset.click();
+  await expect(order).toContainText("Rally reset");
+  await page.keyboard.press("Escape");
+  await expect(reset).toBeHidden();
+  await expect(page.locator("#opening")).toBeVisible();
+  await page.keyboard.press("p");
+  await click(275, 442);
+  await expect(selection).toHaveText("Barracks");
+  await click(380, 460, "right");
+  await page.keyboard.press("Space");
+  for (let i = 0; i < 12; i++) await page.clock.fastForward(200);
+  await page.keyboard.press("w");
+  await expect(page.locator('[data-queue-badge="spearman"]')).toHaveText("1");
+  await click(275, 442);
+  await click(324, 236, "right");
+  await expect(order).toHaveText("New units will move to the flag.");
+  await page.keyboard.press("Escape");
+  for (let i = 0; i < 36; i++) await page.clock.fastForward(200);
+  await click(324, 236);
+  await expect(selection).toHaveText("1 selected");
+  await page.keyboard.press("b");
+  await expect(selection).toHaveText("Barracks");
+  await page.getByRole("button", { name: "Replay" }).click();
+  await expect(reset).toBeHidden();
+  await expect(selection).toHaveText("0 selected");
+});
+
+test("Range and Stable unlock separately and can train an Archer and Rider together", async ({ page, hasTouch, origin }) => {
+  test.skip(hasTouch, "Desktop orders");
+  await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-14T12:00:01Z"));
+  await page.goto(origin + "crown-and-frontier/?seed=frontier-alpha");
+  const advance = async ticks => {
+    for (let i = 0; i < ticks; i++) await page.clock.fastForward(200);
+  };
+  const archer = page.locator('[data-queue="archer"]');
+  const rider = page.locator('[data-queue="rider"]');
+  const selection = page.getByRole("status", { name: "Selection" });
+  await page.keyboard.press("n");
+  await advance(15);
+  await expect(archer).toBeEnabled();
+  await expect(rider).toBeDisabled();
+  await page.keyboard.press("r");
+  await expect(page.locator("#order-status")).toContainText("Build Stable [V]");
+  await page.keyboard.press("v");
+  await page.keyboard.press("v");
+  await expect(selection).toHaveText("Stable");
+  await advance(15);
+  await expect(rider).toBeEnabled();
+  await page.keyboard.press("n");
+  await expect(selection).toHaveText("Range");
+  await page.keyboard.press("e");
+  await page.keyboard.press("r");
+  const archerCount = page.locator('[data-queue-badge="archer"]');
+  const riderCount = page.locator('[data-queue-badge="rider"]');
+  await expect(archerCount).toHaveText("1");
+  await expect(riderCount).toHaveText("1");
+  await advance(20);
+  await expect(archerCount).toBeEmpty();
+  await expect(riderCount).toHaveText("1");
+  await advance(5);
+  await expect(riderCount).toBeEmpty();
 });
