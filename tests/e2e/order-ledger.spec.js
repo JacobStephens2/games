@@ -1,4 +1,5 @@
 import { expect, expectFreshSeed, test } from "./browser.js";
+import { mockRunEndVote } from "./vote-api.js";
 
 const demo = "order-ledger/?seed=ledger-demo";
 
@@ -171,6 +172,19 @@ test("a finished Run offers both Copy Share Card and Share on WhatsApp for the e
   expect(fresh.searchParams.get("text")).toContain(`\n${page.url()}`);
 });
 
+test("a static Order Ledger Run result shows the Share Card without Vote controls or errors", async ({
+  page, origin, activate,
+}) => {
+  const voteAnswer = page.waitForResponse(/\/api\/votes$/);
+  await page.goto(origin + demo);
+  expect(await (await voteAnswer).json()).toEqual({});
+  await activate(page.getByRole("button", { name: "Harvest now", exact: true }));
+
+  const result = page.getByRole("region", { name: "Quota missed", exact: true });
+  await expect(result.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
+  await expect(result.getByRole("group", { name: "Vote on Order Ledger", exact: true })).toHaveCount(0);
+});
+
 test("the Run HUD replays mid-Run, fits a long Seed and returns to the Catalog", async ({
   page, viewport, origin, activate, expectedFailures,
 }) => {
@@ -310,9 +324,10 @@ test("Order Ledger previews Winter warmth and shows the effective Spring rule af
   await expect(page.locator("#season-rule")).toHaveText("Farms & Orchards +100%.");
 });
 
-test("Order Ledger awards Victory with a Share Card before offering a Charter for the Endless Season", async ({
+test("Order Ledger awards Victory with a Share Card and Vote controls before the Endless Season", async ({
   page, origin, activate,
 }) => {
+  const expectRunEndVote = await mockRunEndVote(page, { title: "Order Ledger", slug: "order-ledger" });
   await page.goto(origin + demo);
   const { button, build, tend } = playOn(page, activate);
   const chooseFirstCharter = async slotsFull => {
@@ -340,10 +355,13 @@ test("Order Ledger awards Victory with a Share Card before offering a Charter fo
 
   await expect(page.getByRole("heading", { name: "Victory", exact: true })).toBeFocused();
   await expect(page.getByText("8 (Year 2 Winter)", { exact: true })).toBeVisible();
-  const share = page.locator("#result-share");
+  const result = page.getByRole("region", { name: "Victory", exact: true });
+  const share = result.locator("#result-share");
   await expect(share.getByRole("button", { name: "Copy Share Card" })).toBeVisible();
   const whatsapp = new URL(await share.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href"));
   expect(whatsapp.searchParams.get("text")).toContain("\nSeason reached: 8 (Year 2 Winter)\n");
+  await expect(result.getByRole("group", { name: "Vote on Order Ledger", exact: true })).toBeVisible();
+  await expectRunEndVote(activate);
   await expect(page.getByRole("heading", { name: "Choose a Charter" })).toBeHidden();
   await activate(button("Continue Endless"));
   await expect(page.getByRole("heading", { name: "Choose a Charter" })).toBeFocused();
