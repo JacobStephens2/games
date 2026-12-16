@@ -124,7 +124,7 @@ if (touchOnly()) {
   const buildButtons = new Map<BuildableKind, { button: HTMLButtonElement; status: HTMLElement }>();
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-build]")) {
     const rawKind = button.dataset.build;
-    if (rawKind !== "barracks" && rawKind !== "rangeStable") continue;
+    if (rawKind !== "barracks" && rawKind !== "range" && rawKind !== "stable") continue;
     const kind: BuildableKind = rawKind;
     const status = button.querySelector<HTMLElement>("[data-build-status]")!;
     buildButtons.set(kind, { button, status });
@@ -137,6 +137,8 @@ if (touchOnly()) {
     const kind = rawKind as UnitKind;
     const badge = button.querySelector<HTMLElement>("[data-queue-badge]")!;
     const cost = button.querySelector<HTMLElement>("[data-queue-cost]")!;
+    const stats = UNIT_STATS[kind];
+    button.title = `Train ${stats.label} at the ${BUILDING_STATS[stats.trainedAt].label}`;
     queueButtons.set(kind, { button, badge, cost });
   }
 

@@ -90,7 +90,7 @@ export function createSkirmish(seed: string, options: SkirmishOptions = {}): Ski
       units.push(villager);
     }
 
-    // Starting frontier vanguard stationed cleanly ahead of the Barracks and Range-Stable footprints.
+    // Starting frontier vanguard stationed cleanly ahead of the training sites.
     for (const { kind, offset } of STARTING_VANGUARD_OFFSETS) {
       const playerPos = clampToWorld({ x: playerKeep.x + offset.x, y: playerKeep.y + offset.y });
       const pos = side === "player" ? playerPos : mirrorPoint(playerPos);
@@ -249,7 +249,7 @@ function cleanupAndCheckOutcome(state: SkirmishState): void {
       }
       continue;
     }
-    // Home Barracks / Range-Stable raze back to rebuildable footprints.
+    // Razed home production buildings leave rebuildable footprints.
     building.status = "footprint";
     building.buildProgress = 0;
     building.hp = 0;

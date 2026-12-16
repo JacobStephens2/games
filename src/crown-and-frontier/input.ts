@@ -33,7 +33,7 @@ const UNIT_HOTKEY_CODES = new Map<string, UnitKind>(
 
 const BUILD_HOTKEY_CODES = new Map<string, BuildableKind>(
   Object.values(BUILDING_STATS)
-    .filter((stats): stats is typeof stats & { kind: BuildableKind; hotkey: "B" | "N" } => stats.hotkey !== undefined)
+    .filter((stats): stats is typeof stats & { kind: BuildableKind; hotkey: string } => stats.hotkey !== undefined)
     .map(stats => [`Key${stats.hotkey}`, stats.kind]),
 );
 

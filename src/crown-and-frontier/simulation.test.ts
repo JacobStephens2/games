@@ -33,7 +33,7 @@ test("generates a deterministic symmetric-fair seeded map with Keeps, resources,
   const otherKeep = other.buildings.find(b => b.side === "player" && b.kind === "keep")!;
   expect({ x: otherKeep.x, y: otherKeep.y }).not.toEqual({ x: playerKeep.x, y: playerKeep.y });
 
-  for (const kind of ["barracks", "rangeStable"] as const) {
+  for (const kind of ["barracks", "range", "stable"] as const) {
     const pFootprint = first.buildings.find(b => b.side === "player" && b.kind === kind)!;
     const rFootprint = first.buildings.find(b => b.side === "rival" && b.kind === kind)!;
     expect(pFootprint.status).toBe("footprint");
@@ -118,11 +118,11 @@ test("auto-rallying Villagers gather Food and Gold symmetrically, respond to gat
   expect(playerVillagers.every(v => v.order.type === "gather" && v.order.nodeId !== homeGold.id)).toBe(true);
 });
 
-test("builds Barracks and Range-Stable on footprints, runs unit production queues, and auto-rallies new Villagers", () => {
+test("builds all three training sites, runs unit production queues, and auto-rallies new Villagers", () => {
   const state = createSkirmish("production-check");
   const keep = state.buildings.find(b => b.side === "player" && b.kind === "keep")!;
   const barracks = state.buildings.find(b => b.side === "player" && b.kind === "barracks")!;
-  const rangeStable = state.buildings.find(b => b.side === "player" && b.kind === "rangeStable")!;
+  const range = state.buildings.find(b => b.side === "player" && b.kind === "range")!;
 
   // Cannot queue soldiers before their production building stands.
   expect(applyCommand(state, { type: "queue", side: "player", kind: "spearman" })).toBe(false);
@@ -138,19 +138,19 @@ test("builds Barracks and Range-Stable on footprints, runs unit production queue
   expect(state.sides.player.resources.food).toBe(STARTING_RESOURCES.food - UNIT_STATS.villager.cost.food);
   expect(keep.queue).toHaveLength(1);
 
-  // Construct Barracks and Range-Stable on their footprints.
+  // Construct Barracks and Range on their footprints.
   expect(applyCommand(state, { type: "build", side: "player", kind: "barracks" })).toBe(true);
-  expect(applyCommand(state, { type: "build", side: "player", kind: "rangeStable" })).toBe(true);
+  expect(applyCommand(state, { type: "build", side: "player", kind: "range" })).toBe(true);
   expect(barracks.status).toBe("building");
-  expect(rangeStable.status).toBe("building");
+  expect(range.status).toBe("building");
   // Duplicate build while already constructing is rejected.
   expect(applyCommand(state, { type: "build", side: "player", kind: "barracks" })).toBe(false);
 
-  advanceSeconds(state, BUILDING_STATS.rangeStable.buildTime + 0.1);
+  advanceSeconds(state, BUILDING_STATS.range.buildTime + 0.1);
   expect(barracks.status).toBe("built");
   expect(barracks.hp).toBe(BUILDING_STATS.barracks.maxHp);
-  expect(rangeStable.status).toBe("built");
-  expect(rangeStable.hp).toBe(BUILDING_STATS.rangeStable.maxHp);
+  expect(range.status).toBe("built");
+  expect(range.hp).toBe(BUILDING_STATS.range.maxHp);
 
   // Finish Villager training and confirm auto-rally onto the Keep's rallied Gold node.
   const villagersBefore = state.units.filter(u => u.side === "player" && u.kind === "villager").length;
@@ -160,13 +160,21 @@ test("builds Barracks and Range-Stable on footprints, runs unit production queue
   const newest = villagersAfter[villagersAfter.length - 1];
   expect(newest.order).toEqual({ type: "gather", nodeId: homeGold.id, phase: "toNode" });
 
-  // Give ample resources and queue Spearman, Archer, Rider; confirm queue cap enforcement.
+  // A completed Range does not unlock Riders, even with enough resources.
+  const stable = state.buildings.find(b => b.side === "player" && b.kind === "stable")!;
+  expect(applyCommand(state, { type: "queue", side: "player", kind: "rider" })).toBe(false);
+  expect(applyCommand(state, { type: "build", side: "player", kind: "stable" })).toBe(true);
+  advanceSeconds(state, BUILDING_STATS.stable.buildTime + 0.1);
+  expect(stable.status).toBe("built");
+
+  // Give ample resources and queue Spearman, Archer, Rider. Check each queue separately.
   state.sides.player.resources = { food: 600, gold: 400 };
   expect(applyCommand(state, { type: "queue", side: "player", kind: "spearman" })).toBe(true);
   expect(applyCommand(state, { type: "queue", side: "player", kind: "archer" })).toBe(true);
   expect(applyCommand(state, { type: "queue", side: "player", kind: "rider" })).toBe(true);
   expect(barracks.queue.map(item => item.kind)).toEqual(["spearman"]);
-  expect(rangeStable.queue.map(item => item.kind)).toEqual(["archer", "rider"]);
+  expect(range.queue.map(item => item.kind)).toEqual(["archer"]);
+  expect(stable.queue.map(item => item.kind)).toEqual(["rider"]);
 
   for (let i = 1; i < MAX_QUEUE_LENGTH; i++) {
     expect(applyCommand(state, { type: "queue", side: "player", kind: "spearman" })).toBe(true);
@@ -494,9 +502,14 @@ test("mutual Keep raze in one tick is not scored as a plain defeat", () => {
 
 // 300 Seeds in batches of 30, so no single test nears the 5 s timeout on a loaded host.
 const mirrorBatches = Array.from({ length: 10 }, (_, batch) => batch * 30);
-test.each(mirrorBatches)("every obstacle has an exactly mirrored partner for Seeds probe-%i onward", first => {
+test.each(mirrorBatches)("clear Stable sites and exactly mirrored obstacles for Seeds probe-%i onward", first => {
   for (let s = first; s < first + 30; s++) {
     const state = createSkirmish(`probe-${s}`);
+    const stable = state.buildings.find(b => b.kind === "stable" && b.side === "player")!;
+    for (const other of [...state.buildings, ...state.nodes, ...state.units, ...state.map.obstacles]) {
+      if (other === stable) continue;
+      expect(distanceBetween(stable, other), `probe-${s} Stable next to ${other.kind}`).toBeGreaterThan(stable.radius + other.radius);
+    }
     const keys = new Set(state.map.obstacles.map(o => `${o.kind}:${o.x},${o.y},${o.radius}`));
     for (const o of state.map.obstacles) {
       expect(keys.has(`${o.kind}:${WORLD_WIDTH - o.x},${WORLD_HEIGHT - o.y},${o.radius}`),
@@ -638,12 +651,44 @@ test("a Villager delivers the current load before taking the next order", () => 
   expect(worker.order).toMatchObject({ type: "gather", nodeId: gold.id, phase: "toNode" });
 });
 
+test("Range and Stable train in parallel and send their recruits to separate flags", () => {
+  const state = createSkirmish("frontier-alpha", { aiEnabled: false });
+  const side = "player";
+  const range = state.buildings.find(b => b.side === side && b.kind === "range")!;
+  const stable = state.buildings.find(b => b.side === side && b.kind === "stable")!;
+  const north = { x: 324, y: 236 };
+  const south = { x: 485, y: 524 };
+  expect(applyCommand(state, { type: "build", side, kind: "stable" })).toBe(true);
+  expect(state.sides.player.resources).toEqual({ food: STARTING_RESOURCES.food - 45, gold: STARTING_RESOURCES.gold - 15 });
+  advanceSeconds(state, 2.6);
+  expect(applyCommand(state, { type: "queue", side, kind: "archer" })).toBe(false);
+  expect(applyCommand(state, { type: "build", side, kind: "range" })).toBe(true);
+  expect(applyCommand(state, { type: "setRallyPoint", side, buildingId: range.id, target: north })).toBe(true);
+  expect(applyCommand(state, { type: "setRallyPoint", side, buildingId: stable.id, target: south })).toBe(true);
+  advanceSeconds(state, 2.6);
+
+  const firstId = state.nextEntityId;
+  expect(applyCommand(state, { type: "queue", side, kind: "archer" })).toBe(true);
+  expect(applyCommand(state, { type: "queue", side, kind: "rider" })).toBe(true);
+  advanceSeconds(state, 3.6);
+  expect(range.queue).toHaveLength(0);
+  expect(stable.queue[0].remaining).toBeCloseTo(0.9);
+  const archer = state.units.find(unit => unit.id >= firstId && unit.kind === "archer")!;
+  expect(archer.order).toMatchObject({ type: "move", target: north });
+  advanceSeconds(state, 1);
+  const rider = state.units.find(unit => unit.id >= firstId && unit.kind === "rider")!;
+  expect(rider.order).toMatchObject({ type: "move", target: south });
+  advanceSeconds(state, 4);
+  expect(distanceBetween(archer, north)).toBeLessThan(25);
+  expect(distanceBetween(rider, south)).toBeLessThan(25);
+});
+
 test("each trainer uses its own flag at graduation and moving it leaves earlier recruits alone", () => {
   const state = createSkirmish("frontier-alpha", { aiEnabled: false });
   const side = "player";
   const keep = state.buildings.find(b => b.side === side && b.kind === "keep")!;
   const barracks = state.buildings.find(b => b.side === side && b.kind === "barracks")!;
-  const range = state.buildings.find(b => b.side === side && b.kind === "rangeStable")!;
+  const range = state.buildings.find(b => b.side === side && b.kind === "range")!;
   const set = (buildingId: number, target: { x: number; y: number } | null) =>
     applyCommand(state, { type: "setRallyPoint", buildingId, side, target });
   const home = barracks.rallyPoint;
@@ -654,7 +699,7 @@ test("each trainer uses its own flag at graduation and moving it leaves earlier 
   expect(set(barracks.id, first)).toBe(false);
   expect(set(state.buildings.find(b => b.side === "rival" && b.kind === "keep")!.id, first)).toBe(false);
   applyCommand(state, { type: "build", side, kind: "barracks" });
-  applyCommand(state, { type: "build", side, kind: "rangeStable" });
+  applyCommand(state, { type: "build", side, kind: "range" });
   expect(set(barracks.id, first)).toBe(true);
   expect(set(range.id, archers)).toBe(true);
   expect(set(keep.id, villagers)).toBe(true);

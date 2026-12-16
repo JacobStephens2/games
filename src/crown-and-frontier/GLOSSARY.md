@@ -25,7 +25,7 @@ The upgrade-focused **AI Tendency** that builds a **War Forge**, researches the 
 _Avoid_: Upgrade build, late game, forge build
 
 **Signature Building**:
-One of three AI-only structures - **Forward Barracks** (**Rush**), **Field Mill** (`econDepot`, **Boom**), or **War Forge** (`forge`, **Tech**) - built exclusively by the rival as a visible scouting tell on the fog-free map while keeping the player's own loop to **Keep**, **Barracks**, and **Range-Stable**.
+One of three AI-only structures - **Forward Barracks** (**Rush**), **Field Mill** (`econDepot`, **Boom**), or **War Forge** (`forge`, **Tech**) - built exclusively by the rival as a visible scouting tell on the fog-free map while keeping the player's own loop to **Keep**, **Barracks**, **Range**, and **Stable**.
 _Avoid_: Special building, faction building, unique structure
 
 **Keep**:
@@ -39,9 +39,13 @@ The destination a training building gives each new unit when it finishes trainin
 The pre-placed production footprint built with `B` (60 Food) that trains Spearmen (`W`). Razing it refunds queued units and leaves a rebuildable footprint.
 _Avoid_: Infantry tent, camp
 
-**Range-Stable**:
-The pre-placed production footprint built with `N` (60 Food, 25 Gold) that trains Archers (`E`) and Riders (`R`). Razing it refunds queued units and leaves a rebuildable footprint.
-_Avoid_: Archery range, stable, cavalry hall
+**Range**:
+The pre-placed production footprint built with `N` (40 Food, 10 Gold) that trains Archers (`E`). Its queue and rally point are independent of the **Stable**.
+_Avoid_: Archery hall
+
+**Stable**:
+The pre-placed production footprint built with `V` (45 Food, 15 Gold) that trains Riders (`R`). Both sides can train Riders and Archers at the same time and send them to separate rally points.
+_Avoid_: Cavalry hall
 
 **Counter Triangle**:
 The three-unit combat matchup - Spearman > Rider > Archer > Spearman - where each combat unit deals at least double damage against its counter target (Spearman 2.2× vs. Rider, Archer 2.1× vs. Spearman, Rider 2.0× vs. Archer).

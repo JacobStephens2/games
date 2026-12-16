@@ -17,8 +17,8 @@ export type ResourceKind = "food" | "gold";
 export type UnitKind = "villager" | "spearman" | "archer" | "rider";
 export type CombatUnitKind = Exclude<UnitKind, "villager">;
 export type SignatureBuildingKind = "forwardBarracks" | "econDepot" | "forge";
-export type BuildingKind = "keep" | "barracks" | "rangeStable" | SignatureBuildingKind;
-export type BuildableKind = "barracks" | "rangeStable";
+export type BuildingKind = "keep" | BuildableKind | SignatureBuildingKind;
+export type BuildableKind = "barracks" | "range" | "stable";
 export type BuildingStatus = "footprint" | "building" | "built";
 export type RunResult = "victory" | "defeat" | "draw";
 export type VictoryReason = "keepRaze" | "sacredShrines" | "mutualKeepRaze" | "surrender";
@@ -50,11 +50,11 @@ export interface ResourceCost {
   gold: number;
 }
 
-export interface UnitStats {
-  kind: UnitKind;
+export interface UnitStats<K extends UnitKind = UnitKind> {
+  kind: K;
   label: string;
   hotkey: "Q" | "W" | "E" | "R";
-  trainedAt: BuildingKind;
+  trainedAt: K extends "villager" ? "keep" : BuildableKind;
   cost: ResourceCost;
   trainTime: number;
   maxHp: number;
@@ -73,7 +73,7 @@ export interface BuildingStats {
   kind: BuildingKind;
   label: string;
   shortLabel: string;
-  hotkey?: "B" | "N";
+  hotkey?: "B" | "N" | "V";
   cost: ResourceCost;
   buildTime: number;
   maxHp: number;
@@ -101,7 +101,7 @@ export const STARTING_VANGUARD_OFFSETS: readonly { kind: CombatUnitKind; offset:
 export const VILLAGER_CARRY_CAPACITY = 10;
 export const VILLAGER_GATHER_RATE = 5; // resources per second at node
 
-export const UNIT_STATS: Readonly<Record<UnitKind, UnitStats>> = {
+export const UNIT_STATS: { readonly [K in UnitKind]: UnitStats<K> } = {
   villager: {
     kind: "villager",
     label: "Villager",
@@ -141,7 +141,7 @@ export const UNIT_STATS: Readonly<Record<UnitKind, UnitStats>> = {
     kind: "archer",
     label: "Archer",
     hotkey: "E",
-    trainedAt: "rangeStable",
+    trainedAt: "range",
     cost: { food: 35, gold: 35 },
     trainTime: 3.5,
     maxHp: 75,
@@ -159,7 +159,7 @@ export const UNIT_STATS: Readonly<Record<UnitKind, UnitStats>> = {
     kind: "rider",
     label: "Rider",
     hotkey: "R",
-    trainedAt: "rangeStable",
+    trainedAt: "stable",
     cost: { food: 60, gold: 40 },
     trainTime: 4.5,
     maxHp: 130,
@@ -195,12 +195,22 @@ export const BUILDING_STATS: Readonly<Record<BuildingKind, BuildingStats>> = {
     maxHp: 360,
     radius: 26,
   },
-  rangeStable: {
-    kind: "rangeStable",
-    label: "Range-Stable",
+  range: {
+    kind: "range",
+    label: "Range",
     shortLabel: "RANGE",
     hotkey: "N",
-    cost: { food: 60, gold: 25 },
+    cost: { food: 40, gold: 10 },
+    buildTime: 2.5,
+    maxHp: 360,
+    radius: 26,
+  },
+  stable: {
+    kind: "stable",
+    label: "Stable",
+    shortLabel: "STABLE",
+    hotkey: "V",
+    cost: { food: 45, gold: 15 },
     buildTime: 2.5,
     maxHp: 360,
     radius: 26,
@@ -466,7 +476,7 @@ export function chooseVillagerRallyNode(state: SkirmishState, keep: Building): R
 
 export function canRally(building: Building): boolean {
   return building.status !== "footprint" && building.hp > 0
-    && (building.kind === "keep" || building.kind === "barracks" || building.kind === "rangeStable" || building.kind === "forwardBarracks");
+    && (!isSignatureBuilding(building.kind) || building.kind === "forwardBarracks");
 }
 
 export function canBuildingTrain(building: Building, kind: UnitKind): boolean {

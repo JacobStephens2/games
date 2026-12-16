@@ -88,7 +88,7 @@ test("seeded AI adapts unit mix against a skewed player army and decisively wins
   const rushSeed = findSeedForTendency("rush");
   const baseline = createSkirmish(rushSeed);
   const adaptive = createSkirmish(rushSeed);
-  // Give player an Archer-heavy army so Rush AI adapts by building Range-Stable and training Riders.
+  // Give player an Archer-heavy army so Rush AI adapts by building a Stable and training Riders.
   const playerKeep = adaptive.buildings.find(b => b.side === "player" && b.kind === "keep")!;
   for (let i = 0; i < 6; i++) {
     adaptive.units.push({
@@ -121,7 +121,7 @@ test("seeded AI adapts unit mix against a skewed player army and decisively wins
       if (u.side === "rival" && u.kind === "rider") seenBaselineRiders.add(u.id);
     }
   }
-  expect(adaptive.buildings.some(b => b.side === "rival" && b.kind === "rangeStable" && b.status === "built")).toBe(true);
+  expect(adaptive.buildings.some(b => b.side === "rival" && b.kind === "stable" && b.status === "built")).toBe(true);
   expect(seenAdaptiveRiders.size).toBeGreaterThanOrEqual(3);
   expect(seenAdaptiveRiders.size).toBeGreaterThan(seenBaselineRiders.size);
 
@@ -134,8 +134,21 @@ test("seeded AI adapts unit mix against a skewed player army and decisively wins
   }
 
   // Verify shared affordability helper matches rules.
-  expect(canAfford({ food: 60, gold: 25 }, BUILDING_STATS.rangeStable.cost)).toBe(true);
-  expect(canAfford({ food: 59, gold: 25 }, BUILDING_STATS.rangeStable.cost)).toBe(false);
+  expect(canAfford({ food: 45, gold: 15 }, BUILDING_STATS.stable.cost)).toBe(true);
+  expect(canAfford({ food: 44, gold: 15 }, BUILDING_STATS.stable.cost)).toBe(false);
+});
+
+test("Tech can add a Stable outside its usual Range and Barracks plan to counter Archers", () => {
+  const state = createSkirmish(findSeedForTendency("tech"));
+  const archer = state.units.find(unit => unit.side === "player" && unit.kind === "archer")!;
+  for (let i = 1; i <= 4; i++) {
+    state.units.push({ ...archer, id: state.nextEntityId++, x: archer.x - i * 25, queuedOrders: [] });
+  }
+  const firstId = state.nextEntityId;
+  advanceSeconds(state, 45);
+  const built = state.buildings.filter(b => b.side === "rival" && b.status === "built").map(b => b.kind);
+  expect(built).toEqual(expect.arrayContaining(["range", "stable", "forge"]));
+  expect(state.units.some(u => u.side === "rival" && u.id >= firstId && u.kind === "rider")).toBe(true);
 });
 
 test("AI reduced to a single Villager gathers Food to recover instead of trapping its Villager on Gold", () => {

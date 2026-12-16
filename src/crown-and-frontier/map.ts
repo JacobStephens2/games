@@ -111,13 +111,20 @@ export function generateMap(seed: string): GeneratedMap {
   };
   const rivalRangePos = mirrorPoint(playerRangePos);
 
+  const playerStablePos: Vec2 = {
+    x: playerKeepPos.x + 160,
+    y: playerKeepPos.y + 20,
+  };
+
   const buildings: Building[] = [
     createBuilding(allocId(), "player", "keep", playerKeepPos, "built"),
     createBuilding(allocId(), "rival", "keep", rivalKeepPos, "built"),
     createBuilding(allocId(), "player", "barracks", playerBarracksPos, "footprint"),
     createBuilding(allocId(), "rival", "barracks", rivalBarracksPos, "footprint"),
-    createBuilding(allocId(), "player", "rangeStable", playerRangePos, "footprint"),
-    createBuilding(allocId(), "rival", "rangeStable", rivalRangePos, "footprint"),
+    createBuilding(allocId(), "player", "range", playerRangePos, "footprint"),
+    createBuilding(allocId(), "rival", "range", rivalRangePos, "footprint"),
+    createBuilding(allocId(), "player", "stable", playerStablePos, "footprint"),
+    createBuilding(allocId(), "rival", "stable", mirrorPoint(playerStablePos), "footprint"),
   ];
 
   // Symmetric-fair Food and Gold resource nodes (180° mirrored pairs).
