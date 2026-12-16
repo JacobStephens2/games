@@ -1,0 +1,45 @@
+{
+  "cues": {
+    "ice-snap": {
+      "prompt": "Thin lake ice suddenly cracking and breaking underfoot, sharp loud snap with a deep booming crack echo, outdoors",
+      "duration_seconds": 1.2,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "ice-shatter": {
+      "prompt": "Slab of clear ice breaking off and shattering, bright crystalline shards tinkling, crisp and satisfying",
+      "duration_seconds": 1.2,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "ice-scrape": {
+      "prompt": "Single short ice skate blade scrape across hard frozen ice, quick crisp scratch",
+      "duration_seconds": 0.5,
+      "prompt_influence": 0.7,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "pond-ambience": {
+      "prompt": "Quiet frozen lake in winter, soft cold wind, occasional distant deep ice groans and pings echoing under the ice, calm",
+      "duration_seconds": 20,
+      "loop": true,
+      "prompt_influence": 0.5,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    }
+  }
+}

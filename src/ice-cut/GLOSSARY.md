@@ -29,3 +29,17 @@ A stationary fish worth a fraction of its **Pond** value equal to the fraction o
 **Pond Perk**
 
 One of three bonuses chosen after the first and second **Ponds**. Repeated choices stack for the rest of the **Run**. **Golden Lure** doubles **Golden Fish** points, **Safe Anchor** absorbs one broken **Crack** per **Pond**, and **Cold Snap** slows every predator by 20%.
+
+## Sound
+
+**Calm Stem**
+
+The melodic layer of an Ice Cut soundtrack: celesta-like plucks over soft keys. It plays while no **Crack** is being cut.
+
+**Intense Stem**
+
+The full mix of an Ice Cut soundtrack, with brushed drums and upright bass added. It plays while a **Crack** is being cut and throughout the last life. Runs alternate between two takes, each with its own Calm Stem and Intense Stem.
+
+**Pond Wind**
+
+The looping cold wind and distant ice groans that play under the music from the start of a **Run** until Victory or Game Over.

@@ -251,6 +251,8 @@ canvas.hit-stop { outline: 5px solid #ff7867; }
 
 @media (max-width: 520px) {
   header .run-hud { display: grid; grid-template-columns: auto 1fr auto; width: 100%; }
+  /* A soundtrack adds the Music toggle beside Mute on the same row. */
+  header .run-hud:has(.music-toggle) { grid-template-columns: auto 1fr auto auto; }
   header .run-hud a { font-size: 0.88rem; padding-inline: 8px; }
   header .run-hud a span { display: inline; }
   header .run-actions { grid-column: 1 / -1; }

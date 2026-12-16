@@ -1,7 +1,9 @@
+import { audioFeedbackPrompt } from "../kit/audio";
 import { mountHud } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
+import { nextTake } from "../kit/takes";
 import { mountVote } from "../kit/vote-controls";
-import { createCues } from "./audio";
+import { createCues, samples, stemFor, takes } from "./audio";
 import { createRunClock } from "./clock";
 import { captureFeedback, type Reward } from "./feedback";
 import { bindDrag } from "./input";
@@ -14,7 +16,7 @@ const renderer = createRenderer(canvas);
 const drag = bindDrag(canvas, (time, input) => advance(time, input));
 const draft = document.querySelector<HTMLDialogElement>("#draft")!;
 const result = document.querySelector<HTMLDialogElement>("#result")!;
-mountVote(document.querySelector<HTMLElement>("#vote")!, { slug: "ice-cut", title: "Ice Cut" });
+mountVote(document.querySelector<HTMLElement>("#vote")!, { slug: "ice-cut", title: "Ice Cut", feedbackPrompt: audioFeedbackPrompt });
 const active = document.querySelector<HTMLElement>("#active")!;
 const rewards = document.querySelector<HTMLElement>("#rewards")!;
 const descriptions: Record<Perk, string> = {
@@ -105,6 +107,8 @@ function showResult(run: Run) {
 
 function onStep(before: Run, run: Run) {
   cues(before, run);
+  music?.select(stemFor(run));
+  if (run.phase !== before.phase && (run.phase === "victory" || run.phase === "defeat")) quietPond();
   const feedback = captureFeedback(before, run);
   if (feedback) {
     feedback.rewards.forEach(addReward);
@@ -123,19 +127,31 @@ function onStep(before: Run, run: Run) {
 }
 
 let cues: ReturnType<typeof createCues>;
+/** The Run's soundtrack, and the frozen pond's wind under it until the Run ends. */
+let music: { select(stem: "calm" | "intense"): void } | undefined;
+let stopAmbience: (() => void) | undefined;
+function quietPond() {
+  stopAmbience?.();
+  stopAmbience = undefined;
+}
 const hud = mountHud(document.querySelector("header")!, seed => {
   result.close();
   draft.close();
   canvas.classList.remove("hit-stop");
   rewards.replaceChildren();
   renderer.reset();
-  cues = createCues(hud.playNotes);
+  cues = createCues(hud, sampled);
+  quietPond();
+  // Runs alternate between two soundtracks; each opens on its Calm Stem.
+  music = hud.playMusic(takes[nextTake("games:ice-cut-runs")], "calm");
+  stopAmbience = sampled.loop("pond-ambience", { volume: 2.5 });
   drag.reset();
   const now = performance.now();
   advance = createRunClock(seed, now, onStep);
   updateStats(advance(now));
 });
 hud.mountReplayControls(result);
+const sampled = hud.loadSamples(samples);
 
 function frame(now: number) {
   renderer.draw(advance(now), drag.guide(), now);
