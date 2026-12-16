@@ -55,3 +55,13 @@ _Avoid_: Target, blind, tax, tithe
 **Charter**:
 A persistent rule-bending modifier drafted between **Seasons** after clearing a **Quota**, held in one of four active slots.
 _Avoid_: Edict, joker, perk, relic
+
+## Sound
+
+**Calm Stem**:
+The melodic layer of an Order Ledger soundtrack, heard while the **Quota** is in reach.
+_Avoid_: Quiet track, menu music
+
+**Intense Stem**:
+The full mix of an Order Ledger soundtrack, with drums and bass. It comes in when the **Quota** is at risk: half the **Season**'s **Orders** are spent and the projected **Harvest** still falls short, or a sealed **Harvest** missed it. Runs alternate between two takes, each with its own Calm Stem and Intense Stem.
+_Avoid_: Danger music, panic track

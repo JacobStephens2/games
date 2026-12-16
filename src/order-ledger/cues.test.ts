@@ -1,5 +1,7 @@
+import { existsSync } from "node:fs";
 import { expect, test } from "vitest";
-import { cascadePitch, CHARTER_CUE, DRAFT_HAND_CUE, ORDER_CUES } from "./cues";
+import { cascadePitch, CHARTER_CUE, CHARTER_SAMPLE, DRAFT_HAND_CUE, ORDER_CUES, ORDER_SAMPLES, samples, stemFor, takes } from "./cues";
+import type { Run } from "./simulation";
 
 test("the Harvest Cascade climbs one semitone per step from A3", () => {
   expect(cascadePitch(0)).toBe(220);
@@ -22,4 +24,31 @@ test("each Order, a Draft Hand pick and a drafted Charter has its own short cue"
       expect(note.type).toBe("sine");
     }
   }
+});
+
+const at = (orders: number, quota = 100, harvest: Run["harvest"] = null) =>
+  ({ orders, season: { quota }, harvest }) as unknown as Pick<Run, "orders" | "season" | "harvest">;
+
+test("the Intense Stem comes in once half the Orders are spent and the projection still misses the Quota", () => {
+  expect(stemFor(at(4), 0)).toBe("calm");
+  expect(stemFor(at(3), 40)).toBe("calm");
+  expect(stemFor(at(2), 99)).toBe("intense");
+  expect(stemFor(at(0), 40)).toBe("intense");
+  expect(stemFor(at(1), 100)).toBe("calm");
+});
+
+test("a sealed Harvest keeps the Intense Stem only when it missed the Quota", () => {
+  expect(stemFor(at(0, 100, { passed: false } as Run["harvest"]), 0)).toBe("intense");
+  expect(stemFor(at(0, 100, { passed: true } as Run["harvest"]), 0)).toBe("calm");
+});
+
+test("every stem and Sampled Cue ships in public/", () => {
+  const urls = [...Object.values(takes).flatMap(Object.values), ...Object.values(samples)];
+  for (const url of urls) expect(existsSync(new URL(`../../public${url}`, import.meta.url)), url).toBe(true);
+});
+
+test("Build, Clear, Redraw and a drafted Charter are sampled; Tend and a Draft Hand pick stay synthesized", () => {
+  expect(ORDER_SAMPLES).toEqual({ Build: "build", Clear: "clear", Redraw: "redraw" });
+  expect(CHARTER_SAMPLE).toBe("charter");
+  expect(Object.keys(samples).sort()).toEqual(["build", "charter", "clear", "redraw"]);
 });

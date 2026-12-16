@@ -171,7 +171,11 @@ test("a finished Run offers both Copy Share Card and Share on WhatsApp for the e
   expect(fresh.searchParams.get("text")).toContain(`\n${page.url()}`);
 });
 
-test("the Run HUD replays mid-Run, fits a long Seed and returns to the Catalog", async ({ page, viewport, origin, activate }) => {
+test("the Run HUD replays mid-Run, fits a long Seed and returns to the Catalog", async ({
+  page, viewport, origin, activate, expectedFailures,
+}) => {
+  // The Catalog link aborts stems and Sampled Cues still loading (#147).
+  expectedFailures.push("/audio/order-ledger/");
   const longSeed = "orderledger".repeat(24);
   await page.goto(`${origin}order-ledger/?seed=${longSeed}`);
   const hud = page.getByRole("group", { name: "Run controls" });
@@ -197,7 +201,8 @@ test("the Harvest Cascade plays rising semitone plucks beside the Order cues and
   page, origin, activate,
 }) => {
   const notes = await recordNotes(page);
-  await page.goto(`${origin}order-ledger/?seed=mill-tier-0`);
+  // Counting synthesized tones needs the pre-ADR 0005 audio; the Sampled Cue path has its own test.
+  await page.goto(`${origin}order-ledger/?seed=mill-tier-0&audio=classic`);
   const { build } = playOn(page, activate);
   const harvestPair = async () => {
     await build("Farm", /^Plot C1, Meadow/);
@@ -241,7 +246,7 @@ test("Cleared Brambles play a rising pluck and pop on each Plot during the Harve
     };
     new MutationObserver(observePops).observe(document, { childList: true, subtree: true });
   });
-  await page.goto(origin + demo);
+  await page.goto(`${origin}${demo}&audio=classic`);
   const { clearBrambles } = playOn(page, activate);
   for (let order = 0; order < 3; order += 1) await clearBrambles();
   await activate(page.getByRole("button", { name: "Harvest now" }));
@@ -516,3 +521,22 @@ test("a phone shows no shortcut badges and a tap neither moves focus to an Order
   await clear.tap();
   await expect(page.getByTestId("orders")).toHaveText("3 / 4");
 });
+
+test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after the first gesture", async ({ page, origin }) => {
+  const loaded = new Set();
+  page.on("response", response => {
+    const { pathname } = new URL(response.url());
+    if (pathname.startsWith("/audio/order-ledger/") && response.ok()) loaded.add(pathname);
+  });
+  await page.goto(origin + demo);
+  await expect(page.getByRole("heading", { name: "Order Ledger", exact: true })).toBeVisible();
+  expect(loaded.size).toBe(0);
+  await page.keyboard.press("Shift");
+  await expect.poll(() => [...loaded].sort()).toEqual([
+    ...["build", "charter", "clear", "redraw"].map(cue => `/audio/order-ledger/cues/${cue}.mp3`),
+    "/audio/order-ledger/take-a/calm.mp3",
+    "/audio/order-ledger/take-a/intense.mp3",
+  ].sort());
+  await expect(page.getByRole("button", { name: "Music", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
