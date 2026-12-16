@@ -1,0 +1,38 @@
+.tutorial-checklist {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  margin: 0;
+  border: 1px solid #44435e;
+  border-radius: 0.9rem;
+  padding: 0.8rem 1rem 0.8rem 2.5rem;
+  background: #1d1d2e;
+  color: #faf8ff;
+  overflow-wrap: anywhere;
+}
+
+.tutorial-checklist > li + li { margin-block-start: 0.5rem; }
+.tutorial-checklist > li::marker { color: #bfb3ff; }
+
+.tutorial-step-state {
+  display: inline-block;
+  margin-inline-start: 0.55rem;
+  border-radius: 0.35rem;
+  padding-inline: 0.4em;
+  background: #34334f;
+  color: #faf8ff;
+  font-size: 0.8em;
+}
+
+.tutorial-step-state.is-done {
+  background: #c7fa69;
+  color: #171424;
+}
+
+.tutorial-checklist-announcement {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
