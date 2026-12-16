@@ -2,6 +2,7 @@ import {
   abilities, squadRoles, abilityTargets, endTurn, moveUnit, nameOf, reachableTiles, squadOf, squadUnit, unitAt,
   useAbility,
 } from "../../src/breach-line/encounter.ts";
+import { friendlyHarm } from "../../src/breach-line/friendly-fire.ts";
 import { createOperation, draftPerk, progress, scorecard } from "../../src/breach-line/operation.ts";
 import { perkNames, perks } from "../../src/breach-line/perks.ts";
 import { planTurn } from "./breach-line-bot.js";
@@ -36,14 +37,28 @@ const test = base.extend({
       .getByRole("button", { name: squadRoles[role].name });
     await use({
       canvas, aim, confirm, roster,
-      /** Gives one of the bot's commands through the page: select, move, then aim and confirm the ability. */
-      async command({ role, stop, ability, target }) {
+      /**
+       * Gives one of the bot's commands through the page: select, move, then aim and confirm the ability.
+       * A command that would hurt the squad is confirmed too, unless `askFriendlyFire` leaves the question open.
+       */
+      async command({ role, stop, ability, target }, { askFriendlyFire = false } = {}) {
+        const friendlyFire = page.getByRole("dialog", { name: "Friendly Fire" });
+        // The question opens with the press that confirms the command, or not at all.
+        const answer = async () => {
+          if (!askFriendlyFire && await friendlyFire.isVisible()) {
+            await activate(friendlyFire.getByRole("button", { name: "Confirm" }));
+          }
+        };
         await activate(roster(role));
-        if (stop) await press(stop);
+        if (stop) {
+          await press(stop);
+          await answer();
+        }
         if (!ability) return;
         await activate(page.getByRole("group", { name: "Actions" })
           .getByRole("button", { name: new RegExp(`^${abilities[ability].name}`) }));
         await press(target);
+        await answer();
       },
     });
   },
@@ -65,6 +80,24 @@ function planAttack(encounter) {
     }
   }
   throw new Error(`Seed ${seed} opens with no attack on the swarm`);
+}
+
+/** A first-turn command, after an optional move, that would hurt the squad itself. */
+function planFriendlyFire(encounter) {
+  for (const role of Object.keys(squadRoles)) {
+    for (const stop of [null, ...reachableTiles(encounter, role)]) {
+      const moved = stop ? moveUnit(encounter, role, stop) : encounter;
+      if (stop && friendlyHarm(encounter, moved).length) continue;
+      for (const ability of squadRoles[role].abilities) {
+        for (const target of abilityTargets(moved, role, ability)) {
+          const used = useAbility(moved, role, ability, target);
+          const [harm] = friendlyHarm(moved, used);
+          if (harm) return { role, stop, ability, target, moved, used, harm };
+        }
+      }
+    }
+  }
+  throw new Error(`Seed ${seed} opens with no Friendly Fire`);
 }
 
 async function expectTouchTargets(controls) {
@@ -526,4 +559,64 @@ test("with reduced motion a command lands at once, with no Playback", async ({ p
   await board.command(plan);
   expect(await board.canvas.getAttribute("data-playback")).toBeNull();
   await expect(page.getByRole("region", { name: "Squad commands" }).getByRole("status")).toContainText(`${plan.victim} takes`);
+});
+
+test("a command that would hurt the squad asks first: Cancel keeps the board, Confirm commits", async ({ page, board, activate, hasTouch }) => {
+  const plan = planFriendlyFire(firstEncounter());
+  const { role, stop, ability, target, harm } = plan;
+  const dialog = page.getByRole("dialog", { name: "Friendly Fire" });
+  const unit = board.roster(role);
+  const hurt = board.roster(harm.role);
+  const question = harm.down
+    ? `This neutralizes your ${harm.unit}. Confirm?`
+    : `This hits your ${harm.unit} for ${harm.amount}. Confirm?`;
+
+  await board.command({ role, stop, ability, target }, { askFriendlyFire: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(question);
+  await expect(dialog.getByRole("button", { name: "Confirm" })).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "Confirm" })).toBeInViewport({ ratio: 1 });
+  await activate(dialog.getByRole("button", { name: "Cancel" }));
+  await expect(dialog).toBeHidden();
+  // Nothing was committed: the unit can still act and the ally keeps its HP.
+  await expect(unit).toBeEnabled();
+  await expect(unit).not.toContainText("acted");
+  if (harm.role !== role) await expect(hurt).toContainText(`${squadUnit(plan.moved, harm.role).hp} HP`);
+
+  if (!hasTouch) await page.mouse.move(0, 0);
+  await board.aim(target);
+  await board.confirm(target);
+  await expect(dialog).toBeVisible();
+  await activate(dialog.getByRole("button", { name: "Confirm" }));
+  await expect(dialog).toBeHidden();
+  await expect(unit).toContainText("acted");
+  const after = squadUnit(plan.used, harm.role);
+  if (harm.role !== role) await expect(hurt).toContainText(after ? `${after.hp} HP` : "down");
+});
+
+test("Enter confirms Friendly Fire and Escape cancels it", async ({ page, board, hasTouch }) => {
+  test.skip(hasTouch, "Keys belong to the laptop half of the Input Profile");
+  const { role, stop, ability, target } = planFriendlyFire(firstEncounter());
+  const dialog = page.getByRole("dialog", { name: "Friendly Fire" });
+  await board.command({ role, stop, ability, target }, { askFriendlyFire: true });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(board.roster(role)).not.toContainText("acted");
+  await page.mouse.move(0, 0);
+  await board.aim(target);
+  await board.confirm(target);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(board.roster(role)).toContainText("acted");
+});
+
+test("a command that spares the squad commits without asking", async ({ page, board }) => {
+  const plan = planAttack(firstEncounter());
+  const used = useAbility(moveUnit(firstEncounter(), plan.role, plan.stop), plan.role, plan.ability, plan.target);
+  expect(friendlyHarm(moveUnit(firstEncounter(), plan.role, plan.stop), used)).toEqual([]);
+  await board.command(plan);
+  await expect(board.roster(plan.role)).toContainText("acted");
+  await expect(page.getByRole("dialog", { name: "Friendly Fire" })).toBeHidden();
 });

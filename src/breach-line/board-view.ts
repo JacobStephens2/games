@@ -27,6 +27,8 @@ export interface BoardView {
    * effects instead of the Encounter's, and holds back the Intents and the event marks until it ends.
    */
   pose: Pose | null;
+  /** Squad units the previewed command would hurt: its Friendly Fire, ringed in warning red. */
+  endangered: Tile[];
 }
 
 const font = '"Space Grotesk Variable", system-ui, sans-serif';
@@ -472,6 +474,17 @@ export function drawBoard(context: CanvasRenderingContext2D, size: number, view:
     const slots = new Map<string, number>();
     for (const intent of view.intents) drawEvents(intent.events, intentColour, "#2b0716", slots);
     drawEvents(view.events, "#fff6d6", "#2a2203", slots);
+  }
+
+  for (const at of view.endangered) {
+    context.save();
+    context.strokeStyle = intentColour;
+    context.globalAlpha = 0.6 + 0.4 * pulse;
+    context.lineWidth = Math.max(3, tile * 0.08);
+    context.beginPath();
+    context.arc((at.x + 0.5) * tile, (at.y + 0.5) * tile, tile * 0.46, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
   }
 
   if (view.focus) {
