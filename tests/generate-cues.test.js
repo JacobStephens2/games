@@ -28,6 +28,13 @@ test("only Cues without provenance are generated unless named", () => {
   assert.throws(() => pendingCues(manifest, ["missing"]), /no Cue named missing/);
 });
 
+test("open-licensed Cues are never sent to a generator", () => {
+  const source = { url: "https://kenney.nl/assets/sci-fi-sounds", author: "Kenney", license: "CC0", file: "laserLarge_000.ogg", retrieved: "2026-12-15" };
+  const manifest = { cues: { shot: { source }, hit: { prompt: "Bullet impact" } } };
+  assert.deepEqual(pendingCues(manifest, []), ["hit"]);
+  assert.throws(() => pendingCues(manifest, ["shot"]), /comes from https:\/\/kenney\.nl/);
+});
+
 test("Cue files land beside cues.json and names cannot escape the folder", () => {
   assert.equal(cuePath("deep-vein", "shot"), "public/audio/deep-vein/cues/shot.mp3");
   assert.throws(() => cuePath("deep-vein", "../../secrets"), /kebab-case/);

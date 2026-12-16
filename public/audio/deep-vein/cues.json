@@ -1,0 +1,59 @@
+{
+  "cues": {
+    "carbine-shot": {
+      "source": {
+        "url": "https://kenney.nl/assets/sci-fi-sounds",
+        "author": "Kenney",
+        "license": "CC0",
+        "file": "Sci-Fi Sounds/laserLarge_000.ogg (re-encoded to 128 kbps MP3)",
+        "retrieved": "2026-12-15"
+      }
+    },
+    "scattergun-blast": {
+      "source": {
+        "url": "https://freesound.org/people/SuperPhat/sounds/531861/",
+        "author": "SuperPhat",
+        "license": "CC0",
+        "file": "ScifiHeavyBlasterShot (Freesound HQ MP3 preview)",
+        "retrieved": "2026-12-15"
+      }
+    },
+    "damage-taken": {
+      "prompt": "Loud punchy hit to a sci-fi armored suit, heavy metallic clang and thump with an electric shield zap, close and dry",
+      "duration_seconds": 0.6,
+      "prompt_influence": 0.75,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "mining-hit-1": {
+      "source": {
+        "url": "https://kenney.nl/assets/impact-sounds",
+        "author": "Kenney",
+        "license": "CC0",
+        "file": "Impact Sounds/impactMining_000.ogg (re-encoded to 128 kbps MP3)",
+        "retrieved": "2026-12-15"
+      }
+    },
+    "mining-hit-2": {
+      "source": {
+        "url": "https://kenney.nl/assets/impact-sounds",
+        "author": "Kenney",
+        "license": "CC0",
+        "file": "Impact Sounds/impactMining_003.ogg (re-encoded to 128 kbps MP3)",
+        "retrieved": "2026-12-15"
+      }
+    },
+    "vein-cracked": {
+      "source": {
+        "url": "https://freesound.org/people/unfa/sounds/221528/",
+        "author": "unfa",
+        "license": "CC0",
+        "file": "Glass Break (Freesound HQ MP3 preview)",
+        "retrieved": "2026-12-15"
+      }
+    }
+  }
+}

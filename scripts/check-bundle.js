@@ -50,17 +50,28 @@ if (requireFile(manifestPath)) {
   for (const path of generatedAssets(manifest)) requireFile(path);
 }
 
-// Each Genre Slice's audio folder, including any subfolders, must fit the ADR 0005 budget.
+// ADR 0005 budgets the audio one Run downloads: a Genre Slice's top-level audio files and its
+// cues/ folder, plus the largest alternative soundtrack (each other subfolder; a Run plays one).
 const audioRoot = new URL("audio/", dist);
+const isAudio = entry => entry.isFile() && audioExtensions.test(entry.name);
+const bytesIn = (folder, recursive) => readdirSync(folder, { recursive, withFileTypes: true })
+  .filter(isAudio)
+  .reduce((sum, entry) => sum + statSync(`${entry.parentPath}/${entry.name}`).size, 0);
 const audioFolders = statSync(audioRoot, { throwIfNoEntry: false })?.isDirectory()
   ? readdirSync(audioRoot, { withFileTypes: true }).filter(entry => entry.isDirectory())
   : [];
 for (const game of audioFolders) {
-  const files = readdirSync(new URL(`${game.name}/`, audioRoot), { recursive: true, withFileTypes: true })
-    .filter(entry => entry.isFile() && audioExtensions.test(entry.name));
-  const bytes = files.reduce((sum, entry) => sum + statSync(`${entry.parentPath}/${entry.name}`).size, 0);
+  const folder = new URL(`${game.name}/`, audioRoot);
+  const subfolders = readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory());
+  const shared = bytesIn(folder, false) + subfolders
+    .filter(entry => entry.name === "cues")
+    .reduce((sum, entry) => sum + bytesIn(new URL(`${entry.name}/`, folder), true), 0);
+  const soundtracks = subfolders
+    .filter(entry => entry.name !== "cues")
+    .map(entry => bytesIn(new URL(`${entry.name}/`, folder), true));
+  const bytes = shared + Math.max(0, ...soundtracks);
   if (bytes <= audioBudgetBytes) continue;
   const megabytes = (bytes / 1024 / 1024).toFixed(2);
-  console.error(`dist/audio/${game.name}/ holds ${megabytes} MB of audio, over the 1.5 MB budget (ADR 0005)`);
+  console.error(`A dist/audio/${game.name}/ Run downloads ${megabytes} MB of audio, over the 1.5 MB budget (ADR 0005)`);
   process.exitCode = 1;
 }

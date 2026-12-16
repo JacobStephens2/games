@@ -13,7 +13,7 @@ export const releaseAssets = [
 
 export const manifestPath = ".vite/manifest.json";
 
-// ADR 0005: Adaptive Stems and Sampled Cues together stay within 1.5 MB per Genre Slice.
+// ADR 0005: the Adaptive Stems and Sampled Cues one Run downloads stay within 1.5 MB.
 export const audioBudgetBytes = 1.5 * 1024 * 1024;
 export const audioExtensions = /\.(?:mp3|ogg|opus|wav|flac|m4a|aac)$/i;
 

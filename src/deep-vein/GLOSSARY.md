@@ -31,3 +31,11 @@ _Avoid_: Brute, tank
 **Hitstop**:
 The brief freeze of one struck enemy after a hit lands, which sells the impact. Other enemies, acid and the player keep moving.
 _Avoid_: hit pause, freeze frame
+
+**Relax Stem**:
+The calm layer of a Deep Vein soundtrack (synth drone and pad) heard while the **Director** is in Relax or Build Up.
+_Avoid_: Calm track, ambient loop, explore music
+
+**Peak Stem**:
+The intense layer of a Deep Vein soundtrack (metallic percussion and bass), beat-locked to the **Relax Stem**. It fades in at Sustain Peak, holds through Peak Fade and the whole extraction countdown, and fades out at Relax. Runs alternate between two takes, each with its own Relax Stem and Peak Stem.
+_Avoid_: Combat music, battle track, action layer

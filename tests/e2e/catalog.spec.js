@@ -220,7 +220,9 @@ for (const game of [...roundOne, riftBlade, breachLine, crownAndFrontier, watchf
   test(`${game.title} opens from Play now and returns to the Catalog`, async ({ page, hasTouch, activate, expectedFailures }) => {
     // The click back to the Catalog is the first gesture in Sunset Claim, so it unlocks the audio and leaves
     // in the same breath: the browser abandons the Adaptive Stems the page had just begun to fetch.
-    if (game.slug === "sunset-claim") expectedFailures.push("/audio/sunset-claim/");
+    // Leaving the page aborts any Adaptive Stem or Sampled Cue still loading (#147). A missing
+    // file still fails the test through its 404 response.
+    expectedFailures.push(`/audio/${game.slug}/`);
     await page.goto(origin);
     await openGame(page, "Play now", game, hasTouch);
     const hud = page.getByRole("group", { name: "Run controls" });
@@ -237,7 +239,9 @@ for (const game of [...roundOne, riftBlade, breachLine, crownAndFrontier, watchf
   });
 }
 
-test("Deep Vein launches from Play now and offers a one-tap return on touch devices", async ({ page, hasTouch, activate }) => {
+test("Deep Vein launches from Play now and offers a one-tap return on touch devices", async ({ page, hasTouch, activate, expectedFailures }) => {
+  // The return link aborts stems and Sampled Cues still loading (#147).
+  expectedFailures.push("/audio/deep-vein/");
   await page.goto(origin);
   await openGame(page, "Play now", deepVein, hasTouch);
   if (hasTouch) {
