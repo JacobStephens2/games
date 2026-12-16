@@ -1,4 +1,5 @@
 import { type SimEvent } from "./rules";
+import { type Sample } from "./soundtrack";
 
 export type TonePlayer = (frequency: number, seconds?: number, type?: OscillatorType) => Promise<boolean> | boolean;
 export type OrderAudioKind = "build" | "queue" | "move" | "attack" | "gather" | "error";
@@ -10,13 +11,28 @@ interface ScheduledNote {
   delayMs: number;
 }
 
+/**
+ * Plays a Sampled Cue when it has loaded. The physical Cues (blows, falls, the Keep alarm, a finished
+ * building) try it first and fall back to their synthesized tones; order and Shrine feedback stays synthesized.
+ */
+export interface SamplePlayer {
+  has(name: Sample): boolean;
+  play(name: Sample, fallback: readonly never[], options?: { volume?: number }): unknown;
+}
+
 export interface AudioCues {
   playOrder(kind: OrderAudioKind): void;
   playEvents(events: readonly SimEvent[], nowMs: number): void;
   reset(): void;
 }
 
-export function createAudioCues(playTone: TonePlayer): AudioCues {
+export function createAudioCues(playTone: TonePlayer, samples?: SamplePlayer): AudioCues {
+  function sample(name: Sample, volume = 1) {
+    if (!samples?.has(name)) return false;
+    samples.play(name, [], { volume });
+    return true;
+  }
+
   let lastCombatMs = -Infinity;
   let lastSlainMs = -Infinity;
   let lastContestedMs = -Infinity;
@@ -123,6 +139,7 @@ export function createAudioCues(playTone: TonePlayer): AudioCues {
           case "keepUnderAttack":
             if (event.side === "player" && nowMs - lastKeepAlertMs >= 3500) {
               lastKeepAlertMs = nowMs;
+              if (sample("keep-alarm")) break;
               scheduleSequence([
                 { frequency: 260, seconds: 0.12, type: "sawtooth", delayMs: 0 },
                 { frequency: 210, seconds: 0.14, type: "sawtooth", delayMs: 115 },
@@ -138,7 +155,7 @@ export function createAudioCues(playTone: TonePlayer): AudioCues {
             break;
 
           case "buildingBuilt":
-            if (event.side === "player") {
+            if (event.side === "player" && !sample("building-built")) {
               scheduleSequence([
                 { frequency: 349, seconds: 0.08, type: "triangle", delayMs: 0 },
                 { frequency: 440, seconds: 0.11, type: "triangle", delayMs: 75 },
@@ -149,13 +166,15 @@ export function createAudioCues(playTone: TonePlayer): AudioCues {
           case "unitSlain":
             if (nowMs - lastSlainMs >= 260) {
               lastSlainMs = nowMs;
-              void playTone(145, 0.07, "triangle");
+              if (!sample("unit-slain", 0.7)) void playTone(145, 0.07, "triangle");
             }
             break;
 
           case "combatHit":
             if (nowMs - lastCombatMs >= 220) {
               lastCombatMs = nowMs;
+              // Blows land several times a second in a melee, so they sit under the music.
+              if (sample(event.ranged ? "arrow-hit" : "melee-hit", 0.45)) break;
               void playTone(event.ranged ? 620 : 195, event.ranged ? 0.04 : 0.05, event.ranged ? "triangle" : "sawtooth");
             }
             break;

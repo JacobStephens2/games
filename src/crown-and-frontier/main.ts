@@ -1,7 +1,9 @@
 import "./style.css";
+import { audioFeedbackPrompt } from "../kit/audio";
 import { sizeCanvas } from "../kit/canvas";
 import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
+import { nextTake } from "../kit/takes";
 import { createStepper } from "../kit/timestep";
 import { mountLaptopNotice, touchOnly } from "../kit/touch";
 import { mountVote } from "../kit/vote-controls";
@@ -29,6 +31,7 @@ import {
   VICTORY_REASON_LABELS,
 } from "./rules";
 import { createSkirmish, stepSkirmish } from "./simulation";
+import { isClash, samples, stemFor, takes, type Stem } from "./soundtrack";
 
 const appShell = document.querySelector<HTMLElement>(".app-shell")!;
 
@@ -300,11 +303,15 @@ if (touchOnly()) {
     stepSkirmish(state, dt);
     if (state.events.length > 0) {
       audioCues?.playEvents(state.events, performance.now());
+      if (state.events.some(isClash)) lastClash = state.elapsed;
     }
+    music?.select(stemFor(state, lastClash));
     input.pruneDeadUnits();
   };
 
   let step = createStepper(stepTick);
+  let music: { select(stem: Stem): void } | undefined;
+  let lastClash = -Infinity;
 
   const startRun = (seed: string): void => {
     if (resultDialog.open) resultDialog.close();
@@ -313,6 +320,9 @@ if (touchOnly()) {
     lastFrame = null;
     lastHudSync = -Infinity;
     audioCues?.reset();
+    lastClash = -Infinity;
+    // Runs alternate between two soundtracks; each opens on its Muster Stem.
+    music = hud.playMusic(takes[nextTake("games:crown-and-frontier-runs")], "calm");
     state = createSkirmish(seed);
     step = createStepper(stepTick);
     input.resetForNewRun();
@@ -322,9 +332,9 @@ if (touchOnly()) {
   };
 
   const hud = mountHud(document.body, startRun);
-  audioCues = createAudioCues(hud.playTone);
+  audioCues = createAudioCues(hud.playTone, hud.loadSamples(samples));
   hud.mountReplayControls(resultDialog);
-  mountVote(document.getElementById("result-vote")!, { slug: "crown-and-frontier", title: "Crown & Frontier" });
+  mountVote(document.getElementById("result-vote")!, { slug: "crown-and-frontier", title: "Crown & Frontier", feedbackPrompt: audioFeedbackPrompt });
 
   const observer = new ResizeObserver(resize);
   observer.observe(shell);

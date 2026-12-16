@@ -1,0 +1,54 @@
+{
+  "cues": {
+    "melee-hit": {
+      "prompt": "Single short sword striking a wooden shield, sharp clack with a little metal ring, close, no reverb",
+      "duration_seconds": 0.5,
+      "prompt_influence": 0.7,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "arrow-hit": {
+      "prompt": "Single arrow whizzing past and thudding into a wooden shield, very short, close",
+      "duration_seconds": 0.5,
+      "prompt_influence": 0.7,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "unit-slain": {
+      "prompt": "Armored soldier collapsing onto dirt, short chainmail and gear clatter with a soft body thud, no voice",
+      "duration_seconds": 0.8,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "keep-alarm": {
+      "prompt": "Castle alarm bell clanging rapidly three times from a stone keep tower, urgent, outdoors",
+      "duration_seconds": 1.6,
+      "prompt_influence": 0.7,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    },
+    "building-built": {
+      "prompt": "Construction finishing: three quick hammer blows on timber then a heavy wooden beam settling into place",
+      "duration_seconds": 1.2,
+      "prompt_influence": 0.6,
+      "generated": {
+        "date": "2026-12-16",
+        "plan": "ElevenLabs starter",
+        "model": "eleven_text_to_sound_v2"
+      }
+    }
+  }
+}
