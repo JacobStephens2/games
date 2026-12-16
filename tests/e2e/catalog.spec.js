@@ -126,6 +126,22 @@ test("each Catalog Preview loads on demand through hover, keyboard focus or touc
   expect(new Set(requests).size).toBe(playNowCount);
 });
 
+test("hovering a New cover shows its gameplay Preview, like the Play now cards", async ({ page, hasTouch }) => {
+  test.skip(hasTouch, "Touch has no hover; New covers keep their art.");
+  await page.goto(origin);
+  const covers = page.getByRole("region", { name: "New", exact: true }).getByRole("listitem");
+  await expect(covers).toHaveCount(newReleases.length);
+  for (const cover of await covers.all()) {
+    const image = cover.locator("img");
+    await expect(image).toBeHidden();
+    await cover.hover();
+    await expect(image).toBeVisible();
+    await expect.poll(() => image.evaluate(el => el.naturalWidth)).toBe(1280);
+    await page.mouse.move(0, 0);
+    await expect(image).toBeHidden();
+  }
+});
+
 test("New is one row of releases above Play now", async ({ page, context, hasTouch }) => {
   await page.goto(origin);
   const row = page.getByRole("region", { name: "New", exact: true });

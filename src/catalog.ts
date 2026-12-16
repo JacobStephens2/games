@@ -1,7 +1,7 @@
 import art from "./art.svg";
 import "./catalog.css";
-import { type CatalogEntry, type ExternalGame, externalGames, newReleases, playable, upcoming } from "./games";
-import { mountCatalogPreviews } from "./catalog-previews";
+import { type CatalogEntry, type ExternalGame, externalGames, newReleases, playable, previewPath, upcoming } from "./games";
+import { mountCatalogPreviews, mountHoverPreview } from "./catalog-previews";
 import { mountVote } from "./kit/vote-controls";
 import { connectVotes, rankByVotes } from "./kit/votes";
 
@@ -64,11 +64,13 @@ releases.innerHTML = newReleases.map(game => {
   return `
   <li>
     <a ${link} data-game-slug="${slug}" aria-describedby="${slug}-hook ${slug}-profile${note}">
-      ${coverArt(slug)}
+      <div class="card-cover">${coverArt(slug)}<img class="card-preview" alt="" decoding="async"></div>
       <h3 class="title">${title}</h3>
     </a>
   </li>`;
 }).join("");
+// Like the Play now cards, a New cover shows its gameplay Preview under the mouse or keyboard focus.
+newReleases.forEach((game, index) => mountHoverPreview(releases.children[index] as HTMLElement, previewPath(game)));
 
 // Native Tab navigation can leave a partially visible cover clipped at the edge.
 releases.addEventListener("focusin", ({ target }) => {

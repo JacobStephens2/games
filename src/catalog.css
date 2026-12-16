@@ -344,6 +344,7 @@ a:focus-visible .card-preview.is-loaded { visibility: visible; }
 #releases li { scroll-snap-align: start; }
 #releases a { flex-direction: column; }
 #releases li:has(a:is(:hover, :focus-visible)) { border-color: var(--gold); }
+#releases .card-cover { width: 100%; }
 #releases .art { width: 100%; aspect-ratio: 2.3; }
 #releases .title { font-size: 1rem; padding: 0.75rem; }
 
