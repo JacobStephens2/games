@@ -40,7 +40,7 @@ test("Round 1 URLs load in dev and preview, with bare links redirecting and pres
   }
 });
 
-test("the built Catalog lists every registered game with a cover and each Genre Slice with its Input Profile and hook", async ({ page, viewport, hasTouch }) => {
+test("the built Catalog lists playable Genre Slices and External Games with covers, and shows Input Profiles and hooks for Genre Slices", async ({ page, viewport, hasTouch }) => {
   const response = await page.goto(origin);
   expect(response.status()).toBe(200);
   await expect(page.getByRole("heading", { name: "Game Catalog" })).toBeVisible();

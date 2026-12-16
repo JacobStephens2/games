@@ -171,7 +171,7 @@ The pages treat a 404, a non-JSON answer or a lost connection the same way as th
 | Request | Response |
 | --- | --- |
 | `GET /api/health` | `{"ok":true}` |
-| `GET /api/votes` | An object keyed by every registered game’s slug. Each entry has `up`, `down`, `net` and `launches`. Send `X-Voter-Id` or `?voterId=…` to include `vote` (zero if absent) and `hasFeedback` for that player. |
+| `GET /api/votes` | An object keyed by the slugs of playable Genre Slices and External Games. Each entry has `up`, `down`, `net` and `launches`. Send `X-Voter-Id` or `?voterId=…` to include `vote` (zero if absent) and `hasFeedback` for that player. |
 | `PUT /api/votes/:slug` | The updated entry for that game, including the caller's state. Unknown games return `404`, invalid Votes return `400` and request bodies over 16 KiB return `413`. |
 | `POST /api/launches/:slug` | Adds one Catalog launch and returns `204`. Unknown games return `404`. Send no body or voter identifier. A body returns `400`, or `413` over 16 KiB. |
 | `GET /api/feedback` | With `Authorization: Bearer <FEEDBACK_TOKEN>`, an array of notes ordered by most recent edit, each with `slug`, `vote`, `feedback`, `authorName` (nullable) and an ISO `timestamp`. Missing authorization returns `401` and an invalid token returns `403`. |

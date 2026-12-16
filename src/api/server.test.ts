@@ -56,7 +56,7 @@ test("health reports that the Vote API is up", async () => {
   expect(await response.json()).toEqual({ ok: true });
 });
 
-test("an empty Catalog reports zero totals for every registered game", async () => {
+test("an empty Vote database reports zero totals for all playable Genre Slices and External Games", async () => {
   const api = await start();
   const totals = await summaries(api);
   const registeredSlugs = [...playable, ...externalGames].map(game => game.slug);
