@@ -65,27 +65,25 @@ function hint(night: Night, lesson: typeof steps[number]["tool"]): Hint {
 }
 
 export function mountTutorial(container: HTMLElement, done: () => void) {
-  const pending = new Set(steps);
-  const checklist = mountChecklist(container, steps.map(step => ({
-    label: step.label,
-    isComplete(night: Night) {
-      if (!step.isComplete(night)) return false;
-      pending.delete(step);
-      return true;
-    },
-  })), { done });
+  const checklist = mountChecklist(container, steps, { done });
 
   return {
-    get finished() { return pending.size === 0; },
+    get finished() { return checklist.firstPendingIndex < 0; },
     update(night: Night) {
       checklist.update(night);
-      const next = steps.find(step => pending.has(step));
+      const next = steps[checklist.firstPendingIndex];
       if (!next) return { target: null, text: "Checklist complete." };
       const { tool, target, text } = hint(night, next.tool);
       if (!tool || !target) return { target: target?.id ?? null, text: text ?? "Wait for an open hex on your Link." };
+      const terms = quote(night, { tool, craft: "Bellows" }, target.id);
+      let instruction = "Choose";
+      if (!("refused" in terms)) {
+        if (terms.wait > 0) instruction = `When ${terms.clock} is ready, choose`;
+        else if (night.sides[player].fuel < terms.cost) instruction = `At ${terms.cost} Fuel, choose`;
+      }
       return {
         target: target.id,
-        text: `Choose ${toolNames[tool]} (${tools.indexOf(tool) + 1}), then the outlined hex (${place(target)}).`,
+        text: `${instruction} ${toolNames[tool]} (${tools.indexOf(tool) + 1}), then the outlined hex (${place(target)}).`,
       };
     },
   };

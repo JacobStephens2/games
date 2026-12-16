@@ -243,6 +243,7 @@ const advance = createStepper(() => {
   if (!night || night.result || tutorial?.finished) return;
   bot.play(night);
   step(night);
+  updateTutorial(night);
   if (!night.events.length && !night.result) return;
   const news = describeEvents(night.events, night.tutorial);
   if (news) {
@@ -255,7 +256,6 @@ const advance = createStepper(() => {
   // The Forge moves on once the Craft in hand stands.
   const built = night.events.some(event => event.type === "crafted" && event.side === player && event.craft === hand.craft);
   if (built) hand.craft = nextCraft(night, hand.craft);
-  updateTutorial(night);
   if (night.result) {
     quietRidge();
     showResult(night);

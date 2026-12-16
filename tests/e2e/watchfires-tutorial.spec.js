@@ -1,6 +1,7 @@
 import { hexCenter, layoutFor } from "../../src/watchfires/layout.ts";
 import { createRidge } from "../../src/watchfires/ridge.ts";
 import { expect, test } from "./browser.js";
+import { mockVoteApi } from "./vote-api.js";
 
 test("First Spark offers a Tutorial once and keeps the Tutorial button", async ({ page, origin, activate }) => {
   await page.goto(`${origin}watchfires/?seed=gold`);
@@ -18,6 +19,7 @@ test("First Spark offers a Tutorial once and keeps the Tutorial button", async (
 });
 
 test("a Tutorial Night ticks every step and returns to the player's Seed", async ({ page, origin, hasTouch, activate }) => {
+  await mockVoteApi(page);
   await page.clock.install({ time: new Date("2026-12-15T12:00:00Z") });
   await page.clock.pauseAt(new Date("2026-12-15T12:00:01Z"));
   await page.goto(`${origin}watchfires/?seed=gold`);
@@ -54,7 +56,10 @@ test("a Tutorial Night ticks every step and returns to the player's Seed", async
   await give("Light", "1", 6);
   await run(4.25);
   await tick("Light a Watchfire");
+  const hint = page.getByRole("status", { name: "Tutorial hint" });
+  await expect(hint).toHaveText(/^When Hearth is ready, choose Stoke \(2\)/);
   await run(8);
+  await expect(hint).toHaveText(/^Choose Stoke \(2\)/);
   await give("Stoke", "2", 6);
   await run(8);
   await tick("Stoke a Bonfire");
@@ -82,7 +87,8 @@ test("a Tutorial Night ticks every step and returns to the player's Seed", async
   const playReal = page.getByRole("button", { name: "Play a real Night" });
   await expect(playReal).toBeVisible();
   await expect(page.getByRole("dialog")).toBeHidden();
-  await expect(page.getByRole("button", { name: /copy|vote/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /copy/i })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Vote on Watchfires" })).toBeHidden();
   await activate(playReal);
   await expect(spark).toBeVisible();
   await expect(start).toBeVisible();

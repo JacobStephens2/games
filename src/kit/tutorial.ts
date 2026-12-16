@@ -57,7 +57,11 @@ export function mountChecklist<Run>(
     }
   }
 
-  return { update };
+  return {
+    update,
+    /** The first unticked step in the supplied order, or -1 when all are done. */
+    get firstPendingIndex() { return items.findIndex(item => !item.ticked); },
+  };
 }
 
 const seenKey = (slug: string) => `games:tutorial-seen:${slug}`;
