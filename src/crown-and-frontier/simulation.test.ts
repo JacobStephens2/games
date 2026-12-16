@@ -565,3 +565,75 @@ test("Sacred Muster doubles training speed with two shrines", () => {
   stepSkirmish(state);
   expect(keep.queue[0].remaining).toBeCloseTo(5 - 2 * FIXED_DT);
 });
+
+test("a squad visits every bend of a queued C, even at a crowded final waypoint", () => {
+  for (const seed of ["frontier-alpha", "2026-12-02", "2026-12-10"]) {
+    const state = createSkirmish(seed, { aiEnabled: false });
+    const squad = state.units.filter(u => u.side === "player" && u.kind !== "villager");
+    const unitIds = squad.map(unit => unit.id);
+    const route = [[430, 570], [287, 540], [225, 350], [290, 210], [440, 160], [580, 174]];
+    for (const [x, y] of route) {
+      expect(applyCommand(state, { type: "attackMove", side: "player", unitIds, target: { x, y }, append: true })).toBe(true);
+    }
+    expect(squad.every(unit => unit.queuedOrders.length === 5)).toBe(true);
+    const reached = squad.map(() => 0);
+    for (let tick = 0; tick < 25 * 60 && reached.some(count => count < route.length); tick++) {
+      const before = squad.map(unit => unit.order);
+      stepSkirmish(state);
+      squad.forEach((unit, i) => {
+        const previous = before[i];
+        if (previous === unit.order) return;
+        if (previous.type !== "attackMove") throw new Error("Expected an attack-move leg");
+        expect(distanceBetween(unit, previous.target)).toBeLessThan(26);
+        reached[i]++;
+      });
+    }
+    expect(reached).toEqual(squad.map(() => route.length));
+    expect(squad.every(unit => unit.order.type === "idle")).toBe(true);
+  }
+});
+
+test("attack-move resumes after combat, skips a defeated target, and a fresh order replaces the route", () => {
+  const state = createSkirmish("frontier-alpha", { aiEnabled: false });
+  const spear = state.units.find(u => u.side === "player" && u.kind === "spearman")!;
+  const rival = state.units.find(u => u.side === "rival" && u.kind === "villager")!;
+  state.units = [spear, rival];
+  state.map.obstacles = [];
+  Object.assign(spear, { x: 320, y: 350 });
+  Object.assign(rival, { x: 346, y: 350, hp: 1, order: { type: "idle" } });
+  const group = { side: "player" as const, unitIds: [spear.id] };
+  const first = { x: 390, y: 350 };
+  const second = { x: 390, y: 200 };
+  applyCommand(state, { ...group, type: "attackMove", target: first });
+  applyCommand(state, { ...group, type: "attackTarget", targetId: rival.id, append: true });
+  applyCommand(state, { ...group, type: "move", target: second, append: true });
+  stepSkirmish(state);
+  expect(rival.hp).toBeLessThanOrEqual(0);
+  expect(spear.order).toMatchObject({ type: "attackMove", target: first });
+  advanceSeconds(state, 1);
+  expect(spear.order).toMatchObject({ type: "move", target: second });
+  expect(spear.queuedOrders).toHaveLength(0);
+  applyCommand(state, { ...group, type: "move", target: first, append: true });
+  expect(spear.queuedOrders).toHaveLength(1);
+  applyCommand(state, { ...group, type: "move", target: { x: 250, y: 300 } });
+  expect(spear.queuedOrders).toHaveLength(0);
+  advanceSeconds(state, 4);
+  expect(spear.order.type).toBe("idle");
+  expect(distanceBetween(spear, { x: 250, y: 300 })).toBeLessThan(15);
+});
+
+test("a Villager delivers the current load before taking the next order", () => {
+  const state = createSkirmish("frontier-alpha", { aiEnabled: false });
+  const worker = state.units.find(u => u.side === "player" && u.kind === "villager")!;
+  const keep = state.buildings.find(b => b.side === "player" && b.kind === "keep")!;
+  const food = state.nodes.find(n => n.kind === "food")!;
+  const gold = state.nodes.find(n => n.kind === "gold")!;
+  state.units = [worker];
+  Object.assign(worker, { x: keep.x, y: keep.y, carryKind: "food", carryAmount: 9 });
+  worker.order = { type: "gather", nodeId: food.id, phase: "returning" };
+  applyCommand(state, { side: "player", type: "gather", unitIds: [worker.id], nodeId: gold.id, append: true });
+  expect(worker.carryAmount).toBe(9);
+  stepSkirmish(state);
+  expect(state.sides.player.resources.food).toBe(STARTING_RESOURCES.food + 9);
+  expect(worker.order).toMatchObject({ type: "gather", nodeId: gold.id, phase: "toNode" });
+});

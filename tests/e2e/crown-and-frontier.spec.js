@@ -349,3 +349,70 @@ test("Surrender needs a confirming second press, then ends the Run as a defeat b
   await expect(dialog).toBeHidden();
   await expect(surrender).toBeEnabled();
 });
+
+test("pause before or during play and plan a six-point attack-move with Shift", async ({ page, hasTouch, origin }) => {
+  test.skip(hasTouch, "Desktop orders");
+  await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-14T12:00:01Z"));
+  await page.goto(origin + "crown-and-frontier/?seed=frontier-alpha");
+  const pause = page.getByRole("button", { name: "Pause", exact: true });
+  const resume = page.getByRole("button", { name: "Resume", exact: true });
+  const time = page.getByRole("status", { name: "Run time" });
+  const orders = page.getByRole("status", { name: "Orders remaining" });
+  const canvas = page.locator("#battlefield");
+  const bounds = await canvas.boundingBox();
+  const scale = Math.min(bounds.width / 1200, bounds.height / 720);
+  const click = (x, y, button = "left") => page.mouse.click(
+    bounds.x + bounds.width / 2 + (x - 600) * scale,
+    bounds.y + bounds.height / 2 + (y - 360) * scale, { button });
+  await pause.click();
+  await expect(resume).toBeVisible();
+  await expect(page.locator("#planning")).toBeVisible();
+  await selectStartingVanguard(page, bounds);
+  await page.keyboard.press("a");
+  await page.keyboard.down("Shift");
+  for (const [x, y] of [[430, 570], [287, 540], [225, 350], [290, 210], [440, 160], [580, 174]]) {
+    await click(x, y);
+    await expect(canvas).toHaveAttribute("data-cursor-mode", "attackMove");
+  }
+  await page.keyboard.up("Shift");
+  await expect(canvas).toHaveAttribute("data-cursor-mode", "normal");
+  await expect(orders).toHaveText("6 orders");
+  await expect(page.locator("#order-status")).toHaveText("Attack-move queued for 4 units.");
+  await page.keyboard.press("b");
+  await page.clock.runFor(3500);
+  await expect(time).toHaveText("00:00");
+  await expect(page.locator('[data-build-status="barracks"]')).toHaveText("0%");
+  await expect(orders).toHaveText("6 orders");
+  await page.keyboard.press("Space");
+  await page.clock.runFor(3500);
+  await expect(time).toHaveText("00:03");
+  await expect(orders).toHaveText(/[45] orders/);
+
+  await page.keyboard.press("p");
+  await page.clock.runFor(2500);
+  await expect(time).toHaveText("00:03");
+  await expect(resume).toBeVisible();
+  // A normal command replaces the path. Subsequent Shift clicks can extend it again.
+  await page.keyboard.press("a");
+  await click(420, 380);
+  await expect(orders).toHaveText("1 order");
+  await page.keyboard.down("Shift");
+  await click(350, 150);
+  await expect(page.locator("#order-status")).toHaveText(/Attack-move queued/);
+  await click(540, 340, "right");
+  await page.keyboard.up("Shift");
+  await expect(orders).toHaveText("3 orders");
+  await expect(page.locator("#order-status")).toHaveText(/Move queued/);
+  await click(520, 400, "right");
+  await expect(orders).toHaveText("1 order");
+  await resume.click();
+  await page.clock.runFor(1250);
+  await expect(time).toHaveText("00:04");
+  await page.keyboard.press("p");
+  await page.getByRole("button", { name: "Replay" }).click();
+  await expect(pause).toBeVisible();
+  await expect(time).toHaveText("00:00");
+  await expect(orders).toBeHidden();
+  await expect(page.locator("#opening")).toBeVisible();
+});

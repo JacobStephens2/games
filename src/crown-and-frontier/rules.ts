@@ -295,10 +295,16 @@ export interface ChokeRamp {
   angle: number;
 }
 
+// A waypoint is shared by the squad. Each unit has its own formation target.
+// Only the active leg has a path, calculated from where the previous leg finished.
+export type QueuedOrder =
+  | { type: "move" | "attackMove"; target: Vec2; waypoint: Vec2 }
+  | { type: "attackTarget"; targetId: number }
+  | { type: "gather"; nodeId: number };
+
 export type UnitOrder =
   | { type: "idle" }
-  | { type: "move"; target: Vec2; path: Vec2[] }
-  | { type: "attackMove"; target: Vec2; path: Vec2[] }
+  | { type: "move" | "attackMove"; target: Vec2; waypoint?: Vec2; path: Vec2[] }
   | { type: "attackTarget"; targetId: number }
   | { type: "gather"; nodeId: number; phase: "toNode" | "harvesting" | "returning" };
 
@@ -316,6 +322,7 @@ export interface Unit {
   carryKind: ResourceKind | null;
   carryAmount: number;
   order: UnitOrder;
+  queuedOrders: QueuedOrder[];
   hitFlash: number;
 }
 
@@ -415,10 +422,10 @@ export type Command =
   | { type: "buildStructure"; side: Side; kind: SignatureBuildingKind; target: Vec2 }
   | { type: "researchTech"; side: Side }
   | { type: "queue"; side: Side; kind: UnitKind }
-  | { type: "move"; side: Side; unitIds: number[]; target: Vec2 }
-  | { type: "attackMove"; side: Side; unitIds: number[]; target: Vec2 }
-  | { type: "attackTarget"; side: Side; unitIds: number[]; targetId: number }
-  | { type: "gather"; side: Side; unitIds: number[]; nodeId: number }
+  | { type: "move"; side: Side; unitIds: number[]; append?: boolean; target: Vec2 }
+  | { type: "attackMove"; side: Side; unitIds: number[]; append?: boolean; target: Vec2 }
+  | { type: "attackTarget"; side: Side; unitIds: number[]; append?: boolean; targetId: number }
+  | { type: "gather"; side: Side; unitIds: number[]; append?: boolean; nodeId: number }
   | { type: "setRallyNode"; side: Side; nodeId: number }
   | { type: "surrender"; side: Side };
 

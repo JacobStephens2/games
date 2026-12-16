@@ -7,6 +7,7 @@ import {
   generateMap,
   isPointPassable,
   mirrorPoint,
+  resolvePassableTarget,
 } from "./map";
 import {
   BUILDING_STATS,
@@ -42,7 +43,7 @@ import {
   WORLD_WIDTH,
 } from "./rules";
 import { stepShrines } from "./shrines";
-import { createUnit, findCombatTargetById, formationTargets, stepUnits } from "./units";
+import { createUnit, findCombatTargetById, formationTargets, giveOrder, stepUnits } from "./units";
 
 export interface SkirmishOptions {
   aiEnabled?: boolean;
@@ -432,11 +433,7 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
       const ids = new Set(command.unitIds);
       for (const unit of state.units) {
         if (unit.side !== command.side || unit.kind !== "villager" || !ids.has(unit.id)) continue;
-        if (unit.carryKind && unit.carryKind !== node.kind) {
-          unit.carryAmount = 0;
-          unit.carryKind = null;
-        }
-        unit.order = { type: "gather", nodeId: node.id, phase: "toNode" };
+        giveOrder(state, unit, { type: "gather", nodeId: node.id }, command.append);
         assigned = true;
       }
       if (assigned && command.side === "player") {
@@ -450,16 +447,11 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
       const ids = new Set(command.unitIds);
       const selected = state.units.filter(u => u.side === command.side && ids.has(u.id));
       if (selected.length === 0) return false;
-      const destinations = formationTargets(state, selected.length, command.target);
-      for (let i = 0; i < selected.length; i++) {
-        const unit = selected[i];
-        const dest = destinations[i];
-        const path = findPath(state.map, unit, dest);
-        const resolved = path.length > 0 ? path[path.length - 1] : dest;
-        unit.order = command.type === "move"
-          ? { type: "move", target: resolved, path }
-          : { type: "attackMove", target: resolved, path };
-      }
+      const waypoint = resolvePassableTarget(state.map, command.target);
+      const destinations = formationTargets(state, selected.length, waypoint);
+      selected.forEach((unit, index) => {
+        giveOrder(state, unit, { type: command.type, target: destinations[index], waypoint }, command.append);
+      });
       if (command.side === "player") {
         const marker = clampToWorld(command.target);
         state.effects.push({ kind: command.type, x: marker.x, y: marker.y, age: 0, duration: 0.45 });
@@ -475,7 +467,7 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
       let assigned = false;
       for (const unit of state.units) {
         if (unit.side !== command.side || !ids.has(unit.id)) continue;
-        unit.order = { type: "attackTarget", targetId: target.entity.id };
+        giveOrder(state, unit, { type: "attackTarget", targetId: target.entity.id }, command.append);
         assigned = true;
       }
       if (assigned && command.side === "player") {

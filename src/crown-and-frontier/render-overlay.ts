@@ -1,4 +1,4 @@
-import { findBuilding, type SkirmishState, type Vec2, type VisualEffect } from "./rules";
+import { findBuilding, type QueuedOrder, type SkirmishState, type UnitOrder, type Vec2, type VisualEffect } from "./rules";
 
 export interface MarqueeBox {
   startX: number;
@@ -12,6 +12,70 @@ export interface RenderOverlay {
   controlGroups: readonly ReadonlySet<number>[];
   marquee: MarqueeBox | null;
   hoverWorld: Vec2 | null;
+}
+
+function destination(state: SkirmishState, order: UnitOrder | QueuedOrder): Vec2 | undefined {
+  switch (order.type) {
+    case "idle": return;
+    case "move":
+    case "attackMove": return order.waypoint ?? order.target;
+    case "gather": return state.nodes.find(node => node.id === order.nodeId && node.amount > 0);
+    case "attackTarget": return state.units.find(unit => unit.id === order.targetId)
+      ?? state.buildings.find(building => building.id === order.targetId && building.hp > 0);
+  }
+}
+
+export function drawRoutes(ctx: CanvasRenderingContext2D, state: SkirmishState, overlay: RenderOverlay, scale: number) {
+  if (!overlay.selectedUnitIds.size) return;
+  type Stop = { point: Vec2; color: string };
+  // A squad shares a destination. Keep its earliest unfinished stop visible until the last member arrives.
+  const routes = new Map<Vec2, { start: Vec2; stops: Stop[] }>();
+  for (const unit of state.units) {
+    if (!overlay.selectedUnitIds.has(unit.id) || unit.order.type === "idle") continue;
+    const stops: Stop[] = [];
+    for (const order of [unit.order, ...unit.queuedOrders]) {
+      const point = destination(state, order);
+      if (!point) continue;
+      const color = order.type === "move" ? "#c7fa69" : order.type === "gather" ? "#ffdf78" : "#ff92a5";
+      stops.push({ point, color });
+    }
+    const end = stops.at(-1)?.point;
+    if (end && (routes.get(end)?.stops.length ?? 0) < stops.length) routes.set(end, { start: unit, stops });
+  }
+
+  ctx.save();
+  ctx.font = `bold ${12 / scale}px system-ui`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const ink = "#141423";
+  for (const { start, stops } of routes.values()) {
+    let from = start;
+    for (const { point, color } of stops) {
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(point.x, point.y);
+      ctx.setLineDash([7 / scale, 4 / scale]);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 4 / scale;
+      ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2 / scale;
+      ctx.stroke();
+      from = point;
+    }
+    ctx.setLineDash([]);
+    stops.forEach(({ point, color }, index) => {
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, 10 / scale, 0, 2 * Math.PI);
+      ctx.fillStyle = ink;
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.fillText(String(index + 1), point.x, point.y, 16 / scale);
+    });
+  }
+  ctx.restore();
 }
 
 export function drawRallyLines(ctx: CanvasRenderingContext2D, state: SkirmishState): void {

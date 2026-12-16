@@ -60,6 +60,12 @@ _Avoid_: Blacksmith tech, armor buff, tier 2
 An order (`A` + left-click) that marches selected units toward a destination while autonomously engaging any hostile unit or building encountered along the way.
 _Avoid_: A-move, patrol, hunt
 
+**Waypoint**
+One numbered stop on a selected squad’s route. Holding Shift while issuing orders appends them. Each unit finds its way to its next formation position after finishing its current order.
+
+**Pause**
+Stops the skirmish clock for both sides while leaving selection and orders available. Use the Pause button, P or Space to pause and resume.
+
 **Muster Stem**:
 The melodic layer of a Crown & Frontier soundtrack, without drums or bass. It plays while the frontier is quiet.
 _Avoid_: Calm track, peace music
