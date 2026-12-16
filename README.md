@@ -122,6 +122,8 @@ Breach Line is turn-based, so its simulation steps once per command instead of o
 
 ### Crown & Frontier
 
+Click your Keep or a training building and **right-click the map** to set its rally point. A gold flag marks where newly trained units will walk. You can set it during construction or while paused. Moving it affects everyone still in training. Units already out keep their orders. Right-click food or gold with the Keep selected to send new Villagers straight to work. **Reset rally** restores the default. Press a building’s build key again to select it.
+
 Use **Pause**, `P` or `Space` to plan while the clock, rival, gathering, training and combat stand still. You can select units and issue orders while paused. For a flanking route, select a squad, press `A` once and hold `Shift` while clicking each bend. The numbered path shows the orders remaining. Release `Shift` and resume. Each unit engages enemies along the way and continues its route after combat.
 
 Use `M` for a move without engaging, or Shift-right-click to append a move, focus-fire or gathering order. Villagers finish their current delivery before the next task. A fresh order without Shift replaces that unit’s route. Shift-clicking a friendly unit in normal selection mode still toggles its membership.

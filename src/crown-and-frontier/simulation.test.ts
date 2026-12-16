@@ -637,3 +637,64 @@ test("a Villager delivers the current load before taking the next order", () => 
   expect(state.sides.player.resources.food).toBe(STARTING_RESOURCES.food + 9);
   expect(worker.order).toMatchObject({ type: "gather", nodeId: gold.id, phase: "toNode" });
 });
+
+test("each trainer uses its own flag at graduation and moving it leaves earlier recruits alone", () => {
+  const state = createSkirmish("frontier-alpha", { aiEnabled: false });
+  const side = "player";
+  const keep = state.buildings.find(b => b.side === side && b.kind === "keep")!;
+  const barracks = state.buildings.find(b => b.side === side && b.kind === "barracks")!;
+  const range = state.buildings.find(b => b.side === side && b.kind === "rangeStable")!;
+  const set = (buildingId: number, target: { x: number; y: number } | null) =>
+    applyCommand(state, { type: "setRallyPoint", buildingId, side, target });
+  const home = barracks.rallyPoint;
+  const first = { x: 300, y: 510 };
+  const second = { x: 324, y: 236 };
+  const villagers = { x: 95, y: 181 };
+  const archers = { x: 362, y: 460 };
+  expect(set(barracks.id, first)).toBe(false);
+  expect(set(state.buildings.find(b => b.side === "rival" && b.kind === "keep")!.id, first)).toBe(false);
+  applyCommand(state, { type: "build", side, kind: "barracks" });
+  applyCommand(state, { type: "build", side, kind: "rangeStable" });
+  expect(set(barracks.id, first)).toBe(true);
+  expect(set(range.id, archers)).toBe(true);
+  expect(set(keep.id, villagers)).toBe(true);
+  expect(keep.rallyNodeId).toBeNull();
+  advanceSeconds(state, 3);
+  const firstId = state.nextEntityId;
+  for (const kind of ["spearman", "archer", "villager"] as const) {
+    expect(applyCommand(state, { type: "queue", side, kind })).toBe(true);
+  }
+  advanceSeconds(state, 2);
+  expect(set(barracks.id, second)).toBe(true);
+  advanceSeconds(state, 2.1);
+  const recruits = state.units.filter(unit => unit.side === side && unit.id >= firstId);
+  expect(recruits).toHaveLength(3);
+  const destinations = { spearman: second, archer: archers, villager: villagers };
+  for (const [kind, target] of Object.entries(destinations)) {
+    expect(recruits.find(unit => unit.kind === kind)?.order).toMatchObject({ type: "move", target });
+  }
+  expect(set(barracks.id, null)).toBe(true);
+  expect(barracks.rallyPoint).toEqual(home);
+  expect(set(keep.id, null)).toBe(true);
+  expect(state.nodes.find(node => node.id === keep.rallyNodeId)?.kind).toBe("food");
+  advanceSeconds(state, 6);
+  for (const [kind, target] of Object.entries(destinations)) {
+    const unit = recruits.find(u => u.kind === kind)!;
+    expect(distanceBetween(unit, target)).toBeLessThan(25);
+    expect(unit.order.type).toBe("idle");
+  }
+});
+
+test("the Keep can switch from a blocked ground point back to gathering", () => {
+  const state = createSkirmish("rally-gold", { aiEnabled: false });
+  const keep = state.buildings.find(b => b.side === "player" && b.kind === "keep")!;
+  const rock = state.map.obstacles[0];
+  const side = "player";
+  expect(applyCommand(state, { type: "setRallyPoint", side, buildingId: keep.id, target: rock })).toBe(true);
+  expect(distanceBetween(rock, keep.rallyPoint)).toBeGreaterThan(rock.radius);
+  applyCommand(state, { type: "queue", side, kind: "villager" });
+  const gold = state.nodes.find(node => node.kind === "gold")!;
+  expect(applyCommand(state, { type: "setRallyNode", side, nodeId: gold.id })).toBe(true);
+  advanceSeconds(state, 4.1);
+  expect(state.units.at(-1)?.order).toMatchObject({ type: "gather", nodeId: gold.id });
+});

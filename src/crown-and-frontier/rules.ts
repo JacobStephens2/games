@@ -426,6 +426,7 @@ export type Command =
   | { type: "attackMove"; side: Side; unitIds: number[]; append?: boolean; target: Vec2 }
   | { type: "attackTarget"; side: Side; unitIds: number[]; append?: boolean; targetId: number }
   | { type: "gather"; side: Side; unitIds: number[]; append?: boolean; nodeId: number }
+  | { type: "setRallyPoint"; side: Side; buildingId: number; target: Vec2 | null }
   | { type: "setRallyNode"; side: Side; nodeId: number }
   | { type: "surrender"; side: Side };
 
@@ -442,6 +443,30 @@ export function findBuilding(
   return buildings.find(
     building => building.side === side && building.kind === kind && (status === undefined || building.status === status),
   );
+}
+
+export function chooseVillagerRallyNode(state: SkirmishState, keep: Building): ResourceNode | undefined {
+  if (keep.rallyNodeId !== null) {
+    const manual = state.nodes.find(n => n.id === keep.rallyNodeId && n.amount > 0);
+    if (manual) return manual;
+  }
+  const villagers = state.units.filter(u => u.side === keep.side && u.kind === "villager");
+  let onFood = 0;
+  let onGold = 0;
+  for (const villager of villagers) {
+    const order = villager.order;
+    if (order.type !== "gather") continue;
+    const node = state.nodes.find(n => n.id === order.nodeId);
+    if (node?.kind === "gold") onGold++;
+    else if (node?.kind === "food") onFood++;
+  }
+  const preferred: ResourceKind = onGold * 2 < onFood ? "gold" : "food";
+  return findNearestNode(state.nodes, keep, preferred) ?? findNearestNode(state.nodes, keep);
+}
+
+export function canRally(building: Building): boolean {
+  return building.status !== "footprint" && building.hp > 0
+    && (building.kind === "keep" || building.kind === "barracks" || building.kind === "rangeStable" || building.kind === "forwardBarracks");
 }
 
 export function canBuildingTrain(building: Building, kind: UnitKind): boolean {

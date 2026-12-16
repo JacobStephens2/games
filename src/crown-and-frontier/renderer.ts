@@ -1,6 +1,6 @@
 import { type ViewportTransform } from "./camera";
 import { drawBuildings } from "./render-buildings";
-import { drawEffects, drawMarquee, drawRallyLines, drawRoutes, type RenderOverlay } from "./render-overlay";
+import { drawEffects, drawMarquee, drawRallyFlag, drawRallyLines, drawRoutes, type RenderOverlay } from "./render-overlay";
 import { drawLabelPill, roundRect } from "./render-primitives";
 import { drawShrineLabels, drawShrines } from "./render-shrines";
 import { drawProjectiles, drawUnits } from "./render-units";
@@ -30,7 +30,7 @@ export function renderSkirmish(
   drawTerrain(ctx, state);
   drawRamps(ctx, state.map.ramps);
   drawShrines(ctx, state);
-  drawRallyLines(ctx, state);
+  if (!overlay.selectedBuilding) drawRallyLines(ctx, state);
   drawNodes(ctx, state);
   drawBuildings(ctx, state, overlay.hoverWorld);
   drawObstacles(ctx, state.map.obstacles);
@@ -39,6 +39,7 @@ export function renderSkirmish(
   drawRoutes(ctx, state, overlay, view.scale);
   drawUnits(ctx, state, overlay);
   drawProjectiles(ctx, state.projectiles);
+  if (overlay.selectedBuilding) drawRallyFlag(ctx, state, overlay.selectedBuilding, view.scale);
 
   // Crisp map perimeter frame.
   ctx.strokeStyle = "#3c3a57";

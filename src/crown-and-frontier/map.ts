@@ -37,6 +37,14 @@ export function clampToWorld(point: Vec2, margin = 22): Vec2 {
   };
 }
 
+export function defaultRallyPoint(pos: Vec2, radius: number): Vec2 {
+  const angle = Math.atan2(WORLD_HEIGHT / 2 - pos.y, WORLD_WIDTH / 2 - pos.x);
+  return clampToWorld({
+    x: pos.x + Math.cos(angle) * (radius + 46),
+    y: pos.y + Math.sin(angle) * (radius + 46),
+  });
+}
+
 export function createBuilding(
   id: number,
   side: Side,
@@ -45,7 +53,6 @@ export function createBuilding(
   status: Building["status"],
 ): Building {
   const stats = BUILDING_STATS[kind];
-  const towardCenter = Math.atan2(WORLD_HEIGHT / 2 - pos.y, WORLD_WIDTH / 2 - pos.x);
   return {
     id,
     side,
@@ -58,10 +65,7 @@ export function createBuilding(
     hp: status === "built" ? stats.maxHp : status === "building" ? 1 : 0,
     maxHp: stats.maxHp,
     queue: [],
-    rallyPoint: clampToWorld({
-      x: pos.x + Math.cos(towardCenter) * (stats.radius + 46),
-      y: pos.y + Math.sin(towardCenter) * (stats.radius + 46),
-    }),
+    rallyPoint: defaultRallyPoint(pos, stats.radius),
     rallyNodeId: null,
   };
 }

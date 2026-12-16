@@ -29,8 +29,11 @@ One of three AI-only structures - **Forward Barracks** (**Rush**), **Field Mill*
 _Avoid_: Special building, faction building, unique structure
 
 **Keep**:
-Each side's starting 750 HP fortress that trains **Villagers** (`Q`), rallies them onto Food or Gold resource nodes, and receives gathered resources. Razing the rival **Keep** wins the **Run** immediately (`Keep Raze`); losing both on the same tick ends in a `Mutual Keep Raze` draw.
+Each side's starting 750 HP fortress that trains **Villagers** (`Q`), rallies them to a chosen point or a Food or Gold node, and receives gathered resources. Razing the rival **Keep** wins the **Run** immediately (`Keep Raze`); losing both on the same tick ends in a `Mutual Keep Raze` draw.
 _Avoid_: Town center, base, castle, HQ
+
+**Rally Point**
+The destination a training building gives each new unit when it finishes training. Select the building to see its gold flag and right-click to move it. The **Keep** can also assign new **Villagers** to gather from a resource node.
 
 **Barracks**:
 The pre-placed production footprint built with `B` (60 Food) that trains Spearmen (`W`). Razing it refunds queued units and leaves a rebuildable footprint.
@@ -45,7 +48,7 @@ The three-unit combat matchup - Spearman > Rider > Archer > Spearman - where eac
 _Avoid_: Rock-paper-scissors, unit chart, hard counter
 
 **Villager**:
-The resource-gathering unit trained at the **Keep** (`Q`) that auto-rallies onto Food or Gold nodes, carries 10 resources per trip back to the nearest **Keep** or **Field Mill**, and automatically switches to another node on depletion.
+The resource-gathering unit trained at the **Keep** (`Q`) that normally rallies onto Food or Gold nodes, carries 10 resources per trip back to the nearest **Keep** or **Field Mill**, and automatically switches to another node on depletion.
 _Avoid_: Peasant, probe, worker, gatherer
 
 **Choke Ramp**:

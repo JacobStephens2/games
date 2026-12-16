@@ -2,6 +2,7 @@ import { drawBadgePip, drawBar, drawLabelPill, FACTION_PALETTE, type FactionPale
 import {
   BUILDING_STATS,
   type Building,
+  canRally,
   formatCost,
   isSignatureBuilding,
   type Side,
@@ -27,6 +28,10 @@ export function drawBuildings(
       drawFootprint(ctx, building, hovered);
       ctx.restore();
       continue;
+    }
+
+    if (hovered && building.side === "player" && canRally(building)) {
+      drawLabelPill(ctx, "Click to rally", 0, -building.radius - 28, 100, 18, "#ffdc79", "#151426");
     }
 
     // Drop shadow.
