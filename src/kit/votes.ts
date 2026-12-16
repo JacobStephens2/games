@@ -197,7 +197,7 @@ export function connectVotes({ api = "/api", storage }: VoteOptions = {}) {
       shown[slug] = castVote(tally, thumb);
       return save(slug, { vote: shown[slug].vote });
     },
-    /** Sends private Feedback with the player's current Vote. Only the owner export returns it. */
+    /** Sends private Feedback for a game with or without a Vote. Only the owner export returns it. */
     sendFeedback(slug: string, feedback: string, authorName: string) {
       const tally = shown[slug];
       if (!tally) return Promise.resolve(false);
