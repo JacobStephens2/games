@@ -442,7 +442,9 @@ test("Deep Vein cancels context loss during boot", async ({ page, hasTouch }) =>
   expect(await page.evaluate(() => window.initialLoss)).toBe(true);
 });
 
-test("Beltline opens from the Catalog and its HUD returns there", async ({ page, hasTouch, activate }) => {
+test("Beltline opens from the Catalog and its HUD returns there", async ({ page, hasTouch, activate, expectedFailures }) => {
+  // Leaving for the Catalog aborts stems and Sampled Cues still loading (#147).
+  expectedFailures.push("/audio/beltline/");
   await page.goto(origin);
   await openGame(page, "Play now", beltline, hasTouch);
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText(/^\d{4}-\d{2}-\d{2}$/);

@@ -1,9 +1,12 @@
+import { audioFeedbackPrompt } from "../kit/audio";
 import { sizeCanvas } from "../kit/canvas";
 import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
+import { nextTake } from "../kit/takes";
 import { createStepper, maxFrameSeconds, stepsPerSecond } from "../kit/timestep";
 import { mountLaptopNotice, touchOnly as isTouchOnly } from "../kit/touch";
 import { mountVote } from "../kit/vote-controls";
+import { humVolume, runsKey, samples, stemFor, takes, type Stem } from "./audio";
 import "./beltline.css";
 import { type Brush, type Camera, draw, drawIcon, drawItemIcon, fitGrid, panBy, tileUnder, zoomAbout } from "./render";
 import {
@@ -140,12 +143,15 @@ for (const recipe of recipeIds) {
 releasePointerFocus(recipePanel);
 selectRecipe(brush.recipe);
 
-/** The short synth cues: what changed in the factory, by ear. */
+/**
+ * The short cues: what changed in the factory, by ear. Placing, demolishing, a delivery and a stall play
+ * Sampled Cues once loaded, and their synth tones until then or under ?audio=classic.
+ */
 const cues = {
-  place: () => hud.playTone(520, 0.05, "triangle"),
+  place: () => sampled.play("place", () => hud.playTone(520, 0.05, "triangle")),
   turn: () => hud.playTone(660, 0.04, "triangle"),
-  demolish: () => hud.playTone(170, 0.07, "sawtooth"),
-  delivery: () => hud.playTone(880, 0.09),
+  demolish: () => sampled.play("demolish", () => hud.playTone(170, 0.07, "sawtooth")),
+  delivery: () => sampled.play("delivery", () => hud.playTone(880, 0.09)),
   contractCleared() {
     hud.playTone(660, 0.3, "triangle");
     hud.playTone(990, 0.3, "triangle");
@@ -154,8 +160,16 @@ const cues = {
     for (const frequency of [660, 880, 1320]) hud.playTone(frequency, 0.6, "triangle");
   },
   defeat: () => hud.playTone(98, 0.6, "sawtooth"),
-  stall: () => hud.playTone(233, 0.22, "square"),
+  stall: () => sampled.play("stall", () => hud.playTone(233, 0.22, "square")),
 };
+
+/** The Run's soundtrack, and the Factory Hum under it while the Run is on. */
+let music: { select(stem: Stem): void; stop(): void } | undefined;
+let stopHum: (() => void) | undefined;
+function quietFactory() {
+  stopHum?.();
+  stopHum = undefined;
+}
 
 /** Places the brush's building, or refits a Processor already on the tile for the brush's Recipe. */
 function build(tile: Tile) {
@@ -335,7 +349,9 @@ function frame(now: number) {
   showContract();
   show(inspector, hover ? describe(hover) : "");
   playCues(now);
-  if (run.status !== "running" && !resultShown) {
+  if (run.status === "running") music?.select(stemFor(ticksLeft(run)));
+  else if (!resultShown) {
+    quietFactory();
     if (run.status === "victory") cues.victory();
     else cues.defeat();
     showResult();
@@ -348,6 +364,13 @@ const hud = mountHud(document.body, seed => {
   run = createRun(generateMap(seed));
   resultShown = false;
   heard = nothingHeard();
+  // Runs alternate between two soundtracks; each opens on its calm stem over the Factory Hum. A touch-only
+  // device sees the laptop notice instead of a factory, so it hears nothing.
+  quietFactory();
+  if (!touchOnly) {
+    music = hud.playMusic(takes[nextTake(runsKey)], "calm");
+    stopHum = sampled.loop("factory-hum", { volume: humVolume });
+  }
   setFast(false);
   // The result dialog can open mid-drag and swallow the pointerup that would have ended it.
   drag = null;
@@ -355,7 +378,11 @@ const hud = mountHud(document.body, seed => {
   fitGrid(camera, run, window.innerWidth, window.innerHeight, panelMargin);
 });
 hud.mountReplayControls(result);
-if (!touchOnly) mountVote(result.querySelector<HTMLElement>(".votes")!, { slug: "beltline", title: "Beltline" });
+// A touch-only phone sees the laptop notice, so it downloads no Sampled Cues.
+const sampled = hud.loadSamples(touchOnly ? ({} as typeof samples) : samples);
+if (!touchOnly) {
+  mountVote(result.querySelector<HTMLElement>(".votes")!, { slug: "beltline", title: "Beltline", feedbackPrompt: audioFeedbackPrompt });
+}
 // The result holds the Run's only Scorecard and Share Card, so Escape must not put it away. A browser lets a
 // second Escape through without asking, so a result that closes while its Run is still over opens again.
 result.addEventListener("cancel", event => event.preventDefault());
