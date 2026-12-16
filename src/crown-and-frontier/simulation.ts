@@ -404,7 +404,7 @@ export function applyCommand(state: SkirmishState, command: Command): boolean {
       const building = state.buildings.find(b => b.id === command.buildingId && b.side === command.side);
       if (!building || !canRally(building)) return false;
       if (command.target) {
-        building.rallyPoint = resolvePassableTarget(state.map, command.target, UNIT_STATS.rider.radius);
+        building.rallyPoint = resolvePassableTarget(state.map, command.target);
         building.rallyNodeId = null;
       } else {
         building.rallyPoint = defaultRallyPoint(building, building.radius);

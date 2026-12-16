@@ -606,6 +606,44 @@ test("a squad visits every bend of a queued C, even at a crowded final waypoint"
   }
 });
 
+test.each(["2026-12-02", "2026-12-21"])("a new Archer and Rider finish a queued turn beside the north ridge on %s", seed => {
+  const state = createSkirmish(seed, { aiEnabled: false });
+  const side = "player";
+  const stable = state.buildings.find(b => b.side === side && b.kind === "stable")!;
+  const range = state.buildings.find(b => b.side === side && b.kind === "range")!;
+  const turn = { x: 580, y: 174 };
+  for (const kind of ["range", "stable"] as const) {
+    expect(applyCommand(state, { type: "build", side, kind })).toBe(true);
+  }
+  const flag = (buildingId: number, target: { x: number; y: number }) =>
+    applyCommand(state, { type: "setRallyPoint", side, buildingId, target });
+  expect(flag(stable.id, turn)).toBe(true);
+  for (const rock of state.map.obstacles) {
+    expect(distanceBetween(stable.rallyPoint, rock)).toBeGreaterThanOrEqual(rock.radius + UNIT_STATS.rider.radius);
+  }
+  flag(range.id, { x: 420, y: 510 });
+  flag(stable.id, { x: 420, y: 545 });
+  advanceSeconds(state, 3);
+  const firstId = state.nextEntityId;
+  for (const kind of ["archer", "rider"] as const) {
+    expect(applyCommand(state, { type: "queue", side, kind })).toBe(true);
+  }
+  advanceSeconds(state, 9);
+  const recruits = state.units.filter(unit => unit.id >= firstId && unit.side === side);
+  expect(recruits).toHaveLength(2);
+  // Isolate pathfinding from the enemy squad on the far side of the ramp.
+  state.units = recruits;
+  const unitIds = recruits.map(unit => unit.id);
+  for (const target of [{ x: 440, y: 160 }, turn, { x: 705, y: 140 }]) {
+    expect(applyCommand(state, { type: "attackMove", side, unitIds, target, append: true })).toBe(true);
+  }
+  advanceSeconds(state, 15);
+  for (const unit of recruits) {
+    expect(unit.order.type).toBe("idle");
+    expect(unit.x).toBeGreaterThan(650);
+  }
+});
+
 test("attack-move resumes after combat, skips a defeated target, and a fresh order replaces the route", () => {
   const state = createSkirmish("frontier-alpha", { aiEnabled: false });
   const spear = state.units.find(u => u.side === "player" && u.kind === "spearman")!;
