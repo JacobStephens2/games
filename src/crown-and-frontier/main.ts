@@ -31,7 +31,7 @@ import {
   UNIT_STATS,
   VICTORY_REASON_LABELS,
 } from "./rules";
-import { createSkirmish, stepSkirmish } from "./simulation";
+import { applyCommand, createSkirmish, stepSkirmish } from "./simulation";
 import { isClash, samples, stemFor, takes, type Stem } from "./soundtrack";
 
 const appShell = document.querySelector<HTMLElement>(".app-shell")!;
@@ -63,6 +63,12 @@ function shrineOwnerStatus(shrine: SacredShrine): { text: string; ownerAttr: Shr
 }
 
 function resultSummaryText(state: SkirmishState): string {
+  if (state.victoryReason === "surrender") {
+    const playerKeep = findBuilding(state.buildings, "player", "keep");
+    const rivalKeep = findBuilding(state.buildings, "rival", "keep");
+    return `You surrendered at ${formatClock(state.elapsed)}. Your Keep stood at ${Math.ceil(playerKeep?.hp ?? 0)} HP; `
+      + `the rival's at ${Math.ceil(rivalKeep?.hp ?? 0)} HP.`;
+  }
   if (state.victoryReason === "sacredShrines") {
     return state.result === "victory"
       ? "You held at least 2 Sacred Shrines for 90 cumulative seconds."
@@ -102,6 +108,7 @@ if (touchOnly()) {
   const orderStatusOut = document.getElementById("order-status") as HTMLOutputElement;
   const attackMoveBtn = document.getElementById("btn-attack-move") as HTMLButtonElement;
   const moveBtn = document.getElementById("btn-move") as HTMLButtonElement;
+  const surrenderBtn = document.getElementById("btn-surrender") as HTMLButtonElement;
 
   const shrinePips = new Map<ShrineLabel, { pill: HTMLElement; output: HTMLOutputElement }>();
   for (const pill of document.querySelectorAll<HTMLElement>("[data-shrine]")) {
@@ -225,9 +232,13 @@ if (touchOnly()) {
       count.textContent = String(input.overlay.controlGroups[index].size);
     }
 
+    surrenderBtn.disabled = state.result !== null;
+    if (state.result) disarmSurrender();
+
     if (state.result && !resultShown) {
       resultShown = true;
-      const heading = state.result === "victory" ? "Victory" : state.result === "draw" ? "Draw" : "Defeat";
+      const outcome = state.result === "victory" ? "Victory" : state.result === "draw" ? "Draw" : "Defeat";
+      const heading = state.victoryReason === "surrender" ? "Surrendered" : outcome;
       const victoryTypeLabel = state.victoryReason ? VICTORY_REASON_LABELS[state.victoryReason] : "Keep Raze";
       const durationText = formatClock(state.elapsed);
       const tendencyLabel = AI_TENDENCY_LABELS[state.ai.tendency];
@@ -245,7 +256,7 @@ if (touchOnly()) {
         title: "Crown & Frontier",
         seed: state.seed,
         metrics: [
-          `Outcome: ${heading} (${victoryTypeLabel})`,
+          `Outcome: ${outcome} (${victoryTypeLabel})`,
           `Duration: ${durationText}`,
           `AI Tendency: ${tendencyLabel}`,
           `Units Trained: ${state.sides.player.unitsTrained}`,
@@ -268,6 +279,54 @@ if (touchOnly()) {
     syncHud,
     kind => audioCues?.playOrder(kind),
   );
+
+  // Surrender takes two presses: the first arms the button for a few seconds, the second concedes.
+  const SURRENDER_CONFIRM_MS = 4000;
+  let surrenderTimer: number | undefined;
+
+  function disarmSurrender(): void {
+    window.clearTimeout(surrenderTimer);
+    surrenderTimer = undefined;
+    if (surrenderBtn.dataset.armed !== "true") return;
+    surrenderBtn.dataset.armed = "false";
+    surrenderBtn.textContent = "Surrender";
+    surrenderBtn.removeAttribute("aria-label");
+  }
+
+  function pressSurrender(): void {
+    if (!state || state.result) return;
+    if (surrenderBtn.dataset.armed !== "true") {
+      surrenderBtn.dataset.armed = "true";
+      // A short label keeps the armed button clear of the Run controls overlay at 1280px.
+      surrenderBtn.textContent = "Confirm?";
+      surrenderBtn.setAttribute("aria-label", "Confirm surrender?");
+      surrenderTimer = window.setTimeout(disarmSurrender, SURRENDER_CONFIRM_MS);
+      return;
+    }
+    disarmSurrender();
+    if (applyCommand(state, { type: "surrender", side: "player" })) {
+      audioCues?.playEvents(state.events, performance.now());
+      music?.select(stemFor(state, lastClash));
+      syncHud();
+    }
+  }
+
+  surrenderBtn.addEventListener("click", event => {
+    pressSurrender();
+    // A mouse click hands focus back to the battlefield so Space or Enter cannot confirm by accident.
+    if (event.detail > 0) surrenderBtn.blur();
+  });
+
+  window.addEventListener("keydown", event => {
+    if (event.metaKey || event.ctrlKey || event.altKey || !state || state.result) return;
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+    if (event.code === "KeyS" && event.shiftKey) {
+      event.preventDefault();
+      pressSurrender();
+    } else if (event.code === "Escape") {
+      disarmSurrender();
+    }
+  });
 
   const commandBar = document.querySelector<HTMLElement>(".command-bar")!;
   releasePointerFocus(commandBar);
@@ -318,6 +377,7 @@ if (touchOnly()) {
     resultScreen.hide();
     resultShare.replaceChildren();
     resultShown = false;
+    disarmSurrender();
     lastFrame = null;
     lastHudSync = -Infinity;
     audioCues?.reset();

@@ -302,3 +302,46 @@ test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after th
   ].sort());
   await expect(page.getByRole("button", { name: "Music", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
+
+test("Surrender needs a confirming second press, then ends the Run as a defeat by Surrender", async ({ page, hasTouch, origin }) => {
+  test.skip(hasTouch, "Crown & Frontier targets Laptop + Mouse desktop");
+  await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
+  await page.goto(`${origin}crown-and-frontier/?seed=frontier-alpha`);
+  await expect(page.getByRole("status", { name: "Seed" })).toHaveText("frontier-alpha");
+  await page.clock.fastForward(3000);
+
+  const dialog = page.locator("#run-result");
+  const surrender = page.getByRole("button", { name: "Surrender", exact: true });
+
+  // A single press only arms the button; it disarms on its own and the Run carries on.
+  await surrender.click();
+  const confirm = page.getByRole("button", { name: "Confirm surrender?" });
+  await expect(confirm).toBeVisible();
+  await page.clock.fastForward(4500);
+  await expect(surrender).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  // Shift+S arms too, and Escape cancels it.
+  await page.keyboard.press("Shift+KeyS");
+  await expect(confirm).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(surrender).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  // Two presses concede the Run.
+  await surrender.click();
+  await confirm.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("#result-heading")).toHaveText("Surrendered");
+  await expect(dialog.locator("#result-summary")).toHaveText(/^You surrendered at \d{2}:\d{2}\. Your Keep stood at \d+ HP; the rival's at \d+ HP\.$/);
+  await expect(dialog.locator("#result-victory-type")).toHaveText("Surrender");
+  await expect(dialog).toHaveAttribute("data-outcome", "defeat");
+  const href = await dialog.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href");
+  expect(new URL(href).searchParams.get("text")).toContain("Outcome: Defeat (Surrender)");
+  await expect(page.locator("#btn-surrender")).toBeDisabled();
+
+  // Replay starts a fresh Run with Surrender available again.
+  await dialog.getByRole("button", { name: "Replay" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(surrender).toBeEnabled();
+});

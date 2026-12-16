@@ -67,3 +67,7 @@ _Avoid_: Calm track, peace music
 **Clash Stem**:
 The full mix of a Crown & Frontier soundtrack, with drums and bass added. It takes over while either side's **Sacred Shrine** victory clock runs, and for a few seconds after any blow, fall, or attack on a **Keep**. Runs alternate between two takes, each with its own Muster Stem and Clash Stem.
 _Avoid_: Battle music, combat track
+
+**Surrender**:
+The player conceding a **Run** on the spot, from the HUD's Surrender button or `Shift+S`. The first press only arms it ("Confirm?" for 4 seconds, `Escape` cancels); the second press ends the **Run** as a defeat whose `Ended By` reads `Surrender`. The scorecard heads it "Surrendered" and the **Share Card** reads `Outcome: Defeat (Surrender)`; it never counts as a win.
+_Avoid_: Forfeit, resign, quit, concede

@@ -21,7 +21,7 @@ export type BuildingKind = "keep" | "barracks" | "rangeStable" | SignatureBuildi
 export type BuildableKind = "barracks" | "rangeStable";
 export type BuildingStatus = "footprint" | "building" | "built";
 export type RunResult = "victory" | "defeat" | "draw";
-export type VictoryReason = "keepRaze" | "sacredShrines" | "mutualKeepRaze";
+export type VictoryReason = "keepRaze" | "sacredShrines" | "mutualKeepRaze" | "surrender";
 export type ShrineLabel = "Center" | "North" | "South";
 export type AiTendency = "rush" | "boom" | "tech";
 
@@ -37,6 +37,7 @@ export const VICTORY_REASON_LABELS: Readonly<Record<VictoryReason, string>> = {
   keepRaze: "Keep Raze",
   sacredShrines: "Sacred Shrines",
   mutualKeepRaze: "Mutual Keep Raze",
+  surrender: "Surrender",
 };
 
 export interface Vec2 {
@@ -418,7 +419,8 @@ export type Command =
   | { type: "attackMove"; side: Side; unitIds: number[]; target: Vec2 }
   | { type: "attackTarget"; side: Side; unitIds: number[]; targetId: number }
   | { type: "gather"; side: Side; unitIds: number[]; nodeId: number }
-  | { type: "setRallyNode"; side: Side; nodeId: number };
+  | { type: "setRallyNode"; side: Side; nodeId: number }
+  | { type: "surrender"; side: Side };
 
 export function opponentOf(side: Side): Side {
   return side === "player" ? "rival" : "player";
