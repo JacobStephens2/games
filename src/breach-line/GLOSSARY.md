@@ -40,6 +40,10 @@ _Avoid_: Collision damage, crash, knockback damage
 A destructible 2 HP barrier that stops moves, pushes and shots.
 _Avoid_: Wall, crate, barricade
 
+**Friendly Fire**:
+Harm a squad command would do to the **Squad** itself: a Line Shot or Shield Bash into an ally, a **Bump** against one, or an ally pushed, pulled, swapped or moved into a **Hazard**. The board rings the allies at risk, and the command waits for the player to confirm it.
+_Avoid_: Team damage, self-damage
+
 **Hazard**:
 A pit, which neutralizes any unit pushed or pulled in, or fire, which burns 1 when a unit lands in it.
 _Avoid_: Trap, obstacle

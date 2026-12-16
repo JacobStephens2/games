@@ -16,6 +16,7 @@ import {
 } from "./encounter";
 import { createOperation, draftPerk, encounterCount, progress, scorecard, type Operation } from "./operation";
 import { perkNames, perks, type PerkId } from "./perks";
+import { friendlyFireQuestion, friendlyHarm, type FriendlyHarm } from "./friendly-fire";
 import { introFor, playbackFor, poseAt, type Command, type Playback } from "./timeline";
 
 type Mode = "move" | AbilityId;
@@ -29,6 +30,7 @@ const end = find<HTMLButtonElement>("#end-turn");
 const result = find<HTMLDialogElement>("#result");
 const draftDialog = find<HTMLDialogElement>("#draft");
 const command = find(".command");
+const friendlyFire = find<HTMLDialogElement>("#friendly-fire");
 
 const modes: Mode[] = ["move", ...Object.keys(abilities) as AbilityId[]];
 const isOption = (options: Tile[], tile: Tile) => options.some(option => sameTile(option, tile));
@@ -197,6 +199,46 @@ function commit(next: Encounter, tile: Tile) {
   else select(selected);
 }
 
+/** The command a lit tile has been pressed twice for, held while the player confirms its Friendly Fire. */
+let pendingFire: (() => void) | null = null;
+
+/** Commits the focused command, unless it would hurt the squad: then it asks first. */
+function confirmFocused(tile: Tile) {
+  const next = preview(tile);
+  const harm = friendlyHarm(operation.encounter, next);
+  if (!harm.length) return commit(next, tile);
+  askFriendlyFire(harm, () => commit(next, tile));
+}
+
+function askFriendlyFire(harm: FriendlyHarm[], go: () => void) {
+  find("#friendly-fire-question").textContent = friendlyFireQuestion(harm);
+  pendingFire = go;
+  friendlyFire.showModal();
+  // Enter confirms and Escape cancels.
+  find("#friendly-fire-confirm").focus();
+}
+
+function answerFriendlyFire(confirmed: boolean) {
+  const go = pendingFire;
+  pendingFire = null;
+  if (friendlyFire.open) friendlyFire.close();
+  if (confirmed && go) {
+    clearFeedback();
+    go();
+  } else {
+    // Cancelled, the command goes back to being a lit tile: it takes a fresh aim and press to ask again.
+    focus = null;
+  }
+  render();
+}
+
+find("#friendly-fire-confirm").addEventListener("click", () => answerFriendlyFire(true));
+find("#friendly-fire-cancel").addEventListener("click", () => answerFriendlyFire(false));
+// Escape cancels, and so does anything else that closes the dialog.
+friendlyFire.addEventListener("close", () => {
+  if (pendingFire) answerFriendlyFire(false);
+});
+
 function press(tile: Tile) {
   // A press during a Playback skips to its end, then counts. It cannot confirm anything by itself: focus is clear.
   skipPlayback();
@@ -204,7 +246,7 @@ function press(tile: Tile) {
   const { encounter } = operation;
   if (encounter.outcome) return;
   if (isOption(options(), tile)) {
-    if (focus && sameTile(focus, tile)) commit(preview(tile), tile);
+    if (focus && sameTile(focus, tile)) confirmFocused(tile);
     else focus = tile;
     inspected = null;
   } else {
@@ -422,6 +464,8 @@ function render() {
     optionKind: mode === "move" ? "move" : "target",
     focus,
     pose: null,
+    endangered: previewed ? friendlyHarm(encounter, previewed)
+      .map(({ role }) => squadUnit(previewed, role) ?? squadUnit(encounter, role)!) : [],
   };
   // The slide plays once: whatever redraws the board next finds the units where they stand.
   before = null;
@@ -501,7 +545,7 @@ end.addEventListener("click", finishTurn);
 document.fonts.ready.then(resize);
 
 window.addEventListener("keydown", event => {
-  if (event.ctrlKey || event.metaKey || event.altKey || result.open || draftDialog.open || !operation) return;
+  if (event.ctrlKey || event.metaKey || event.altKey || result.open || draftDialog.open || friendlyFire.open || !operation) return;
   // Any key skips a Playback, and then does what it does.
   if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) skipPlayback();
   const role = squadRoleIds[Number(event.key) - 1];
