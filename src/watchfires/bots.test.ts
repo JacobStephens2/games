@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { createStepper } from "../kit/timestep";
 import { createBot, strategies, temperaments } from "./bots";
 import { createRidge } from "./ridge";
+import { second, watchSeconds } from "./rules";
 import { createNight, order, step } from "./simulation";
 
 // One Seed per slot, using the indices drawn before the Temperament rename (#143).
@@ -19,7 +20,7 @@ test.each([
   for (const choice of temperaments) {
     expect(createBot(seed, 1, choice).temperament(night)).toBe(choice);
   }
-  for (let i = 0; i < 21600; i++) step(night);
+  for (let tick = 0; tick < 4 * watchSeconds * second; tick++) step(night);
   const choice = rival.temperament(night);
   expect(choice).toBe(expected);
   expect(choice).toBe(temperaments[slot]);
