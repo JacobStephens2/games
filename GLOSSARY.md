@@ -62,6 +62,12 @@ _Avoid_: Code, map ID, daily challenge key
 One complete three-to-ten-minute play session of a **Genre Slice** from start to victory or defeat under a specific **Seed**.
 _Avoid_: Match, session, game, attempt
 
+**Tutorial**:
+A guided practice **Run** that teaches a **Genre Slice**'s orders by having the player give them. A **Tutorial** never counts for a **Share Card** or a **Vote** prompt.
+
+**Tutorial Checklist**:
+The short list of steps that guides a **Tutorial** or a player's first **Run**. Each step ticks off when the player does it.
+
 **Share Card**:
 A compact plain-text summary of a completed **Run**—containing the game title, **Seed**, key outcome metrics, and direct seeded link—copied to share with friends.
 _Avoid_: Score summary, result snippet, WhatsApp blurb

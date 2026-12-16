@@ -13,6 +13,109 @@ test.beforeEach(async ({ page }) => {
   await page.goto(server.resolvedUrls.local[0]);
 });
 
+test("the Tutorial Checklist is readable and follows keyboard orders within the viewport", async ({ page }) => {
+  await page.evaluate(async () => {
+    const { mountChecklist } = await import("/kit/tutorial.ts");
+    document.body.innerHTML = `
+      <main>
+        <h1>Practice Run</h1>
+        <div id="checklist"></div>
+        <button>Raise a signal</button>
+        <button>Post a guard</button>
+        <output></output>
+      </main>
+    `;
+    const [signal, guard] = document.querySelectorAll("button");
+    const run = { signal: false, guard: false };
+    const checklist = mountChecklist(document.querySelector("#checklist"), [
+      { label: "Raise a signal", isComplete: run => run.signal },
+      { label: "Post a guard on a hill overlooking the supply route", isComplete: run => run.guard },
+    ], { done: () => { document.querySelector("output").textContent = "Tutorial complete."; } });
+    signal.addEventListener("click", () => {
+      run.signal = true;
+      checklist.update(run);
+    });
+    guard.addEventListener("click", () => {
+      run.guard = true;
+      checklist.update(run);
+    });
+  });
+
+  const list = page.getByRole("list", { name: "Tutorial Checklist" });
+  const live = page.locator('[aria-live="polite"]').filter({ visible: true });
+  await expect(list).toHaveJSProperty("tagName", "OL");
+  await expect(list).toMatchAriaSnapshot(`
+    - list "Tutorial Checklist":
+      - listitem: Raise a signal Pending
+      - listitem: Post a guard on a hill overlooking the supply route Pending
+  `);
+  await expect(list).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize().width);
+
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Raise a signal" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Post a guard" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(list).toMatchAriaSnapshot(`
+    - list "Tutorial Checklist":
+      - listitem: Raise a signal Pending
+      - listitem: Post a guard on a hill overlooking the supply route Done
+  `);
+  await expect.poll(() => live.ariaSnapshot()).toContain("Post a guard on a hill overlooking the supply route: done.");
+
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Space");
+  await expect(list).toMatchAriaSnapshot(`
+    - list "Tutorial Checklist":
+      - listitem: Raise a signal Done
+      - listitem: Post a guard on a hill overlooking the supply route Done
+  `);
+  await expect(page.getByRole("status")).toHaveText("Tutorial complete.");
+});
+
+test("the Tutorial Checklist announces completions from two ticks in one frame", async ({ page }) => {
+  await page.evaluate(async () => {
+    const { mountChecklist } = await import("/kit/tutorial.ts");
+    const { createStepper, stepsPerSecond } = await import("/kit/timestep.ts");
+    document.body.innerHTML = `<main><div id="checklist"></div><button>Advance the Run</button></main>`;
+    const run = { tick: 0 };
+    const checklist = mountChecklist(document.querySelector("#checklist"), [
+      { label: "Raise a signal", isComplete: run => run.tick >= 1 },
+      { label: "Post a guard", isComplete: run => run.tick >= 2 },
+    ]);
+    const advance = createStepper(() => {
+      run.tick += 1;
+      checklist.update(run);
+    });
+    document.querySelector("button").addEventListener("click", () => advance(2 / stepsPerSecond));
+  });
+
+  await page.getByRole("button", { name: "Advance the Run" }).press("Enter");
+  const list = page.getByRole("list", { name: "Tutorial Checklist" });
+  await expect(list.getByRole("listitem")).toHaveText([
+    /Raise a signal\s*Done/,
+    /Post a guard\s*Done/,
+  ]);
+  const announcements = page.locator('main [aria-live="polite"]');
+  await expect.poll(async () => (await announcements.allTextContents()).join(" ")).toContain("Raise a signal: done.");
+  await expect.poll(async () => (await announcements.allTextContents()).join(" ")).toContain("Post a guard: done.");
+});
+
+test("offering a Tutorial is remembered per Genre Slice across visits", async ({ page }) => {
+  expect(await page.evaluate(async () => {
+    const { markTutorialSeen, tutorialSeen } = await import("/kit/tutorial.ts");
+    const previouslySeen = tutorialSeen("watchfires");
+    markTutorialSeen("watchfires");
+    return previouslySeen;
+  })).toBe(false);
+  await page.reload();
+  expect(await page.evaluate(async () => {
+    const { tutorialSeen } = await import("/kit/tutorial.ts");
+    return [tutorialSeen("watchfires"), tutorialSeen("beltline")];
+  })).toEqual([true, false]);
+});
+
 test("the canvas receives input under the Seed and the Run result can replay or change it", async ({ page, activate }) => {
   await page.evaluate(async () => {
     const { mountHud } = await import("/kit/hud.ts");
