@@ -1,9 +1,28 @@
 import { type Note } from "../kit/audio";
+import { takeStems } from "../kit/takes";
 import { player } from "./input";
 import type { Night, NightEvent } from "./rules";
 
-/** A cue for the Slice Kit: a `playNotes` sequence, or one `playPluck` frequency in hertz. */
-export type Cue = { notes: readonly Note[] } | { pluck: number };
+/** Watchfires' Sampled Cues (ADR 0005); see public/audio/watchfires/cues.json. */
+export const samples = {
+  "watchfire-lit": "/audio/watchfires/cues/watchfire-lit.mp3",
+  "bonfire-lit": "/audio/watchfires/cues/bonfire-lit.mp3",
+  "rival-fire": "/audio/watchfires/cues/rival-fire.mp3",
+  douse: "/audio/watchfires/cues/douse.mp3",
+  collapse: "/audio/watchfires/cues/collapse.mp3",
+  horn: "/audio/watchfires/cues/horn.mp3",
+  "ridge-ambience": "/audio/watchfires/cues/ridge-ambience.mp3",
+};
+export type Sample = keyof typeof samples;
+
+/**
+ * A cue for the Slice Kit: a `playNotes` sequence, or one `playPluck` frequency in hertz. A Cue with a
+ * `sample` plays that Sampled Cue at `volume` when it has loaded, plus any `withSample` notes, and its
+ * synthesized notes otherwise.
+ */
+export type Cue =
+  | { notes: readonly Note[]; sample?: Sample; volume?: number; withSample?: readonly Note[] }
+  | { pluck: number };
 
 const run = (frequencies: readonly number[], type: OscillatorType = "triangle", seconds = 0.09): Cue =>
   ({ notes: frequencies.map(frequency => ({ frequency, seconds, type })) });
@@ -20,21 +39,22 @@ export const cues = {
   refuse: { notes: [{ frequency: 150, seconds: 0.08, type: "square", volume: 0.1 }] },
   spark: run([330, 494, 659], "triangle", 0.1),
   // A fire catching: a crackle that rises. A Bonfire starts lower and climbs further.
-  watchfire: { notes: [{ frequency: 260, endFrequency: 620, seconds: 0.18, type: "sawtooth", volume: 0.12 }] },
-  bonfire: { notes: [{ frequency: 130, endFrequency: 520, seconds: 0.34, type: "sawtooth", volume: 0.14 }] },
-  rivalFire: { notes: [{ frequency: 520, endFrequency: 780, seconds: 0.12, type: "sine", volume: 0.08 }] },
+  watchfire: { sample: "watchfire-lit", notes: [{ frequency: 260, endFrequency: 620, seconds: 0.18, type: "sawtooth", volume: 0.12 }] },
+  bonfire: { sample: "bonfire-lit", notes: [{ frequency: 130, endFrequency: 520, seconds: 0.34, type: "sawtooth", volume: 0.14 }] },
+  // The rival's fire catches across the ridge, so it sounds further off than the player's.
+  rivalFire: { sample: "rival-fire", volume: 0.45, notes: [{ frequency: 520, endFrequency: 780, seconds: 0.12, type: "sine", volume: 0.08 }] },
   // A Douse smoulders out: a hiss falling away.
-  douse: { notes: [{ frequency: 480, endFrequency: 70, seconds: 0.4, type: "sawtooth", volume: 0.13 }] },
+  douse: { sample: "douse", notes: [{ frequency: 480, endFrequency: 70, seconds: 0.4, type: "sawtooth", volume: 0.13 }] },
   flare: { notes: [{ frequency: 330, endFrequency: 1320, seconds: 0.26, type: "triangle", volume: 0.16 }] },
   // The Guard's catch: two quick knocks, then the fine.
   caught: run([880, 880, 587], "square", 0.07),
   craft: run([196, 392, 294], "square", 0.1),
-  collapse: { notes: [{ frequency: 180, endFrequency: 55, seconds: 0.45, type: "sawtooth", volume: 0.18 }] },
+  collapse: { sample: "collapse", notes: [{ frequency: 180, endFrequency: 55, seconds: 0.45, type: "sawtooth", volume: 0.18 }] },
   fizzle: { notes: [{ frequency: 240, endFrequency: 160, seconds: 0.14, type: "triangle", volume: 0.1 }] },
-  horn: { notes: horn },
+  horn: { sample: "horn", notes: horn },
   feat: { notes: fanfare },
-  // A Horn that pays the player a Feat rings first, then the fanfare.
-  hornFeat: { notes: [...horn, ...fanfare] },
+  // A Horn that pays the player a Feat rings first, then the fanfare. The sampled Horn sounds under it.
+  hornFeat: { sample: "horn", notes: [...horn, ...fanfare], withSample: fanfare },
   rivalFeat: run([440, 370, 311], "triangle", 0.13),
   victory: run([523, 659, 784, 1047, 1319], "triangle", 0.16),
   defeat: run([330, 247, 196, 165], "triangle", 0.2),
@@ -59,4 +79,12 @@ export function cueFor({ events, result }: Pick<Night, "events" | "result">): Cu
   if (lit?.type === "lit") return lit.fire === "Bonfire" ? cues.bonfire : cues.watchfire;
   if (first(event => event.type === "lit")) return cues.rivalFire;
   return first(event => event.type === "fizzled" && event.side === player) ? cues.fizzle : null;
+}
+
+/** The Night's Adaptive Stems: calm through the first three Watches, intense from Pre-Dawn or match point. */
+export type Stem = "calm" | "intense";
+/** Two takes, alternated Run by Run (see public/audio/watchfires/README.md). */
+export const takes = takeStems("watchfires", ["calm", "intense"]);
+export function stemFor(night: Pick<Night, "sides">, watchNumber: number): Stem {
+  return watchNumber >= 4 || night.sides.some(side => side.feats >= 4) ? "intense" : "calm";
 }

@@ -1,11 +1,13 @@
 import "./watchfires.css";
+import { audioFeedbackPrompt } from "../kit/audio";
 import { sizeCanvas } from "../kit/canvas";
 import { mountHud, releasePointerFocus } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
+import { nextTake } from "../kit/takes";
 import { createStepper } from "../kit/timestep";
 import { mountVote } from "../kit/vote-controls";
 import { createBot, temperaments, type Temperament } from "./bots";
-import { cueFor, cues, type Cue } from "./cues";
+import { cueFor, cues, samples, stemFor, takes, type Cue, type Stem } from "./cues";
 import {
   campName, clockText, describeEvents, describeHex, holdUp, ordered, outcome, scorecardRows, shareMetrics, toolLine,
   watchNote, watchText, whyNot,
@@ -26,7 +28,7 @@ const inspect = find("#inspect");
 const toolBar = find(".tools");
 const temperament = find<HTMLSelectElement>("#temperament");
 const result = find<HTMLDialogElement>("#result");
-mountVote(find("#vote"), { slug: "watchfires", title: "Watchfires" });
+mountVote(find("#vote"), { slug: "watchfires", title: "Watchfires", feedbackPrompt: audioFeedbackPrompt });
 const stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** Sets an element's text only when it changes, so a status line is announced once per change. */
@@ -97,7 +99,18 @@ let context: CanvasRenderingContext2D;
 function play(cue: Cue | null) {
   if (!cue) return;
   if ("pluck" in cue) void hud.playPluck(cue.pluck);
-  else void hud.playNotes(cue.notes);
+  else if (cue.sample && sampled.has(cue.sample)) {
+    void sampled.play(cue.sample, cue.notes, { volume: cue.volume });
+    if (cue.withSample) void hud.playNotes(cue.withSample);
+  } else void hud.playNotes(cue.notes);
+}
+
+/** The Night's soundtrack this Run, and the ridge wind under it while the Night is on. */
+let music: { select(stem: Stem): void; stop(): void } | undefined;
+let stopAmbience: (() => void) | undefined;
+function quietRidge() {
+  stopAmbience?.();
+  stopAmbience = undefined;
 }
 
 function chooseCamp(target: number) {
@@ -111,6 +124,8 @@ function lightCamp() {
   practice = temperaments.find(choice => choice === temperament.value);
   bot = createBot(seed, rival, practice);
   night = createNight(seed, [pick, bot.firstSpark(ridge.candidates[rival])]);
+  quietRidge();
+  stopAmbience = sampled.loop("ridge-ambience", { volume: 2.5 });
   report = "Both Camps are lit. Watch 1 begins: pick an order, then a hex.";
   notice = "";
   play(cues.spark);
@@ -179,10 +194,14 @@ const advance = createStepper(() => {
     notice = "";
   }
   play(cueFor(night));
+  music?.select(stemFor(night, watch(night).number));
   // The Forge moves on once the Craft in hand stands.
   const built = night.events.some(event => event.type === "crafted" && event.side === player && event.craft === hand.craft);
   if (built) hand.craft = nextCraft(night, hand.craft);
-  if (night.result) showResult(night);
+  if (night.result) {
+    quietRidge();
+    showResult(night);
+  }
 });
 
 function inspectText(night: Night) {
@@ -286,12 +305,16 @@ const hud = mountHud(document.body, next => {
   hand = { tool: "light", craft: "Bellows" };
   cursor = null;
   report = notice = "";
+  quietRidge();
+  // Runs alternate between two soundtracks; each opens on its calm stem.
+  music = hud.playMusic(takes[nextTake("games:watchfires-runs")], "calm");
   dealCamps();
   render();
   // After the new Run is dealt, so the close handler below sees a Run that is no longer over.
   result.close();
 });
 hud.mountReplayControls(find("#restart"));
+const sampled = hud.loadSamples(samples);
 // The result holds the Run's only scorecard and Share Card, so Escape must not put it away. A browser lets a
 // second Escape through without asking, so a result that closes while its Run is still over opens again.
 result.addEventListener("cancel", event => event.preventDefault());

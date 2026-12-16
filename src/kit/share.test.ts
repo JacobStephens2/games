@@ -30,3 +30,8 @@ test("a Seed with line breaks stays on the Seed line and in the replay link", ()
   expect(lines[1]).toBe("Seed: party https://example.test/forged Result: Victory x");
   expect(new URL(lines[3]).searchParams.get("seed")).toBe(seed);
 });
+
+test("a Share Card never passes on ?audio=classic", () => {
+  const card = formatShareCard({ title: "Watchfires", seed: "gold", metrics: [], url: "https://games.stephens.page/watchfires/?seed=gold&audio=classic" });
+  expect(card.split("\n").at(-1)).toBe("https://games.stephens.page/watchfires/?seed=gold");
+});

@@ -87,3 +87,18 @@ _Avoid_: Turret, Defender Unit, Sentry
 **Temperament**:
 A rival bot's seeded strategic bias (*Sprawl*, *Bonfires*, *Night Raid*, *The Spike*, *Banked Night*, or adaptive *Rival*), drawn from the **Seed** and hidden during the **Night** unless the player picks one to practice against. It is revealed on the result and **Share Card** when the Night ends, at Dawn or on an earlier five-**Feat** win.
 _Avoid_: Difficulty, AI Class, Preset
+
+## Sound
+
+**Calm Stem**:
+The melodic layer of a Watchfires soundtrack, heard through Watches 1–3.
+_Avoid_: Quiet track, ambient music
+
+**Intense Stem**:
+The full mix of a Watchfires soundtrack, with drums and bass added. It takes over at Pre-Dawn, or as soon as either side reaches four **Feats**. Runs alternate between two takes, each with its own Calm Stem and Intense Stem.
+_Avoid_: Battle music, raid track
+
+**Ridge Wind**:
+The looping night-wind-and-crackle ambience that plays under the music from **First Spark** until the **Night** ends.
+_Avoid_: Background noise, ambient loop
+

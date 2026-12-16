@@ -55,7 +55,7 @@ const samples = hud.loadSamples({ shot: "/audio/deep-vein/cues/shot.mp3" });
 samples.play("shot", [{ frequency: 180, seconds: 0.08, type: "square" }], { pan: -0.4 });
 ```
 
-For a Cue built from overlapping tones, pass a function instead, such as `() => hud.playTone(145, 0.09, "sawtooth")`. Samples play on the Cue bus, so Mute silences them and the Music toggle does not. `samples.ready` resolves to whether every sample decoded.
+For a Cue built from overlapping tones, pass a function instead, such as `() => hud.playTone(145, 0.09, "sawtooth")`. `samples.loop(name, { volume })` loops an ambience bed (generated with `"loop": true`) once it has loaded and returns a function that fades it out. `samples.has(name)` says whether `play` would play the sample now, for a Cue that layers synthesized notes on top of its sample. `play` also takes `{ volume }`. Samples play on the Cue bus, so Mute silences them and the Music toggle does not. `samples.ready` resolves to whether every sample decoded.
 
 To generate a Sampled Cue, describe it in `public/audio/<game>/cues.json`, then run `npm run cues -- <game> [cue...]`:
 
@@ -65,9 +65,13 @@ To generate a Sampled Cue, describe it in `public/audio/<game>/cues.json`, then 
 
 With no Cue names, the script generates every Cue that has no `generated` stamp yet. It writes `cues/<name>.mp3` and stamps the date, plan and model back into `cues.json`. It uses ElevenLabs (`ELEVENLABS_API_KEY`) by default and refuses to run on a free plan. Set `"loop": true` for an ambience bed, or `"provider": "fal-sa3"` to use Stable Audio 3 through fal (`FAL_AI_API_KEY`), which has no loop option. `npm run check:bundle` fails if one Run of a game would download more than 1.5 MB of audio. It counts the top-level audio files and `cues/`, plus the largest other subfolder, because each other subfolder holds an alternative soundtrack and a Run plays only one.
 
+### Alternating takes
+
+A Genre Slice with two soundtrack takes keeps them in `public/audio/<slug>/take-a/` and `take-b/`. `takeStems(slug, ["calm", "intense"])` from `takes.ts` builds both URL sets. `nextTake("games:<slug>-runs")` returns `"a"` for a player's first Run and then alternates across Runs and visits. Call it in `startRun` and pass the result to `playMusic`.
+
 ### A/B listening
 
-Add `?audio=classic` to any Genre Slice URL to hear it as it sounded before ADR 0005: synthesized Cues only, with no Adaptive Stems, Sampled Cues or Music toggle.
+Add `?audio=classic` to any Genre Slice URL to hear it as it sounded before ADR 0005: synthesized Cues only, with no Adaptive Stems, Sampled Cues or Music toggle. A Share Card drops the parameter, so friends hear the game as shipped. E2E tests that count synthesized oscillators load with `?audio=classic`, and each game has its own test for the sampled path.
 
 ### Run controls
 

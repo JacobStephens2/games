@@ -236,8 +236,12 @@ export function mountAudio(container = document.body) {
     const bank = createSampleBank(unlocked, urls);
     return {
       ready: bank.ready,
-      play(name: Name, fallback: readonly Note[] | (() => Promise<boolean>), { pan = 0 } = {}) {
-        if (!muted && context?.state === "running" && bank.play(name, pan)) return Promise.resolve(true);
+      /** Loops an ambience bed on the Cue bus. Call the returned function to fade it out. */
+      loop: (name: Name, { volume = 1 } = {}) => bank.loop(name, volume),
+      /** Whether `play(name)` would play the sample now rather than its fallback. */
+      has: (name: Name) => !muted && context?.state === "running" && bank.has(name),
+      play(name: Name, fallback: readonly Note[] | (() => Promise<boolean>), { pan = 0, volume = 1 } = {}) {
+        if (!muted && context?.state === "running" && bank.play(name, pan, volume)) return Promise.resolve(true);
         return typeof fallback === "function" ? fallback() : playNotes(fallback, { pan });
       },
     };

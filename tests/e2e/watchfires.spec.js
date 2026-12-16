@@ -31,7 +31,8 @@ const test = base.extend({
     const expectRunEndVote = voteApi && await mockRunEndVote(page, { title: "Watchfires", slug: "watchfires" });
     await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
     await page.clock.pauseAt(new Date("2026-12-14T12:00:01Z"));
-    await page.goto(`${origin}watchfires/?seed=${seed}`);
+    // These tests count synthesized Cues, so they play the pre-ADR 0005 audio. The Sampled Cue path has its own test.
+    await page.goto(`${origin}watchfires/?seed=${seed}&audio=classic`);
     const canvas = page.getByRole("img", { name: /^Watchfires ridge/ });
     const lightTheCamp = page.getByRole("button", { name: "Light the Camp" });
     await expect(lightTheCamp).toBeVisible();
@@ -478,8 +479,10 @@ test.describe("a whole Night", () => {
 });
 
 test("the Run HUD replays mid-Night, deals a New Seed, keeps Mute and returns to the Catalog, and orders sound cues", async ({
-  page, ridge, origin, viewport, activate,
+  page, ridge, origin, viewport, activate, expectedFailures,
 }) => {
+  // The Catalog link aborts stems and Sampled Cues still loading after the reload below (#147).
+  expectedFailures.push("/audio/watchfires/");
   const hud = page.getByRole("group", { name: "Run controls" });
   const tones = () => page.evaluate(() => window.tones.length);
   await ridge.lightCamp("Banked Night");
@@ -527,7 +530,8 @@ test("the Run HUD replays mid-Night, deals a New Seed, keeps Mute and returns to
   await expect(mute).toBeVisible();
   await expect(status(page, "Seed")).toHaveText(longSeed);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
-  await expectTouchTargets(hud.locator("a, button"), 4);
+  // Without ?audio=classic the soundtrack adds the Music toggle beside Mute.
+  await expectTouchTargets(hud.locator("a, button"), 5);
 
   const catalog = hud.getByRole("link", { name: "Back to Catalog" });
   await expect(catalog).toHaveText("← Catalog");
@@ -567,3 +571,23 @@ test("Enter gives no order on a hex the mouse has left", async ({ page, ridge, h
   await expect(status(page, "Your Hearth clock")).toHaveText("Ready");
   await expect(status(page, "Your Fuel")).toHaveText("10");
 });
+
+test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after the first gesture", async ({ page, origin }) => {
+  const loaded = new Set();
+  page.on("response", response => {
+    const { pathname } = new URL(response.url());
+    if (pathname.startsWith("/audio/watchfires/") && response.ok()) loaded.add(pathname);
+  });
+  await page.goto(`${origin}watchfires/?seed=gold`);
+  await expect(page.getByRole("button", { name: "Light the Camp" })).toBeVisible();
+  expect(loaded.size).toBe(0);
+  await page.keyboard.press("Shift");
+  const cues = ["watchfire-lit", "bonfire-lit", "rival-fire", "douse", "collapse", "horn", "ridge-ambience"];
+  await expect.poll(() => [...loaded].sort()).toEqual([
+    ...cues.map(cue => `/audio/watchfires/cues/${cue}.mp3`),
+    "/audio/watchfires/take-a/calm.mp3",
+    "/audio/watchfires/take-a/intense.mp3",
+  ].sort());
+  await expect(page.getByRole("button", { name: "Music", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+

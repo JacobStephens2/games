@@ -13,6 +13,8 @@ const oneLine = (text: string) => text.replace(lineBreaks, " ");
 export function formatShareCard({ title, seed, metrics, url }: ShareCard) {
   const link = new URL(url);
   link.searchParams.set("seed", seed);
+  // ?audio=classic is for the owner's A/B listening; a friend should hear the game as shipped.
+  link.searchParams.delete("audio");
   return [title, `Seed: ${seed}`, ...metrics].map(oneLine).concat(link.href).join("\n");
 }
 
