@@ -1,17 +1,30 @@
 import { expect, test } from "vitest";
+import { createBot } from "./bots";
 import {
   campName, clockText, describeEvents, describeHex, holdUp, ordered, outcome, place, scorecardRows,
   shareMetrics, toolLine, watchNote, watchText, whyNot,
 } from "./describe";
-import { issue, quote, type Hand } from "./input";
-import type { Night } from "./rules";
-import { createNight, order, postGuard, step } from "./simulation";
+import { issue, player, quote, tools, type Hand } from "./input";
+import { crafts, second, type Night } from "./rules";
+import { createNight, order, postGuard, preview, step, type Refusal } from "./simulation";
 
 function ticks(night: Night, count: number) {
   for (let i = 0; i < count; i++) step(night);
 }
 const hand = (tool: Hand["tool"], craft: Hand["craft"] = "Bellows"): Hand => ({ tool, craft });
 const at = (night: Night, q: number, r: number) => night.hexes.find(hex => hex.q === q && hex.r === r)!.id;
+
+function termsAt(night: Night, inHand: Hand, target: number) {
+  const terms = quote(night, inHand, target);
+  if ("refused" in terms) throw new Error(`Expected terms, got ${terms.refused}`);
+  return terms;
+}
+
+function refusalAt(night: Night, inHand: Hand, target: number) {
+  const refusal = quote(night, inHand, target);
+  if (!("refused" in refusal)) throw new Error("Expected a refusal");
+  return whyNot(refusal, inHand);
+}
 
 // Seed "gold": the player's Camp is hex 0 (column 1, hex 1) and the rival's hex 36. Hex 5 is the
 // player's Link beside the Camp, hex 31 the rival's, and hex 18 the central Beacon Hill.
@@ -110,9 +123,9 @@ test("a Douse is quoted by its ground and refused where the rules shelter the ta
   expect(order(night, 1, { kind: "stoke", target: at(night, 2, 0) })).toBe(true);
   expect(order(night, 1, { kind: "Bellows", target: at(night, 1, 1) })).toBe(true);
   ticks(night, 20 * 60);
-  const reasons = (target: number) => whyNot(night, hand("douse"), target);
+  const reasons = (target: number) => refusalAt(night, hand("douse"), target);
   const sheltered = at(night, 2, 1);
-  expect(quote(night, hand("douse"), sheltered)).toBeNull();
+  expect(quote(night, hand("douse"), sheltered)).toEqual({ refused: "sheltered" });
   expect(reasons(sheltered)).toBe("The rival Camp shelters this hex until the rival holds 2 Feats.");
   expect(reasons(36)).toBe("A Camp cannot be doused.");
   expect(reasons(at(night, 2, 0))).toBe("The rival Camp shelters this hex until the rival holds 2 Feats.");
@@ -129,26 +142,90 @@ test("a Douse is quoted by its ground and refused where the rules shelter the ta
   expect(quote(night, hand("douse"), sheltered)).toMatchObject({ clock: "Torch", cost: 4 });
 });
 
+test("every tool words the simulation's refusal across the ridge as the Night advances", () => {
+  const verb = ({ tool }: Hand) => tool === "stoke" ? "Stoke" : "Flare";
+  const wording: Record<Refusal, (hand: Hand, ticks: number) => string> = {
+    "invalid-order": () => "This order cannot be given.",
+    "night-ended": () => "The Night has ended.",
+    "guard-ground": () => "Post your Guard on a hex you control.",
+    charred: (_, ticks) => `Charred ground takes no orders for ${Math.ceil(ticks / 60)}s.`,
+    sheltered: () => "The rival Camp shelters this hex until the rival holds 2 Feats.",
+    "own-fire": () => "Douse rival fires and Links, not your own.",
+    "douse-camp": () => "A Camp cannot be doused.",
+    "douse-bonfire": () => "A Bonfire resists a Douse. Cut its Link instead.",
+    "douse-craft": () => "A Craft cannot be doused. Cut its Link instead.",
+    "douse-ground": () => "Douse a rival Watchfire or a hex on the rival's Link.",
+    "light-link": () => "Light Watchfires on your own Link.",
+    "occupied-fire": () => "A fire already burns here.",
+    "camp-instead-of-watchfire": hand => `${verb(hand)} a Watchfire, not a Camp.`,
+    "bonfire-instead-of-watchfire": hand => `${verb(hand)} a Watchfire, not a Bonfire.`,
+    "watchfire-required": hand => `${verb(hand)} one of your Watchfires on your Link.`,
+    "forge-link": () => "Build Crafts on your own Link.",
+    "occupied-craft": () => "A Craft already stands here.",
+    "forge-camp": () => "A Craft cannot share the Camp's hex.",
+    "craft-built": ({ craft }) => `You have already built the ${craft}.`,
+  };
+  for (const seed of ["gold", "ember", "ridge"]) {
+    const night = createNight(seed);
+    const bots = [createBot(seed, 0, "The Spike"), createBot(seed, 1, "Night Raid")];
+    for (const time of [0, 21, 62, 94, 152, 274]) {
+      while (night.tick < time * second && !night.result) {
+        for (const bot of bots) bot.play(night);
+        step(night);
+      }
+      for (const tool of tools) {
+        for (const craft of tool === "forge" ? crafts : [crafts[0]]) {
+          const inHand = { tool, craft };
+          for (const { id: target, charredUntil } of night.hexes) {
+            const result = preview(night, player, { kind: tool === "forge" ? craft : tool, target });
+            expect(result).not.toBeNull();
+            if (!("refused" in result)) continue;
+            expect(quote(night, inHand, target)).toEqual(result);
+            expect(whyNot(result, inHand)).toBe(wording[result.refused](inHand, charredUntil - night.tick));
+          }
+        }
+      }
+    }
+  }
+});
+
 test("the Forge and the Guard say what stands in their way", () => {
   const night = createNight("gold");
-  expect(whyNot(night, hand("forge"), 0)).toBe("A Craft cannot share the Camp's hex.");
-  expect(whyNot(night, hand("forge"), 36)).toBe("Build Crafts on your own Link.");
+  expect(refusalAt(night, hand("forge"), 0)).toBe("A Craft cannot share the Camp's hex.");
+  expect(refusalAt(night, hand("forge"), 36)).toBe("Build Crafts on your own Link.");
   expect(issue(night, hand("forge", "Bellows"), 5)).toBe(true);
-  const terms = quote(night, hand("forge", "Pitch"), 1)!;
+  const terms = termsAt(night, hand("forge", "Pitch"), 1);
   expect(holdUp(night, terms)).toBe("Forge is busy for 24s.");
   // The Bellows took all 10 Fuel. Six seconds on, the Camp has burned 1 more.
-  expect(holdUp(night, quote(night, hand("light"), 1)!)).toBe("It costs 3 Fuel and you hold 0.");
+  expect(holdUp(night, termsAt(night, hand("light"), 1))).toBe("It costs 3 Fuel and you hold 0.");
   ticks(night, 6 * 60);
-  expect(holdUp(night, quote(night, hand("light"), 1)!)).toBe("It costs 3 Fuel and you hold 1.");
+  expect(holdUp(night, termsAt(night, hand("light"), 1))).toBe("It costs 3 Fuel and you hold 1.");
   ticks(night, 18 * 60);
-  expect(holdUp(night, quote(night, hand("light"), 1)!)).toBe("");
-  expect(whyNot(night, hand("forge", "Pitch"), 5)).toBe("A Craft already stands here.");
-  expect(whyNot(night, hand("forge", "Bellows"), 1)).toBe("You have already built the Bellows.");
+  expect(holdUp(night, termsAt(night, hand("light"), 1))).toBe("");
+  expect(refusalAt(night, hand("forge", "Pitch"), 5)).toBe("A Craft already stands here.");
+  expect(refusalAt(night, hand("forge", "Bellows"), 1)).toBe("You have already built the Bellows.");
   expect(toolLine(night, hand("guard"))).toEqual({ text: "Unposted", ready: true });
   expect(postGuard(night, 0, 5)).toBe(true);
   expect(toolLine(night, hand("guard"))).toEqual({ text: "Moves in 10s", ready: false });
   ticks(night, 600);
   expect(toolLine(night, hand("guard"))).toEqual({ text: "Posted", ready: true });
+});
+
+test("Guard previews distinguish an ended Night from an invalid target", () => {
+  const night = createNight("gold");
+  const target = night.sides[player].camp;
+
+  expect.soft(preview(night, player, { kind: "guard", target: -1 }))
+    .toEqual({ refused: "invalid-order" });
+
+  night.result = { winner: null, reason: "Dawn" };
+  expect.soft(preview(night, player, { kind: "guard", target }))
+    .toEqual({ refused: "night-ended" });
+});
+
+test("an invalid order and an ended Night each have refusal wording", () => {
+  expect.soft(whyNot({ refused: "invalid-order" }, hand("light")).trim()).not.toBe("");
+  expect.soft(whyNot({ refused: "night-ended" }, hand("light")).trim()).not.toBe("");
 });
 
 test("First Spark names its candidates down the west edge", () => {
@@ -234,15 +311,15 @@ test("an order button prices its order across the ridge, then counts down its bu
   expect(line("douse")).toEqual({ text: "3 to 4 Fuel", ready: true });
   expect(line("forge", "Stone Rings")).toEqual({ text: "Stone Rings: 10 Fuel", ready: true });
   expect(line("guard")).toEqual({ text: "Unposted", ready: true });
-  const light = quote(night, hand("light"), 1)!;
+  const light = termsAt(night, hand("light"), 1);
   expect(ordered(hand("light"), light)).toBe("Lighting a Watchfire: it catches in 4s.");
   expect(issue(night, hand("light"), 1)).toBe(true);
   expect(line("light")).toEqual({ text: "12s", ready: false });
   expect(line("stoke")).toEqual({ text: "12s", ready: false });
   // The third Watchfire leaves 7 Fuel: the Forge's clock is free and its price is out of reach.
   expect(line("forge", "Stone Rings")).toEqual({ text: "Stone Rings: 10 Fuel", ready: false });
-  expect(ordered(hand("forge", "Pitch"), quote(night, hand("forge", "Pitch"), 5)!)).toBe("Forging the Pitch: it stands in 20s.");
-  expect(ordered(hand("guard"), quote(night, hand("guard"), 5)!)).toBe("Your Guard is posted.");
+  expect(ordered(hand("forge", "Pitch"), termsAt(night, hand("forge", "Pitch"), 5))).toBe("Forging the Pitch: it stands in 20s.");
+  expect(ordered(hand("guard"), termsAt(night, hand("guard"), 5))).toBe("Your Guard is posted.");
   expect(issue(night, hand("guard"), 5)).toBe(true);
   expect(line("guard")).toEqual({ text: "Moves in 10s", ready: false });
   ticks(night, 21600);

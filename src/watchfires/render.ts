@@ -414,7 +414,7 @@ function drawHand(context: Context, layout: Layout, { hexes, night, hand, cursor
     context.strokeStyle = "rgba(209, 255, 101, 0.55)";
     context.lineWidth = size * 0.045;
     for (const hex of hexes) {
-      if (hex.id === cursor || !quote(night, hand, hex.id)) continue;
+      if (hex.id === cursor || "refused" in quote(night, hand, hex.id)) continue;
       hexPath(context, hexCenter(layout, hex), size * 0.86);
       context.stroke();
     }
@@ -422,7 +422,7 @@ function drawHand(context: Context, layout: Layout, { hexes, night, hand, cursor
   }
   if (cursor === null) return;
   hexPath(context, hexCenter(layout, hexes[cursor]), size * 0.9);
-  context.strokeStyle = !night || night.result ? "#faf8ff" : quote(night, hand, cursor) ? valid : refused;
+  context.strokeStyle = !night || night.result ? "#faf8ff" : "refused" in quote(night, hand, cursor) ? refused : valid;
   context.lineWidth = size * 0.09;
   context.stroke();
 }

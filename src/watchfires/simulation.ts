@@ -2,7 +2,7 @@ import { createRandom } from "../kit/seed";
 import { createRidge } from "./ridge";
 import {
   avenues, charSeconds, crafts, graceSeconds, guardSeconds, second, shelterFeats, sides, watchSeconds,
-  type Action, type Clock, type Craft, type Milestone, type Night, type Player, type Side,
+  type Action, type Avenue, type Clock, type Craft, type Milestone, type Night, type Player, type Side,
 } from "./rules";
 import { supply } from "./supply";
 
@@ -44,9 +44,8 @@ export function createNight(seed: string, picks?: [number, number]): Night {
 
 /** Ticks until a side may post its Guard on a hex, or null where it never may. */
 export function guardWait(night: Night, side: Side, target: number) {
-  if (side !== 0 && side !== 1) return null;
-  if (night.result || night.hexes[target]?.owner !== side) return null;
-  return Math.max(0, (night.sides[side].guard?.readyAt ?? 0) - night.tick);
+  const terms = previewGuard(night, side, target);
+  return "refused" in terms ? null : terms.wait;
 }
 
 export function postGuard(night: Night, side: Side, target: number) {
@@ -63,44 +62,99 @@ export function guarded(night: Night, side: Side, target: number) {
   return guard.target === target || (site.linked && site.owner === side && site.neighbors.includes(guard.target));
 }
 
-export function preview(night: Night, side: Side, action: Action) {
+export type Refused =
+  | { refused: "charred"; ticks: number }
+  | { refused:
+      | "invalid-order" | "night-ended" | "guard-ground" | "sheltered" | "own-fire"
+      | "douse-camp" | "douse-bonfire" | "douse-craft" | "douse-ground"
+      | "light-link" | "occupied-fire" | "camp-instead-of-watchfire"
+      | "bonfire-instead-of-watchfire" | "watchfire-required"
+      | "forge-link" | "occupied-craft" | "forge-camp" | "craft-built" };
+export type Refusal = Refused["refused"];
+
+type OrderTerms = { cost: number; windup: number; cooldown: number } &
+  ({ avenue: Exclude<Avenue, "Forge"> } | { avenue: "Forge"; first: boolean });
+type GuardAction = { kind: "guard"; target: number };
+type GuardTerms = { wait: number };
+type CraftAvailability = { first: boolean } | { refused: "invalid-order" | "craft-built" };
+
+function previewGuard(night: Night, side: Side, target: number): GuardTerms | Refused {
+  const site = night.hexes[target];
+  if (!site || (side !== 0 && side !== 1)) return { refused: "invalid-order" };
+  if (night.result) return { refused: "night-ended" };
+  if (site.owner !== side) return { refused: "guard-ground" };
+  return { wait: Math.max(0, (night.sides[side].guard?.readyAt ?? 0) - night.tick) };
+}
+
+function previewCraft(night: Night, side: Side, craft: Craft): CraftAvailability {
+  if ((side !== 0 && side !== 1) || !crafts.includes(craft)) return { refused: "invalid-order" };
+  const built = night.hexes.filter(hex => hex.craft?.kind === craft);
+  if (built.some(hex => hex.craft?.side === side)) return { refused: "craft-built" };
+  return { first: built.length === 0 };
+}
+
+/** Previews an order on its hex, or a Craft choice before the player picks a hex. */
+export function preview(night: Night, side: Side, action: Craft): CraftAvailability;
+export function preview(night: Night, side: Side, action: Action): OrderTerms | Refused;
+export function preview(night: Night, side: Side, action: Action | GuardAction): OrderTerms | GuardTerms | Refused;
+export function preview(night: Night, side: Side, action: Action | GuardAction | Craft): OrderTerms | GuardTerms | Refused | CraftAvailability {
+  if (typeof action === "string") return previewCraft(night, side, action);
+  if (action?.kind === "guard") return previewGuard(night, side, action.target);
+  return previewOrder(night, side, action);
+}
+
+function previewOrder(night: Night, side: Side, action: Action): OrderTerms | Refused {
   const site = action ? night.hexes[action.target] : undefined;
-  if (night.result || !site || (side !== 0 && side !== 1) || site.charredUntil > night.tick) return null;
+  if (!site || (side !== 0 && side !== 1)) return { refused: "invalid-order" };
+  if (night.result) return { refused: "night-ended" };
+  if (site.charredUntil > night.tick) return { refused: "charred", ticks: site.charredUntil - night.tick };
+  const { fire } = site;
   if (action.kind === "douse") {
     const enemy = night.sides[1 - side];
-    if (enemy.feats < shelterFeats && site.neighbors.includes(enemy.camp)) return null;
-    if (site.fire) {
-      if (site.fire.kind !== "Watchfire" || site.fire.side === side) return null;
-    } else if (site.craft || !site.linked || site.owner === side) return null;
+    if (enemy.feats < shelterFeats && site.neighbors.includes(enemy.camp)) return { refused: "sheltered" };
+    if (fire) {
+      if (fire.side === side) return { refused: "own-fire" };
+      if (fire.kind === "Camp") return { refused: "douse-camp" };
+      if (fire.kind === "Bonfire") return { refused: "douse-bonfire" };
+    } else {
+      if (site.craft) return { refused: "douse-craft" };
+      if (!site.linked || site.owner === side) return { refused: "douse-ground" };
+    }
     const border = site.push[side] > 0 || site.neighbors.some(id => night.hexes[id].owner === side);
     const [cost, seconds] = site.owner === side ? [2, 3] : border ? [3, 5] : [4, 8];
     return { avenue: "Torch", cost, windup: seconds * second, cooldown: 12 * second } as const;
   }
-  if (!site.linked || site.owner !== side) return null;
+  const linked = site.linked && site.owner === side;
   const hearth = night.tick >= 3 * watchTicks ? 2 : 1;
   if (action.kind === "stoke" || action.kind === "flare") {
-    if (site.fire?.kind !== "Watchfire" || site.fire.side !== side) return null;
+    if (fire?.side === side) {
+      if (fire.kind === "Camp") return { refused: "camp-instead-of-watchfire" };
+      if (fire.kind === "Bonfire") return { refused: "bonfire-instead-of-watchfire" };
+    }
+    if (!linked || fire?.kind !== "Watchfire" || fire.side !== side) return { refused: "watchfire-required" };
     if (action.kind === "flare") {
       return { avenue: "Torch", cost: 2, windup: 3 * second, cooldown: 10 * second } as const;
     }
     return { avenue: "Hearth", cost: 5 * hearth, windup: 8 * second, cooldown: 14 * second } as const;
   }
   if (action.kind === "light") {
-    if (site.fire) return null;
+    if (!linked) return { refused: "light-link" };
+    if (fire) return { refused: "occupied-fire" };
     return { avenue: "Hearth", cost: 3 * hearth, windup: 4 * second, cooldown: 12 * second } as const;
   }
-  if (!(crafts as readonly string[]).includes(action.kind)) return null;
-  if (site.craft || site.fire?.kind === "Camp") return null;
-  const built = night.hexes.filter(hex => hex.craft?.kind === action.kind);
-  if (built.some(hex => hex.craft?.side === side)) return null;
-  const first = built.length === 0;
-  return { avenue: "Forge", first, cost: first ? 10 : 6, windup: 20 * second, cooldown: 24 * second } as const;
+  if (!linked) return { refused: "forge-link" };
+  if (site.craft) return { refused: "occupied-craft" };
+  if (fire?.kind === "Camp") return { refused: "forge-camp" };
+  const availability = previewCraft(night, side, action.kind);
+  if ("refused" in availability) return availability;
+  const { first } = availability;
+  return { avenue: "Forge", first, cost: first ? 10 : 6, windup: 20 * second, cooldown: 24 * second };
 }
 
 export function order(night: Night, side: Side, action: Action) {
-  const terms = preview(night, side, action);
+  const terms = previewOrder(night, side, action);
   const player = night.sides[side];
-  if (!terms || player.fuel < terms.cost) return false;
+  if ("refused" in terms || player.fuel < terms.cost) return false;
   const clock = player.clocks[terms.avenue];
   if (clock.readyAt > night.tick) return false;
   player.fuel -= terms.cost;
@@ -154,9 +208,9 @@ function resolve(night: Night) {
         continue;
       }
       clock.tell = null;
-      const terms = preview(night, side, tell);
+      const terms = previewOrder(night, side, tell);
       const { kind, target } = tell;
-      if (!terms) {
+      if ("refused" in terms) {
         night.events.push({ type: "fizzled", side, target, kind });
         continue;
       }
