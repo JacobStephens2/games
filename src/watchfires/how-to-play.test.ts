@@ -36,3 +36,9 @@ test("How to play gives Flare's Fuel cost, wind-up, push and durations", () => {
   );
   expect(flarePushMultiplier).toBe(2);
 });
+
+test("the player guide and glossary describe Push as claim strength", () => {
+  const glossary = readFileSync(new URL("./GLOSSARY.md", import.meta.url), "utf8");
+  expect(page).toContain("Push is how strongly a fire claims its hex and its neighbors.");
+  expect(glossary).toContain("**Push**:\nHow strongly a fire claims its hex and its neighbors.");
+});

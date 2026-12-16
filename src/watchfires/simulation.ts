@@ -1,8 +1,8 @@
 import { createRandom } from "../kit/seed";
 import { createRidge } from "./ridge";
 import {
-  avenues, charSeconds, crafts, flareSeconds, graceSeconds, guardSeconds, pitchFlareSeconds, second, shelterFeats,
-  sides, watchSeconds,
+  avenues, charSeconds, crafts, flareFuelCost, flareSeconds, flareWindupSeconds, graceSeconds, guardSeconds,
+  pitchFlareSeconds, second, shelterFeats, sides, watchSeconds,
   type Action, type Avenue, type Clock, type Craft, type Milestone, type Night, type Player, type Side,
 } from "./rules";
 import { supply } from "./supply";
@@ -134,7 +134,7 @@ function previewOrder(night: Night, side: Side, action: Action): OrderTerms | Re
     }
     if (!linked || fire?.kind !== "Watchfire" || fire.side !== side) return { refused: "watchfire-required" };
     if (action.kind === "flare") {
-      return { avenue: "Torch", cost: 2, windup: 3 * second, cooldown: 10 * second } as const;
+      return { avenue: "Torch", cost: flareFuelCost, windup: flareWindupSeconds * second, cooldown: 10 * second };
     }
     return { avenue: "Hearth", cost: 5 * hearth, windup: 8 * second, cooldown: 14 * second } as const;
   }

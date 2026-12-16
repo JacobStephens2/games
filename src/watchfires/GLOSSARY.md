@@ -39,7 +39,7 @@ An ordinary lit signal fire that generates **Fuel** and projects influence outwa
 _Avoid_: Torch, Tower, Outpost
 
 **Push**:
-How far a fire's claim reaches across nearby hexes.
+How strongly a fire claims its hex and its neighbors.
 
 **Bonfire**:
 A stoked second-tier fire producing higher **Fuel** and stronger influence that resists direct **Douse** and **Flare** actions, collapsible only by starving its **Link** until **Dark** expires.
