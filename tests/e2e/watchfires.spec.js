@@ -3,7 +3,7 @@ import { issue } from "../../src/watchfires/input.ts";
 import { hexCenter, layoutFor } from "../../src/watchfires/layout.ts";
 import { createRidge } from "../../src/watchfires/ridge.ts";
 import { createNight, guarded, preview, step } from "../../src/watchfires/simulation.ts";
-import { expect, expectFreshSeed, test as base } from "./browser.js";
+import { expect, expectFreshSeed, expectScreenToStayOpen, test as base } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
 
 const status = (page, name) => page.getByRole("status", { name, exact: true });
@@ -405,7 +405,7 @@ test.describe("a whole Night", () => {
     // In Pre-Dawn the banked Fuel buys its fifth Feat against a player who never orders.
     await ridge.run(360);
     const result = page.getByRole("dialog");
-    await expect(result).toBeVisible();
+    await expectScreenToStayOpen(page, result);
     await expect(result.getByRole("heading")).toHaveText("Defeat");
     await expect(result.locator("#result-summary")).toHaveText("The rival reached five Feats before Dawn.");
     await expect(result.getByRole("definition")).toHaveText(["0 to 5", "4 to 13", "3 of 4", "Banked Night (practice)"]);

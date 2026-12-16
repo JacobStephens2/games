@@ -1,4 +1,5 @@
 import { audioFeedbackPrompt } from "../kit/audio";
+import { mountScreen } from "../kit/dialogs";
 import { mountHud } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { nextTake } from "../kit/takes";
@@ -34,6 +35,11 @@ const notices = {
   saved: "Safe Anchor saved a life!",
 };
 let advance: ReturnType<typeof createRunClock>;
+let phase: Run["phase"] = "playing";
+const draftScreen = mountScreen(draft, { isStillNeeded: () => phase === "draft", returnFocus: canvas });
+const resultScreen = mountScreen(result, {
+  isStillNeeded: () => phase === "victory" || phase === "defeat", returnFocus: canvas,
+});
 
 document.querySelector("#goal")!.textContent = `${clearGoal}%`;
 document.querySelector("progress")!.max = clearGoal;
@@ -46,9 +52,6 @@ for (const perk of perks) {
   button.append(name, descriptions[perk]);
   button.addEventListener("click", event => advance(event.timeStamp, { type: "choose", perk }));
   document.querySelector("#offers")!.append(button);
-}
-for (const dialog of [draft, result]) {
-  dialog.addEventListener("cancel", event => event.preventDefault());
 }
 
 function updateStats(run: Run) {
@@ -102,10 +105,11 @@ function showResult(run: Run) {
     title: "Ice Cut", seed: run.seed, url: location.href,
     metrics: [title, ...stats.map(([label, amount]) => `${label}: ${amount}`)],
   });
-  result.showModal();
+  resultScreen.show();
 }
 
 function onStep(before: Run, run: Run) {
+  phase = run.phase;
   cues(before, run);
   music?.select(stemFor(run));
   if (run.phase !== before.phase && (run.phase === "victory" || run.phase === "defeat")) quietPond();
@@ -118,10 +122,10 @@ function onStep(before: Run, run: Run) {
   if (before.notice !== run.notice || before.cleared !== run.cleared || before.hitstop < run.hitstop) {
     updateStats(run);
   }
-  if (before.phase === "draft") draft.close();
+  if (before.phase === "draft") draftScreen.hide();
   if (run.phase === "draft") {
     document.querySelector("#cleared-pond")!.textContent = `Pond ${run.pondNumber} cleared!`;
-    draft.showModal();
+    draftScreen.show();
   }
   if (run.phase === "victory" || (run.phase === "defeat" && !run.hitstop)) showResult(run);
 }
@@ -135,8 +139,8 @@ function quietPond() {
   stopAmbience = undefined;
 }
 const hud = mountHud(document.querySelector("header")!, seed => {
-  result.close();
-  draft.close();
+  resultScreen.hide();
+  draftScreen.hide();
   canvas.classList.remove("hit-stop");
   rewards.replaceChildren();
   renderer.reset();
@@ -148,7 +152,9 @@ const hud = mountHud(document.querySelector("header")!, seed => {
   drag.reset();
   const now = performance.now();
   advance = createRunClock(seed, now, onStep);
-  updateStats(advance(now));
+  const run = advance(now);
+  phase = run.phase;
+  updateStats(run);
 });
 hud.mountReplayControls(result);
 const sampled = hud.loadSamples(samples);

@@ -2,6 +2,12 @@ import { expect, test as base } from "@playwright/test";
 import { preview } from "vite";
 export { expect };
 
+export async function expectScreenToStayOpen(page, screen, escapePresses = 2) {
+  await expect(screen.getByRole("heading", { level: 2 })).toBeFocused();
+  for (let press = 0; press < escapePresses; press++) await page.keyboard.press("Escape");
+  await expect(screen).toBeVisible();
+}
+
 export async function expectFreshSeed(page, previousSeed) {
   const next = new URL(page.url()).searchParams.get("seed");
   expect(next).toBeTruthy();

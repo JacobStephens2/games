@@ -1,4 +1,4 @@
-import { expect, expectFreshSeed, test } from "./browser.js";
+import { expect, expectFreshSeed, expectScreenToStayOpen, test } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
 
 async function canvasSignature(canvas) {
@@ -297,7 +297,7 @@ test("completed Run shows scorecard with dual Copy and WhatsApp Share Card and R
 
   const dialog = await runToScorecard(page);
 
-  await expect(dialog).toBeVisible();
+  await expectScreenToStayOpen(page, dialog);
   await expect(dialog.locator("#result-heading")).toHaveText("Defeat");
   await expect(dialog.locator("#result-detail")).toHaveText("The Player Base fell.");
   const timeText = await dialog.locator("#run-time").textContent();
@@ -345,6 +345,7 @@ test("completed Run shows scorecard with dual Copy and WhatsApp Share Card and R
   // Replay from the scorecard dialog closes dialog and restarts cleanly on the same Seed
   await activate(dialog.getByRole("button", { name: "Replay" }));
   await expect(dialog).toBeHidden();
+  await expect(page.getByRole("img", { name: "Supply Line battlefield" })).toBeFocused();
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("first snow+❄");
   await expect(page.getByRole("status", { name: "Player Base health" })).toHaveText("240 HP");
 });

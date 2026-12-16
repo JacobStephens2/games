@@ -1,5 +1,6 @@
 import "./style.css";
 import { audioFeedbackPrompt } from "../kit/audio";
+import { mountScreen } from "../kit/dialogs";
 import { mountHud } from "../kit/hud";
 import { nextTake } from "../kit/takes";
 import { mountVote } from "../kit/vote-controls";
@@ -84,6 +85,7 @@ const offers = Array.from({ length: DRAFT_HAND_SIZE }, (_, slot) => {
   offer.setAttribute("aria-keyshortcuts", String(slot + 1));
   return offer;
 });
+const resultScreen = mountScreen(result, { returnFocus: offers[0] });
 
 /** The Build the selected Holding allows on a Plot, if any. */
 function buildOrder(plotIndex: number): BuildOrder | null {
@@ -205,8 +207,7 @@ function renderResult(harvest: Harvest) {
   } else {
     renderCharterDraft();
   }
-  result.hidden = false;
-  resultTitle.focus();
+  resultScreen.show();
 }
 
 function charterLabel(element: Element, charter: Charter) {
@@ -313,10 +314,10 @@ function render(message: string) {
   const order = inspectionOrder();
   plotOrder.hidden = !order;
   plotOrder.textContent = order?.type ?? "";
-  result.hidden = true;
   cascade.hidden = true;
   byId("play-orders").hidden = run.harvest !== null;
   if (!run.harvest) renderDraftHand();
+  resultScreen.hide();
 }
 
 plotOrder.addEventListener("click", () => {
@@ -386,8 +387,6 @@ window.addEventListener("keydown", event => {
 let music: { select(stem: "calm" | "intense"): void } | undefined;
 
 const hud = mountHud(byId("ledger-header"), seed => {
-  // A restart from the result hides the button that asked for it, so focus moves to the new Season.
-  const fromResult = result.contains(document.activeElement);
   run = startRun(seed);
   // Runs alternate between two soundtracks; each opens on its Calm Stem.
   music = hud.playMusic(takes[nextTake("games:order-ledger-runs")], "calm");
@@ -396,7 +395,6 @@ const hud = mountHud(byId("ledger-header"), seed => {
   selectedCharter = null;
   cursor = centerPlot;
   render("");
-  if (fromResult) offers[0].focus();
 });
 hud.mountReplayControls(byId("result-actions"));
 const sampled = hud.loadSamples(samples);

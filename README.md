@@ -23,6 +23,7 @@ Import the TypeScript helpers you need from `src/kit/`.
 - `seed.ts` provides `getSeed()` for the URL Seed. A missing or empty `?seed=` uses today's local date. `freshSeed()` generates a random Seed. `createRandom(seed)` returns one Mulberry32 stream with `nextFloat()`, inclusive `nextInt(min, max)`, half-open `range(min, max)`, `pick(items)` and `shuffle(items)`. The shuffle returns a copy.
 - `timestep.ts` provides `createStepper(step)`. Pass the returned function the elapsed **seconds** each frame. It clamps each frame to 250 ms, calls `step(1 / 60)` for each whole tick and carries the remainder. `stepsPerSecond` is that tick rate, 60, for a Genre Slice that counts its own durations in ticks.
 - `canvas.ts` provides `sizeCanvas(canvas, width, height)`. Call it on resize with CSS pixel dimensions. Draw with the returned 2D context in CSS pixels.
+- `dialogs.ts` provides `mountScreen(element, { returnFocus, isStillNeeded })` for draft and result screens. Call `show()` after rendering and `hide()` to dismiss the screen on a choice or Replay. Escape leaves a dialog open, and a dialog the browser closes reopens while `isStillNeeded()` is true. On open the Kit focuses the element marked `autofocus` or the heading. An inline screen can take focus itself. Dismissal moves focus back to `returnFocus` when focus was inside. Keep the screen's accessible name in its markup. Dialogs open modally by default. Pass `modal: false` to keep outside controls reachable, or pass a `<section hidden>` for an inline screen.
 - `keys.ts` provides `shouldIgnoreHotkey(event)` for browser chords and keys that belong to the focused control, `isArrowKey(key)`, `isCursorKey(key, { wasd: true })` and `isConfirmKey(key)` for cursor and confirm keys, and `shouldIgnoreKeyRepeat(event)` to let only cursor keys repeat. Pass `{ wasd: true }` to the repeat guard when the Genre Slice uses WASD. `hotkeyBadge(label)` returns aria-hidden `<kbd>` markup. `prependHotkeyBadge(button, key)` adds both the visual hint and `aria-keyshortcuts`. Import `keys.css` to style the badge and hide it on touch-only devices. Sunset Claim and Watchfires use these helpers. Other Genre Slices adopt them when next touched.
 - The HUD mounts `audio.ts` once. It exposes `hud.playTone(frequency, seconds, type, pan)`, `hud.playNotes([{ frequency, seconds, type, endFrequency, volume }])` for a sequence, and `hud.playPluck(frequency, seconds)` for a triangle pluck. Only frequency in hertz is required. The optional stereo pan runs from −1 (left) to 1 (right) and defaults to center. Each helper returns a promise for whether playback was scheduled. Pass `{ waitForActivation: false }` as the second argument to `playNotes` to drop cues during a pending touch. Pages without the HUD can call `mountAudio(container)` directly.
 - `share.ts` provides `formatShareCard({ title, seed, metrics, url })` for metric lines and an absolute game URL. `mountShareCard(container, card)` takes the same data and adds clipboard, manual copy and WhatsApp controls.
@@ -79,17 +80,20 @@ Add `?audio=classic` to any Genre Slice URL to hear it as it sounded before ADR 
 Mount the HUD once alongside the canvas. It shows the current Seed, persistent mute toggle, Catalog link and both replay controls. The Genre Slice's `startRun(seed)` callback runs once just after `mountHud` returns, so it can use the returned controls, and again on each restart. `hud.currentSeed()` reads the Seed in play. A control clicked with a mouse or finger drops focus afterwards, so the Genre Slice's own Space and Enter bindings never re-trigger it. Replay keeps the Seed and New Seed generates one. Both write `?seed=` before the callback runs.
 
 ```ts
+import { mountScreen } from "../kit/dialogs";
 import { mountHud } from "../kit/hud";
 
 const result = document.querySelector("dialog")!;
+const canvas = document.querySelector("canvas")!;
+const resultScreen = mountScreen(result, { returnFocus: canvas, isStillNeeded: runHasEnded });
 const hud = mountHud(document.body, seed => {
-  result.close();
+  resultScreen.hide();
   startRun(seed);
 });
 hud.mountReplayControls(result);
 ```
 
-Call `result.showModal()` at the end of a Run. The dialog and the HUD share the same Seed. A modal dialog puts the HUD out of reach, Mute toggle included, so a Genre Slice whose Adaptive Stems play on under its result opens it with `result.show()` below the HUD, as Sunset Claim does. For a page without a result dialog, use `mountHud(document.body, startRun)` alone.
+Call `resultScreen.show()` after rendering the result. The dialog and the HUD share the same Seed. When the Run HUD should stay reachable under the result, pass `modal: false` to `mountScreen`, as Sunset Claim does so players can use Mute while Island Watch plays. For a page without a result screen, use `mountHud(document.body, startRun)` alone.
 
 ### Deep Vein
 

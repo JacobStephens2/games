@@ -1,4 +1,4 @@
-import { expect, expectFreshSeed, test } from "./browser.js";
+import { expect, expectFreshSeed, expectScreenToStayOpen, test } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
 import { pondCutLine } from "../../scripts/playwright-game-input.js";
 
@@ -77,6 +77,7 @@ test("clear three Ponds, draft twice, share the Victory with its exact Seed and 
     await expect(page.locator("#lives")).toHaveText("3");
     if (number === 3) break;
     const draft = page.getByRole("dialog", { name: "Choose a Pond Perk" });
+    await expectScreenToStayOpen(page, draft);
     await expect(draft).toBeInViewport({ ratio: 1 });
     await expect(draft.getByRole("button")).toHaveCount(3);
     const perk = number === 1 ? "Golden Lure" : "Cold Snap";
@@ -87,6 +88,7 @@ test("clear three Ponds, draft twice, share the Victory with its exact Seed and 
     await expect(page.getByRole("region", { name: "Field guide" })).toBeInViewport({ ratio: 1 });
   }
   const result = page.getByRole("dialog", { name: "Victory" });
+  await expectScreenToStayOpen(page, result);
   await expect(result).toBeInViewport({ ratio: 1 });
   const link = new URL(await result.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href"));
   expect(link.host).toBe("wa.me");

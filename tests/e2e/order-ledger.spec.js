@@ -1,4 +1,4 @@
-import { expect, expectFreshSeed, test } from "./browser.js";
+import { expect, expectFreshSeed, expectScreenToStayOpen, test } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
 
 const demo = "order-ledger/?seed=ledger-demo";
@@ -134,9 +134,10 @@ test("a finished Run offers both Copy Share Card and Share on WhatsApp for the e
   const harvest = page.getByRole("button", { name: "Harvest now" });
   const share = page.locator("#result-share");
   const copy = share.getByRole("button", { name: "Copy Share Card" });
+  const result = page.getByRole("region", { name: "Quota missed" });
   const card = `Order Ledger\nSeed: first snow+❄\nCumulative Harvest: 0\nSeason reached: 1 (Year 1 Spring)\n${seededUrl}`;
   await activate(harvest);
-  await expect(page.getByRole("heading", { name: "Quota missed" })).toBeFocused();
+  await expectScreenToStayOpen(page, result);
   await expect(page.getByText("Cumulative Harvest", { exact: true })).toBeVisible();
 
   const whatsapp = new URL(await share.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href"));
@@ -158,6 +159,8 @@ test("a finished Run offers both Copy Share Card and Share on WhatsApp for the e
   await expect(share.getByRole("textbox", { name: "Share Card" })).toHaveValue(card);
 
   await activate(page.locator("#result-actions").getByRole("button", { name: "Replay" }));
+  await expect(result).toBeHidden();
+  await expect(page.getByRole("region", { name: "Draft Hand" }).getByRole("button").first()).toBeFocused();
   await expect(page).toHaveURL(seededUrl);
   await expect(page.getByTestId("orders")).toHaveText("4 / 4");
   await expect(hud.getByRole("button", { name: "Unmute" })).toBeVisible();
@@ -170,6 +173,42 @@ test("a finished Run offers both Copy Share Card and Share on WhatsApp for the e
   const fresh = new URL(await share.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href"));
   expect(fresh.searchParams.get("text")).toContain(`Seed: ${newSeed}\n`);
   expect(fresh.searchParams.get("text")).toContain(`\n${page.url()}`);
+});
+
+test("Replay from the result focuses the first offer of the restarted Draft Hand", async ({ page, origin, activate }) => {
+  await page.goto(origin + demo);
+  const offer = page.locator("#draft-hand button").first();
+  const startingHolding = await offer.getAttribute("aria-label");
+  await activate(page.getByRole("button", { name: "Redraw" }));
+  await expect(offer).not.toHaveAttribute("aria-label", startingHolding);
+  await activate(page.getByRole("button", { name: "Harvest now" }));
+  const result = page.getByRole("region", { name: "Quota missed" });
+  await expect(result).toBeVisible();
+  await offer.evaluate(button => {
+    button.addEventListener("focus", () => {
+      window.holdingAtFocus = button.getAttribute("aria-label");
+    }, { once: true });
+  });
+
+  await result.getByRole("button", { name: "Replay" }).press("Enter");
+  await expect(offer).toBeFocused();
+  await expect(offer).toHaveAttribute("aria-label", startingHolding);
+  expect(await page.evaluate(() => window.holdingAtFocus)).toBe(startingHolding);
+});
+
+test("keyboard Replay brings the Draft Hand into view in a short window", async ({ page, origin }) => {
+  await page.setViewportSize({ width: 1280, height: 320 });
+  await page.goto(origin + demo);
+  await page.getByRole("button", { name: "Harvest now" }).click();
+  const result = page.getByRole("region", { name: "Quota missed" });
+  await result.getByText("Harvest breakdown", { exact: true }).click();
+  const replay = result.getByRole("button", { name: "Replay" });
+  await replay.focus();
+  await replay.press("Enter");
+
+  const offer = page.getByRole("group", { name: "Draft Hand" }).getByRole("button").first();
+  await expect(offer).toBeFocused();
+  await expect(offer).toBeInViewport({ ratio: 1 });
 });
 
 test("a static Order Ledger Run result shows the Share Card without Vote controls or errors", async ({

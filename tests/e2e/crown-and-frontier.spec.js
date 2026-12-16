@@ -1,4 +1,4 @@
-import { expect, expectFreshSeed, test } from "./browser.js";
+import { expect, expectFreshSeed, expectScreenToStayOpen, test } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
 import { selectStartingVanguard } from "../../scripts/playwright-game-input.js";
 
@@ -163,7 +163,7 @@ test("completed Run shows scorecard with victory type, duration, AI tendency, an
   expect(sawLiveShrineHud).toBe(true);
   expect(sawTendencyMidRun).toBe(false);
 
-  await expect(dialog).toBeVisible();
+  await expectScreenToStayOpen(page, dialog);
   await expect(dialog.locator("#result-victory-type")).toHaveText(/^(Sacred Shrines|Keep Raze|Mutual Keep Raze)$/);
   await expect(dialog.locator("#result-time")).toHaveText(/^\d{2}:\d{2}$/);
   await expect(dialog.locator("#result-time")).not.toHaveText("00:00");

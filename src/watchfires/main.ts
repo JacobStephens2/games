@@ -2,6 +2,7 @@ import "../kit/keys.css";
 import "./watchfires.css";
 import { audioFeedbackPrompt } from "../kit/audio";
 import { sizeCanvas } from "../kit/canvas";
+import { mountScreen } from "../kit/dialogs";
 import { mountHud, releasePointerFocus } from "../kit/hud";
 import { isArrowKey, isConfirmKey, prependHotkeyBadge, shouldIgnoreHotkey, shouldIgnoreKeyRepeat } from "../kit/keys";
 import { mountShareCard } from "../kit/share";
@@ -83,6 +84,7 @@ let seed: string;
 let ridge: ReturnType<typeof createRidge>;
 /** Null through First Spark: the Night begins when both Camps are revealed together. */
 let night: Night | null = null;
+const resultScreen = mountScreen(result, { isStillNeeded: () => !!night?.result, returnFocus: canvas });
 let bot: ReturnType<typeof createBot>;
 /** The Temperament the player chose to practice against, or undefined for the Seed's hidden one. */
 let practice: Temperament | undefined;
@@ -180,7 +182,7 @@ function showResult(finished: Night) {
   const share = find("#share");
   share.replaceChildren();
   mountShareCard(share, { title: "Watchfires", seed, metrics: shareMetrics(finished, revealed), url: location.href });
-  result.showModal();
+  resultScreen.show();
 }
 
 /** One fixed step: the rival reads the ridge and orders, then the Night advances. */
@@ -311,17 +313,10 @@ const hud = mountHud(document.body, next => {
   music = hud.playMusic(takes[nextTake("games:watchfires-runs")], "calm");
   dealCamps();
   render();
-  // After the new Run is dealt, so the close handler below sees a Run that is no longer over.
-  result.close();
+  resultScreen.hide();
 });
 hud.mountReplayControls(find("#restart"));
 const sampled = hud.loadSamples(samples);
-// The result holds the Run's only scorecard and Share Card, so Escape must not put it away. A browser lets a
-// second Escape through without asking, so a result that closes while its Run is still over opens again.
-result.addEventListener("cancel", event => event.preventDefault());
-result.addEventListener("close", () => {
-  if (night?.result) result.showModal();
-});
 requestAnimationFrame(animate);
 
 // As in the Run HUD: a button pressed with a mouse or finger gives focus back, so Space and Enter still
