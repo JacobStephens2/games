@@ -422,17 +422,20 @@ test.describe("a whole Night", () => {
   });
 
   test.describe("against the Seed's own Temperament", () => {
-    // Seed "smoke" hides The Spike, which reaches five Feats 95s in against a player who never orders.
-    test.use({ seed: "smoke", voteApi: true });
+    // Seed "gold" hides The Mirror, which reaches five Feats 89s in against a player who never orders.
+    test.use({ seed: "gold", voteApi: true });
 
     test("the rival's Temperament stays hidden through the Night, and the result reveals it on a Share Card to copy, send and Vote on", async ({
       page, context, origin, ridge, activate,
     }) => {
       await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      const practice = page.getByRole("combobox", { name: "Rival Temperament" });
+      await expect(practice.getByRole("option", { name: "The Mirror", exact: true })).toHaveCount(1);
+      await expect(practice.getByRole("option", { name: "Rival", exact: true })).toHaveCount(0);
       await ridge.lightCamp();
-      const temperaments = /Sprawl|Bonfires|Night Raid|The Spike|Banked Night/;
+      const temperaments = /Sprawl|Bonfires|Night Raid|The Spike|Banked Night|The Mirror/;
       for (let quarter = 0; quarter < 4; quarter++) {
-        await ridge.run(94);
+        await ridge.run(88);
         expect(await page.locator("main").innerText()).not.toMatch(temperaments);
         await expect(page.getByRole("dialog")).toBeHidden();
       }
@@ -442,18 +445,18 @@ test.describe("a whole Night", () => {
       await expect(result.getByRole("heading")).toHaveText("Defeat");
       await expect(result.locator("#result-summary")).toHaveText("The rival reached five Feats before Dawn.");
       await expect(result.getByRole("term")).toHaveText(["Feats", "Hexes", "Watches survived", "Rival Temperament"]);
-      await expect(result.getByRole("definition")).toHaveText(["0 to 5", "4 to 14", "1 of 4", "The Spike"]);
+      await expect(result.getByRole("definition")).toHaveText(["0 to 5", "3 to 19", "0 of 4", "The Mirror"]);
       for (const name of ["Light", "Douse", "Guard"]) await expect(ridge.order(name)).toBeDisabled();
 
       const card = [
         "Watchfires",
-        "Seed: smoke",
+        "Seed: gold",
         "Defeat by five Feats",
         "Feats: 0 to 5",
-        "Hexes: 4 to 14",
-        "Watches survived: 1 of 4",
-        "Rival Temperament: The Spike",
-        `${origin}watchfires/?seed=smoke`,
+        "Hexes: 3 to 19",
+        "Watches survived: 0 of 4",
+        "Rival Temperament: The Mirror",
+        `${origin}watchfires/?seed=gold`,
       ].join("\n");
       const whatsapp = new URL(await result.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href"));
       expect(whatsapp.origin).toBe("https://wa.me");
