@@ -149,7 +149,7 @@ export const externalGames: ExternalGame[] = [
 // so prepend newly released or graduated slugs here. Breach Line and Beltline sit last by choice.
 const allReleased: (CatalogEntry | ExternalGame)[] = [...playable, ...externalGames];
 const newSlugs = [
-  "the-public-city", "watchfires", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
+  "the-public-city", "watchfires", "patzer", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
 ];
 export const newReleases: (CatalogEntry | ExternalGame)[] = newSlugs.map(
   slug => allReleased.find(game => game.slug === slug)!,
