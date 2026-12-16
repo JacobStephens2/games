@@ -4,7 +4,9 @@ import { pondCutLine } from "../../scripts/playwright-game-input.js";
 
 const route = "ice-cut/?seed=first+snow";
 
-test("Ice Cut centers a square HiDPI Pond with the Seed and Run controls in view", async ({ page, origin, viewport, activate, hasTouch }) => {
+test("Ice Cut centers a square HiDPI Pond with the Seed and Run controls in view", async ({ page, origin, viewport, activate, hasTouch, expectedFailures }) => {
+  // The Catalog link aborts stems and Sampled Cues still loading (#147).
+  expectedFailures.push("/audio/ice-cut/");
   await page.goto(origin + route);
   const pond = page.getByRole("img", { name: "Frozen pond" });
   await expect(pond).toBeInViewport({ ratio: 1 });
@@ -128,7 +130,8 @@ test("Golden Fish and broken Cracks sound after activation, then Game Over offer
       return start.apply(this, args);
     };
   });
-  await page.goto(origin + route);
+  // This test counts synthesized Cues, so it plays the pre-ADR 0005 audio. The Sampled Cue path has its own test.
+  await page.goto(`${origin}${route}&audio=classic`);
   await activate(page.getByRole("button", { name: "Replay" }));
   const cut = await horizontalCut(page, hasTouch);
   await cut(20);
@@ -150,3 +153,22 @@ test("the field guide explains the goal per Pond", async ({ page, origin }) => {
   await page.goto(origin + route);
   await expect(page.locator("#rules")).toContainText(/80%.*(?:each|every|per|all three).*Pond/i);
 });
+
+test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after the first gesture", async ({ page, origin }) => {
+  const loaded = new Set();
+  page.on("response", response => {
+    const { pathname } = new URL(response.url());
+    if (pathname.startsWith("/audio/ice-cut/") && response.ok()) loaded.add(pathname);
+  });
+  await page.goto(origin + route);
+  await expect(page.getByLabel("Frozen pond")).toBeVisible();
+  expect(loaded.size).toBe(0);
+  await page.keyboard.press("Shift");
+  await expect.poll(() => [...loaded].sort()).toEqual([
+    ...["ice-scrape", "ice-shatter", "ice-snap", "pond-ambience"].map(cue => `/audio/ice-cut/cues/${cue}.mp3`),
+    "/audio/ice-cut/take-a/calm.mp3",
+    "/audio/ice-cut/take-a/intense.mp3",
+  ].sort());
+  await expect(page.getByRole("button", { name: "Music", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
