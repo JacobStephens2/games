@@ -175,6 +175,42 @@ test("a finished Run offers both Copy Share Card and Share on WhatsApp for the e
   expect(fresh.searchParams.get("text")).toContain(`\n${page.url()}`);
 });
 
+test("Replay from the result focuses the first offer of the restarted Draft Hand", async ({ page, origin, activate }) => {
+  await page.goto(origin + demo);
+  const offer = page.locator("#draft-hand button").first();
+  const startingHolding = await offer.getAttribute("aria-label");
+  await activate(page.getByRole("button", { name: "Redraw" }));
+  await expect(offer).not.toHaveAttribute("aria-label", startingHolding);
+  await activate(page.getByRole("button", { name: "Harvest now" }));
+  const result = page.getByRole("region", { name: "Quota missed" });
+  await expect(result).toBeVisible();
+  await offer.evaluate(button => {
+    button.addEventListener("focus", () => {
+      window.holdingAtFocus = button.getAttribute("aria-label");
+    }, { once: true });
+  });
+
+  await result.getByRole("button", { name: "Replay" }).press("Enter");
+  await expect(offer).toBeFocused();
+  await expect(offer).toHaveAttribute("aria-label", startingHolding);
+  expect(await page.evaluate(() => window.holdingAtFocus)).toBe(startingHolding);
+});
+
+test("keyboard Replay brings the Draft Hand into view in a short window", async ({ page, origin }) => {
+  await page.setViewportSize({ width: 1280, height: 320 });
+  await page.goto(origin + demo);
+  await page.getByRole("button", { name: "Harvest now" }).click();
+  const result = page.getByRole("region", { name: "Quota missed" });
+  await result.getByText("Harvest breakdown", { exact: true }).click();
+  const replay = result.getByRole("button", { name: "Replay" });
+  await replay.focus();
+  await replay.press("Enter");
+
+  const offer = page.getByRole("group", { name: "Draft Hand" }).getByRole("button").first();
+  await expect(offer).toBeFocused();
+  await expect(offer).toBeInViewport({ ratio: 1 });
+});
+
 test("a static Order Ledger Run result shows the Share Card without Vote controls or errors", async ({
   page, origin, activate,
 }) => {

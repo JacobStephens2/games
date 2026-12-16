@@ -53,6 +53,25 @@ test("the canvas receives input under the Seed and the Run result can replay or 
   await endRun(`Run 4: ${next}`);
 });
 
+test("a named inline result without a heading takes focus when it opens", async ({ page, activate }) => {
+  await page.evaluate(async () => {
+    const { mountScreen } = await import("/kit/dialogs.ts");
+    document.body.innerHTML = `
+      <button id="board">Show result</button>
+      <section aria-label="Run result" hidden><button>Replay</button></section>
+    `;
+    const board = document.querySelector("#board");
+    const result = document.querySelector("section");
+    const screen = mountScreen(result, { returnFocus: board });
+    board.addEventListener("click", screen.show);
+  });
+
+  const trigger = page.getByRole("button", { name: "Show result" });
+  await trigger.focus();
+  await activate(trigger);
+  await expect(page.getByRole("region", { name: "Run result" })).toBeFocused();
+});
+
 test("the Share Card copies the same text as its WhatsApp link or selects it for manual copy", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.evaluate(async () => {

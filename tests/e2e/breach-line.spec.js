@@ -257,10 +257,8 @@ test("the Perk Draft stays open however often Escape is pressed", async ({ page,
     }
   }
   expect(operation.offer).toHaveLength(3);
-  await expect(draft.getByRole("heading", { level: 2 })).toBeFocused();
   // Nothing between the presses: a page may refuse only the first Escape of a run.
-  for (let i = 0; i < 4; i++) await page.keyboard.press("Escape");
-  await expect(draft).toBeVisible();
+  await expectScreenToStayOpen(page, draft, 4);
 });
 
 test("a full Operation: three Encounters, two Perk Drafts, the Run scorecard, the Share Card and a New Seed", async ({ page, board, activate, context, viewport }) => {

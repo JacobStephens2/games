@@ -2,10 +2,9 @@ import { expect, test as base } from "@playwright/test";
 import { preview } from "vite";
 export { expect };
 
-export async function expectScreenToStayOpen(page, screen) {
+export async function expectScreenToStayOpen(page, screen, escapePresses = 2) {
   await expect(screen.getByRole("heading", { level: 2 })).toBeFocused();
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
+  for (let press = 0; press < escapePresses; press++) await page.keyboard.press("Escape");
   await expect(screen).toBeVisible();
 }
 

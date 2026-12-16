@@ -316,8 +316,8 @@ function render(message: string) {
   plotOrder.textContent = order?.type ?? "";
   cascade.hidden = true;
   byId("play-orders").hidden = run.harvest !== null;
-  resultScreen.hide();
   if (!run.harvest) renderDraftHand();
+  resultScreen.hide();
 }
 
 plotOrder.addEventListener("click", () => {
