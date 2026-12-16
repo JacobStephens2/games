@@ -282,3 +282,23 @@ test("mixed selection right-clicking a node also moves its combat units", async 
   await page.mouse.click(nodePos.x, nodePos.y, { button: "right" });
   await expect(page.getByRole("status", { name: "Order status" })).toHaveText(/Move ordered/);
 });
+
+test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after the first gesture", async ({ page, hasTouch, origin }) => {
+  test.skip(hasTouch, "Crown & Frontier targets Laptop + Mouse desktop");
+  const loaded = new Set();
+  page.on("response", response => {
+    const { pathname } = new URL(response.url());
+    if (pathname.startsWith("/audio/crown-and-frontier/") && response.ok()) loaded.add(pathname);
+  });
+  await page.goto(`${origin}crown-and-frontier/?seed=frontier-alpha`);
+  await expect(page.getByRole("img", { name: "Crown & Frontier battlefield" })).toBeVisible();
+  expect(loaded.size).toBe(0);
+  await page.keyboard.press("Shift");
+  const cues = ["melee-hit", "arrow-hit", "unit-slain", "keep-alarm", "building-built"];
+  await expect.poll(() => [...loaded].sort()).toEqual([
+    ...cues.map(cue => `/audio/crown-and-frontier/cues/${cue}.mp3`),
+    "/audio/crown-and-frontier/take-a/calm.mp3",
+    "/audio/crown-and-frontier/take-a/intense.mp3",
+  ].sort());
+  await expect(page.getByRole("button", { name: "Music", exact: true })).toHaveAttribute("aria-pressed", "true");
+});

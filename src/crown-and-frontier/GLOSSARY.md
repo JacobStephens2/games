@@ -59,3 +59,11 @@ _Avoid_: Blacksmith tech, armor buff, tier 2
 **Attack-Move**:
 An order (`A` + left-click) that marches selected units toward a destination while autonomously engaging any hostile unit or building encountered along the way.
 _Avoid_: A-move, patrol, hunt
+
+**Muster Stem**:
+The melodic layer of a Crown & Frontier soundtrack, without drums or bass. It plays while the frontier is quiet.
+_Avoid_: Calm track, peace music
+
+**Clash Stem**:
+The full mix of a Crown & Frontier soundtrack, with drums and bass added. It takes over while either side's **Sacred Shrine** victory clock runs, and for a few seconds after any blow, fall, or attack on a **Keep**. Runs alternate between two takes, each with its own Muster Stem and Clash Stem.
+_Avoid_: Battle music, combat track
