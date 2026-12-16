@@ -6,14 +6,27 @@
 // Each generated Cue gets its provenance stamped back into cues.json: the date, the provider's
 // plan when it was generated, and the model or seed. Free-plan output is refused, because
 // its licence does not allow shipping it.
+import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export type Provider = "elevenlabs" | "fal-sa3";
 
+/** A Sampled Cue taken from an open-licensed library rather than generated. */
+export interface CueSource {
+  url: string;
+  author: string;
+  /** CC0, or CC-BY with a credit in the folder's README (ADR 0005). */
+  license: "CC0" | "CC-BY 3.0" | "CC-BY 4.0";
+  file: string;
+  retrieved: string;
+}
+
 export interface CueSpec {
-  prompt: string;
+  /** For a generated Cue. A Cue with a `source` is never generated. */
+  prompt?: string;
+  source?: CueSource;
   duration_seconds?: number;
   /** ElevenLabs only: a seamless loop, for ambience beds. */
   loop?: boolean;
@@ -39,6 +52,7 @@ export function cuePath(game: string, name: string) {
 
 /** The request for one Cue, without credentials. */
 export function requestFor(cue: CueSpec) {
+  if (!cue.prompt) throw new Error("A generated Cue needs a prompt");
   const provider = cue.provider ?? "elevenlabs";
   if (provider === "elevenlabs") {
     return {
@@ -76,8 +90,21 @@ export function requestFor(cue: CueSpec) {
 export function pendingCues(manifest: CueManifest, names: string[]) {
   for (const name of names) {
     if (!Object.hasOwn(manifest.cues, name)) throw new Error(`cues.json has no Cue named ${name}`);
+    if (manifest.cues[name].source) throw new Error(`${name} comes from ${manifest.cues[name].source.url}, not a generator`);
   }
-  return names.length ? names : Object.keys(manifest.cues).filter(name => !manifest.cues[name].generated);
+  return names.length
+    ? names
+    : Object.keys(manifest.cues).filter(name => !manifest.cues[name].generated && !manifest.cues[name].source);
+}
+
+/** A Cue whose loudest moment is below this is near-silent and should be regenerated. */
+export const quietPeakDb = -20;
+
+/** The file's peak level in dB from ffmpeg's volumedetect, or undefined without ffmpeg. */
+function peakDb(path: string) {
+  const probe = spawnSync("ffmpeg", ["-hide_banner", "-i", path, "-af", "volumedetect", "-f", "null", "-"], { encoding: "utf8" });
+  const match = /max_volume: (-?[\d.]+) dB/.exec(probe.stderr ?? "");
+  return match ? Number(match[1]) : undefined;
 }
 
 function key(name: string) {
@@ -142,6 +169,10 @@ async function main([game, ...names]: string[]) {
     // Save after every Cue, so a failure part-way keeps the provenance already earned.
     writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
     console.log(`${path} (${audio.byteLength} bytes, ${plan})`);
+    const peak = peakDb(path);
+    if (peak !== undefined && peak < quietPeakDb) {
+      console.warn(`  ${name} peaks at ${peak} dB, which is near-silent. Reword its prompt and regenerate it.`);
+    }
   }
 }
 

@@ -55,7 +55,7 @@ const samples = hud.loadSamples({ shot: "/audio/deep-vein/cues/shot.mp3" });
 samples.play("shot", [{ frequency: 180, seconds: 0.08, type: "square" }], { pan: -0.4 });
 ```
 
-Samples play on the Cue bus, so Mute silences them and the Music toggle does not. `samples.ready` resolves to whether every sample decoded.
+For a Cue built from overlapping tones, pass a function instead, such as `() => hud.playTone(145, 0.09, "sawtooth")`. Samples play on the Cue bus, so Mute silences them and the Music toggle does not. `samples.ready` resolves to whether every sample decoded.
 
 To generate a Sampled Cue, describe it in `public/audio/<game>/cues.json`, then run `npm run cues -- <game> [cue...]`:
 
@@ -63,7 +63,7 @@ To generate a Sampled Cue, describe it in `public/audio/<game>/cues.json`, then 
 { "cues": { "shot": { "prompt": "Suppressed pistol shot in a stone tunnel", "duration_seconds": 0.8, "prompt_influence": 0.5 } } }
 ```
 
-With no Cue names, the script generates every Cue that has no `generated` stamp yet. It writes `cues/<name>.mp3` and stamps the date, plan and model back into `cues.json`. It uses ElevenLabs (`ELEVENLABS_API_KEY`) by default and refuses to run on a free plan. Set `"loop": true` for an ambience bed, or `"provider": "fal-sa3"` to use Stable Audio 3 through fal (`FAL_AI_API_KEY`), which has no loop option. `npm run check:bundle` fails if a game's audio is over 1.5 MB.
+With no Cue names, the script generates every Cue that has no `generated` stamp yet. It writes `cues/<name>.mp3` and stamps the date, plan and model back into `cues.json`. It uses ElevenLabs (`ELEVENLABS_API_KEY`) by default and refuses to run on a free plan. Set `"loop": true` for an ambience bed, or `"provider": "fal-sa3"` to use Stable Audio 3 through fal (`FAL_AI_API_KEY`), which has no loop option. `npm run check:bundle` fails if one Run of a game would download more than 1.5 MB of audio. It counts the top-level audio files and `cues/`, plus the largest other subfolder, because each other subfolder holds an alternative soundtrack and a Run plays only one.
 
 ### A/B listening
 

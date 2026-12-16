@@ -1,3 +1,4 @@
+import { audioFeedbackPrompt } from "../kit/audio";
 import { mountHud } from "../kit/hud";
 import { mountShareCard } from "../kit/share";
 import { createStepper, stepsPerSecond } from "../kit/timestep";
@@ -7,6 +8,7 @@ import { controls, graphicsInterrupted } from "./controls";
 import { instruments } from "./instruments";
 import { createRun, stepRun, veinCount, type Run } from "./run";
 import { extractionTicks, urgentTicks, weapons } from "./rules";
+import { miningHitFor, nextTake, samples, stemFor, takes, type Stem } from "./soundtrack";
 import "./style.css";
 
 const menu = document.querySelector<HTMLElement>("#menu")!;
@@ -41,6 +43,7 @@ if (unsupported) {
   const complete = document.querySelector<HTMLElement>("#complete")!;
   const share = document.querySelector<HTMLElement>("#share")!;
   let run: Run;
+  let music: { select(stem: Stem): void } | undefined;
   let advance: ReturnType<typeof createStepper>;
   let previous = 0;
   let frame = 0;
@@ -66,20 +69,25 @@ if (unsupported) {
     share.replaceChildren();
     document.querySelector<HTMLElement>("#brief")!.hidden = false;
     view.draw(run);
+    // Runs alternate between two soundtracks. Each starts on its Relax Stem and follows the Director.
+    music = hud.playMusic(takes[nextTake()], "relax");
   });
 
-  mountVote(document.querySelector<HTMLElement>("#vote")!, { slug: "deep-vein", title: "Deep Vein" });
+  mountVote(document.querySelector<HTMLElement>("#vote")!, { slug: "deep-vein", title: "Deep Vein", feedbackPrompt: audioFeedbackPrompt });
+  const cues = hud.loadSamples(samples);
 
   function tick() {
     if (run.result) return;
     const next = stepRun(run, input.read());
     if (next.weapons[next.weapon].ammo < run.weapons[next.weapon].ammo) {
       const { frequency, seconds, accentFrequency } = weapons[next.weapon].sound;
-      hud.playTone(frequency, seconds, "sawtooth");
-      hud.playTone(accentFrequency, 0.045, "square");
+      void cues.play(next.weapon === "carbine" ? "carbine-shot" : "scattergun-blast", () => {
+        void hud.playTone(accentFrequency, 0.045, "square");
+        return hud.playTone(frequency, seconds, "sawtooth");
+      });
     }
     if (next.hitMarker > run.hitMarker) hud.playTone(next.kills > run.kills ? 940 : 350, 0.07, "triangle");
-    for (const pan of next.damagePans) hud.playTone(93, 0.15, "square", pan);
+    for (const pan of next.damagePans) void cues.play("damage-taken", [{ frequency: 93, seconds: 0.15, type: "square" }], { pan });
     if (next.pickup > run.pickup) hud.playTone(730, 0.15);
     if (next.extraction !== null && next.extraction !== run.extraction) {
       const interval = next.extraction <= urgentTicks ? 1 : 5;
@@ -89,9 +97,12 @@ if (unsupported) {
     const mined = next.progress.findIndex((value, i) => value !== run.progress[i]);
     if (mined >= 0) {
       const progress = next.progress[mined];
-      if (progress === 1) hud.playTone(880, 0.3);
-      else if (progress * 10 % 1 === 0) hud.playTone(240 + progress * 220, 0.08, "triangle");
+      if (progress === 1) void cues.play("vein-cracked", [{ frequency: 880, seconds: 0.3 }]);
+      else if (progress * 10 % 1 === 0) {
+        void cues.play(miningHitFor(progress), [{ frequency: 240 + progress * 220, seconds: 0.08, type: "triangle" }]);
+      }
     }
+    music?.select(stemFor(next));
     run = next;
   }
 

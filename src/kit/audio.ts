@@ -229,15 +229,16 @@ export function mountAudio(container = document.body) {
   /**
    * Pre-decodes a Genre Slice's Sampled Cues once audio unlocks. `play` falls back to the
    * synthesized Cue while a sample is loading, missing, undecodable or under `?audio=classic`.
+   * The fallback is a note sequence, or a function for a Cue built from overlapping tones.
    */
   function loadSamples<Name extends string>(urls: Record<Name, string>) {
     const unlocked = classic ? Promise.resolve(undefined) : buses().then(bus => bus?.cues);
     const bank = createSampleBank(unlocked, urls);
     return {
       ready: bank.ready,
-      play(name: Name, fallback: readonly Note[], { pan = 0 } = {}) {
+      play(name: Name, fallback: readonly Note[] | (() => Promise<boolean>), { pan = 0 } = {}) {
         if (!muted && context?.state === "running" && bank.play(name, pan)) return Promise.resolve(true);
-        return playNotes(fallback, { pan });
+        return typeof fallback === "function" ? fallback() : playNotes(fallback, { pan });
       },
     };
   }
