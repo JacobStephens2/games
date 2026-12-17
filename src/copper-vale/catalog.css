@@ -1,0 +1,70 @@
+/* Fit the catalog actions between the title and match controls on wide screens. */
+#catalogControls {
+  min-width: 0;
+}
+#catalogControls .run-hud {
+  position: static;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  max-width: 100%;
+}
+#catalogControls .run-hud :is(button, a) {
+  min-height: 34px;
+  padding: 5px 9px;
+  color: var(--paper);
+  border: 1px solid #526867;
+  border-radius: 6px;
+  background: var(--night);
+  font-size: 13px;
+}
+#catalogControls .run-hud :is(button, a):hover {
+  border-color: var(--sun);
+  color: var(--sun);
+}
+#catalogControls .run-hud label {
+  color: var(--muted);
+  margin-inline: 3px;
+}
+#catalogControls .run-hud output {
+  width: 12ch;
+  font-size: 12px;
+}
+#catalogControls .run-hud a {
+  color: var(--sun);
+}
+@media (max-width: 1210px) {
+  body.linesMode .head {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  #catalogControls {
+    order: 10;
+    width: 100%;
+  }
+}
+@media (max-width: 580px) {
+  #catalogControls .run-hud :is(button, a) {
+    min-width: 26px;
+    padding: 3px 5px;
+    font-size: 11px;
+  }
+  #catalogControls .run-hud output {
+    width: 10ch;
+    font-size: 11px;
+  }
+}
+body:not(.linesMode) #catalogControls {
+  display: none;
+}
+#share:not(:empty) {
+  margin-top: 12px;
+}
+#share a {
+  margin-left: 10px;
+  color: var(--you);
+}
+#share textarea {
+  width: 100%;
+}

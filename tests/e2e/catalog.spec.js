@@ -65,7 +65,8 @@ test("the built Catalog lists playable Genre Slices and External Games with cove
 
   const grid = page.getByRole("region", { name: "Play now" });
   await expect(grid.locator(".game-link")).toHaveCount(playNowCount);
-  await expect(grid.getByRole("link", { name: /^Play remix of / })).toHaveCount(hasTouch ? 7 : 10);
+  const compatible = playable.filter(game => !hasTouch || game.profile !== "Laptop + Mouse");
+  await expect(grid.getByRole("link", { name: /^Play remix of / })).toHaveCount(compatible.length);
   for (const card of await grid.locator(".game-link").all()) await expect(card.locator("svg.art")).toBeVisible();
   for (const { title, profile } of playable) {
     const game = grid.getByRole("link", { name: title, exact: true });

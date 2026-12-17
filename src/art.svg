@@ -180,6 +180,32 @@
     <path fill="#6333af" d="M48 18h7v2h-7zm9 3h6v5h-6zm6 7h3v4h-3z"/>
     <g fill="#ffc2ee"><use href="#shine" x="38" y="8"/><use href="#shine" x="78" y="27"/></g>
   </g>
+  <g id="copper-vale">
+    <path fill="url(#gold)" d="M0 0h112v56H0z"/>
+    <path fill="#fffac7" d="M49 6h11v2h3v3h2v11h-2v3h-3v2H49v-2h-3v-3h-2V11h2V8h3z"/>
+    <g fill="#ffe5ad"><use href="#cloud" x="74" y="8"/><use href="#cloud" x="2" y="15"/></g>
+    <use href="#hills" fill="#bf7760" transform="translate(0 -6)"/>
+    <use href="#hills" fill="#54756b"/>
+    <path fill="#a7b962" d="M0 28h20v4h22v2h21v-2h30v-3h19v27H0z"/>
+    <path fill="#56b2aa" d="M53 31h5v3h6v3h-9v3h-7v3h14v4h13v9H45v-7h-9v-8h8v-4h13v-3h-4z"/>
+    <path fill="#bdf4cc" d="M47 38h6v1h-6zm1 7h10v1H48z"/>
+    <path fill="#29534d" d="M0 35h17v3h16v4h12v4h27v-4h18v-5h22v19H0z"/>
+    <g fill="#193638"><use href="#pine" x="5" y="36"/><use href="#pine" x="13" y="40"/><use href="#pine" x="105" y="39"/><use href="#pine" x="95" y="43"/></g>
+    <path fill="#312f35" d="M23 7h3v37h-3zM17 10h15v2H17zm1 6h13v2H18zm67-3h3v29h-3zM80 16h13v2H80zm0 5h12v2H80z"/>
+    <path fill="none" stroke="#473635" d="M0 6l19 4q31 19 63 6l30-7M0 10l30 6q35 19 60 5l22-6"/>
+    <path fill="#eda956" d="M0 44h112v6H0z"/>
+    <path fill="#ffdf8d" d="M0 44h112v1H0zm11 3h10v1H11zm71 0h16v1H82z"/>
+    <path fill="#133438" d="M32 32h21v-6h14v3h3v6h7v10H32z"/>
+    <path fill="#fff0bc" d="M34 33h19v2H34zm21-5h11v2h2v5H55z"/>
+    <path fill="#17877a" d="M33 36h35v1h7v6H33z"/>
+    <path fill="#76d8b9" d="M34 37h17v2H34zm22-7h6v5h-6z"/>
+    <path fill="#ff962c" d="M57 23h5v3h-5zm-19 6h6v3h-6zm8-1h4v4h-4z"/>
+    <path fill="#fff792" d="M73 38h3v3h-3zm4 1h5v-1h3v4h-3v-1h-5z"/>
+    <path fill="#162631" d="M38 41h8v8h-8zm26 0h8v8h-8z"/>
+    <path fill="#aec7b1" d="M40 43h4v4h-4zm26 0h4v4h-4z"/>
+    <path fill="#142d30" d="M0 51h16v2h32v-1h19v2h20v-3h25v5H0z"/>
+    <g fill="#ffffdc"><use href="#shine" x="19" y="9"/><use href="#shine" x="91" y="15"/><use href="#shine" x="59" y="22"/></g>
+  </g>
   <g id="watchfires">
     <path fill="#191536" d="M0 0h112v56H0z"/>
     <path fill="#261d4c" d="M0 20h112v36H0z"/>

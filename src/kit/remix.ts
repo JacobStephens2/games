@@ -29,6 +29,10 @@ export const remixes: Record<string, { name: string; rule: string }> = {
     name: "Last Stand",
     rule: "Trade half your Grid Integrity for Servo Legs and Breaching Bash. Push the swarm into pits.",
   },
+  "copper-vale": {
+    name: "Long Blackout",
+    rule: "Cuts in the Line Crews duel last 20 seconds instead of 14. Protect your best routes with loops.",
+  },
   watchfires: {
     name: "Firekeeper",
     rule: "Both sides can light and upgrade fires for half the fuel in half the time on guarded ground.",

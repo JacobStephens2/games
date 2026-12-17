@@ -239,5 +239,5 @@ export function mountAudio(container = document.body) {
     };
   }
 
-  return { playTone, playNotes, playPluck, playMusic, loadSamples };
+  return { playTone, playNotes, playPluck, playMusic, loadSamples, isMuted: () => muted };
 }

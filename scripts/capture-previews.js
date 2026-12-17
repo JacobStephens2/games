@@ -19,6 +19,12 @@ async function stepScene(page, milliseconds) {
 
 // Drive the built routes to capture each Genre Slice in play.
 const scenes = {
+  "copper-vale": { seed: "winter", async play(page) {
+    await button(page, "Extend to High Mill").click();
+    await button(page, "Scout Ash").click();
+    await stepScene(page, 3700);
+    await expect(page.locator("#lineState")).toHaveText("Live");
+  } },
   "sunset-claim": { seed: "ember", async play(page) {
     await button(page, "End Day").click();
     await page.clock.runFor(1400);

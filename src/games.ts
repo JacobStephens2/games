@@ -88,6 +88,10 @@ export const playable: CatalogEntry[] = [
     slug: "watchfires", title: "Watchfires", genre: "Real-Time Strategy",
     hook: "Link signal fires to out-burn a rival by Dawn.", techStack: ["2D Canvas"], profile: "Either",
   },
+  {
+    slug: "copper-vale", title: "Copper Vale", genre: "Real-Time Strategy",
+    hook: "Power the valley. Cut your rival’s lines.", techStack: ["Three.js", "HTML/CSS"], profile: "Either",
+  },
 ];
 
 export const upcoming: CatalogEntry[] = [];
@@ -149,7 +153,7 @@ export const externalGames: ExternalGame[] = [
 // so prepend newly released or graduated slugs here. Breach Line and Beltline sit last by choice.
 const allReleased: (CatalogEntry | ExternalGame)[] = [...playable, ...externalGames];
 const newSlugs = [
-  "the-public-city", "watchfires", "patzer", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
+  "copper-vale", "the-public-city", "watchfires", "patzer", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
 ];
 export const newReleases: (CatalogEntry | ExternalGame)[] = newSlugs.map(
   slug => allReleased.find(game => game.slug === slug)!,

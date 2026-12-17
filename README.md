@@ -4,7 +4,7 @@ Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite
 
 ## Playing a Remix
 
-Click a game card to play the original. In **Play now**, hover over **☆ Remix** or focus it with the keyboard to see the variation. Select it to start the challenge. On a touchscreen, **Preview** shows the rules and offers both versions. All ten local games offer a Remix on desktop and seven support touch. A filled star marks each Remix you’ve won in this browser when local storage is available.
+Click a game card to play the original. In **Play now**, hover over **☆ Remix** or focus it with the keyboard to see the variation. Select it to start the challenge. On a touchscreen, **Preview** shows the rules and offers both versions. All eleven local games offer a Remix on desktop and eight support touch. A filled star marks each Remix you’ve won in this browser when local storage is available.
 
 Open **Remix ?** during a challenge to see the rules, full seed and a link back to the original. Replay keeps the seed. New Seed changes the layout and keeps the mode. Challenge seeds begin with `remix:`, as in `/ice-cut/?seed=remix:ice77`. Share Cards carry the challenge name and exact link.
 
@@ -173,6 +173,12 @@ On a laptop, `1–3` pick a Holding from the Draft Hand, `R` redraws, `H` harves
 Watchfires uses a 60Hz HiDPI 2D Canvas hex ridge at `/watchfires/?seed=gold` (`Either`). A Run is one Night: four 90-second Watches against a rival bot, won at five Feats or on Feats at Dawn. First Spark opens it: pick one of three Camp candidates on the west edge, optionally pick a Rival Temperament to practice against, and choose Light the Camp. Both Camps are revealed together and Watch 1 starts. Then pick an order and press a hex: **Light** and **Stoke** (Hearth), **Douse** and **Flare** (Torch), **Forge** (press it again for the next Craft) and **Guard**. On a laptop, `1` to `6` pick an order, the arrow keys move the cursor, `Enter` or `Space` gives the order and hovering a hex previews it. During First Spark, `1` to `3` pick the Camp and `Enter` lights it. The Seed's own Temperament stays hidden until the result, whose Share Card names it. A practice Temperament is marked `(practice)` there.
 
 `simulation.ts` is the pure fixed `1/60` simulation from ADR 0002, with its types and the rule numbers the page restates in `rules.ts`, the map in `ridge.ts`, Links and Fuel in `supply.ts` and the rival in `bots.ts`. `step(night)` leaves what that step did in `night.events`, and the page reads nothing else to report or sound it. `input.ts` turns the order in hand and a hex into the simulation's `order` or `postGuard` (`quote` says what a press would cost, `issue` gives it) and maps key presses to hotkeys. `describe.ts` words the standing clocks, the Watch announcement, the cursor line, the Night report, the scorecard (`scorecardRows`) and the Share Card's metric lines (`shareMetrics`, built from the same rows). `how-to-play.test.ts` holds the static How to play list to `rules.ts`. `cues.ts` picks the one cue a step sounds through `hud.playNotes` and `hud.playPluck`. `layout.ts` sizes the ridge, maps points to hexes and steps the keyboard cursor. `render.ts` draws the ridge at a moment in time: pass it `null` for the time and it draws every animation at rest, which is what `prefers-reduced-motion` gets. `main.ts` feeds the Slice Kit's `createStepper` into `bot.play(night)` and `step(night)`. Terms are in `src/watchfires/GLOSSARY.md`.
+
+### Copper Vale
+
+At `/copper-vale/?seed=winter`, send two crews to rebuild the valley before winter. Select Crew 1 or 2 by number or tap its truck marker. Build to a mill, scout East’s towns or cut a rival line. A parked crew guards adjacent friendly lines. The first order starts the 100-second clock. Space pauses. **Learn with Nell** teaches the five jobs.
+
+Each lit site pays once per second. Inspect the final chart to compare both rates, then open **Score breakdown** for the totals by site and the Share Card. Reloading the same seed in the same tab restores the match paused. The seed guides the rival’s choices. Long Blackout extends cuts from 14 to 20 seconds in the Line Crews duel.
 
 ## Round 1
 
