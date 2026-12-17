@@ -193,6 +193,7 @@ test("the Ice Cut card launches a Remix that keeps rules across rolls and awards
   await expect(page.locator("#lives")).toHaveText("2");
   // Leave a full pond unit of clearance on either side of the winning threshold.
   // These lines stay clear of crossing patrols for 7–11 ticks between swipes.
+  // Use Enter for controls after swipes. Chromium can deliver a tap's touch events without a click.
   await page.clock.install({ time: new Date("2026-12-14T12:00:00Z") });
   await page.clock.pauseAt(new Date("2026-12-14T12:00:01Z"));
   await page.goto(origin + "ice-cut/?seed=remix:ice538");
@@ -206,7 +207,8 @@ test("the Ice Cut card launches a Remix that keeps rules across rolls and awards
       if (y < 80) await expect(page.locator("#cleared")).toHaveText(`${y}%`);
     }
     if (number !== 3) {
-      await activate(page.getByRole("button", { name: /Golden Lure/ }));
+      const draft = page.getByRole("dialog", { name: "Choose a Pond Perk" });
+      await draft.getByRole("button", { name: /Golden Lure/ }).press("Enter");
       await page.clock.runFor(150);
     }
   }
@@ -214,7 +216,8 @@ test("the Ice Cut card launches a Remix that keeps rules across rolls and awards
   await expect(result).toContainText("Star earned");
   const share = new URL(await result.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href"));
   expect(share.searchParams.get("text")).toContain("Ice Cut · Remix · Feeding Frenzy");
-  await activate(result.getByRole("button", { name: "Replay" }));
-  await activate(page.getByRole("link", { name: "Back to Catalog" }));
+  await result.getByRole("button", { name: "Replay" }).press("Enter");
+  await expect(result).toBeHidden();
+  await page.getByRole("link", { name: "Back to Catalog" }).press("Enter");
   await expect(page.getByRole("link", { name: "Play remix of Ice Cut" })).toContainText("★");
 });
