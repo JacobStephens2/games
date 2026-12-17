@@ -12,4 +12,5 @@ if ! node --experimental-strip-types "$repo_root/scripts/check-bundle.js"; then
   exit 1
 fi
 
-exec rsync -av --delete -- "$repo_root/dist/" "$target"
+# The solo Codex game is released from its own private repository.
+exec rsync -av --delete --exclude=/codex/ -- "$repo_root/dist/" "$target"

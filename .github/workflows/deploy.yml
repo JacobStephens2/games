@@ -62,7 +62,7 @@ jobs:
 
       - name: Publish production bundle
         run: |
-          rsync --archive --compress --delete --itemize-changes \
+          rsync --archive --compress --delete --exclude=/codex/ --itemize-changes \
             -e "ssh -i $SSH_DIR/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$SSH_DIR/known_hosts" \
             dist/ jacob@stephens.page:/
 

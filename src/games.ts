@@ -107,6 +107,11 @@ export function previewPath(game: CatalogEntry | ExternalGame) {
 
 export const externalGames: ExternalGame[] = [
   {
+    slug: "codex", title: "Codex: Card-Time Strategy", url: "https://games.stephens.page/codex/",
+    genre: "Card Game", hook: "Build a deck and break the rival base in a solo duel.",
+    techStack: ["HTML/CSS"], profile: "Laptop + Mouse",
+  },
+  {
     slug: "wire-report", title: "Wire Report", url: "https://wire.stephens.page",
     genre: "Real-Time Strategy", hook: "Send fireteams to seize relays, solo or live 1v1.",
     techStack: ["Three.js", "WebSockets"], profile: "Laptop + Mouse",
@@ -153,7 +158,7 @@ export const externalGames: ExternalGame[] = [
 // so prepend newly released or graduated slugs here. Breach Line and Beltline sit last by choice.
 const allReleased: (CatalogEntry | ExternalGame)[] = [...playable, ...externalGames];
 const newSlugs = [
-  "copper-vale", "the-public-city", "watchfires", "patzer", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
+  "codex", "copper-vale", "the-public-city", "watchfires", "patzer", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
 ];
 export const newReleases: (CatalogEntry | ExternalGame)[] = newSlugs.map(
   slug => allReleased.find(game => game.slug === slug)!,

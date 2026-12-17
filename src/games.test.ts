@@ -8,12 +8,12 @@ test("New highlights releases from the full Catalog exactly once", () => {
   expect(new Set(slugs).size).toBe(slugs.length);
   expect(slugs).toEqual(expect.arrayContaining(["sunset-claim", "ice-cut", "supply-line", "order-ledger"]));
   // Pin membership and order, not just that some highlight exists: New is
-  // Copper Vale, The Public City, Watchfires, Patzer, then the Round 1 graduations, newest
+  // Codex, Copper Vale, The Public City, Watchfires, Patzer, then the Round 1 graduations, newest
   // first, then the Wave 2 releases with Breach Line and Beltline moved to
   // the end. Play now keeps the original Round 1 order.
   expect(playable.map(game => game.slug).slice(0, 3)).toEqual(["sunset-claim", "supply-line", "ice-cut"]);
   expect(newReleases.map(game => game.slug)).toEqual([
-    "copper-vale", "the-public-city", "watchfires", "patzer", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
+    "codex", "copper-vale", "the-public-city", "watchfires", "patzer", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
   ]);
   expect(new Set(newReleases).size).toBe(newReleases.length);
   const releasedPool = [...playable, ...externalGames];
@@ -26,7 +26,7 @@ test("New highlights releases from the full Catalog exactly once", () => {
 test("External Games have distinct HTTPS destinations, Catalog slugs and play cues", () => {
   const games = [...playable, ...upcoming, ...externalGames];
   expect(new Set(games.map(game => game.slug)).size).toBe(games.length);
-  expect(new Set(externalGames.map(game => new URL(game.url).host)).size).toBe(8);
+  expect(new Set(externalGames.map(game => new URL(game.url).host)).size).toBe(externalGames.length);
   for (const game of externalGames) {
     expect(new URL(game.url).protocol).toBe("https:");
     for (const cue of [game.title, game.hook, game.genre, game.profile]) expect(cue.trim()).toBeTruthy();

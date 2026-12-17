@@ -230,11 +230,12 @@ test("New is one row of releases above Play now", async ({ page, context, hasTou
     const newestLink = row.getByRole("link", { name: newestExternal.title, exact: true });
     await expect(newestLink).toHaveAttribute("target", "_blank");
     await expect(newestLink).toHaveAttribute("rel", "noopener");
-    await context.route("https://publiccity.stephens.page/**", route => route.fulfill({ contentType: "text/html", body: "The Public City" }));
+    const destination = new URL(newestExternal.url).href;
+    await context.route(destination, route => route.fulfill({ contentType: "text/html", body: newestExternal.title }));
     const opened = context.waitForEvent("page");
     await newestLink.click();
     const tab = await opened;
-    await expect(tab).toHaveURL(/^https:\/\/publiccity\.stephens\.page/);
+    await expect(tab).toHaveURL(destination);
     expect(await tab.evaluate(() => window.opener)).toBeNull();
     await tab.close();
   }

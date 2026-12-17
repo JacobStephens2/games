@@ -325,6 +325,33 @@
     <circle cx="54" cy="27" r="2.2" fill="#faf6ed" stroke="#1e1a15" stroke-width=".9"/>
   </g>
 
+  <g id="codex">
+    <path fill="#0d2038" d="M0 0h112v56H0z"/>
+    <path fill="#17475b" d="M0 14h112v42H0z"/>
+    <path fill="#287172" d="M0 26h112v30H0z"/>
+    <circle cx="56" cy="30" r="24" fill="#e09858"/>
+    <circle cx="56" cy="30" r="21" fill="#ffd583"/>
+    <path fill="#103447" d="M0 22h5v4h4v5h5v5h4V20h4v-6h3v6h4v28h55V28h5v-5h4v5h4v12h4v-7h5v-6h6v29H0z"/>
+    <path fill="#091c30" d="M0 40h7v3h9v3h9v4h62v-5h8v-4h11v-3h6v18H0z"/>
+    <g fill="#fff0b8"><use href="#shine" x="10" y="9"/><use href="#shine" x="34" y="6"/><use href="#shine" x="85" y="12"/><use href="#shine" x="104" y="19"/></g>
+    <g stroke="#251c2a" stroke-width="2">
+      <g transform="rotate(-23 46 43)">
+        <rect x="31" y="14" width="23" height="34" rx="2" fill="#ffa873"/>
+        <path fill="#a73735" d="M34 17h17v28H34z"/>
+        <use href="#flame" x="42" y="36" fill="#ffcb56" stroke="none"/>
+      </g>
+      <g transform="rotate(23 66 43)">
+        <rect x="58" y="14" width="23" height="34" rx="2" fill="#81e3e4"/>
+        <path fill="#285489" d="M61 17h17v28H61z"/>
+        <path stroke="none" fill="#a6f6fb" d="M70 23l6 7-6 8-6-8z"/>
+      </g>
+      <rect x="43" y="10" width="26" height="37" rx="2" fill="#ffdc89"/>
+      <path stroke="none" fill="#1d3b40" d="M46 13h20v31H46z"/>
+      <path fill="#e7ad4b" d="M56 18l9 4v8l-3 5-6 4-6-4-3-5v-8z"/>
+      <path stroke="none" fill="#fff1b6" d="M56 20v17l-5-4-2-4v-6z"/>
+    </g>
+  </g>
+
   <g id="patzer">
     <path fill="#2b2925" d="M0 0h112v56H0z"/>
     <path fill="#f0d9b5" d="M28 4h56v48H28z"/>
