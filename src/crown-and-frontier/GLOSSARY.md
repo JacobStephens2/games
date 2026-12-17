@@ -25,27 +25,34 @@ The upgrade-focused **AI Tendency** that builds a **War Forge**, researches the 
 _Avoid_: Upgrade build, late game, forge build
 
 **Signature Building**:
-One of three AI-only structures - **Forward Barracks** (**Rush**), **Field Mill** (`econDepot`, **Boom**), or **War Forge** (`forge`, **Tech**) - built exclusively by the rival as a visible scouting tell on the fog-free map while keeping the player's own loop to **Keep**, **Barracks**, and **Range-Stable**.
+One of three AI-only structures - **Forward Barracks** (**Rush**), **Field Mill** (`econDepot`, **Boom**), or **War Forge** (`forge`, **Tech**) - built exclusively by the rival as a visible scouting tell on the fog-free map while keeping the player's own loop to **Keep**, **Barracks**, **Range**, and **Stable**.
 _Avoid_: Special building, faction building, unique structure
 
 **Keep**:
-Each side's starting 750 HP fortress that trains **Villagers** (`Q`), rallies them onto Food or Gold resource nodes, and receives gathered resources. Razing the rival **Keep** wins the **Run** immediately (`Keep Raze`); losing both on the same tick ends in a `Mutual Keep Raze` draw.
+Each side's starting 750 HP fortress that trains **Villagers** (`Q`), rallies them to a chosen point or a Food or Gold node, and receives gathered resources. Razing the rival **Keep** wins the **Run** immediately (`Keep Raze`); losing both on the same tick ends in a `Mutual Keep Raze` draw.
 _Avoid_: Town center, base, castle, HQ
+
+**Rally Point**
+The destination a training building gives each new unit when it finishes training. Select the building to see its gold flag and right-click to move it. The **Keep** can also assign new **Villagers** to gather from a resource node.
 
 **Barracks**:
 The pre-placed production footprint built with `B` (60 Food) that trains Spearmen (`W`). Razing it refunds queued units and leaves a rebuildable footprint.
 _Avoid_: Infantry tent, camp
 
-**Range-Stable**:
-The pre-placed production footprint built with `N` (60 Food, 25 Gold) that trains Archers (`E`) and Riders (`R`). Razing it refunds queued units and leaves a rebuildable footprint.
-_Avoid_: Archery range, stable, cavalry hall
+**Range**:
+The pre-placed production footprint built with `N` (40 Food, 10 Gold) that trains Archers (`E`). Its queue and rally point are independent of the **Stable**.
+_Avoid_: Archery hall
+
+**Stable**:
+The pre-placed production footprint built with `V` (45 Food, 15 Gold) that trains Riders (`R`). Both sides can train Riders and Archers at the same time and send them to separate rally points.
+_Avoid_: Cavalry hall
 
 **Counter Triangle**:
 The three-unit combat matchup - Spearman > Rider > Archer > Spearman - where each combat unit deals at least double damage against its counter target (Spearman 2.2× vs. Rider, Archer 2.1× vs. Spearman, Rider 2.0× vs. Archer).
 _Avoid_: Rock-paper-scissors, unit chart, hard counter
 
 **Villager**:
-The resource-gathering unit trained at the **Keep** (`Q`) that auto-rallies onto Food or Gold nodes, carries 10 resources per trip back to the nearest **Keep** or **Field Mill**, and automatically switches to another node on depletion.
+The resource-gathering unit trained at the **Keep** (`Q`) that normally rallies onto Food or Gold nodes, carries 10 resources per trip back to the nearest **Keep** or **Field Mill**, and automatically switches to another node on depletion.
 _Avoid_: Peasant, probe, worker, gatherer
 
 **Choke Ramp**:

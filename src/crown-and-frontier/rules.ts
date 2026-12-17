@@ -17,8 +17,8 @@ export type ResourceKind = "food" | "gold";
 export type UnitKind = "villager" | "spearman" | "archer" | "rider";
 export type CombatUnitKind = Exclude<UnitKind, "villager">;
 export type SignatureBuildingKind = "forwardBarracks" | "econDepot" | "forge";
-export type BuildingKind = "keep" | "barracks" | "rangeStable" | SignatureBuildingKind;
-export type BuildableKind = "barracks" | "rangeStable";
+export type BuildingKind = "keep" | BuildableKind | SignatureBuildingKind;
+export type BuildableKind = "barracks" | "range" | "stable";
 export type BuildingStatus = "footprint" | "building" | "built";
 export type RunResult = "victory" | "defeat" | "draw";
 export type VictoryReason = "keepRaze" | "sacredShrines" | "mutualKeepRaze" | "surrender";
@@ -50,11 +50,11 @@ export interface ResourceCost {
   gold: number;
 }
 
-export interface UnitStats {
-  kind: UnitKind;
+export interface UnitStats<K extends UnitKind = UnitKind> {
+  kind: K;
   label: string;
   hotkey: "Q" | "W" | "E" | "R";
-  trainedAt: BuildingKind;
+  trainedAt: K extends "villager" ? "keep" : BuildableKind;
   cost: ResourceCost;
   trainTime: number;
   maxHp: number;
@@ -73,7 +73,7 @@ export interface BuildingStats {
   kind: BuildingKind;
   label: string;
   shortLabel: string;
-  hotkey?: "B" | "N";
+  hotkey?: "B" | "N" | "V";
   cost: ResourceCost;
   buildTime: number;
   maxHp: number;
@@ -101,7 +101,7 @@ export const STARTING_VANGUARD_OFFSETS: readonly { kind: CombatUnitKind; offset:
 export const VILLAGER_CARRY_CAPACITY = 10;
 export const VILLAGER_GATHER_RATE = 5; // resources per second at node
 
-export const UNIT_STATS: Readonly<Record<UnitKind, UnitStats>> = {
+export const UNIT_STATS: { readonly [K in UnitKind]: UnitStats<K> } = {
   villager: {
     kind: "villager",
     label: "Villager",
@@ -141,7 +141,7 @@ export const UNIT_STATS: Readonly<Record<UnitKind, UnitStats>> = {
     kind: "archer",
     label: "Archer",
     hotkey: "E",
-    trainedAt: "rangeStable",
+    trainedAt: "range",
     cost: { food: 35, gold: 35 },
     trainTime: 3.5,
     maxHp: 75,
@@ -159,7 +159,7 @@ export const UNIT_STATS: Readonly<Record<UnitKind, UnitStats>> = {
     kind: "rider",
     label: "Rider",
     hotkey: "R",
-    trainedAt: "rangeStable",
+    trainedAt: "stable",
     cost: { food: 60, gold: 40 },
     trainTime: 4.5,
     maxHp: 130,
@@ -195,12 +195,22 @@ export const BUILDING_STATS: Readonly<Record<BuildingKind, BuildingStats>> = {
     maxHp: 360,
     radius: 26,
   },
-  rangeStable: {
-    kind: "rangeStable",
-    label: "Range-Stable",
+  range: {
+    kind: "range",
+    label: "Range",
     shortLabel: "RANGE",
     hotkey: "N",
-    cost: { food: 60, gold: 25 },
+    cost: { food: 40, gold: 10 },
+    buildTime: 2.5,
+    maxHp: 360,
+    radius: 26,
+  },
+  stable: {
+    kind: "stable",
+    label: "Stable",
+    shortLabel: "STABLE",
+    hotkey: "V",
+    cost: { food: 45, gold: 15 },
     buildTime: 2.5,
     maxHp: 360,
     radius: 26,
@@ -426,6 +436,7 @@ export type Command =
   | { type: "attackMove"; side: Side; unitIds: number[]; append?: boolean; target: Vec2 }
   | { type: "attackTarget"; side: Side; unitIds: number[]; append?: boolean; targetId: number }
   | { type: "gather"; side: Side; unitIds: number[]; append?: boolean; nodeId: number }
+  | { type: "setRallyPoint"; side: Side; buildingId: number; target: Vec2 | null }
   | { type: "setRallyNode"; side: Side; nodeId: number }
   | { type: "surrender"; side: Side };
 
@@ -442,6 +453,30 @@ export function findBuilding(
   return buildings.find(
     building => building.side === side && building.kind === kind && (status === undefined || building.status === status),
   );
+}
+
+export function chooseVillagerRallyNode(state: SkirmishState, keep: Building): ResourceNode | undefined {
+  if (keep.rallyNodeId !== null) {
+    const manual = state.nodes.find(n => n.id === keep.rallyNodeId && n.amount > 0);
+    if (manual) return manual;
+  }
+  const villagers = state.units.filter(u => u.side === keep.side && u.kind === "villager");
+  let onFood = 0;
+  let onGold = 0;
+  for (const villager of villagers) {
+    const order = villager.order;
+    if (order.type !== "gather") continue;
+    const node = state.nodes.find(n => n.id === order.nodeId);
+    if (node?.kind === "gold") onGold++;
+    else if (node?.kind === "food") onFood++;
+  }
+  const preferred: ResourceKind = onGold * 2 < onFood ? "gold" : "food";
+  return findNearestNode(state.nodes, keep, preferred) ?? findNearestNode(state.nodes, keep);
+}
+
+export function canRally(building: Building): boolean {
+  return building.status !== "footprint" && building.hp > 0
+    && (!isSignatureBuilding(building.kind) || building.kind === "forwardBarracks");
 }
 
 export function canBuildingTrain(building: Building, kind: UnitKind): boolean {

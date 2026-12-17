@@ -79,7 +79,7 @@ export function formationTargets(state: SkirmishState, count: number, center: Ve
       x: base.x + (col - (cols - 1) / 2) * spacing,
       y: base.y + (row - (Math.ceil(count / cols) - 1) / 2) * spacing,
     });
-    targets.push(isPointPassable(state.map, offset, 12) ? offset : base);
+    targets.push(isPointPassable(state.map, offset) ? offset : base);
   }
   return targets;
 }

@@ -13,6 +13,7 @@ import {
   type Side,
   STARTING_VANGUARD_OFFSETS,
   STARTING_VILLAGER_OFFSETS,
+  UNIT_STATS,
   type Vec2,
   WORLD_HEIGHT,
   WORLD_WIDTH,
@@ -21,7 +22,9 @@ import {
 const NAV_CELL_SIZE = 30;
 const NAV_COLS = WORLD_WIDTH / NAV_CELL_SIZE;
 const NAV_ROWS = WORLD_HEIGHT / NAV_CELL_SIZE;
-const OBSTACLE_NAV_MARGIN = 10;
+// A rally point or a formation slot must fit even the widest recruit.
+// The paved edges of a ramp can overlap a rock's collision radius.
+const OBSTACLE_NAV_MARGIN = Math.max(...Object.values(UNIT_STATS).map(unit => unit.radius));
 
 export function mirrorPoint(point: Vec2): Vec2 {
   return {
@@ -37,6 +40,14 @@ export function clampToWorld(point: Vec2, margin = 22): Vec2 {
   };
 }
 
+export function defaultRallyPoint(pos: Vec2, radius: number): Vec2 {
+  const angle = Math.atan2(WORLD_HEIGHT / 2 - pos.y, WORLD_WIDTH / 2 - pos.x);
+  return clampToWorld({
+    x: pos.x + Math.cos(angle) * (radius + 46),
+    y: pos.y + Math.sin(angle) * (radius + 46),
+  });
+}
+
 export function createBuilding(
   id: number,
   side: Side,
@@ -45,7 +56,6 @@ export function createBuilding(
   status: Building["status"],
 ): Building {
   const stats = BUILDING_STATS[kind];
-  const towardCenter = Math.atan2(WORLD_HEIGHT / 2 - pos.y, WORLD_WIDTH / 2 - pos.x);
   return {
     id,
     side,
@@ -58,22 +68,9 @@ export function createBuilding(
     hp: status === "built" ? stats.maxHp : status === "building" ? 1 : 0,
     maxHp: stats.maxHp,
     queue: [],
-    rallyPoint: clampToWorld({
-      x: pos.x + Math.cos(towardCenter) * (stats.radius + 46),
-      y: pos.y + Math.sin(towardCenter) * (stats.radius + 46),
-    }),
+    rallyPoint: defaultRallyPoint(pos, stats.radius),
     rallyNodeId: null,
   };
-}
-
-function pointInsideRamp(point: Vec2, ramp: ChokeRamp): boolean {
-  const dx = point.x - ramp.x;
-  const dy = point.y - ramp.y;
-  const cos = Math.cos(-ramp.angle);
-  const sin = Math.sin(-ramp.angle);
-  const localX = dx * cos - dy * sin;
-  const localY = dx * sin + dy * cos;
-  return Math.abs(localX) <= ramp.width * 0.56 && Math.abs(localY) <= ramp.height * 0.72;
 }
 
 export interface GeneratedMap {
@@ -107,13 +104,20 @@ export function generateMap(seed: string): GeneratedMap {
   };
   const rivalRangePos = mirrorPoint(playerRangePos);
 
+  const playerStablePos: Vec2 = {
+    x: playerKeepPos.x + 160,
+    y: playerKeepPos.y + 20,
+  };
+
   const buildings: Building[] = [
     createBuilding(allocId(), "player", "keep", playerKeepPos, "built"),
     createBuilding(allocId(), "rival", "keep", rivalKeepPos, "built"),
     createBuilding(allocId(), "player", "barracks", playerBarracksPos, "footprint"),
     createBuilding(allocId(), "rival", "barracks", rivalBarracksPos, "footprint"),
-    createBuilding(allocId(), "player", "rangeStable", playerRangePos, "footprint"),
-    createBuilding(allocId(), "rival", "rangeStable", rivalRangePos, "footprint"),
+    createBuilding(allocId(), "player", "range", playerRangePos, "footprint"),
+    createBuilding(allocId(), "rival", "range", rivalRangePos, "footprint"),
+    createBuilding(allocId(), "player", "stable", playerStablePos, "footprint"),
+    createBuilding(allocId(), "rival", "stable", mirrorPoint(playerStablePos), "footprint"),
   ];
 
   // Symmetric-fair Food and Gold resource nodes (180° mirrored pairs).
@@ -262,7 +266,7 @@ export function generateMap(seed: string): GeneratedMap {
     }
   }
 
-  const blockedCells = buildNavGrid(obstacles, ramps);
+  const blockedCells = buildNavGrid(obstacles);
 
   const shrineLabels: readonly ShrineLabel[] = ["Center", "North", "South"];
   const shrines: SacredShrine[] = ramps.slice(0, 3).map((ramp, index) => ({
@@ -303,7 +307,7 @@ function isBlockedByObstacle(point: Vec2, obstacle: Obstacle, margin: number): b
   return Math.abs(dx) < clearance && Math.abs(dy) < clearance && Math.hypot(dx, dy) < clearance;
 }
 
-function buildNavGrid(obstacles: readonly Obstacle[], ramps: readonly ChokeRamp[]): Uint8Array {
+function buildNavGrid(obstacles: readonly Obstacle[]): Uint8Array {
   const blocked = new Uint8Array(NAV_COLS * NAV_ROWS);
   for (let row = 0; row < NAV_ROWS; row++) {
     for (let col = 0; col < NAV_COLS; col++) {
@@ -311,7 +315,6 @@ function buildNavGrid(obstacles: readonly Obstacle[], ramps: readonly ChokeRamp[
         x: (col + 0.5) * NAV_CELL_SIZE,
         y: (row + 0.5) * NAV_CELL_SIZE,
       };
-      if (ramps.some(ramp => pointInsideRamp(center, ramp))) continue;
       for (const obstacle of obstacles) {
         if (isBlockedByObstacle(center, obstacle, OBSTACLE_NAV_MARGIN)) {
           blocked[row * NAV_COLS + col] = 1;
@@ -323,11 +326,10 @@ function buildNavGrid(obstacles: readonly Obstacle[], ramps: readonly ChokeRamp[
   return blocked;
 }
 
-export function isPointPassable(map: MapLayout, point: Vec2, radius = 10): boolean {
+export function isPointPassable(map: MapLayout, point: Vec2, radius = OBSTACLE_NAV_MARGIN): boolean {
   if (point.x < radius || point.x > map.width - radius || point.y < radius || point.y > map.height - radius) {
     return false;
   }
-  if (map.ramps.some(ramp => pointInsideRamp(point, ramp))) return true;
   for (const obstacle of map.obstacles) {
     if (isBlockedByObstacle(point, obstacle, radius)) return false;
   }
@@ -392,9 +394,9 @@ const NEIGHBORS: readonly [number, number, number][] = [
   [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2],
 ];
 
-export function resolvePassableTarget(map: MapLayout, rawGoal: Vec2, radius = 12): Vec2 {
+export function resolvePassableTarget(map: MapLayout, rawGoal: Vec2): Vec2 {
   const clamped = clampToWorld(rawGoal);
-  if (isPointPassable(map, clamped, radius)) return clamped;
+  if (isPointPassable(map, clamped)) return clamped;
   const passableCell = nearestPassableCell(map, toCell(map, clamped));
   return cellCenter(map, passableCell);
 }

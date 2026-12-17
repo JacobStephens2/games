@@ -2,6 +2,7 @@ import { drawBadgePip, drawBar, drawLabelPill, FACTION_PALETTE, type FactionPale
 import {
   BUILDING_STATS,
   type Building,
+  canRally,
   formatCost,
   isSignatureBuilding,
   type Side,
@@ -29,6 +30,10 @@ export function drawBuildings(
       continue;
     }
 
+    if (hovered && building.side === "player" && canRally(building)) {
+      drawLabelPill(ctx, "Click to rally", 0, -building.radius - 28, 100, 18, "#ffdc79", "#151426");
+    }
+
     // Drop shadow.
     ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
     roundRect(ctx, -building.radius - 2, -building.radius + 4, building.radius * 2 + 4, building.radius * 2 + 2, 8);
@@ -40,8 +45,10 @@ export function drawBuildings(
       drawConstructing(ctx, building, palette);
     } else if (building.kind === "barracks") {
       drawBarracks(ctx, building, palette);
-    } else if (building.kind === "rangeStable") {
-      drawRangeStable(ctx, building, palette);
+    } else if (building.kind === "range") {
+      drawRange(ctx, building, palette);
+    } else if (building.kind === "stable") {
+      drawStable(ctx, building, palette);
     } else if (building.kind === "forwardBarracks") {
       drawForwardBarracks(ctx, building, palette);
     } else if (building.kind === "econDepot") {
@@ -148,6 +155,8 @@ function drawFootprint(ctx: CanvasRenderingContext2D, building: Building, hovere
     ctx.moveTo(9, 9);
     ctx.lineTo(-9, -9);
     ctx.stroke();
+  } else if (building.kind === "stable") {
+    drawHorseshoe(ctx);
   } else {
     ctx.beginPath();
     ctx.arc(-2, 0, 9, -Math.PI * 0.42, Math.PI * 0.42);
@@ -157,13 +166,15 @@ function drawFootprint(ctx: CanvasRenderingContext2D, building: Building, hovere
   }
 
   if (isPlayer) {
-    const label = `[${stats.hotkey ?? ""}] ${stats.shortLabel} ${formatCost(stats.cost)}`;
+    // Keep the home cluster legible beside the gold node. Costs also appear on the command bar.
+    const label = `[${stats.hotkey ?? ""}] ${stats.shortLabel}`;
+    const offset = building.kind === "barracks" ? -22 : building.kind === "stable" ? 8 : 0;
     drawLabelPill(
       ctx,
-      label,
-      0,
+      hovered ? `${label} ${formatCost(stats.cost)}` : label,
+      offset,
       r + 13,
-      88,
+      hovered ? 108 : 74,
       16,
       hovered ? "#c7fa69" : "#d9d6f0",
       "rgba(16, 16, 27, 0.84)",
@@ -274,7 +285,7 @@ function drawBarracks(ctx: CanvasRenderingContext2D, building: Building, palette
   ctx.stroke();
 }
 
-function drawRangeStable(ctx: CanvasRenderingContext2D, building: Building, palette: FactionPalette): void {
+function drawRange(ctx: CanvasRenderingContext2D, building: Building, palette: FactionPalette): void {
   const r = building.radius;
   ctx.fillStyle = "#625042";
   ctx.strokeStyle = "#271f1a";
@@ -287,7 +298,7 @@ function drawRangeStable(ctx: CanvasRenderingContext2D, building: Building, pale
   roundRect(ctx, -r + 4, -r + 4, (r - 4) * 2, r - 4, 4);
   ctx.fill();
 
-  // Archery target + corral stripe.
+  // Archery target.
   ctx.fillStyle = palette.trim;
   ctx.beginPath();
   ctx.arc(0, 7, 7, 0, Math.PI * 2);
@@ -303,6 +314,48 @@ function drawRangeStable(ctx: CanvasRenderingContext2D, building: Building, pale
   ctx.beginPath();
   ctx.arc(-2, -9, 7, -Math.PI * 0.45, Math.PI * 0.45);
   ctx.stroke();
+}
+
+function drawHorseshoe(ctx: CanvasRenderingContext2D): void {
+  ctx.save();
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-10, -8);
+  ctx.lineTo(-8, 1);
+  ctx.arc(0, 1, 8, Math.PI, 0, true);
+  ctx.lineTo(10, -8);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawStable(ctx: CanvasRenderingContext2D, building: Building, palette: FactionPalette): void {
+  const r = building.radius;
+  ctx.fillStyle = "#966138";
+  ctx.strokeStyle = "#291f1a";
+  ctx.lineWidth = 2;
+  roundRect(ctx, -r, -r, r * 2, r * 2, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Open stalls under the painted eaves.
+  ctx.fillStyle = "#34241f";
+  for (const x of [-20, 3]) {
+    ctx.fillRect(x, 4, 17, 18);
+    ctx.fillStyle = "#d6a566";
+    ctx.fillRect(x, 12, 17, 3);
+    ctx.fillRect(x, 18, 17, 3);
+    ctx.fillStyle = "#34241f";
+  }
+  ctx.fillStyle = palette.dark;
+  roundRect(ctx, -r + 2, -r + 2, r * 2 - 4, 27, 4);
+  ctx.fill();
+  ctx.fillStyle = palette.main;
+  ctx.fillRect(-r + 2, 1, r * 2 - 4, 3);
+  ctx.save();
+  ctx.translate(0, -11);
+  ctx.strokeStyle = palette.trim;
+  drawHorseshoe(ctx);
+  ctx.restore();
 }
 
 function drawForwardBarracks(ctx: CanvasRenderingContext2D, building: Building, palette: FactionPalette): void {

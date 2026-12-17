@@ -2,7 +2,7 @@ import { type SimEvent } from "./rules";
 import { type Sample } from "./soundtrack";
 
 export type TonePlayer = (frequency: number, seconds?: number, type?: OscillatorType) => Promise<boolean> | boolean;
-export type OrderAudioKind = "build" | "queue" | "move" | "attack" | "gather" | "error";
+export type OrderAudioKind = "build" | "queue" | "move" | "rally" | "attack" | "gather" | "error";
 
 interface ScheduledNote {
   frequency: number;
@@ -65,6 +65,7 @@ export function createAudioCues(playTone: TonePlayer, samples?: SamplePlayer): A
         case "queue":
           void playTone(520, 0.06, "triangle");
           break;
+        case "rally":
         case "move":
           void playTone(360, 0.05, "sine");
           break;

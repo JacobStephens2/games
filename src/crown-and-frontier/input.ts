@@ -11,6 +11,7 @@ import {
   BUILDING_STATS,
   type BuildableKind,
   type Building,
+  canRally,
   distanceBetween,
   findBuilding,
   MAX_QUEUE_LENGTH,
@@ -32,7 +33,7 @@ const UNIT_HOTKEY_CODES = new Map<string, UnitKind>(
 
 const BUILD_HOTKEY_CODES = new Map<string, BuildableKind>(
   Object.values(BUILDING_STATS)
-    .filter((stats): stats is typeof stats & { kind: BuildableKind; hotkey: "B" | "N" } => stats.hotkey !== undefined)
+    .filter((stats): stats is typeof stats & { kind: BuildableKind; hotkey: string } => stats.hotkey !== undefined)
     .map(stats => [`Key${stats.hotkey}`, stats.kind]),
 );
 
@@ -44,6 +45,7 @@ export interface InputController {
   getCursorMode(): CursorMode;
   setCursorMode(mode: CursorMode): void;
   triggerBuild(kind: BuildableKind): boolean;
+  resetRally(): void;
   triggerQueue(kind: UnitKind): boolean;
   recallGroup(index: number): void;
   assignGroup(index: number): void;
@@ -60,6 +62,7 @@ export function mountInput(
   onUiChange: () => void,
   onOrder?: (kind: OrderAudioKind) => void,
 ): InputController {
+  let selectedBuilding: Building | null = null;
   const selectedUnitIds = new Set<number>();
   const controlGroups: [Set<number>, Set<number>, Set<number>] = [new Set(), new Set(), new Set()];
   let marquee: MarqueeBox | null = null;
@@ -68,10 +71,11 @@ export function mountInput(
   let hoverWorld: Vec2 | null = null;
   let cursorMode: CursorMode = "normal";
   let chaining = false;
-  let statusMessage = "Drag to box-select, right-click to move, B/N to build, Q/W/E/R to train.";
+  let statusMessage = "Click a building to set its rally point.";
 
   const overlay: RenderOverlay = {
     selectedUnitIds,
+    get selectedBuilding() { return selectedBuilding; },
     controlGroups,
     get marquee() {
       return marquee;
@@ -182,6 +186,28 @@ export function mountInput(
     return false;
   }
 
+  function selectBuilding(building: Building) {
+    selectedUnitIds.clear();
+    selectedBuilding = building;
+    setCursorMode("normal");
+    setStatus(building.kind === "keep" ? "Right-click land, food or gold to rally." : "Right-click to set the rally point.");
+  }
+
+  function rally(target: Vec2 | null) {
+    const state = getState();
+    if (!state || !selectedBuilding) return;
+    const { id, kind } = selectedBuilding;
+    const node = kind === "keep" && target ? pickNode(state, target) : undefined;
+    const ok = node
+      ? applyCommand(state, { type: "setRallyNode", side: "player", nodeId: node.id })
+      : applyCommand(state, { type: "setRallyPoint", side: "player", buildingId: id, target });
+    if (!ok) return;
+    onOrder?.("rally");
+    if (!target) setStatus("Rally reset. Right-click to move it.");
+    else if (node) setStatus(`New Villagers will gather ${node.kind}.`);
+    else setStatus("New units will move to the flag.");
+  }
+
   function issueSmartOrder(world: Vec2, mode: "smart" | "attackMove" | "move", append = false) {
     const state = getState();
     if (!state) return;
@@ -259,16 +285,18 @@ export function mountInput(
     const state = getState();
     if (!state) return false;
     const label = BUILDING_STATS[kind].label;
+    const existing = findBuilding(state.buildings, "player", kind);
+    if (existing && canRally(existing)) {
+      selectBuilding(existing);
+      return true;
+    }
     const ok = applyCommand(state, { type: "build", side: "player", kind });
     if (ok) {
       onOrder?.("build");
       setStatus(`Constructing ${label}...`);
     } else {
       onOrder?.("error");
-      const b = findBuilding(state.buildings, "player", kind);
-      if (b?.status === "built") setStatus(`${label} already stands.`);
-      else if (b?.status === "building") setStatus(`${label} is already under construction.`);
-      else setStatus(`Need more resources to build ${label}.`);
+      setStatus(`Need more resources to build ${label}.`);
     }
     return ok;
   }
@@ -318,6 +346,7 @@ export function mountInput(
       setStatus(`Group ${index + 1} is empty.`);
       return;
     }
+    selectedBuilding = null;
     selectedUnitIds.clear();
     for (const id of group) selectedUnitIds.add(id);
     setCursorMode("normal");
@@ -334,6 +363,12 @@ export function mountInput(
     const screen = localScreenPoint(event);
     const world = screenToWorld(getViewport(), screen);
     hoverWorld = world;
+
+    if (event.button === 2 && selectedBuilding) {
+      event.preventDefault();
+      rally(world);
+      return;
+    }
 
     if (event.button === 2 || (event.button === 0 && cursorMode !== "normal")) {
       event.preventDefault();
@@ -390,6 +425,7 @@ export function mountInput(
     if (!state) return;
     const view = getViewport();
     if (box) {
+      selectedBuilding = null;
       const endScreen = localScreenPoint(event);
       const a = screenToWorld(view, { x: box.startX, y: box.startY });
       const b = screenToWorld(view, endScreen);
@@ -412,10 +448,17 @@ export function mountInput(
       return;
     }
 
-    // Plain left-click: unit select, footprint construct, or resource node click-assign.
+    // Let a click near the building's center select it even when a worker is crossing it.
     const world = screenToWorld(view, localScreenPoint(event));
     const unit = pickUnit(state, world, "player");
+    const building = pickBuilding(state, world, "player");
+    if (!event.shiftKey && building && canRally(building)
+      && (!unit || distanceBetween(building, world) <= building.radius * 0.7)) {
+      selectBuilding(building);
+      return;
+    }
     if (unit) {
+      selectedBuilding = null;
       if (event.shiftKey) {
         if (selectedUnitIds.has(unit.id)) selectedUnitIds.delete(unit.id);
         else selectedUnitIds.add(unit.id);
@@ -438,18 +481,23 @@ export function mountInput(
 
     const footprint = pickBuilding(state, world, "player", "footprint");
     if (footprint && BUILDING_STATS[footprint.kind].hotkey) {
-      triggerBuild(footprint.kind as BuildableKind);
+      if (triggerBuild(footprint.kind as BuildableKind)) selectBuilding(footprint);
       return;
     }
 
     const node = pickNode(state, world);
+    if (node && selectedBuilding) {
+      rally(world);
+      return;
+    }
     if (node && assignVillagersOrRally(state, livingSelectedIds(state), node)) {
       return;
     }
 
     if (!event.shiftKey) {
+      selectedBuilding = null;
       selectedUnitIds.clear();
-      onUiChange();
+      setStatus("Selection cleared.");
     }
   }
 
@@ -521,8 +569,9 @@ export function mountInput(
       case "Escape":
         if (cursorMode !== "normal") setCursorMode("normal");
         else {
+          selectedBuilding = null;
           selectedUnitIds.clear();
-          onUiChange();
+          setStatus("Selection cleared.");
         }
         break;
     }
@@ -548,10 +597,12 @@ export function mountInput(
     getCursorMode: () => cursorMode,
     setCursorMode,
     triggerBuild,
+    resetRally: () => rally(null),
     triggerQueue,
     recallGroup,
     assignGroup,
     resetForNewRun() {
+      selectedBuilding = null;
       selectedUnitIds.clear();
       for (const group of controlGroups) group.clear();
       marquee = null;
@@ -560,11 +611,15 @@ export function mountInput(
       cursorMode = "normal";
       chaining = false;
       canvas.dataset.cursorMode = "normal";
-      statusMessage = "Drag to box-select, right-click to move, B/N to build, Q/W/E/R to train.";
+      statusMessage = "Click a building to set its rally point.";
     },
     pruneDeadUnits() {
       const state = getState();
       if (!state) return;
+      if (selectedBuilding && !canRally(selectedBuilding)) {
+        selectedBuilding = null;
+        setStatus("Building lost.");
+      }
       if (selectedUnitIds.size === 0 && controlGroups.every(group => group.size === 0)) return;
       const living = livingPlayerIdSet(state);
       let changed = pruneSet(selectedUnitIds, living);
