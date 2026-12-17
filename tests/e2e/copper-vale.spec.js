@@ -1,11 +1,21 @@
 import { expect, expectFreshSeed, test } from "./browser.js";
 
 test("Copper Vale dispatches both trucks to East and restores their jobs paused", async ({ page, origin, activate }) => {
+  // Even on a slow software renderer the save must land during the 3.8s survey.
+  const time = new Date("2026-12-16T12:00:00Z");
+  await page.clock.install({ time });
+  await page.clock.pauseAt(new Date(+time + 60_000));
   await page.goto(origin + "copper-vale/?seed=frost");
+  await page.clock.fastForward(100);
   const button = name => page.getByRole("button", { name, exact: true });
   await activate(button("Select crew 1"));
   await activate(button("Scout East Ford"));
-  await activate(page.getByRole("button", { name: /Pause/ }));
+  const pause = page.getByRole("button", { name: /Pause/ });
+  const original = await pause.elementHandle();
+  // East's first dispatch at 1.2s refreshes the map while the pointer is on Pause.
+  for (let step = 0; step < 7; step++) await page.clock.fastForward(200);
+  expect(await original.evaluate(button => button.isConnected)).toBe(true);
+  await activate(pause);
   await activate(button("Select crew 2"));
   await activate(button("Scout Birch"));
   await page.reload();

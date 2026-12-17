@@ -8169,7 +8169,7 @@
           $('station').setAttribute('aria-pressed', posting)
           const btn = (name, fn, primary = false) =>
             `<button class="${primary ? 'main' : ''}" onclick="lineMode.${fn}()">${name}</button>`
-          $('lineControls').innerHTML = end
+          const actions = end
             ? btn('Score breakdown', 'report', true) + btn('Play again', 'start')
             : training && !waiting
               ? review
@@ -8181,6 +8181,9 @@
                 : btn(L.label(lessons[step].move), 'guided', true)
               : btn(running ? 'Ⅱ Pause' : !started ? 'Start duel →' : 'Resume →', 'toggle', true) +
                 (!started ? btn('Learn with Nell', 'tour') : '')
+          // A network update between pointer down and up must not replace the Pause button.
+          const buttons = $('lineControls')
+          if (buttons.innerHTML !== actions) buttons.innerHTML = actions
           $('lineState').textContent = end
             ? 'Final'
             : running
