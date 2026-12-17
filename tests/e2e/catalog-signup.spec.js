@@ -5,7 +5,6 @@ const subscribe = "https://newsletter.stephens.page/games/subscribe";
 
 // Local stand-ins for both external services. No address leaves the test.
 const widget = `window.turnstile = {
-  ready(fn) { fn(); },
   render(container, options) {
     const field = document.createElement('input');
     field.type = 'hidden';

@@ -1,7 +1,6 @@
 // The newsletter service owns double opt-in, list membership and delivery.
 // Request its public challenge only when a player chooses to subscribe.
 interface Turnstile {
-  ready(callback: () => void): void;
   render(container: HTMLElement, options: {
     sitekey: string;
     theme: string;
@@ -28,11 +27,10 @@ function loadChallenge() {
     script.onerror = fail;
     script.onload = () => {
       const api = (window as Window & { turnstile?: Turnstile }).turnstile;
-      if (!api) return fail();
-      api.ready(() => {
-        clearTimeout(timer);
-        resolve(api);
-      });
+      // This script loads asynchronously. Turnstile's ready() is only for synchronous scripts.
+      if (!api?.render) return fail();
+      clearTimeout(timer);
+      resolve(api);
     };
     document.head.append(script);
   });
