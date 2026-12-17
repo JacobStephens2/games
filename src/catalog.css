@@ -499,19 +499,6 @@ a:focus-visible .card-preview.is-loaded { visibility: visible; }
 #releases li { scroll-snap-align: start; }
 #releases li:has(a:is(:hover, :focus-visible)) { border-color: var(--gold); }
 #releases .art { aspect-ratio: 2.35; }
-/* The compact New row omits the hook with the access notice. */
-#releases [data-game-slug="codex"] .card-cover::after {
-  content: "Password required" / "";
-  position: absolute;
-  left: 0.35rem;
-  bottom: 0.3rem;
-  border-radius: 0.3rem;
-  padding: 0.18rem 0.4rem;
-  font-size: 0.72rem;
-  font-weight: 650;
-  color: #ffe5a9;
-  background: #10121df2;
-}
 #releases .title {
   margin-block: auto;
   padding: 0.5rem 0.7rem;
