@@ -13,7 +13,16 @@
         <h1><img src="/pad.svg" alt="">Jacob Stephens' Game Catalog</h1>
       </header>
       <section aria-labelledby="new">
-        <h2 id="new">New</h2>
+        <div class="release-heading">
+          <h2 id="new">New</h2>
+          <button type="button" id="email-updates" hidden aria-haspopup="dialog" aria-controls="signup">
+            <svg aria-hidden="true" width="20" height="16" viewBox="0 0 20 16" fill="currentColor">
+              <path fill-rule="evenodd" d="M2 0h16v2h2v12h-2v2H2v-2H0V2h2zm0 4v10h16V4h-2v2h-2v2h-2v2H8V8H6V6H4V4zm2-2v2h2v2h2v2h4V6h2V4h2V2z"/>
+            </svg>
+            Get email updates
+          </button>
+          <noscript><a href="https://newsletter.stephens.page/?list=games">Subscribe by email</a></noscript>
+        </div>
         <ul id="releases"></ul>
       </section>
       <section aria-labelledby="live">
@@ -30,6 +39,30 @@
       <a href="https://stephens.page/">stephens.page</a>
       <a href="https://jacobstephens.net/">jacobstephens.net</a>
     </footer>
+    <dialog id="signup" aria-labelledby="signup-title" aria-describedby="signup-description">
+      <button type="button" class="dismiss" aria-label="Close">&times;</button>
+      <div class="mail-art" aria-hidden="true">
+        <svg viewBox="0 0 40 30" width="60" height="45" fill="currentColor">
+          <path d="M3 4h34v22H3z" fill="#7362b7"/>
+          <path d="M3 4h34v3h-4v3h-4v3h-4v3H15v-3h-4v-3H7V7H3z"/>
+          <path d="M3 24h4v-3h4v-3h4v2h10v-2h4v3h4v3h4v2H3z" fill="#c2b5ff"/>
+          <path d="M33 0h2v4h4v2h-4v4h-2V6h-4V4h4z" fill="#ffda77"/>
+        </svg>
+      </div>
+      <h2 id="signup-title">Game updates by email</h2>
+      <p id="signup-description">I’ll email you when I release a new game or make a major update to one you already play.</p>
+      <form action="https://newsletter.stephens.page/games/subscribe" method="post">
+        <label for="signup-email">Email address</label>
+        <input id="signup-email" type="email" name="email" placeholder="you@example.com" autocomplete="email" maxlength="254" required autofocus>
+        <label class="signup-extra" aria-hidden="true">Leave empty<input name="website_url" tabindex="-1" autocomplete="off"></label>
+        <div id="signup-verification"></div>
+        <button class="subscribe" type="submit" disabled>Subscribe</button>
+        <p class="signup-note">Confirm by email. Unsubscribe anytime.</p>
+      </form>
+      <p id="signup-status" role="status" aria-live="polite"></p>
+      <a id="signup-fallback" href="https://newsletter.stephens.page/?list=games" hidden>Open the signup page</a>
+      <button class="done" type="button" hidden>Back to games</button>
+    </dialog>
     <dialog id="preview-sheet" aria-labelledby="preview-title">
       <h3 id="preview-title"></h3>
       <img alt="" width="1280" height="800" decoding="async">

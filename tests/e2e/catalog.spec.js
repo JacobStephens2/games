@@ -245,6 +245,8 @@ test("New is one row of releases above Play now", async ({ page, context, hasTou
 test("tabbing through New brings each highlighted game fully into view", async ({ page }) => {
   await page.goto(origin);
   const row = page.getByRole("region", { name: "New", exact: true });
+  await page.keyboard.press("Tab");
+  await expect(row.getByRole("button", { name: "Get email updates" })).toBeFocused();
   for (const link of await row.getByRole("link").all()) {
     await page.keyboard.press("Tab");
     await expect(link).toBeFocused();
