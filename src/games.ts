@@ -45,51 +45,65 @@ export interface CatalogEntry {
   hook: string;
   techStack: TechStack;
   profile: InputProfile;
+  // Calendar dates of the first playable release and most recent later game update.
+  published?: string;
+  updated?: string;
 }
 
 export const playable: CatalogEntry[] = [
   {
     slug: "sunset-claim", title: "Sunset Claim", genre: "Tower Defense",
+    published: "2026-12-13", updated: "2026-12-16",
     hook: "Scout by day. Hold the Campfire by night.", techStack: ["2D Canvas"], profile: "Either",
   },
   {
     slug: "supply-line", title: "Supply Line", genre: "Real-Time Strategy",
+    published: "2026-12-13", updated: "2026-12-16",
     hook: "Take flags. Storm the keep.", techStack: ["2D Canvas"], profile: "Either",
   },
   {
     slug: "ice-cut", title: "Ice Cut", genre: "Arcade",
+    published: "2026-12-13", updated: "2026-12-16",
     hook: "Cut the ice to trap pike and muskie.", techStack: ["2D Canvas"], profile: "Either",
   },
   {
     slug: "order-ledger", title: "Order Ledger", genre: "City Builder",
+    published: "2026-12-13", updated: "2026-12-16",
     hook: "Four Orders a Season. Meet every Quota.", techStack: ["HTML/CSS"], profile: "Either",
   },
   {
     slug: "rift-blade", title: "Rift Blade", genre: "Action Roguelike",
+    published: "2026-12-14", updated: "2026-12-16",
     hook: "Dash-slice through seven arena rounds.", techStack: ["2D Canvas"], profile: "Either",
   },
   {
     slug: "crown-and-frontier", title: "Crown & Frontier", genre: "Real-Time Strategy",
+    published: "2026-12-14", updated: "2026-12-16",
     hook: "Hold two of three shrines to win.", techStack: ["2D Canvas"], profile: "Laptop + Mouse",
   },
   {
     slug: "deep-vein", title: "Deep Vein", genre: "First-Person Shooter",
+    published: "2026-12-14", updated: "2026-12-16",
     hook: "Crack four veins, then race to the pod.", techStack: ["Three.js"], profile: "Laptop + Mouse",
   },
   {
     slug: "beltline", title: "Beltline", genre: "Automation",
+    published: "2026-12-14", updated: "2026-12-16",
     hook: "Route ore through Processors on deadline.", techStack: ["2D Canvas"], profile: "Laptop + Mouse",
   },
   {
     slug: "breach-line", title: "Breach Line", genre: "Turn-Based Tactics",
+    published: "2026-12-14", updated: "2026-12-16",
     hook: "See the swarm’s next move. Hold the line.", techStack: ["2D Canvas"], profile: "Either",
   },
   {
     slug: "watchfires", title: "Watchfires", genre: "Real-Time Strategy",
+    published: "2026-12-15", updated: "2026-12-16",
     hook: "Link signal fires to out-burn a rival by Dawn.", techStack: ["2D Canvas"], profile: "Either",
   },
   {
     slug: "copper-vale", title: "Copper Vale", genre: "Real-Time Strategy",
+    published: "2026-12-16",
     hook: "Power the valley. Cut your rival’s lines.", techStack: ["Three.js", "HTML/CSS"], profile: "Either",
   },
 ];
@@ -108,46 +122,55 @@ export function previewPath(game: CatalogEntry | ExternalGame) {
 export const externalGames: ExternalGame[] = [
   {
     slug: "codex", title: "Codex: Card-Time Strategy", url: "https://games.stephens.page/codex/",
+    published: "2026-12-17",
     genre: "Card Game", hook: "Build a deck and break the rival base in a solo duel.",
     techStack: ["HTML/CSS"], profile: "Laptop + Mouse",
   },
   {
     slug: "wire-report", title: "Wire Report", url: "https://wire.stephens.page",
+    published: "2026-11-15", updated: "2026-12-07",
     genre: "Real-Time Strategy", hook: "Send fireteams to seize relays, solo or live 1v1.",
     techStack: ["Three.js", "WebSockets"], profile: "Laptop + Mouse",
   },
   {
     slug: "clowder-and-crest", title: "Clowder & Crest", url: "https://clowderandcrest.com",
+    published: "2026-04-03", updated: "2026-12-16",
     genre: "Management", hook: "Recruit cats and grow a medieval guild.",
     techStack: ["Phaser 3", "Capacitor"], profile: "Either",
   },
   {
     slug: "thereish", title: "Thereish", url: "https://thereish.app/game",
+    published: "2026-09-03", updated: "2026-12-10",
     genre: "Word Game", hook: "Bridge two far-apart words on 2–6 phones.",
     techStack: ["Elixir", "LiveView", "LLM"], profile: "Phone",
   },
   {
     slug: "channel-zero-news", title: "The Channel Zero News", url: "https://channelzeronews.app",
+    published: "2026-05-29", updated: "2026-12-15",
     genre: "Party Game", hook: "Answer prompts and present the news live.",
     techStack: ["Rust", "Axum", "WebSockets"], profile: "Either",
   },
   {
     slug: "clave", title: "Clave", url: "https://clave.dance/",
+    published: "2026-07-19", updated: "2026-12-16",
     genre: "Card Game", hook: "Dance salsa with a partner, one card at a time.",
     techStack: ["React", "Hono", "WebSockets"], profile: "Either",
   },
   {
     slug: "princess-rosie", title: "Princess Rosie", url: "https://rosie.stephens.page",
+    published: "2026-08-22", updated: "2026-09-07",
     genre: "Adventure", hook: "Fly across Sicily to collect seven birthday stars.",
     techStack: ["Phaser 4", "PWA"], profile: "Either",
   },
   {
     slug: "the-public-city", title: "The Public City", url: "https://publiccity.stephens.page",
+    published: "2026-12-16",
     genre: "City Builder", hook: "Steer Philadelphia’s society from 1682 to 2050.",
     techStack: ["React", "LLM"], profile: "Laptop + Mouse",
   },
   {
     slug: "patzer", title: "Patzer", url: "https://chess.stephens.page",
+    published: "2026-11-29", updated: "2026-12-16",
     genre: "Board Game", hook: "Play Stockfish or a friend, then review with a coach.",
     techStack: ["React", "Hono", "LLM"], profile: "Either",
   },

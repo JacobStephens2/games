@@ -1,6 +1,7 @@
 import { createServer, preview } from "vite";
 import { externalGames, newReleases, playable } from "../../src/games.ts";
 import { expect, expectFreshSeed, test } from "./browser.js";
+import { mockVoteApi } from "./vote-api.js";
 
 const playNowCount = playable.length + externalGames.length;
 const deepVein = playable.find(game => game.slug === "deep-vein");
@@ -76,8 +77,71 @@ test("the built Catalog lists playable Genre Slices and External Games with cove
     expect(chipCount).toBeLessThanOrEqual(3);
     await expect(game.locator(".tech .tech-chip").first()).toBeVisible();
     await expect(game.getByText(profile, { exact: true })).toBeVisible();
-    await expect(game).toHaveAccessibleDescription(/^.+ .+\. Built with .+ (Laptop \+ Mouse|Phone|Either)$/);
+    await expect(game).toHaveAccessibleDescription(/^.+ .+\. Published .+ Built with .+ (Laptop \+ Mouse|Phone|Either)$/);
   }
+});
+
+test("Play now cards show publication and later update dates as calendar days", async ({ page }) => {
+  await page.goto(origin);
+  const grid = page.getByRole("region", { name: "Play now" });
+  const sunset = grid.getByRole("link", { name: "Sunset Claim", exact: true });
+  await expect(sunset.getByText("Published Dec 13, 2026")).toBeVisible();
+  const wire = grid.getByRole("link", { name: "Wire Report", exact: true });
+  await expect(wire.getByText("Published Nov 15, 2026")).toBeVisible();
+  for (const { title, published, updated } of [...playable, ...externalGames]) {
+    const card = grid.getByRole("link", { name: title, exact: true });
+    const dates = card.locator("time");
+    await expect(dates).toHaveCount(updated ? 2 : 1);
+    await expect(dates.first()).toHaveAttribute("datetime", published);
+    if (updated) {
+      await expect(card.getByText(/^Updated /)).toBeVisible();
+      await expect(dates.last()).toHaveAttribute("datetime", updated);
+    }
+  }
+});
+
+test("a Tech Stack filter shows each match once in Vote order and toggles back to the full Catalog", async ({ page, activate }) => {
+  await mockVoteApi(page, { "wire-report": { up: 3 } });
+  await page.goto(origin);
+  await expect(page.getByRole("group", { name: "Vote on Wire Report" })).toBeVisible();
+  const three = page.getByRole("button", { name: "Three.js", exact: true });
+  const titles = page.getByRole("heading", { level: 3 });
+  await activate(three);
+  await expect(three).toHaveAttribute("aria-pressed", "true");
+  await expect(titles).toHaveText(["Wire Report", "Deep Vein", "Copper Vale"]);
+  await activate(three);
+  await expect(three).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("region", { name: "New", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Play now" }).getByRole("listitem")).toHaveCount(playNowCount);
+});
+
+test("Catalog search matches titles, Genres and technologies as you type and combines with a Tech Stack filter", async ({ page, activate }) => {
+  await page.goto(origin);
+  const search = page.getByRole("searchbox", { name: "Search games" });
+  const titles = page.getByRole("heading", { level: 3 });
+  await search.fill("  THREEjs  ");
+  await expect(titles).toHaveText(["Deep Vein", "Copper Vale", "Wire Report"]);
+  await search.fill("real time strategy");
+  await activate(page.getByRole("button", { name: "Three.js", exact: true }));
+  await expect(titles).toHaveText(["Copper Vale", "Wire Report"]);
+  await search.fill("wire");
+  await expect(titles).toHaveText(["Wire Report"]);
+  await expect(page.getByRole("search").getByText("1 game", { exact: true })).toBeVisible();
+});
+
+test("clearing an empty Catalog search restores all games and returns focus to search", async ({ page, activate }) => {
+  await page.goto(origin);
+  const search = page.getByRole("searchbox");
+  const three = page.getByRole("button", { name: "Three.js", exact: true });
+  await activate(three);
+  await search.fill("Ice Cut");
+  await expect(page.getByRole("heading", { level: 3 })).toHaveCount(0);
+  await expect(page.getByRole("search").getByText("No games found")).toBeVisible();
+  await activate(page.getByRole("button", { name: "Clear filters" }));
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await expect(three).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("region", { name: "Play now" }).getByRole("listitem")).toHaveCount(playNowCount);
 });
 
 test("the card opens the original and its Remix link explains the variation", async ({ page, hasTouch, activate }) => {
@@ -247,6 +311,12 @@ test("tabbing through New brings each highlighted game fully into view", async (
   await page.goto(origin);
   const row = page.getByRole("region", { name: "New", exact: true });
   await page.keyboard.press("Tab");
+  await expect(page.getByRole("searchbox")).toBeFocused();
+  for (const button of await page.getByRole("search").getByRole("button").all()) {
+    await page.keyboard.press("Tab");
+    await expect(button).toBeFocused();
+  }
+  await page.keyboard.press("Tab");
   await expect(row.getByRole("button", { name: "Get email updates" })).toBeFocused();
   for (const link of await row.getByRole("link").all()) {
     await page.keyboard.press("Tab");
@@ -267,7 +337,7 @@ test("Play now lists External Games after the Genre Slices and opens them in a n
     await expect(link).toHaveAttribute("href", href);
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", "noopener");
-    await expect(link).toHaveAccessibleDescription(/^.+ .+\. Built with .+ (Laptop \+ Mouse|Phone|Either) .+new tab/i);
+    await expect(link).toHaveAccessibleDescription(/^.+ .+\. Published .+ Built with .+ (Laptop \+ Mouse|Phone|Either) .+new tab/i);
     await expect(link.getByText(new URL(href).host)).toBeVisible();
     await expect(link.locator("svg.art")).toBeVisible();
     await expect(link.locator(".genre")).toBeVisible();

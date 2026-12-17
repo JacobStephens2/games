@@ -2,6 +2,10 @@
 
 Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite prints for the Catalog. Run `npx playwright install chromium` once to install the browser used by `npm run capture` and the browser tests. Run `npm run build` to typecheck and build `dist/` with the committed Previews, then `npm run preview` to serve that bundle.
 
+Search the Catalog by title, Genre, Tech Stack or Input Profile. Select a shortcut like **Three.js** to narrow the results, then type `strategy` to find strategy games built with Three.js. Select the shortcut again to keep just the search, or choose **Clear filters** to restore the full Catalog.
+
+Play now cards show **Published** for the first playable web release and **Updated** for the latest game change on a later day. Maintain `published` and `updated` in `src/games.ts` as `YYYY-MM-DD` dates in New York time. For older games, the dates use the earliest documented playable release and the latest game changes in the deployment or release history. Edits to the Catalog, Previews or documentation leave those dates unchanged.
+
 ## Playing a Remix
 
 Click a game card to play the original. In **Play now**, hover over **☆ Remix** or focus it with the keyboard to see the variation. Select it to start the challenge. On a touchscreen, **Preview** shows the rules and offers both versions. All eleven local games offer a Remix on desktop and eight support touch. A filled star marks each Remix you’ve won in this browser when local storage is available.

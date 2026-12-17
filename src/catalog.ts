@@ -4,7 +4,7 @@ import { touchOnly } from "./kit/touch";
 import art from "./art.svg";
 import "./catalog.css";
 import { mountSignup } from "./catalog-signup";
-import { type CatalogEntry, type ExternalGame, externalGames, newReleases, playable, previewPath, upcoming } from "./games";
+import { type CatalogEntry, type ExternalGame, type TechTag, externalGames, newReleases, playable, previewPath, upcoming } from "./games";
 import { mountCatalogPreviews, mountHoverPreview } from "./catalog-previews";
 import { mountVote } from "./kit/vote-controls";
 import { connectVotes, rankByVotes } from "./kit/votes";
@@ -25,10 +25,24 @@ function techChips(slug: string, techStack: CatalogEntry["techStack"]) {
   return `<div class="tech" id="${slug}-tech"><span class="visually-hidden">Built with </span>${chips}</div>`;
 }
 
-function gameInfo({ slug, title, hook, techStack, profile }: CatalogEntry, host?: string) {
+const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
+
+function gameDates({ slug, published, updated }: CatalogEntry) {
+  if (!published) return "";
+  const date = (label: string, day: string) =>
+    `<span>${label} <time datetime="${day}">${dateFormat.format(new Date(day))}</time></span>`;
+  return `<div class="game-dates" id="${slug}-dates">
+    ${date("Published", published)}
+    ${updated ? date("Updated", updated) : ""}
+  </div>`;
+}
+
+function gameInfo(game: CatalogEntry, host?: string) {
+  const { slug, title, hook, techStack, profile } = game;
   return `
     <h3 class="title" id="${slug}">${title}</h3>
     <span class="hook" id="${slug}-hook">${hook}</span>
+    ${gameDates(game)}
     ${techChips(slug, techStack)}
     <div class="details">
       <span class="profile" id="${slug}-profile">
@@ -60,7 +74,8 @@ function gameCard(game: CatalogEntry | ExternalGame, hasPreview: boolean) {
   const { link, note, host } = "url" in game
     ? { link: `href="${game.url}" target="_blank" rel="noopener"`, note: " external-note", host: new URL(game.url).host }
     : { link: `href="/${slug}/"`, note: "", host: undefined };
-  const described = `${slug}-genre ${slug}-hook ${slug}-tech ${slug}-profile${note}`;
+  const dates = game.published ? ` ${slug}-dates` : "";
+  const described = `${slug}-genre ${slug}-hook${dates} ${slug}-tech ${slug}-profile${note}`;
   const cover = coverArt(slug);
   return `
     <li>
@@ -102,11 +117,17 @@ releases.addEventListener("focusin", ({ target }) => {
   }
 });
 
+function renderCards(grid: HTMLElement, entries: CatalogEntry[], hasPreview: boolean) {
+  grid.innerHTML = entries.map(game => gameCard(game, hasPreview)).join("");
+  return new Map(entries.map((game, index) => [game, grid.children[index] as HTMLElement]));
+}
+
 // External Games follow the Genre Slices in the one Play now grid and open in a new tab.
 const games = [...playable, ...externalGames];
 const grid = document.getElementById("playable")!;
-grid.innerHTML = games.map(game => gameCard(game, true)).join("");
-const cards = new Map(games.map((game, index) => [game, grid.children[index] as HTMLElement]));
+const cards = renderCards(grid, games, true);
+const upcomingGrid = document.getElementById("upcoming")!;
+const upcomingCards = renderCards(upcomingGrid, upcoming, false);
 mountCatalogPreviews(cards);
 
 const remixLinks = grid.querySelectorAll<HTMLAnchorElement>(".remix-link");
@@ -156,6 +177,60 @@ votes.ready.then(ready => {
   grid.append(...ranked);
   if (focused instanceof HTMLElement && grid.contains(focused)) focused.focus();
 });
-document.getElementById("upcoming")!.innerHTML = upcoming.map(game => gameCard(game, false)).join("");
-// Once every Genre Slice is live there is nothing left to tease.
-document.getElementById("upcoming")!.closest("section")!.hidden = upcoming.length === 0;
+
+const search = document.querySelector<HTMLInputElement>("search input")!;
+const results = document.getElementById("filter-count")!;
+const clearFilters = document.getElementById("clear-filters")!;
+const techFilters = document.getElementById("tech-filters")!;
+const shortcuts: TechTag[] = ["2D Canvas", "Three.js", "HTML/CSS", "React"];
+let selectedTech: TechTag | undefined;
+
+function searchText(text: string) {
+  return text.toLowerCase().replaceAll(".", "");
+}
+
+function filterCatalog() {
+  const terms = searchText(search.value).split(/\s+/).filter(Boolean);
+  const filtering = !!selectedTech || terms.length > 0;
+
+  // Keep the ranked cards in place so Votes, Feedback drafts and Previews survive filtering.
+  function filterGrid(list: HTMLElement, entries: Map<CatalogEntry, HTMLElement>) {
+    let count = 0;
+    for (const [game, card] of entries) {
+      const text = searchText([game.title, game.genre, ...game.techStack, game.profile].join(" "));
+      const matchesTech = !selectedTech || game.techStack.includes(selectedTech);
+      card.hidden = !matchesTech || !terms.every(term => text.includes(term));
+      if (!card.hidden) count++;
+    }
+    list.closest("section")!.hidden = count === 0;
+    return count;
+  }
+
+  // New repeats games from Play now. Show each match just once.
+  releases.closest("section")!.hidden = filtering;
+  const count = filterGrid(grid, cards) + filterGrid(upcomingGrid, upcomingCards);
+  const summary = count === 0 ? "No games found" : count === 1 ? "1 game" : `${count} games`;
+  results.textContent = filtering ? summary : "";
+  clearFilters.hidden = !filtering;
+  for (const button of techFilters.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(button.textContent === selectedTech));
+  }
+}
+
+search.addEventListener("input", filterCatalog);
+clearFilters.addEventListener("click", () => {
+  search.value = "";
+  selectedTech = undefined;
+  filterCatalog();
+  search.focus();
+});
+for (const tech of shortcuts) {
+  const button = document.createElement("button");
+  button.textContent = tech;
+  button.addEventListener("click", () => {
+    selectedTech = selectedTech === tech ? undefined : tech;
+    filterCatalog();
+  });
+  techFilters.append(button);
+}
+filterCatalog();

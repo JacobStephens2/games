@@ -54,6 +54,17 @@ test("every Catalog entry has a Genre and 1 to 3 distinct Tech Stack tags", () =
   });
 });
 
+test("each released game has a publication day and any update falls on a later day", () => {
+  for (const { slug, published, updated } of [...playable, ...externalGames]) {
+    expect(published, slug).toBeDefined();
+    for (const day of [published, updated]) {
+      if (day === undefined) continue;
+      expect(new Date(day).toISOString().slice(0, 10), slug).toBe(day);
+    }
+    if (updated) expect(updated > published!, slug).toBe(true);
+  }
+});
+
 test("each playable Genre Slice and External Game has a WebP Preview", () => {
   for (const game of [...playable, ...externalGames]) {
     const file = new URL(`../public${previewPath(game)}`, import.meta.url);
@@ -63,9 +74,10 @@ test("each playable Genre Slice and External Game has a WebP Preview", () => {
 });
 
 test("Watchfires is a playable Either Genre Slice", () => {
-  expect(playable.find(game => game.slug === "watchfires")).toEqual({
+  expect(playable.find(game => game.slug === "watchfires")).toMatchObject({
     slug: "watchfires",
     title: "Watchfires",
+    published: "2026-12-15",
     genre: "Real-Time Strategy",
     hook: "Link signal fires to out-burn a rival by Dawn.",
     techStack: ["2D Canvas"],
