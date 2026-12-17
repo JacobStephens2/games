@@ -155,17 +155,21 @@ test("a late Vote ranking respects the chosen title order", async ({ page }) => 
   await expect(titles.first()).toHaveText("Deep Vein");
 });
 
-test("Catalog search matches titles, Genres and technologies as you type", async ({ page }) => {
+test("typing immediately after the Catalog loads searches titles, Genres and technologies", async ({ page }) => {
   await page.goto(origin);
   const search = page.getByRole("searchbox", { name: "Search games" });
+  const playNow = page.getByRole("heading", { name: /Play now/i });
   const titles = page.getByRole("heading", { level: 3 });
-  await search.fill("  THREEjs  ");
+  await expect(search).toBeFocused();
+  await expect(playNow.getByText(String(playNowCount), { exact: true })).toBeVisible();
+  await page.keyboard.type("  THREEjs  ");
   await expect(titles).toHaveText(["Deep Vein", "Copper Vale", "Wire Report"]);
+  await expect(playNow).toContainText(`3 of ${playNowCount}`);
   await search.fill("three.js real time strategy");
   await expect(titles).toHaveText(["Copper Vale", "Wire Report"]);
   await search.fill("wire");
   await expect(titles).toHaveText(["Wire Report"]);
-  await expect(page.getByRole("search").getByText("1 game", { exact: true })).toBeVisible();
+  await expect(playNow).toContainText(`1 of ${playNowCount}`);
 });
 
 test("clearing an empty Catalog search restores all games and returns focus to search", async ({ page, activate }) => {
@@ -178,6 +182,7 @@ test("clearing an empty Catalog search restores all games and returns focus to s
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
   await expect(page.getByRole("region", { name: "New", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Play now/i })).toHaveText(`Play now ${playNowCount}`);
   await expect(page.getByRole("region", { name: "Play now" }).getByRole("listitem")).toHaveCount(playNowCount);
 });
 
@@ -347,7 +352,6 @@ test("New is one row of releases above Play now", async ({ page, context, hasTou
 test("tabbing through New brings each highlighted game fully into view", async ({ page }) => {
   await page.goto(origin);
   const row = page.getByRole("region", { name: "New", exact: true });
-  await page.keyboard.press("Tab");
   await expect(page.getByRole("searchbox")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("combobox", { name: "Order by" })).toBeFocused();

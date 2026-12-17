@@ -18,7 +18,7 @@
             <path fill-rule="evenodd" d="M4 0h7v2h2v2h2v7h-2v2h-2v2H4v-2H2v-2H0V4h2V2h2zm0 3v1H3v7h1v1h7v-1h1V4h-1V3z"/>
             <path d="M12 12h3v2h2v2h2v2h1v2h-4v-2h-2v-2h-2z"/>
           </svg>
-          <input type="search" aria-label="Search games" placeholder="Search by title, genre, or tech" autocomplete="off" spellcheck="false">
+          <input type="search" aria-label="Search games" placeholder="Search by title, genre, or tech" autocomplete="off" spellcheck="false" autofocus>
         </label>
         <label class="order-by">
           <span>Order by</span>
@@ -51,7 +51,7 @@
         <ul id="releases"></ul>
       </section>
       <section aria-labelledby="live">
-        <h2 id="live">Play now</h2>
+        <h2 id="live">Play now <span id="play-count"></span></h2>
         <p id="external-note" hidden>Opens in a new tab.</p>
         <ul id="playable"></ul>
       </section>

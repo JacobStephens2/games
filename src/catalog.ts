@@ -204,6 +204,7 @@ function sortCatalog() {
 }
 
 const search = document.querySelector<HTMLInputElement>("search input")!;
+const playCount = document.getElementById("play-count")!;
 const results = document.getElementById("filter-count")!;
 const clearSearch = document.getElementById("clear-search")!;
 
@@ -229,8 +230,11 @@ function filterCatalog() {
 
   // Keep the New shortcuts out of the way of search results and custom orders.
   releases.closest("section")!.hidden = filtering || order.value !== "votes";
-  const count = filterGrid(grid, cards) + filterGrid(upcomingGrid, upcomingCards);
+  const playableMatches = filterGrid(grid, cards);
+  playCount.textContent = filtering ? `${playableMatches} of ${cards.size}` : String(cards.size);
+  const count = playableMatches + filterGrid(upcomingGrid, upcomingCards);
   const summary = count === 0 ? "No games found" : count === 1 ? "1 game" : `${count} games`;
+  results.classList.toggle("visually-hidden", count > 0);
   results.textContent = filtering ? summary : "";
   clearSearch.hidden = !filtering;
 }
