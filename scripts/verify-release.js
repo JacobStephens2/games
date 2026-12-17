@@ -34,7 +34,13 @@ async function expectStatus(path, expectedStatus) {
 }
 
 async function verifyFile(file, path = `/${file}`) {
-  const local = await readFile(join(dist, file));
+  let local = await readFile(join(dist, file));
+  // Apache adds one fixed tag to the catalog and local game pages on this host.
+  // Reproduce that exact response from the build. Never strip scripts from the live page.
+  if (new URL(origin).origin === "https://games.stephens.page" && releasePages.includes(file)) {
+    const analytics = "<script defer src='https://analytics.stephens.page/script.js' data-website-id='a9570a6f-4f63-4452-879d-0f17b90dc0f4' data-domains='games.stephens.page' data-exclude-search='true' data-exclude-hash='true'></script>";
+    local = Buffer.from(local.toString("utf8").replace("</head>", analytics + "</head>"));
+  }
   const response = await expectStatus(path, 200);
   const expectedTypes = browserContentTypes[extname(file)];
   const contentType = response.headers.get("Content-Type")?.split(";", 1)[0].trim().toLowerCase();
