@@ -100,29 +100,68 @@ test("Play now cards show publication and later update dates as calendar days", 
   }
 });
 
-test("a Tech Stack filter shows each match once in Vote order and toggles back to the full Catalog", async ({ page, activate }) => {
-  await mockVoteApi(page, { "wire-report": { up: 3 } });
+test("Order by sorts search results by publication date and can restore Vote order", async ({ page }) => {
+  await mockVoteApi(page, { "wire-report": { up: 3 }, "copper-vale": { up: 2 } });
   await page.goto(origin);
   await expect(page.getByRole("group", { name: "Vote on Wire Report" })).toBeVisible();
-  const three = page.getByRole("button", { name: "Three.js", exact: true });
+  const order = page.getByRole("combobox", { name: "Order by" });
   const titles = page.getByRole("heading", { level: 3 });
-  await activate(three);
-  await expect(three).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("searchbox").fill("Three.js");
+  await expect(titles).toHaveText(["Wire Report", "Copper Vale", "Deep Vein"]);
+  await order.selectOption({ label: "Most recently published" });
+  await expect(titles).toHaveText(["Copper Vale", "Deep Vein", "Wire Report"]);
+  await order.selectOption({ label: "Oldest published" });
   await expect(titles).toHaveText(["Wire Report", "Deep Vein", "Copper Vale"]);
-  await activate(three);
-  await expect(three).toHaveAttribute("aria-pressed", "false");
-  await expect(page.getByRole("region", { name: "New", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Play now" }).getByRole("listitem")).toHaveCount(playNowCount);
+  await order.selectOption({ label: "Top voted" });
+  await expect(titles).toHaveText(["Wire Report", "Copper Vale", "Deep Vein"]);
 });
 
-test("Catalog search matches titles, Genres and technologies as you type and combines with a Tech Stack filter", async ({ page, activate }) => {
+test("update order uses the last date on each card and survives clearing a search", async ({ page, activate }) => {
+  await page.goto(origin);
+  const order = page.getByRole("combobox", { name: "Order by" });
+  const cards = page.getByRole("region", { name: "Play now" }).getByRole("listitem");
+  const dates = () => cards.evaluateAll(items => items.map(card => Array.from(card.querySelectorAll("time")).at(-1).dateTime));
+  await page.getByRole("searchbox").fill("phaser");
+  await order.selectOption({ label: "Most recently updated" });
+  await activate(page.getByRole("button", { name: "Clear search" }));
+  await expect(cards).toHaveCount(playNowCount);
+  await expect(page.getByRole("region", { name: "New", exact: true })).toBeHidden();
+  const recent = await dates();
+  expect(recent).toEqual([...recent].sort().reverse());
+  await order.selectOption({ label: "Least recently updated" });
+  expect(await dates()).toEqual([...recent].reverse());
+  await order.selectOption({ label: "Top voted" });
+  await expect(page.getByRole("region", { name: "New", exact: true })).toBeVisible();
+});
+
+test("a late Vote ranking respects the chosen title order", async ({ page }) => {
+  await mockVoteApi(page, { "deep-vein": { up: 3 } });
+  const tally = Promise.withResolvers();
+  await page.route("**/api/votes", async route => {
+    await tally.promise;
+    await route.fallback();
+  });
+  await page.goto(origin);
+  const order = page.getByRole("combobox", { name: "Order by" });
+  const titles = page.getByRole("heading", { level: 3 });
+  await order.selectOption({ label: "Title A–Z" });
+  await page.getByRole("searchbox").fill("three.js");
+  tally.resolve();
+  await expect(page.getByRole("group", { name: "Vote on Deep Vein" })).toBeVisible();
+  await expect(titles).toHaveText(["Copper Vale", "Deep Vein", "Wire Report"]);
+  await order.selectOption({ label: "Title Z–A" });
+  await expect(titles).toHaveText(["Wire Report", "Deep Vein", "Copper Vale"]);
+  await order.selectOption({ label: "Top voted" });
+  await expect(titles.first()).toHaveText("Deep Vein");
+});
+
+test("Catalog search matches titles, Genres and technologies as you type", async ({ page }) => {
   await page.goto(origin);
   const search = page.getByRole("searchbox", { name: "Search games" });
   const titles = page.getByRole("heading", { level: 3 });
   await search.fill("  THREEjs  ");
   await expect(titles).toHaveText(["Deep Vein", "Copper Vale", "Wire Report"]);
-  await search.fill("real time strategy");
-  await activate(page.getByRole("button", { name: "Three.js", exact: true }));
+  await search.fill("three.js real time strategy");
   await expect(titles).toHaveText(["Copper Vale", "Wire Report"]);
   await search.fill("wire");
   await expect(titles).toHaveText(["Wire Report"]);
@@ -132,22 +171,20 @@ test("Catalog search matches titles, Genres and technologies as you type and com
 test("clearing an empty Catalog search restores all games and returns focus to search", async ({ page, activate }) => {
   await page.goto(origin);
   const search = page.getByRole("searchbox");
-  const three = page.getByRole("button", { name: "Three.js", exact: true });
-  await activate(three);
-  await search.fill("Ice Cut");
+  await search.fill("Three.js Ice Cut");
   await expect(page.getByRole("heading", { level: 3 })).toHaveCount(0);
   await expect(page.getByRole("search").getByText("No games found")).toBeVisible();
-  await activate(page.getByRole("button", { name: "Clear filters" }));
+  await activate(page.getByRole("button", { name: "Clear search" }));
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
-  await expect(three).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("region", { name: "New", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Play now" }).getByRole("listitem")).toHaveCount(playNowCount);
 });
 
 test("the card opens the original and its Remix link explains the variation", async ({ page, hasTouch, activate }) => {
   await page.goto(origin);
   await expect(page.getByRole("heading", { name: /Daily pick/i })).toHaveCount(0);
-  await expect(page.getByRole("combobox")).toHaveCount(0);
+  await expect(page.getByRole("combobox")).toHaveAccessibleName("Order by");
   const card = page.getByRole("region", { name: "Play now" }).getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Ice Cut" }) });
   const remix = card.getByRole("link", { name: "Play remix of Ice Cut" });
   await expect(remix).toHaveAccessibleDescription(/Feeding Frenzy.*Start with two lives/);
@@ -312,10 +349,8 @@ test("tabbing through New brings each highlighted game fully into view", async (
   const row = page.getByRole("region", { name: "New", exact: true });
   await page.keyboard.press("Tab");
   await expect(page.getByRole("searchbox")).toBeFocused();
-  for (const button of await page.getByRole("search").getByRole("button").all()) {
-    await page.keyboard.press("Tab");
-    await expect(button).toBeFocused();
-  }
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("combobox", { name: "Order by" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(row.getByRole("button", { name: "Get email updates" })).toBeFocused();
   for (const link of await row.getByRole("link").all()) {

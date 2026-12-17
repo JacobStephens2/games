@@ -4,7 +4,7 @@ import { touchOnly } from "./kit/touch";
 import art from "./art.svg";
 import "./catalog.css";
 import { mountSignup } from "./catalog-signup";
-import { type CatalogEntry, type ExternalGame, type TechTag, externalGames, newReleases, playable, previewPath, upcoming } from "./games";
+import { type CatalogEntry, type ExternalGame, externalGames, newReleases, playable, previewPath, upcoming } from "./games";
 import { mountCatalogPreviews, mountHoverPreview } from "./catalog-previews";
 import { mountVote } from "./kit/vote-controls";
 import { connectVotes, rankByVotes } from "./kit/votes";
@@ -166,24 +166,46 @@ for (const container of [releases, grid, document.getElementById("preview-sheet"
   container.addEventListener("auxclick", recordCardLaunch);
 }
 for (const [game, card] of cards) mountVote(card, game, votes);
-// Rank once, as the Vote tallies arrive. A Vote cast afterwards changes its counts in place and
-// the order on the next visit, so a card never moves out from under the pointer that pressed it.
+
+const order = document.querySelector<HTMLSelectElement>("#order-by")!;
+let voteOrder = games;
+
+// Keep a single Vote ranking for this visit, even if the player switches orders.
 votes.ready.then(ready => {
   if (!ready) return;
-  const ranked = rankByVotes(games, votes.tally).map(game => cards.get(game)!);
+  voteOrder = rankByVotes(games, votes.tally);
+  if (order.value === "votes") sortCatalog();
+});
+
+function orderedGames() {
+  if (order.value === "votes") return voteOrder;
+  // A stable date sort keeps games from the same day in alphabetical order.
+  const sorted = [...games].sort((a, b) => a.title.localeCompare(b.title, "en"));
+  const published = (game: CatalogEntry) => game.published!;
+  const updated = (game: CatalogEntry) => game.updated ?? published(game);
+  switch (order.value) {
+    case "updated": return sorted.sort((a, b) => updated(b).localeCompare(updated(a)));
+    case "least-updated": return sorted.sort((a, b) => updated(a).localeCompare(updated(b)));
+    case "newest": return sorted.sort((a, b) => published(b).localeCompare(published(a)));
+    case "oldest": return sorted.sort((a, b) => published(a).localeCompare(published(b)));
+    case "az": return sorted;
+    case "za": return sorted.reverse();
+    default: return voteOrder;
+  }
+}
+
+function sortCatalog() {
+  const ranked = orderedGames().map(game => cards.get(game)!);
   if (ranked.every((card, index) => card === grid.children[index])) return;
   // Moving a card drops the focus inside it, so give it back.
   const focused = document.activeElement;
   grid.append(...ranked);
   if (focused instanceof HTMLElement && grid.contains(focused)) focused.focus();
-});
+}
 
 const search = document.querySelector<HTMLInputElement>("search input")!;
 const results = document.getElementById("filter-count")!;
-const clearFilters = document.getElementById("clear-filters")!;
-const techFilters = document.getElementById("tech-filters")!;
-const shortcuts: TechTag[] = ["2D Canvas", "Three.js", "HTML/CSS", "React"];
-let selectedTech: TechTag | undefined;
+const clearSearch = document.getElementById("clear-search")!;
 
 function searchText(text: string) {
   return text.toLowerCase().replaceAll(".", "");
@@ -191,46 +213,37 @@ function searchText(text: string) {
 
 function filterCatalog() {
   const terms = searchText(search.value).split(/\s+/).filter(Boolean);
-  const filtering = !!selectedTech || terms.length > 0;
+  const filtering = terms.length > 0;
 
   // Keep the ranked cards in place so Votes, Feedback drafts and Previews survive filtering.
   function filterGrid(list: HTMLElement, entries: Map<CatalogEntry, HTMLElement>) {
     let count = 0;
     for (const [game, card] of entries) {
       const text = searchText([game.title, game.genre, ...game.techStack, game.profile].join(" "));
-      const matchesTech = !selectedTech || game.techStack.includes(selectedTech);
-      card.hidden = !matchesTech || !terms.every(term => text.includes(term));
+      card.hidden = !terms.every(term => text.includes(term));
       if (!card.hidden) count++;
     }
     list.closest("section")!.hidden = count === 0;
     return count;
   }
 
-  // New repeats games from Play now. Show each match just once.
-  releases.closest("section")!.hidden = filtering;
+  // Keep the New shortcuts out of the way of search results and custom orders.
+  releases.closest("section")!.hidden = filtering || order.value !== "votes";
   const count = filterGrid(grid, cards) + filterGrid(upcomingGrid, upcomingCards);
   const summary = count === 0 ? "No games found" : count === 1 ? "1 game" : `${count} games`;
   results.textContent = filtering ? summary : "";
-  clearFilters.hidden = !filtering;
-  for (const button of techFilters.querySelectorAll("button")) {
-    button.setAttribute("aria-pressed", String(button.textContent === selectedTech));
-  }
+  clearSearch.hidden = !filtering;
 }
 
+order.addEventListener("change", () => {
+  sortCatalog();
+  filterCatalog();
+});
 search.addEventListener("input", filterCatalog);
-clearFilters.addEventListener("click", () => {
+clearSearch.addEventListener("click", () => {
   search.value = "";
-  selectedTech = undefined;
   filterCatalog();
   search.focus();
 });
-for (const tech of shortcuts) {
-  const button = document.createElement("button");
-  button.textContent = tech;
-  button.addEventListener("click", () => {
-    selectedTech = selectedTech === tech ? undefined : tech;
-    filterCatalog();
-  });
-  techFilters.append(button);
-}
+sortCatalog();
 filterCatalog();

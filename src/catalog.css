@@ -62,7 +62,7 @@ search label {
   color: var(--violet);
 }
 
-search input {
+search input, search select {
   flex: 1;
   min-width: 0;
   min-height: 44px;
@@ -80,8 +80,40 @@ search label:focus-within, search button:focus-visible, #email-updates:focus-vis
   outline-offset: 3px;
 }
 
-#tech-filters { display: flex; gap: 0.5rem; }
-search button, #email-updates, #signup button {
+search .order-by {
+  position: relative;
+  padding: 0;
+  background: #28243e;
+}
+
+.order-by span {
+  position: absolute;
+  left: 0.9rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.order-by select {
+  appearance: none;
+  padding-inline: 5.5rem 2.5rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.order-by option { background: #28243e; }
+.order-by::after {
+  content: "";
+  position: absolute;
+  right: 0.9rem;
+  width: 0.875rem;
+  height: 0.5rem;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 100% 25%, 86% 25%, 86% 50%, 71% 50%, 71% 75%, 57% 75%, 57% 100%, 43% 100%, 43% 75%, 29% 75%, 29% 50%, 14% 50%, 14% 25%, 0 25%);
+  pointer-events: none;
+}
+
+#email-updates, #signup button {
   min-height: 44px;
   border: 1px solid #5a507c;
   border-radius: 0.65rem;
@@ -91,13 +123,7 @@ search button, #email-updates, #signup button {
   cursor: pointer;
 }
 
-search button { padding: 0 1rem; font-size: 0.9rem; color: #e0d9ff; }
-search button:hover, #email-updates:hover { border-color: var(--violet); background: #342e50; }
-search button[aria-pressed="true"] {
-  color: #10101b;
-  border-color: var(--lime);
-  background: var(--lime);
-}
+.order-by:hover, #email-updates:hover { border-color: var(--violet); background: #342e50; }
 
 .filter-summary {
   grid-column: 1 / -1;
@@ -108,23 +134,28 @@ search button[aria-pressed="true"] {
   font-weight: 600;
 }
 
-#clear-filters {
+#clear-search {
+  min-height: 44px;
   padding: 0;
   background: none;
   border: 0;
+  font: inherit;
+  cursor: pointer;
   color: var(--violet);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
 
-#clear-filters:hover { color: #fff; }
-search:has(#clear-filters:not([hidden])) ~ section { margin-top: 1rem; }
+#clear-search:hover { color: #fff; }
+search:has(#clear-search:not([hidden])) ~ section { margin-top: 1rem; }
 
-@media (max-width: 50rem) {
-  search { grid-template-columns: 1fr; }
-  #tech-filters { margin-top: 0.6rem; gap: 0.4rem; }
+@media (max-width: 45rem) {
+  search { grid-template-columns: minmax(0, 1fr); }
   search label { gap: 0.5rem; padding-inline: 0.65rem; }
-  #tech-filters button { flex: auto; padding: 0 0.25rem; font-size: 0.82rem; }
+  .order-by { margin-top: 0.6rem; }
+  .order-by span { left: 0.65rem; }
+  .order-by select { padding-inline: 5rem 2rem; font-size: min(1rem, 4.6vw); }
+  .order-by::after { right: 0.65rem; }
 }
 
 section { margin-top: clamp(1.5rem, 4.5vh, 3rem); }

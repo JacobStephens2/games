@@ -12,7 +12,7 @@
       <header>
         <h1><img src="/pad.svg" alt="">Jacob Stephens' Game Catalog</h1>
       </header>
-      <search aria-label="Filter games">
+      <search aria-label="Search and sort games">
         <label>
           <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
             <path fill-rule="evenodd" d="M4 0h7v2h2v2h2v7h-2v2h-2v2H4v-2H2v-2H0V4h2V2h2zm0 3v1H3v7h1v1h7v-1h1V4h-1V3z"/>
@@ -20,10 +20,21 @@
           </svg>
           <input type="search" aria-label="Search games" placeholder="Search by title, genre, or tech" autocomplete="off" spellcheck="false">
         </label>
-        <div id="tech-filters" role="group" aria-label="Tech Stack"></div>
+        <label class="order-by">
+          <span>Order by</span>
+          <select id="order-by" aria-controls="playable">
+            <option value="votes">Top voted</option>
+            <option value="updated">Most recently updated</option>
+            <option value="least-updated">Least recently updated</option>
+            <option value="newest">Most recently published</option>
+            <option value="oldest">Oldest published</option>
+            <option value="az">Title A–Z</option>
+            <option value="za">Title Z–A</option>
+          </select>
+        </label>
         <div class="filter-summary">
           <span id="filter-count" aria-live="polite" aria-atomic="true"></span>
-          <button type="button" id="clear-filters" hidden>Clear filters</button>
+          <button type="button" id="clear-search" hidden>Clear search</button>
         </div>
       </search>
       <section aria-labelledby="new">
