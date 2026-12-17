@@ -123,7 +123,7 @@ export const externalGames: ExternalGame[] = [
   {
     slug: "codex", title: "Codex: Card-Time Strategy", url: "https://games.stephens.page/codex/",
     published: "2026-12-17",
-    genre: "Card Game", hook: "Build a deck and break the rival base in a solo duel.",
+    genre: "Card Game", hook: "Password required. Unofficial solo adaptation of David Sirlin’s game.",
     techStack: ["HTML/CSS"], profile: "Laptop + Mouse",
   },
   {
