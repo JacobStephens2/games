@@ -184,6 +184,14 @@ Each lit site pays once per second. Inspect the final chart to compare both rate
 
 Sunset Claim, Ice Cut, Supply Line, and Order Ledger run on the Slice Kit at their existing URLs. They have the `Either` Input Profile and return to the Catalog through the Run HUD. Round 1 links without a trailing slash keep their Seed when Vite redirects them.
 
+## Game announcements
+
+**Get email updates** next to **New** opens the Games signup on the Catalog. The form loads Turnstile on demand and submits only to the newsletter service’s `/games/subscribe` endpoint. The [standalone form](https://newsletter.stephens.page/?list=games) uses the same list. New subscribers confirm by email. Leaving the Games list does not change other subscriptions.
+
+To announce a new game or a major update, open **Newsletter → Open Games list** in the [private dashboard](https://dashboard.stephens.page/newsletter/compose?list=games). Write a subject and message, include a link to play, check the preview and send yourself a test. Choose **Send to Games subscribers** when ready. Only confirmed Games subscribers receive the announcement. Deploys never send email.
+
+The [newsletter service](https://github.com/JacobStephens2/newsletter.stephens.page) owns verification, delivery and subscriber data. The Catalog stores no email addresses. Local browser tests replace the challenge and subscription endpoints with test responses.
+
 ## Vote and private Feedback API
 
 Run `npm run api` with Node.js 22.12+ to listen on `127.0.0.1:8787`. The service uses Node's built-in SQLite (`~/.games-votes.sqlite` by default) and reads the playable and External Game slugs from `src/games.ts`. It runs separately from Vite and the static deploy.

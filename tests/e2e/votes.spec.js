@@ -116,7 +116,9 @@ test("every Catalog card shows its Vote counts, and Play now ranks by Votes and 
   const band = page.getByRole("region", { name: "New", exact: true });
   expect(await band.getByRole("heading", { level: 3 }).allTextContents())
     .toEqual(newReleases.map(game => game.title));
-  await expect(band.getByRole("button")).toHaveCount(0);
+  // Signup belongs to the section heading. No Vote controls belong to release shortcuts.
+  await expect(band.getByRole("button")).toHaveText(["Get email updates"]);
+  await expect(band.getByRole("list").getByRole("button")).toHaveCount(0);
   const { y, height } = await band.boundingBox();
   expect(y + height).toBeLessThanOrEqual((await playNow(page).boundingBox()).y);
 });

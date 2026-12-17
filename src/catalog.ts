@@ -3,6 +3,7 @@ import { getSeed } from "./kit/seed";
 import { touchOnly } from "./kit/touch";
 import art from "./art.svg";
 import "./catalog.css";
+import { mountSignup } from "./catalog-signup";
 import { type CatalogEntry, type ExternalGame, externalGames, newReleases, playable, previewPath, upcoming } from "./games";
 import { mountCatalogPreviews, mountHoverPreview } from "./catalog-previews";
 import { mountVote } from "./kit/vote-controls";
@@ -37,6 +38,8 @@ function gameInfo({ slug, title, hook, techStack, profile }: CatalogEntry, host?
       ${host ? `<span class="host">${host}</span>` : ""}
     </div>`;
 }
+
+mountSignup();
 
 const touch = touchOnly();
 function remixLink({ slug, title, profile }: CatalogEntry) {

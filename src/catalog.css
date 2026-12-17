@@ -474,3 +474,99 @@ a:focus-visible .card-preview.is-loaded { visibility: visible; }
 #preview-remix { margin-top: 0.75rem; font-size: 0.875rem; line-height: 1.4; }
 #preview-sheet:has(#preview-remix:not([hidden])) img { max-height: max(6rem, calc(100dvh - 14rem)); }
 .preview-actions a[hidden] { display: none; }
+
+.release-heading {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-block: -0.65rem 0.4rem;
+}
+
+.release-heading h2 { flex: 1; margin: 0; }
+#email-updates, #signup button {
+  min-height: 44px;
+  border: 1px solid #5a507c;
+  border-radius: 0.65rem;
+  background: #28243e;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#email-updates:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.9rem;
+  color: #f3f0ff;
+}
+
+#email-updates svg { color: var(--gold); }
+#email-updates:hover { background: #342e50; border-color: var(--violet); }
+#email-updates:focus-visible, #signup :focus-visible { outline: 3px solid var(--lime); outline-offset: 3px; }
+
+#signup {
+  position: relative;
+  width: min(28rem, calc(100% - 1.5rem));
+  max-width: none;
+  border: 1px solid #59517b;
+  border-radius: 1.15rem;
+  padding: clamp(1.1rem, 5vw, 2rem);
+  background: radial-gradient(ellipse at 70% -4rem, #3d326e, transparent 19rem), #1d1d2e;
+  box-shadow: 0 8px 0 #0a0a12;
+  color: #faf8ff;
+}
+
+#signup::backdrop { background: rgb(7 7 17 / 82%); }
+#signup .dismiss {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  width: 44px;
+  background: transparent;
+  border: 0;
+  font: 1.7rem/1 system-ui;
+  color: var(--violet);
+}
+#signup .dismiss:hover { background: #393453; color: #fff; }
+#signup h2 {
+  margin: 0.5rem 0;
+  display: block;
+  letter-spacing: normal;
+  text-transform: none;
+  color: #fff;
+  font: 400 clamp(2.1rem, 9vw, 2.7rem)/1 "Jersey 10", monospace;
+}
+#signup h2::before, #signup h2::after { content: none; }
+#signup p { line-height: 1.5; color: #e0dcef; }
+#signup form { margin-top: 1.3rem; }
+#signup label { font-size: 0.9rem; font-weight: 700; }
+#signup-email {
+  width: 100%;
+  padding: 0.8rem;
+  margin-top: 0.45rem;
+  border: 1px solid #6e6988;
+  border-radius: 0.55rem;
+  background: #121222;
+  color: white;
+  font: inherit;
+}
+
+.signup-extra { position: absolute; left: -10000px; }
+#signup-verification { margin-top: 0.9rem; min-height: 65px; color: #c2bbd8; font-size: 0.875rem; }
+#signup :is(.subscribe, .done) {
+  width: 100%;
+  margin-top: 1rem;
+  min-height: 48px;
+  border: 0;
+  color: #151426;
+  background: var(--lime);
+  box-shadow: 0 3px #74973a;
+}
+#signup :is(.subscribe, .done):hover:not(:disabled) { background: #d9ff94; }
+#signup :disabled { opacity: 0.55; cursor: wait; }
+#signup .signup-note { margin-top: 0.8rem; color: #c2bbd8; font-size: 0.85rem; text-align: center; }
+#signup-status:not(:empty) { margin-top: 0.7rem; }
+#signup form:not([hidden]) + #signup-status { color: #ffb9ae; }
+#signup-fallback { color: var(--gold); text-decoration: underline; }
