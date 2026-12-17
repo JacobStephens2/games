@@ -81,6 +81,27 @@ test("the built Catalog lists playable Genre Slices and External Games with cove
   }
 });
 
+test("small phones and tablets keep the full cover and card actions in view", async ({ page, hasTouch }) => {
+  const width = hasTouch ? 320 : 768;
+  await page.setViewportSize({ width, height: 900 });
+  await mockVoteApi(page, { "copper-vale": { up: 1 } });
+  await page.goto(origin);
+  const votes = page.getByRole("group", { name: "Vote on Copper Vale" });
+  await expect(votes).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  const cover = await page.getByRole("region", { name: "Play now" })
+    .getByRole("link", { name: "Copper Vale", exact: true }).locator("svg.art").boundingBox();
+  expect(cover.width / cover.height).toBeCloseTo(2);
+  const feedback = await votes.getByRole("button", { name: "Feedback" }).boundingBox();
+  const up = await votes.getByRole("button", { name: /^Thumbs up/ }).boundingBox();
+  expect(feedback.y).toBe(up.y);
+  for (const button of await page.getByRole("region", { name: "New", exact: true }).getByRole("button").all()) {
+    const target = await button.boundingBox();
+    expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
+  }
+});
+
 test("Play now cards show publication and later update dates as calendar days", async ({ page }) => {
   await page.goto(origin);
   const grid = page.getByRole("region", { name: "Play now" });
@@ -349,6 +370,22 @@ test("New is one row of releases above Play now", async ({ page, context, hasTou
   await openGame(page, "New", firstLocal, hasTouch);
 });
 
+test("New can be browsed a row at a time without skipping releases", async ({ page, activate }) => {
+  await page.goto(origin);
+  const row = page.getByRole("region", { name: "New", exact: true });
+  const previous = row.getByRole("button", { name: "Previous releases" });
+  const next = row.getByRole("button", { name: "Next releases" });
+  const links = row.getByRole("link");
+  await expect(previous).toBeDisabled();
+  const visible = await links.evaluateAll(items => items.filter(item => item.getBoundingClientRect().right <= innerWidth).length);
+  await activate(next);
+  await expect(links.first()).not.toBeInViewport();
+  await expect(links.nth(visible)).toBeInViewport({ ratio: 1 });
+  await activate(previous);
+  await expect(links.first()).toBeInViewport({ ratio: 1 });
+  await expect(previous).toBeDisabled();
+});
+
 test("tabbing through New brings each highlighted game fully into view", async ({ page }) => {
   await page.goto(origin);
   const row = page.getByRole("region", { name: "New", exact: true });
@@ -357,6 +394,10 @@ test("tabbing through New brings each highlighted game fully into view", async (
   await expect(page.getByRole("combobox", { name: "Order by" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(row.getByRole("button", { name: "Get email updates" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(row.getByRole("button", { name: "Previous releases" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(row.getByRole("button", { name: "Next releases" })).toBeFocused();
   for (const link of await row.getByRole("link").all()) {
     await page.keyboard.press("Tab");
     await expect(link).toBeFocused();

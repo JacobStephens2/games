@@ -4,7 +4,7 @@ Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite
 
 Search the Catalog by title, Genre, Tech Stack or Input Profile. Try `three.js strategy` to find strategy games built with Three.js. Use **Order by** to sort Play now by Votes, publication date, last update or title. Update order uses the publication date until a game gets its first update. Games with the same date appear alphabetically.
 
-**Clear search** keeps your chosen order. The New row returns when the search is empty and **Top voted** is selected.
+**Clear search** keeps your chosen order. The New row returns when the search is empty and **Top voted** is selected. Swipe through New, use the arrows to move one page at a time, or press Tab to browse individual games.
 
 Play now cards show **Published** for the first playable web release and **Updated** for the latest game change on a later day. Maintain `published` and `updated` in `src/games.ts` as `YYYY-MM-DD` dates in New York time. For older games, the dates use the earliest documented playable release and the latest game changes in the deployment or release history. Edits to the Catalog, Previews or documentation leave those dates unchanged.
 

@@ -110,6 +110,26 @@ releases.innerHTML = newReleases.map(game => {
 // Like the Play now cards, a New cover shows its gameplay Preview under the mouse or keyboard focus.
 newReleases.forEach((game, index) => mountHoverPreview(releases.children[index] as HTMLElement, previewPath(game)));
 
+const previous = document.getElementById("previous-releases")!;
+const next = document.getElementById("next-releases")!;
+function updateReleaseButtons() {
+  const end = releases.scrollWidth - releases.clientWidth;
+  // Keep focus on the button when reaching either end of the row.
+  previous.ariaDisabled = String(releases.scrollLeft <= 1);
+  next.ariaDisabled = String(releases.scrollLeft >= end - 1);
+}
+for (const [button, direction] of [[previous, -1], [next, 1]] as const) {
+  button.addEventListener("click", () => {
+    if (button.ariaDisabled === "true") return;
+    releases.scrollBy({
+      left: direction * releases.clientWidth,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  });
+}
+releases.addEventListener("scroll", updateReleaseButtons);
+new ResizeObserver(updateReleaseButtons).observe(releases);
+
 // Native Tab navigation can leave a partially visible cover clipped at the edge.
 releases.addEventListener("focusin", ({ target }) => {
   if (target instanceof HTMLAnchorElement && target.matches(":focus-visible")) {

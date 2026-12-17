@@ -32,10 +32,8 @@
             <option value="za">Title Z–A</option>
           </select>
         </label>
-        <div class="filter-summary">
-          <span id="filter-count" aria-live="polite" aria-atomic="true"></span>
-          <button type="button" id="clear-search" hidden>Clear search</button>
-        </div>
+        <button type="button" id="clear-search" hidden aria-label="Clear search" title="Clear search">&times;</button>
+        <span id="filter-count" aria-live="polite" aria-atomic="true"></span>
       </search>
       <section aria-labelledby="new">
         <div class="release-heading">
@@ -47,6 +45,8 @@
             Get email updates
           </button>
           <noscript><a href="https://newsletter.stephens.page/?list=games">Subscribe by email</a></noscript>
+          <button type="button" class="page-releases" id="previous-releases" aria-label="Previous releases" aria-controls="releases"></button>
+          <button type="button" class="page-releases" id="next-releases" aria-label="Next releases" aria-controls="releases"></button>
         </div>
         <ul id="releases"></ul>
       </section>
