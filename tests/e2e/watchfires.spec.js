@@ -2,7 +2,7 @@ import { createBot } from "../../src/watchfires/bots.ts";
 import { issue } from "../../src/watchfires/input.ts";
 import { hexCenter, layoutFor } from "../../src/watchfires/layout.ts";
 import { createRidge } from "../../src/watchfires/ridge.ts";
-import { createNight, guarded, preview, step } from "../../src/watchfires/simulation.ts";
+import { createNight, guarded, isReadyOrder, preview, step } from "../../src/watchfires/simulation.ts";
 import { expect, expectFreshSeed, expectScreenToStayOpen, test as base } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
 
@@ -71,7 +71,7 @@ const test = base.extend({
       async give(name, hex, craft = "Bellows") {
         if (await order(name).getAttribute("aria-pressed") !== "true") await activate(order(name));
         await press(hex);
-        return issue(night, { tool: name.toLowerCase(), craft }, hex);
+        return isReadyOrder(issue(night, { tool: name.toLowerCase(), craft }, hex));
       },
       /** Runs frames until the mirror's player holds this much Fuel. */
       async bank(fuel) {
@@ -412,7 +412,7 @@ test("desktop 1 to 6 hotkeys pick orders, hover previews a hex, and arrows with 
   await expect(cursorLine(page)).toHaveText("Your Link. Light a Watchfire: 3 Fuel, 4s. (column 2, hex 2)");
   expect(await page.evaluate(() => scrollY)).toBe(0);
   await page.keyboard.press("Enter");
-  expect(issue(ridge.night, { tool: "light", craft: "Stone Rings" }, 5)).toBe(true);
+  expect(issue(ridge.night, { tool: "light", craft: "Stone Rings" }, 5)).toMatchObject({ readiness: "ready" });
   await ridge.run(1);
   await expect(status(page, "Your Fuel")).toHaveText("7");
   await expect(status(page, "Your Hearth clock")).toHaveText("Light 4s");

@@ -1,5 +1,5 @@
-import { crafts, type Action, type Avenue, type Craft, type Night, type Side } from "./rules";
-import { order, postGuard, preview, type Refused } from "./simulation";
+import { crafts, type Action, type Craft, type Night, type Side } from "./rules";
+import { preview, submitOrder, type TargetedOrder } from "./simulation";
 
 /** The seats at this page: the player holds the west Camp and the Temperament bot the east. */
 export const player: Side = 0;
@@ -20,41 +20,18 @@ export interface Hand {
   craft: Craft;
 }
 
-/** What the tool in hand would cost on a hex. A wait above zero means its clock is still busy. */
-export interface Quote {
-  clock: Avenue | "Guard";
-  cost: number;
-  windup: number;
-  wait: number;
-  /** A Craft nobody has built yet pays the premium and earns a Feat. */
-  first: boolean;
-}
-
 /** The simulation's order for a tool on a hex: the Forge orders the Craft in hand. */
-const action = (tool: Exclude<Tool, "guard">, craft: Craft, target: number): Action =>
+const action = ({ tool, craft }: Hand, target: number): TargetedOrder =>
   ({ kind: tool === "forge" ? craft : tool, target });
 
-/** The terms for the tool in hand on a hex, or the simulation's refusal. */
-export function quote(night: Night, { tool, craft }: Hand, target: number): Quote | Refused {
-  const terms = preview(night, player, tool === "guard" ? { kind: tool, target } : action(tool, craft, target));
-  if ("refused" in terms) return terms;
-  if ("wait" in terms) {
-    return { clock: "Guard", cost: 0, windup: 0, wait: terms.wait, first: false };
-  }
-  const wait = Math.max(0, night.sides[player].clocks[terms.avenue].readyAt - night.tick);
-  return { clock: terms.avenue, cost: terms.cost, windup: terms.windup, wait, first: terms.avenue === "Forge" && terms.first };
+/** The simulation's decision for the tool in hand on a hex. */
+export function quote(night: Night, hand: Hand, target: number) {
+  return preview(night, player, action(hand, target));
 }
 
-/** What keeps an order with valid ground from going out now. */
-export function orderReadiness(night: Night, { wait, cost }: Quote) {
-  if (wait > 0) return "cooldown";
-  return night.sides[player].fuel < cost ? "fuel" : "ready";
-}
-
-/** Gives the order in hand on a hex. False when the simulation refuses it. */
-export function issue(night: Night, { tool, craft }: Hand, target: number) {
-  if (tool === "guard") return postGuard(night, player, target);
-  return order(night, player, action(tool, craft, target));
+/** Gives the order in hand on a hex and returns the simulation's decision. */
+export function issue(night: Night, hand: Hand, target: number) {
+  return submitOrder(night, player, action(hand, target));
 }
 
 /** The Craft after this one that the player has yet to build, or the same Craft when none is left. */

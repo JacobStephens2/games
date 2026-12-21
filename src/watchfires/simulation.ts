@@ -44,18 +44,6 @@ export function createNight(seed: string, picks?: [number, number], { tutorial =
   return night;
 }
 
-/** Ticks until a side may post its Guard on a hex, or null where it never may. */
-export function guardWait(night: Night, side: Side, target: number) {
-  const terms = previewGuard(night, side, target);
-  return "refused" in terms ? null : terms.wait;
-}
-
-export function postGuard(night: Night, side: Side, target: number) {
-  if (guardWait(night, side, target) !== 0) return false;
-  night.sides[side].guard = { target, readyAt: night.tick + guardSeconds * second };
-  return true;
-}
-
 export function guarded(night: Night, side: Side, target: number) {
   const guard = night.sides[side]?.guard;
   if (!guard) return false;
@@ -75,18 +63,15 @@ export type Refused =
 export type Refusal = Refused["refused"];
 
 type OrderTerms = { cost: number; windup: number; cooldown: number } &
-  ({ avenue: Exclude<Avenue, "Forge"> } | { avenue: "Forge"; first: boolean });
-type GuardAction = { kind: "guard"; target: number };
-type GuardTerms = { wait: number };
+  ({ clock: Exclude<Avenue, "Forge"> | "Guard" } | { clock: "Forge"; first: boolean });
+export type TargetedOrder = Action | { kind: "guard"; target: number };
+export type LegalOrder = OrderTerms & {
+  wait: number;
+  availableFuel: number;
+  readiness: "ready" | "cooldown" | "fuel";
+};
+export type OrderDecision = Refused | LegalOrder;
 type CraftAvailability = { first: boolean } | { refused: "invalid-order" | "craft-built" };
-
-function previewGuard(night: Night, side: Side, target: number): GuardTerms | Refused {
-  const site = night.hexes[target];
-  if (!site || (side !== 0 && side !== 1)) return { refused: "invalid-order" };
-  if (night.result) return { refused: "night-ended" };
-  if (site.owner !== side) return { refused: "guard-ground" };
-  return { wait: Math.max(0, (night.sides[side].guard?.readyAt ?? 0) - night.tick) };
-}
 
 function previewCraft(night: Night, side: Side, craft: Craft): CraftAvailability {
   if ((side !== 0 && side !== 1) || !crafts.includes(craft)) return { refused: "invalid-order" };
@@ -97,26 +82,38 @@ function previewCraft(night: Night, side: Side, craft: Craft): CraftAvailability
 
 /** Previews an order on its hex, or a Craft choice before the player picks a hex. */
 export function preview(night: Night, side: Side, action: Craft): CraftAvailability;
-export function preview(night: Night, side: Side, action: Action): OrderTerms | Refused;
-export function preview(night: Night, side: Side, action: Action | GuardAction): OrderTerms | GuardTerms | Refused;
-export function preview(night: Night, side: Side, action: Action | GuardAction | Craft): OrderTerms | GuardTerms | Refused | CraftAvailability {
-  if (typeof action === "string") return previewCraft(night, side, action);
-  if (action?.kind === "guard") return previewGuard(night, side, action.target);
-  return previewOrder(night, side, action);
+export function preview(night: Night, side: Side, action: TargetedOrder): OrderDecision;
+export function preview(night: Night, side: Side, action: TargetedOrder | Craft): OrderDecision | CraftAvailability {
+  return typeof action === "string" ? previewCraft(night, side, action) : evaluateOrder(night, side, action);
 }
 
-function previewOrder(night: Night, side: Side, action: Action): OrderTerms | Refused {
+function evaluateOrder(night: Night, side: Side, action: TargetedOrder): OrderDecision {
+  const terms = orderTerms(night, side, action);
+  if ("refused" in terms) return terms;
+  const { fuel: availableFuel, guard, clocks } = night.sides[side];
+  const readyAt = terms.clock === "Guard" ? guard?.readyAt ?? 0 : clocks[terms.clock].readyAt;
+  const wait = Math.max(0, readyAt - night.tick);
+  const readiness = wait > 0 ? "cooldown" : availableFuel < terms.cost ? "fuel" : "ready";
+  return { ...terms, wait, availableFuel, readiness };
+}
+
+/** The ground and price are also checked when a paid tell comes due. */
+function orderTerms(night: Night, side: Side, action: TargetedOrder): OrderTerms | Refused {
   const terms = baseOrder(night, side, action);
-  if (!("refused" in terms) && terms.avenue === "Hearth" && isRemix(night.seed) && guarded(night, side, action.target)) {
+  if (!("refused" in terms) && terms.clock === "Hearth" && isRemix(night.seed) && guarded(night, side, action.target)) {
     return { ...terms, cost: terms.cost / 2, cooldown: terms.cooldown / 2, windup: terms.windup / 2 };
   }
   return terms;
 }
 
-function baseOrder(night: Night, side: Side, action: Action): OrderTerms | Refused {
+function baseOrder(night: Night, side: Side, action: TargetedOrder): OrderTerms | Refused {
   const site = action ? night.hexes[action.target] : undefined;
   if (!site || (side !== 0 && side !== 1)) return { refused: "invalid-order" };
   if (night.result) return { refused: "night-ended" };
+  if (action.kind === "guard") {
+    if (site.owner !== side) return { refused: "guard-ground" };
+    return { clock: "Guard", cost: 0, windup: 0, cooldown: guardSeconds * second };
+  }
   if (site.charredUntil > night.tick) return { refused: "charred", ticks: site.charredUntil - night.tick };
   const { fire } = site;
   if (action.kind === "douse") {
@@ -132,7 +129,7 @@ function baseOrder(night: Night, side: Side, action: Action): OrderTerms | Refus
     }
     const border = site.push[side] > 0 || site.neighbors.some(id => night.hexes[id].owner === side);
     const [cost, seconds] = site.owner === side ? [2, 3] : border ? [3, 5] : [4, 8];
-    return { avenue: "Torch", cost, windup: seconds * second, cooldown: 12 * second } as const;
+    return { clock: "Torch", cost, windup: seconds * second, cooldown: 12 * second };
   }
   const linked = site.linked && site.owner === side;
   const hearth = night.tick >= 3 * watchTicks ? preDawnHearthMultiplier : 1;
@@ -143,14 +140,14 @@ function baseOrder(night: Night, side: Side, action: Action): OrderTerms | Refus
     }
     if (!linked || fire?.kind !== "Watchfire" || fire.side !== side) return { refused: "watchfire-required" };
     if (action.kind === "flare") {
-      return { avenue: "Torch", cost: flareFuelCost, windup: flareWindupSeconds * second, cooldown: 10 * second };
+      return { clock: "Torch", cost: flareFuelCost, windup: flareWindupSeconds * second, cooldown: 10 * second };
     }
-    return { avenue: "Hearth", cost: 5 * hearth, windup: 8 * second, cooldown: 14 * second } as const;
+    return { clock: "Hearth", cost: 5 * hearth, windup: 8 * second, cooldown: 14 * second };
   }
   if (action.kind === "light") {
     if (!linked) return { refused: "light-link" };
     if (fire) return { refused: "occupied-fire" };
-    return { avenue: "Hearth", cost: 3 * hearth, windup: 4 * second, cooldown: 12 * second } as const;
+    return { clock: "Hearth", cost: 3 * hearth, windup: 4 * second, cooldown: 12 * second };
   }
   if (!linked) return { refused: "forge-link" };
   if (site.craft) return { refused: "occupied-craft" };
@@ -158,20 +155,40 @@ function baseOrder(night: Night, side: Side, action: Action): OrderTerms | Refus
   const availability = previewCraft(night, side, action.kind);
   if ("refused" in availability) return availability;
   const { first } = availability;
-  return { avenue: "Forge", first, cost: first ? 10 : 6, windup: 20 * second, cooldown: 24 * second };
+  return { clock: "Forge", first, cost: first ? 10 : 6, windup: 20 * second, cooldown: 24 * second };
+}
+
+export function isReadyOrder(decision: OrderDecision): decision is LegalOrder & { readiness: "ready" } {
+  return !("refused" in decision) && decision.readiness === "ready";
+}
+
+/** Give the order on the current Night and return the decision used to give it. */
+export function submitOrder(night: Night, side: Side, action: TargetedOrder): OrderDecision {
+  const decision = evaluateOrder(night, side, action);
+  if (!isReadyOrder(decision)) return decision;
+
+  const player = night.sides[side];
+  const { cost, windup, cooldown } = decision;
+  const readyAt = night.tick + cooldown;
+  if (decision.clock === "Guard" || action.kind === "guard") {
+    player.guard = { target: action.target, readyAt };
+    return decision;
+  }
+
+  const clock = player.clocks[decision.clock];
+  player.fuel -= cost;
+  clock.readyAt = readyAt;
+  clock.tell = { ...action, start: night.tick, end: night.tick + windup, cost };
+  night.nextChange = Math.min(night.nextChange, clock.tell.end);
+  return decision;
 }
 
 export function order(night: Night, side: Side, action: Action) {
-  const terms = previewOrder(night, side, action);
-  const player = night.sides[side];
-  if ("refused" in terms || player.fuel < terms.cost) return false;
-  const clock = player.clocks[terms.avenue];
-  if (clock.readyAt > night.tick) return false;
-  player.fuel -= terms.cost;
-  clock.readyAt = night.tick + terms.cooldown;
-  clock.tell = { ...action, start: night.tick, end: night.tick + terms.windup, cost: terms.cost };
-  night.nextChange = Math.min(night.nextChange, clock.tell.end);
-  return true;
+  return isReadyOrder(submitOrder(night, side, action));
+}
+
+export function postGuard(night: Night, side: Side, target: number) {
+  return isReadyOrder(submitOrder(night, side, { kind: "guard", target }));
 }
 
 function activeCraft(night: Night, side: Side, kind: Craft) {
@@ -218,7 +235,7 @@ function resolve(night: Night) {
         continue;
       }
       clock.tell = null;
-      const terms = previewOrder(night, side, tell);
+      const terms = orderTerms(night, side, tell);
       const { kind, target } = tell;
       if ("refused" in terms) {
         night.events.push({ type: "fizzled", side, target, kind });
@@ -251,7 +268,7 @@ function resolve(night: Night) {
         site.craft = { kind: tell.kind, side, dark: false };
         night.sides[side].fuel += tell.cost - terms.cost;
         night.events.push({ type: "crafted", side, target, craft: tell.kind });
-        if (terms.avenue === "Forge" && terms.first) {
+        if (terms.clock === "Forge" && terms.first) {
           night.sides[side].feats++;
           night.events.push({ type: "feat", side, by: tell.kind });
         }

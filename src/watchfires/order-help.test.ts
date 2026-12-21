@@ -72,8 +72,8 @@ test("Forge says the first of each Craft earns a Feat", () => {
 test("Guard gives how long he stays, as the simulation holds him", () => {
   const night = createNight("gold");
   expect(postGuard(night, 0, 5)).toBe(true);
-  const wait = preview(night, 0, { kind: "guard", target: 5 });
-  expect(wait).toEqual({ wait: guardSeconds * second });
+  const terms = preview(night, 0, { kind: "guard", target: 5 });
+  expect(terms).toMatchObject({ readiness: "cooldown", wait: guardSeconds * second });
   expect(orderHelp.guard).toContain(`He stays ${guardSeconds}s before he can move.`);
 });
 
