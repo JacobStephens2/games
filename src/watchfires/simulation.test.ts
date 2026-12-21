@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { createRidge } from "./ridge";
 import type { Night, Side } from "./rules";
-import { createNight, order, postGuard, preview, step, submitOrder, watch } from "./simulation";
+import { createNight, order, postGuard, preview, step, submitOrder, watch, type Refused, type TargetedOrder } from "./simulation";
 
 test("submission rechecks a ready preview after another order spends the Fuel and starts the clock", () => {
   const night = createNight("gold");
@@ -49,7 +49,7 @@ test("refusals take precedence over readiness and leave the Night untouched", ()
   const camp = { kind: "light", target: 0 } as const;
   night.sides[0].fuel = 0;
   night.sides[0].clocks.Hearth.readyAt = 720;
-  const check = (expected: ReturnType<typeof submitOrder>, side: Side = 0, action: Parameters<typeof submitOrder>[2] = camp) => {
+  const check = (expected: Refused, side: Side = 0, action: TargetedOrder = camp) => {
     const before = structuredClone(night);
     expect(preview(night, side, action)).toEqual(expected);
     expect(submitOrder(night, side, action)).toEqual(expected);
@@ -64,6 +64,14 @@ test("refusals take precedence over readiness and leave the Night untouched", ()
   check({ refused: "charred", ticks: 60 });
   night.result = { winner: null, reason: "Dawn" };
   check({ refused: "night-ended" });
+});
+
+test("targeted submission refuses the bare Craft name accepted by the Forge lookup", () => {
+  const night = createNight("gold");
+  const before = structuredClone(night);
+  expect(preview(night, 0, "Bellows")).toEqual({ first: true });
+  expect(submitOrder(night, 0, "Bellows" as unknown as TargetedOrder)).toEqual({ refused: "invalid-order" });
+  expect(night).toEqual(before);
 });
 
 test("a Guard preview and submission report that Dawn has ended the Night", () => {

@@ -5,7 +5,7 @@ import {
   charSeconds, flareSeconds, flareWindupSeconds, graceSeconds, guardSeconds, pitchFlareSeconds, preDawnHearthMultiplier, second,
   shelterFeats, winningFeats, type Clock, type FeatCause, type Night, type NightEvent, type Side,
 } from "./rules";
-import { guarded, watch, type LegalOrder, type Refusal, type Refused } from "./simulation";
+import { guarded, isReadyOrder, watch, type LegalOrder, type Refusal, type Refused } from "./simulation";
 
 /** Joins the sentences that have something to say. */
 const sentences = (parts: readonly string[]) => parts.filter(Boolean).join(" ");
@@ -111,7 +111,7 @@ export function toolLine(night: Night, hand: Hand) {
   if (quotes[0].readiness === "cooldown") return { text: `${craft}${secondsLeft(quotes[0].wait)}s`, ready: false };
   const costs = quotes.map(terms => terms.cost);
   const [low, high] = [Math.min(...costs), Math.max(...costs)];
-  return { text: `${craft}${low === high ? low : `${low} to ${high}`} Fuel`, ready: quotes.some(terms => terms.readiness === "ready") };
+  return { text: `${craft}${low === high ? low : `${low} to ${high}`} Fuel`, ready: quotes.some(isReadyOrder) };
 }
 
 /** What keeps an order the simulation allows from going out now: a busy clock first, then short Fuel. */

@@ -84,7 +84,10 @@ function previewCraft(night: Night, side: Side, craft: Craft): CraftAvailability
 export function preview(night: Night, side: Side, action: Craft): CraftAvailability;
 export function preview(night: Night, side: Side, action: TargetedOrder): OrderDecision;
 export function preview(night: Night, side: Side, action: TargetedOrder | Craft): OrderDecision | CraftAvailability {
-  if (typeof action === "string") return previewCraft(night, side, action);
+  return typeof action === "string" ? previewCraft(night, side, action) : evaluateOrder(night, side, action);
+}
+
+function evaluateOrder(night: Night, side: Side, action: TargetedOrder): OrderDecision {
   const terms = orderTerms(night, side, action);
   if ("refused" in terms) return terms;
   const { fuel: availableFuel, guard, clocks } = night.sides[side];
@@ -155,10 +158,14 @@ function baseOrder(night: Night, side: Side, action: TargetedOrder): OrderTerms 
   return { clock: "Forge", first, cost: first ? 10 : 6, windup: 20 * second, cooldown: 24 * second };
 }
 
+export function isReadyOrder(decision: OrderDecision): decision is LegalOrder & { readiness: "ready" } {
+  return !("refused" in decision) && decision.readiness === "ready";
+}
+
 /** Give the order on the current Night and return the decision used to give it. */
 export function submitOrder(night: Night, side: Side, action: TargetedOrder): OrderDecision {
-  const decision = preview(night, side, action);
-  if ("refused" in decision || decision.readiness !== "ready") return decision;
+  const decision = evaluateOrder(night, side, action);
+  if (!isReadyOrder(decision)) return decision;
 
   const player = night.sides[side];
   const { cost, windup, cooldown } = decision;
@@ -177,13 +184,11 @@ export function submitOrder(night: Night, side: Side, action: TargetedOrder): Or
 }
 
 export function order(night: Night, side: Side, action: Action) {
-  const decision = submitOrder(night, side, action);
-  return !("refused" in decision) && decision.readiness === "ready";
+  return isReadyOrder(submitOrder(night, side, action));
 }
 
 export function postGuard(night: Night, side: Side, target: number) {
-  const decision = submitOrder(night, side, { kind: "guard", target });
-  return !("refused" in decision) && decision.readiness === "ready";
+  return isReadyOrder(submitOrder(night, side, { kind: "guard", target }));
 }
 
 function activeCraft(night: Night, side: Side, kind: Craft) {

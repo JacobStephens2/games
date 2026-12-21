@@ -22,7 +22,7 @@ import { hexAtPoint, layoutFor, stepFrom, type Layout } from "./layout";
 import { drawRidge } from "./render";
 import { createRidge } from "./ridge";
 import { avenues, second, winningFeats, type Night, type Side } from "./rules";
-import { createNight, step, watch } from "./simulation";
+import { createNight, isReadyOrder, step, watch } from "./simulation";
 import { mountTutorial, tutorialCamps, tutorialSeed } from "./tutorial";
 
 const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -262,7 +262,7 @@ function press(target: number) {
   cursor = target;
   if (night.result || tutorial?.finished) return;
   const decision = issue(night, hand, target);
-  if (!("refused" in decision) && decision.readiness === "ready") {
+  if (isReadyOrder(decision)) {
     notice = "";
     report = ordered(hand, decision);
     play(hand.tool === "guard" ? cues.guard : cues.order);

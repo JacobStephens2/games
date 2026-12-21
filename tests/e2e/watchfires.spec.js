@@ -2,7 +2,7 @@ import { createBot } from "../../src/watchfires/bots.ts";
 import { issue } from "../../src/watchfires/input.ts";
 import { hexCenter, layoutFor } from "../../src/watchfires/layout.ts";
 import { createRidge } from "../../src/watchfires/ridge.ts";
-import { createNight, guarded, preview, step } from "../../src/watchfires/simulation.ts";
+import { createNight, guarded, isReadyOrder, preview, step } from "../../src/watchfires/simulation.ts";
 import { expect, expectFreshSeed, expectScreenToStayOpen, test as base } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
 
@@ -71,8 +71,7 @@ const test = base.extend({
       async give(name, hex, craft = "Bellows") {
         if (await order(name).getAttribute("aria-pressed") !== "true") await activate(order(name));
         await press(hex);
-        const decision = issue(night, { tool: name.toLowerCase(), craft }, hex);
-        return !("refused" in decision) && decision.readiness === "ready";
+        return isReadyOrder(issue(night, { tool: name.toLowerCase(), craft }, hex));
       },
       /** Runs frames until the mirror's player holds this much Fuel. */
       async bank(fuel) {
