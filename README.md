@@ -182,7 +182,7 @@ Watchfires uses a 60Hz HiDPI 2D Canvas hex ridge at `/watchfires/?seed=gold` (`E
 
 ### Copper Vale
 
-At `/copper-vale/?seed=winter`, send two crews to rebuild the valley before winter. Select Crew 1 or 2 by number or tap its truck marker. Build to a mill, scout East’s towns or cut a rival line. A parked crew guards adjacent friendly lines. The first order starts the 100-second clock. Space pauses. **Learn with Nell** teaches the five jobs.
+At `/copper-vale/?seed=winter`, send two crews to rebuild the valley before winter. Select Crew 1 or 2 by number or tap its truck marker. Build to a mill, scout East’s towns or cut a rival line. A parked crew guards adjacent friendly lines. The first order starts the 100-second clock. Space pauses. **Learn with Nell** teaches the five jobs. Press **Enter** to follow her current instruction or continue after a review. **Voice** controls her narration.
 
 Each lit site pays once per second. Inspect the final chart to compare both rates, then open **Score breakdown** for the totals by site and the Share Card. Reloading the same seed in the same tab restores the match paused. The seed guides the rival’s choices. Long Blackout extends cuts from 14 to 20 seconds in the Line Crews duel.
 

@@ -44,6 +44,30 @@ test("Nell narrates the tutorial while Enter follows her instructions", async ({
   await expect(page.locator("#lineTip")).toContainText("Send Crew 2 to scout Ash");
 });
 
+test("A saved Field trial opens a fresh Line crews match", async ({ page, origin, activate }) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem("copper-vale.v1:/copper-vale/:retired-mode", JSON.stringify({
+      style: 1, seed: 42, audio: { music: false, effects: true }, field: {},
+    }));
+  });
+  await page.goto(origin + "copper-vale/?seed=retired-mode");
+  await expect(page.locator("#lineState")).toHaveText("Ready");
+  await expect(page.locator("#music")).toHaveAttribute("aria-pressed", "false");
+
+  const button = name => page.getByRole("button", { name, exact: true });
+  await activate(button("New match"));
+  const modes = page.getByLabel("Game mode");
+  await expect(modes.getByRole("option")).toHaveText([
+    "Line crews · 3D network", "Grid duel · Fog of war", "Simultaneous rounds · Open map",
+  ]);
+  await modes.selectOption("live");
+  await activate(button("Start a new duel"));
+  await activate(button("Tutorial"));
+  await expect(page.locator("#panel h3")).toHaveText("Light High Mill");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#panel .speech")).toContainText("Watch the map");
+});
+
 test("Copper Vale dispatches both trucks to East and restores their jobs paused", async ({ page, origin, activate }) => {
   // Even on a slow software renderer the save must land during the 3.8s survey.
   const time = new Date("2026-12-16T12:00:00Z");
