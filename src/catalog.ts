@@ -223,6 +223,31 @@ function sortCatalog() {
   if (focused instanceof HTMLElement && grid.contains(focused)) focused.focus();
 }
 
+async function refreshGameDates() {
+  let dates: Record<string, unknown>;
+  try {
+    const response = await fetch("/catalog-data/game-updates.json", { cache: "no-cache" });
+    if (!response.ok) return;
+    dates = await response.json();
+    if (!dates || typeof dates !== "object" || Array.isArray(dates)) return;
+  } catch {
+    return;
+  }
+
+  let changed = false;
+  for (const [game, card] of cards) {
+    const day = dates[game.slug];
+    if (!game.published || typeof day !== "string" || day <= (game.updated ?? game.published)) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+    const parsed = new Date(day);
+    if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== day) continue;
+    game.updated = day;
+    card.querySelector(".game-dates")!.outerHTML = gameDates(game);
+    changed = true;
+  }
+  if (changed && (order.value === "updated" || order.value === "least-updated")) sortCatalog();
+}
+
 const search = document.querySelector<HTMLInputElement>("search input")!;
 const playCount = document.getElementById("play-count")!;
 const results = document.getElementById("filter-count")!;
@@ -271,3 +296,4 @@ clearSearch.addEventListener("click", () => {
 });
 sortCatalog();
 filterCatalog();
+void refreshGameDates();

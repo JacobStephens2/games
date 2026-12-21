@@ -13,4 +13,5 @@ if ! node --experimental-strip-types "$repo_root/scripts/check-bundle.js"; then
 fi
 
 # The solo Codex game is released from its own private repository.
-exec rsync -av --delete --exclude=/codex/ -- "$repo_root/dist/" "$target"
+# The Catalog update dates are refreshed by a separate timer on the web host.
+exec rsync -av --delete --exclude=/codex/ --exclude=/catalog-data/ -- "$repo_root/dist/" "$target"

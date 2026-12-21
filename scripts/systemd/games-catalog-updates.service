@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh Game Catalog update dates
+
+[Service]
+Type=oneshot
+Environment=GH_PROMPT_DISABLED=1
+ExecStart=/usr/bin/node %h/.local/share/games-catalog-updates/refresh-game-updates.mjs /var/www/games.stephens.page/catalog-data/game-updates.json
+TimeoutStartSec=4min

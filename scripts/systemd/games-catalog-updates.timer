@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh Game Catalog update dates daily
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 America/New_York
+Persistent=true
+
+[Install]
+WantedBy=timers.target
