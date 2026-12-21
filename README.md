@@ -6,9 +6,9 @@ Search the Catalog by title, Genre, Tech Stack or Input Profile. Try `three.js s
 
 **Clear search** keeps your chosen order. The New row returns when the search is empty and **Top voted** is selected. Swipe through New, use the arrows to move one page at a time, or press Tab to browse individual games.
 
-Play now cards show **Published** for the first playable web release and **Updated** for the latest game change on a later day. Maintain publication dates and bundled update dates in `src/games.ts` as `YYYY-MM-DD` dates in New York time. The Catalog also checks for fresher dates for External Games and Copper Vale.
+Play now cards show **Published** for the first playable web release and **Updated** for the latest game change on a later day. Maintain publication dates and bundled update dates in `src/games.ts` as `YYYY-MM-DD` dates in New York time. The Catalog checks for fresher dates for every Play now game.
 
-On `stephens.page`, a user systemd timer refreshes those dates daily at 4:30 a.m. New York time. [The poller](scripts/refresh-game-updates.mjs) takes the latest commit date across each game's configured source paths on its release branch. Patzer uses `deploy/stephens` and Copper Vale uses its paths in this repository's `main`. This tracks source changes, which can reach the branch before a deployment. If GitHub is unavailable for a game, the poller keeps its previous date and logs the failure. The Catalog falls back to its bundled dates when the generated JSON is unavailable. Both deployment commands preserve the generated `catalog-data/` directory.
+On `stephens.page`, a user systemd timer refreshes those dates every hour at half past. [The poller](scripts/refresh-game-updates.mjs) takes the latest commit date across each game's configured source paths on its release branch. Patzer uses `deploy/stephens`, and Genre Slices use their own source and audio directories in this repository's `main`. This tracks source changes, which can reach the branch before a deployment. If GitHub is unavailable for a game, the poller keeps its previous date and logs the failure. The Catalog falls back to its bundled dates when the generated JSON is unavailable. Both deployment commands preserve the generated `catalog-data/` directory. Add a poller entry and reinstall it when adding a Play now game. The tests check that each game has an entry.
 
 To install or update the poller, run these commands as `jacob` from a checkout on the host. Node and an authenticated `gh` with read access to the source repositories are required.
 
@@ -18,7 +18,8 @@ install -D -m 644 scripts/systemd/games-catalog-updates.service ~/.config/system
 install -D -m 644 scripts/systemd/games-catalog-updates.timer ~/.config/systemd/user/games-catalog-updates.timer
 systemctl --user daemon-reload
 systemctl --user start games-catalog-updates.service
-systemctl --user enable --now games-catalog-updates.timer
+systemctl --user enable games-catalog-updates.timer
+systemctl --user restart games-catalog-updates.timer
 journalctl --user -u games-catalog-updates.service -n 20
 ```
 

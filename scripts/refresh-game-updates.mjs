@@ -3,17 +3,24 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promise
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
+const localGames = [
+  "beltline", "breach-line", "copper-vale", "crown-and-frontier", "deep-vein", "ice-cut",
+  "order-ledger", "rift-blade", "sunset-claim", "supply-line", "watchfires",
+];
+
 // Follow the branches and source directories for the versions linked by the Catalog.
 const sources = {
+  ...Object.fromEntries(localGames.map(slug => [slug, {
+    repo: "games", branch: "main", paths: [`src/${slug}`, `public/audio/${slug}`],
+  }])),
   "channel-zero-news": { repo: "channel-zero-news", branch: "master", paths: ["src", "static"] },
   clave: { repo: "clave", branch: "master", paths: ["packages"] },
   "clowder-and-crest": { repo: "clowder-and-crest", branch: "main", paths: ["src", "public", "server"] },
   codex: { repo: "codex-card-time-strategy", branch: "main", paths: ["codex", "src", "server"] },
-  "copper-vale": { repo: "games", branch: "main", paths: ["src/copper-vale", "public/audio/copper-vale"] },
   patzer: { repo: "patzer", branch: "deploy/stephens", paths: ["web/src", "web/public", "server/src"] },
   "princess-rosie": { repo: "princess-rosie", branch: "main", paths: ["apps/web", "shared/edition"] },
   "the-public-city": { repo: "the-public-city", branch: "main", paths: ["src", "public", "server"] },
-  thereish: { repo: "thereish", branch: "master", paths: ["lib", "assets", "priv"] },
+  thereish: { repo: "thereish", branch: "master", paths: ["lib", "assets", "priv", "config"] },
   "wire-report": { repo: "wire-report", branch: "main", paths: ["src", "server"] },
 };
 
