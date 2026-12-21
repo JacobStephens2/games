@@ -68,6 +68,29 @@ test("A saved Field trial opens a fresh Line crews match", async ({ page, origin
   await expect(page.locator("#panel .speech")).toContainText("Watch the map");
 });
 
+test("Enter reveals the selected order and advances simultaneous rounds", async ({ page, origin, activate }) => {
+  await page.goto(origin + "copper-vale/?seed=frost");
+  const button = name => page.getByRole("button", { name, exact: true });
+  await activate(button("New match"));
+  await page.getByLabel("Game mode").selectOption("classic");
+  await activate(button("Start a new duel"));
+
+  const commit = button("Lock in & reveal →");
+  await expect(commit).toBeDisabled();
+  await page.keyboard.press("Enter");
+  await expect(commit).toBeDisabled();
+  await expect(page.locator("#score .mid")).toContainText("Round 1 / 12");
+
+  await page.locator("#order").selectOption({ index: 1 });
+  await expect(commit).toBeEnabled();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Orders revealed" })).toBeVisible();
+  await expect(button("Next round →")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#score .mid")).toContainText("Round 2 / 12");
+  await expect(commit).toBeVisible();
+});
+
 test("Copper Vale dispatches both trucks to East and restores their jobs paused", async ({ page, origin, activate }) => {
   // Even on a slow software renderer the save must land during the 3.8s survey.
   const time = new Date("2026-12-16T12:00:00Z");

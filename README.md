@@ -186,6 +186,8 @@ At `/copper-vale/?seed=winter`, send two crews to rebuild the valley before wint
 
 Each lit site pays once per second. Inspect the final chart to compare both rates, then open **Score breakdown** for the totals by site and the Share Card. Reloading the same seed in the same tab restores the match paused. The seed guides the rival’s choices. Long Blackout extends cuts from 14 to 20 seconds in the Line Crews duel.
 
+In **Simultaneous rounds**, press **Enter** to reveal your selected order. Press it again to move to the next round.
+
 ## Round 1
 
 Sunset Claim, Ice Cut, Supply Line, and Order Ledger run on the Slice Kit at their existing URLs. They have the `Either` Input Profile and return to the Catalog through the Run HUD. Round 1 links without a trailing slash keep their Seed when Vite redirects them.

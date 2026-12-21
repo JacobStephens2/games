@@ -2789,6 +2789,7 @@
           state = r.next
         }
         prepare()
+        $('panel').focus({ preventScroll: true })
       }
       function prepare() {
         // Commit before enabling any player input. No draft ever enters plan().
@@ -2932,7 +2933,7 @@
         const picklist = `<label class="small" for="order">Choose on the map or from this list</label><select id="order" onchange="pick(+this.value)"><option value="-1">Select an order…</option>${moves.map((m, i) => `<option value="${i}" ${same(choice, m) ? 'selected' : ''}>${action(m)}</option>`).join('')}</select>`
         return `<div class="row"><span class="eyebrow">Planning</span><span class="badge">Rival locked in</span></div>
  <div id="preview">${choice ? preview() : opening}</div>
- <div id="actions">${picklist}<button class="main" id="commit" ${choice ? '' : 'disabled'} onclick="commit()">Lock in &amp; reveal →</button></div>
+ <div id="actions">${picklist}<button class="main" id="commit" ${enterShortcut} ${choice ? '' : 'disabled'} onclick="commit()">Lock in &amp; reveal →${enterHint}</button></div>
  <div class="sep"></div><p class="small"><b class="bot">${guide >= 0 ? 'Guided position' : styles[style]}</b> · ${guide >= 0 ? 'This order is scripted.' : habits[style]}</p>`
       }
       function reveal() {
@@ -2980,7 +2981,7 @@
  <p><b class="you">You</b> · ${action(choice)}</p><p><b class="bot">Rival</b> · ${action(bot)}</p>
  <div class="callout"><small>Earned this round</small>${delta(shown.rate)}</div>${why}
  ${!end && shown.during.some(Boolean) ? '<p class="small">×2 means out this round and next.' + (comeback ? ' ×1 returns next round.' : '') + '</p>' : ''}
- <div class="panel-buttons"><button class="main" onclick="${end ? 'setup()' : 'advance()'}">${end ? 'New match' : 'Next round →'}</button>
+ <div class="panel-buttons"><button class="main"${end ? '' : ' ' + enterShortcut} onclick="${end ? 'setup()' : 'advance()'}">${end ? 'New match' : 'Next round →' + enterHint}</button>
  ${moves.length > 1 ? `<button onclick="compare(${moves.findIndex((m) => !same(m, choice))})">Compare another order</button>` : ''}</div>`
       }
       function draw() {
@@ -3446,7 +3447,7 @@
         return { update, toggle, mute }
       })()
 
-      const tutorialEnter = 'aria-keyshortcuts="Enter" title="Enter"'
+      const enterShortcut = 'aria-keyshortcuts="Enter" title="Enter"'
       const enterHint = ' <kbd aria-hidden="true">Enter</kbd>'
       document.addEventListener('keydown', (e) => {
         if (
@@ -3456,7 +3457,7 @@
           document.querySelector('dialog[open]')
         ) return
         const panel = lineMode.active() ? 'lineControls' : 'panel'
-        const action = $(panel).querySelector('button[aria-keyshortcuts="Enter"]')
+        const action = $(panel).querySelector('button[aria-keyshortcuts="Enter"]:enabled')
         if (!action) return
         e.preventDefault()
         action.click()
@@ -4051,10 +4052,10 @@
             : g.hint || step.prompt
         nellVoice.update(note)
         const next = review
-          ? `<button class="main" ${tutorialEnter} onclick="continueLesson()">${final ? 'Finish & start a fresh match' : 'Next lesson →'}${enterHint}</button>`
+          ? `<button class="main" ${enterShortcut} onclick="continueLesson()">${final ? 'Finish & start a fresh match' : 'Next lesson →'}${enterHint}</button>`
           : working
             ? `<button onclick="pauseButton()">${g.running ? 'Pause' : 'Resume'}</button>`
-            : `<button class="main" ${tutorialEnter} onclick="orderLive(lessons[live.step].player)">${describe(m)} · ${seconds(jobTime[m.k])}${enterHint}</button>`
+            : `<button class="main" ${enterShortcut} onclick="orderLive(lessons[live.step].player)">${describe(m)} · ${seconds(jobTime[m.k])}${enterHint}</button>`
         return `<div class="teacher">${nell(review)}<div><span class="eyebrow">Nell · Line engineer</span><h3>${step.title}</h3>
           <small>Lesson ${g.step + 1} of ${lessons.length} · ${working && g.running ? '2× speed' : 'Paused'}</small></div></div>
           <p class="speech" aria-live="polite">${note}</p>
@@ -5319,7 +5320,7 @@
           $('nearest').setAttribute('aria-pressed', selected === -1 && !posting)
           $('station').setAttribute('aria-pressed', posting)
           const btn = (name, fn, primary = false, advances = false) =>
-            `<button class="${primary ? 'main' : ''}"${advances ? ' ' + tutorialEnter : ''} onclick="lineMode.${fn}()">${name}${advances ? enterHint : ''}</button>`
+            `<button class="${primary ? 'main' : ''}"${advances ? ' ' + enterShortcut : ''} onclick="lineMode.${fn}()">${name}${advances ? enterHint : ''}</button>`
           const actions = end
             ? btn('Score breakdown', 'report', true) + btn('Play again', 'start')
             : training && !waiting
