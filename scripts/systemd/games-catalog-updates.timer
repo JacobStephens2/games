@@ -1,8 +1,8 @@
 [Unit]
-Description=Refresh Game Catalog update dates daily
+Description=Refresh Game Catalog update dates hourly
 
 [Timer]
-OnCalendar=*-*-* 04:30:00 America/New_York
+OnCalendar=*-*-* *:30:00
 Persistent=true
 
 [Install]
