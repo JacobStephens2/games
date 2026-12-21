@@ -237,7 +237,8 @@ test("clearing an empty Catalog search restores all games and returns focus to s
 });
 
 test("the card opens the original and its Remix link explains the variation", async ({ page, hasTouch, activate }) => {
-  await page.goto(origin);
+  // This test leaves the Catalog twice. Let its background requests finish before navigating.
+  await page.goto(origin, { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { name: /Daily pick/i })).toHaveCount(0);
   await expect(page.getByRole("combobox")).toHaveAccessibleName("Order by");
   const card = page.getByRole("region", { name: "Play now" }).getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Ice Cut" }) });
@@ -262,7 +263,7 @@ test("the card opens the original and its Remix link explains the variation", as
   await expect(page).toHaveURL(origin + "ice-cut/");
   await expect(page.locator("#lives")).toHaveText("3");
   if (hasTouch) {
-    await page.goto(origin);
+    await page.goto(origin, { waitUntil: "networkidle" });
     await card.getByRole("button", { name: "Preview Ice Cut" }).tap();
     await page.getByRole("dialog").getByRole("link", { name: "Play remix" }).tap();
     await expect(page).toHaveURL(/ice-cut\/\?seed=remix:/);
