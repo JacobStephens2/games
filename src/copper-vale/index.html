@@ -94,6 +94,13 @@
       button.main:hover:not(:disabled) {
         background: #ffdda5;
       }
+      button kbd {
+        margin-inline-start: 0.3em;
+        padding: 0.1em 0.35em;
+        border: 1px solid currentColor;
+        border-radius: 4px;
+        font-size: 0.8em;
+      }
       .mini,
       .small,
       small {
@@ -2572,6 +2579,27 @@
                 <path class="slash" d="M2 2l20 20" stroke="var(--bot)" stroke-width="2.8" /></svg
               ><span>SFX</span>
             </button>
+            <button
+              id="voice"
+              aria-label="Nell’s voice"
+              aria-pressed="true"
+              title="Mute Nell’s voice"
+              onclick="nellVoice.toggle()"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 11a8 8 0 0 1-8 8H9l-5 3 1-5a8 8 0 0 1 5-14h3a8 8 0 0 1 8 8Z" />
+                <path d="M8 11h1m3 0h1m3 0h1" />
+                <path class="slash" d="M2 2l20 20" stroke="var(--bot)" stroke-width="2.8" /></svg
+              ><span>Voice</span>
+            </button>
           </div>
           <button class="tour" id="tour" onclick="toggleTour()">Tutorial</button>
           <button
@@ -2628,7 +2656,7 @@
             </div>
           </div>
           <aside id="linePanel" aria-label="Crew orders">
-            <div id="lineInfo"></div>
+            <div id="lineInfo" tabindex="-1"></div>
             <div id="crewList"></div>
             <div id="lineOptions">
               <button id="nearest" onclick="lineMode.auto()" title="Send the nearest available crew">
@@ -2668,7 +2696,7 @@
             aria-label="Copper Vale battlefield. Select a unit, then right-click to give an order. Pan with arrow keys."
           ></canvas>
           <div id="notice" role="status"></div>
-          <div id="brief"></div>
+          <div id="brief" tabindex="-1"></div>
           <div id="actionTip"></div>
         </div>
         <div id="bench">
@@ -2714,7 +2742,7 @@
             aria-label="Map of Copper Vale. Pick a site or a marked rival line."
           ></svg>
         </div>
-        <aside id="panel" aria-label="Orders"></aside>
+        <aside id="panel" aria-label="Orders" tabindex="-1"></aside>
       </section>
       <footer class="row">
         <div class="legend">
@@ -2896,6 +2924,7 @@
     <dialog id="compare"></dialog>
     <dialog id="new"></dialog>
     <dialog id="walk"></dialog>
+    <script src="/audio/copper-vale/recordings.js"></script>
     <script>
       const sites = [
         [140, 65, 1, 'Lark'],
@@ -3684,6 +3713,7 @@
  ${moves.length > 1 ? `<button onclick="compare(${moves.findIndex((m) => !same(m, choice))})">Compare another order</button>` : ''}</div>`
       }
       function draw() {
+        nellVoice.update()
         $('positions').hidden = false
         $('tour').textContent = 'Tutorial'
         $('replay').textContent = 'Replay opening'
@@ -4054,10 +4084,112 @@
         })
         function mute(value) {
           muted = value
+          nellVoice.mute(value)
           if (output) output.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.005)
         }
         return { start, play, toggle, restore, mute, settings: () => enabled }
       })()
+
+      const nellVoice = (() => {
+        const speech = window.speechSynthesis
+        const button = $('voice')
+        const recordings = window.nellRecordings
+        const canSpeak = Boolean(speech && window.SpeechSynthesisUtterance)
+        let enabled = Boolean(recordings || canSpeak)
+        let muted = false
+        let clip = null
+        let text = '',
+          spoken = ''
+
+        if (!enabled) {
+          button.disabled = true
+          button.setAttribute('aria-pressed', 'false')
+          button.title = 'Narration unavailable in this browser'
+        }
+
+        function stop() {
+          if (clip) {
+            clip.pause()
+            clip = null
+          } else if (spoken && canSpeak) speech.cancel()
+          spoken = ''
+        }
+        function speakOnDevice() {
+          if (!canSpeak) return
+          const voices = speech.getVoices().filter((voice) => voice.localService)
+          const voice = ['Samantha (Enhanced)', 'Samantha', 'Microsoft Zira', 'Karen', 'Moira']
+            .map((name) => voices.find((voice) => voice.name.startsWith(name)))
+            .find(Boolean)
+          const line = new SpeechSynthesisUtterance(text)
+          line.lang = voice?.lang || 'en-US'
+          if (voice) line.voice = voice
+          line.rate = 0.94
+          speech.speak(line)
+        }
+        function speak() {
+          if (!enabled || muted || document.hidden || navigator.userActivation?.hasBeenActive === false)
+            return
+          if (text === spoken) return
+          stop()
+          if (!text) return
+          spoken = text
+          const file = recordings?.get(text)
+          if (!file) return speakOnDevice()
+
+          const audio = new Audio('/audio/copper-vale/' + file)
+          clip = audio
+          const fallback = () => {
+            if (clip !== audio) return
+            audio.pause()
+            clip = null
+            speakOnDevice()
+          }
+          audio.addEventListener('error', fallback, { once: true })
+          audio.play().catch(fallback)
+        }
+        function update(line = '') {
+          text = line
+          speak()
+        }
+        function toggle() {
+          enabled = !enabled
+          button.setAttribute('aria-pressed', String(enabled))
+          button.title = enabled ? 'Mute Nell’s voice' : 'Enable Nell’s voice'
+          if (enabled) speak()
+          else stop()
+        }
+        function mute(value) {
+          muted = value
+          if (muted) stop()
+          else speak()
+        }
+        // A restored tutorial can only speak after the player interacts with the page.
+        document.addEventListener('click', (event) => {
+          if (!button.contains(event.target)) speak()
+        })
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) stop()
+          else speak()
+        })
+        window.addEventListener('pagehide', stop)
+        return { update, toggle, mute }
+      })()
+
+      const tutorialEnter = 'aria-keyshortcuts="Enter" title="Enter"'
+      const enterHint = ' <kbd aria-hidden="true">Enter</kbd>'
+      document.addEventListener('keydown', (e) => {
+        if (
+          e.key !== 'Enter' || e.repeat || e.defaultPrevented || e.isComposing ||
+          e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+          e.target.closest('button, a, input, select, textarea, [role=button], [contenteditable]') ||
+          document.querySelector('dialog[open]')
+        ) return
+        const panel = lineMode.active() ? 'lineControls' : fieldGame.active() ? 'brief' : 'panel'
+        const action = $(panel).querySelector('button[aria-keyshortcuts="Enter"]')
+        if (!action) return
+        e.preventDefault()
+        action.click()
+      })
 
       // The live duel uses the same map and connectivity rules. One tick is 100 ms.
       const duration = 1000
@@ -4456,6 +4588,7 @@
       }
       function drawLive() {
         const g = live
+        if (g.step < 0) nellVoice.update()
         const v = intelligence(g, 0),
           end = g.t === duration
         moves =
@@ -4478,8 +4611,10 @@
         $('replay').textContent = g.step >= 0 ? 'Restart tutorial' : 'Restart'
         $('replay').onclick = () => {
           if (live.step >= 0) {
+            nellVoice.update()
             live = createLive(true)
             drawLive()
+            $('panel').focus({ preventScroll: true })
           } else freshLive()
         }
         // Keep a focused order list usable when the other crew starts or finishes a job.
@@ -4616,6 +4751,7 @@
         saved = { live, moves }
         live = createLive(true)
         drawLive()
+        $('panel').focus({ preventScroll: true })
         sound.play('begin')
       }
       function continueLesson() {
@@ -4643,11 +4779,12 @@
           : working
             ? 'Watch the map. Both crews work at the same time.'
             : g.hint || step.prompt
+        nellVoice.update(note)
         const next = review
-          ? `<button class="main" onclick="continueLesson()">${final ? 'Finish & start a fresh match' : 'Next lesson →'}</button>`
+          ? `<button class="main" ${tutorialEnter} onclick="continueLesson()">${final ? 'Finish & start a fresh match' : 'Next lesson →'}${enterHint}</button>`
           : working
             ? `<button onclick="pauseButton()">${g.running ? 'Pause' : 'Resume'}</button>`
-            : `<button class="main" onclick="orderLive(lessons[live.step].player)">${describe(m)} · ${seconds(jobTime[m.k])}</button>`
+            : `<button class="main" ${tutorialEnter} onclick="orderLive(lessons[live.step].player)">${describe(m)} · ${seconds(jobTime[m.k])}${enterHint}</button>`
         return `<div class="teacher">${nell(review)}<div><span class="eyebrow">Nell · Line engineer</span><h3>${step.title}</h3>
           <small>Lesson ${g.step + 1} of ${lessons.length} · ${working && g.running ? '2× speed' : 'Paused'}</small></div></div>
           <p class="speech" aria-live="polite">${note}</p>
@@ -6604,6 +6741,7 @@
         }
         function briefing() {
           if (lesson >= 0) return guideText()
+          nellVoice.update()
           if (s.winner !== null) {
             $('brief').innerHTML =
               summary() +
@@ -6678,7 +6816,7 @@
             return
           }
           if (e.ctrlKey || e.altKey || e.metaKey) return
-          if (e.key === ' ') {
+          if (e.key === ' ' && e.target.id !== 'voice') {
             e.preventDefault()
             pause()
             return
@@ -6777,9 +6915,22 @@
             6: 'The workshop is assembling a Warden.',
             8: 'Your Warden will claim the beacon when the ring fills.',
           }
+          const note = lessonWait ? waiting[lesson] : text
+          nellVoice.update(note)
+          const advance = lessonWait ? '' : `<button class="main" ${tutorialEnter} onclick="fieldGame.advanceLesson()">${lesson === 9 ? 'New trial' : 'Follow instruction'}${enterHint}</button>`
           $('brief').innerHTML =
             `<div class="teacher">${nell(lesson === 9)}<div><span class="eyebrow">Nell · ${lesson + 1} / 10</span><h3>${title}</h3></div></div>
-   <p>${lessonWait ? waiting[lesson] : text}</p><div class="btns">${lesson === 9 ? '<button class="main" onclick="fieldGame.start()">New trial</button>' : lessonWait ? '<button onclick="fieldGame.pause()">Pause / resume</button>' : lessonTarget() ? '<button onclick="fieldGame.locate()">Show me</button>' : ''}<button onclick="fieldGame.tour()">Return to game</button></div>`
+   <p>${note}</p><div class="btns">${advance}${lessonWait ? '<button onclick="fieldGame.pause()">Pause / resume</button>' : lessonTarget() ? '<button onclick="fieldGame.locate()">Show me</button>' : ''}<button onclick="fieldGame.tour()">Return to game</button></div>`
+        }
+        function advanceLesson() {
+          if (lesson < 0 || lessonWait) return
+          if (lesson === 9) return start()
+          if (lesson === 3) return choose('shop')
+          if (lesson === 6) return choose('warden')
+          const target = lessonTarget()
+          if (!target) return
+          if ([0, 2, 5, 7].includes(lesson)) select([target])
+          else issue({ x: target.x, y: target.y })
         }
         function locate() {
           const a = lessonTarget()
@@ -6841,6 +6992,7 @@
           drawNeeded = true
           briefing()
           hud()
+          if (lesson >= 0) $('brief').focus({ preventScroll: true })
         }
         function exit() {
           halt()
@@ -6910,6 +7062,7 @@
           results,
           tour,
           locate,
+          advanceLesson,
         }
       })()
     </script>
@@ -8136,7 +8289,9 @@
             if (review || game.teams.flat().some((c) => c.job)) return
             if (!same(m, script.move)) {
               sound.play('hint')
-              $('lineTip').textContent = 'Look for the gold arrow. ' + script.ask
+              const hint = 'Look for the gold arrow. ' + script.ask
+              $('lineTip').textContent = hint
+              nellVoice.update(hint)
               return
             }
             if (!L.send(game, 0, game.teams[0][script.crew], m)) return
@@ -8167,8 +8322,8 @@
           $('lineOptions').hidden = end || training
           $('nearest').setAttribute('aria-pressed', selected === -1 && !posting)
           $('station').setAttribute('aria-pressed', posting)
-          const btn = (name, fn, primary = false) =>
-            `<button class="${primary ? 'main' : ''}" onclick="lineMode.${fn}()">${name}</button>`
+          const btn = (name, fn, primary = false, advances = false) =>
+            `<button class="${primary ? 'main' : ''}"${advances ? ' ' + tutorialEnter : ''} onclick="lineMode.${fn}()">${name}${advances ? enterHint : ''}</button>`
           const actions = end
             ? btn('Score breakdown', 'report', true) + btn('Play again', 'start')
             : training && !waiting
@@ -8177,8 +8332,9 @@
                     step === lessons.length - 1 ? 'Finish · Return to game' : 'Next lesson →',
                     'next',
                     true,
+                    true,
                   )
-                : btn(L.label(lessons[step].move), 'guided', true)
+                : btn(L.label(lessons[step].move), 'guided', true, true)
               : btn(running ? 'Ⅱ Pause' : !started ? 'Start duel →' : 'Resume →', 'toggle', true) +
                 (!started ? btn('Learn with Nell', 'tour') : '')
           // A network update between pointer down and up must not replace the Pause button.
@@ -8195,9 +8351,16 @@
                 : 'Paused'
           if (training) {
             const a = lessons[step]
+            const note = waiting
+              ? 'Watch both crews. The clock will pause when their work is done.'
+              : review
+                ? a.why
+                : a.ask
+            nellVoice.update(note)
             $('lineInfo').innerHTML =
-              `<div class="teacher">${nell(review)}<div><div class="eyebrow">Nell · ${step + 1} / 5</div><h3>${a.title}</h3></div></div><p id="lineTip">${waiting ? 'Watch both crews. The clock will pause when their work is done.' : review ? a.why : a.ask}</p>`
+              `<div class="teacher">${nell(review)}<div><div class="eyebrow">Nell · ${step + 1} / 5</div><h3>${a.title}</h3></div></div><p id="lineTip">${note}</p>`
           } else if (end) {
+            nellVoice.update()
             const [w, e] = game.score
             $('lineInfo').innerHTML =
               `<div class="eyebrow">Winter contract</div><h2>${w === e ? 'Draw' : w > e ? 'West wins' : 'East wins'}</h2><p>${w === e ? 'Both earned the same total.' : (w > e ? 'West' : 'East') + ' earned ' + Math.abs(w - e) + ' more points over 100 seconds.'}</p>` +
@@ -8205,6 +8368,7 @@
             drawIncome($('lineInfo').querySelector('.incomeChart'))
             shareResult(w, e, styles[style])
           } else {
+            nellVoice.update()
             $('lineInfo').innerHTML = started
               ? `<div class="eyebrow">Line crews · ${game.cuts[0] ? '⚡ Charged' : 'Boost to recharge'}</div><h3>${posting ? 'Post a guard' : selected < 0 ? (game.teams[0].every((c) => c.job) ? 'Queue a follow-up' : 'Nearest free crew') : crewName(selected) + ' selected'}</h3>`
               : '<div class="eyebrow">The winter contract</div><h2>Keep the lights on</h2><p>After the flood, the towns will hire one company. Test each other’s grids with outages. Each lit site pays its number every second. Can two crews beat East in 100 seconds?</p>'
@@ -8520,6 +8684,7 @@
           $('tour').textContent = step < 0 ? 'Tutorial' : 'Exit tutorial'
           terrain.magnify(0)
           refresh()
+          if (step >= 0) $('lineInfo').focus({ preventScroll: true })
         }
         function next() {
           if (step === lessons.length - 1) return tour()
@@ -8679,7 +8844,7 @@
             e.preventDefault()
           }
           if (e.repeat || e.ctrlKey || e.metaKey) return
-          if (e.key === ' ') {
+          if (e.key === ' ' && e.target.id !== 'voice') {
             e.preventDefault()
             toggle()
           }

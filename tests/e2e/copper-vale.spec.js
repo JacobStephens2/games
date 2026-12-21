@@ -1,5 +1,49 @@
 import { expect, expectFreshSeed, test } from "./browser.js";
 
+test("Nell narrates the tutorial while Enter follows her instructions", async ({ page, origin, activate }) => {
+  await page.addInitScript(() => {
+    const AudioElement = window.Audio;
+    window.nellClips = [];
+    window.Audio = function (src) {
+      const clip = new AudioElement(src);
+      window.nellClips.push(clip);
+      return clip;
+    };
+  });
+  await page.goto(origin + "copper-vale/?seed=frost");
+  const button = name => page.getByRole("button", { name, exact: true });
+  const activeClip = () => page.evaluate(() => {
+    const clip = window.nellClips.at(-1);
+    return clip && !clip.paused && clip.currentTime > 0 ? new URL(clip.src).pathname : null;
+  });
+
+  await activate(button("Learn with Nell"));
+  const opening = "/audio/copper-vale/nell-line/reach-the-mill.mp3";
+  await expect.poll(activeClip).toBe(opening);
+
+  await activate(button("Mute"));
+  expect(await page.evaluate(() => window.nellClips.at(-1).paused)).toBe(true);
+  await expect(button("Nell’s voice")).toHaveAttribute("aria-pressed", "true");
+  await activate(button("Unmute"));
+  await expect.poll(activeClip).toBe(opening);
+
+  await page.locator("#lineInfo").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#lineTip")).toContainText("Watch both crews");
+  await expect(button("Next lesson →")).toBeVisible({ timeout: 15_000 });
+  const review = "/audio/copper-vale/nell-line/reach-the-mill-review.mp3";
+  await expect.poll(activeClip).toBe(review);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#lineInfo h3")).toHaveText("Read the rival");
+  await expect.poll(activeClip).toBe("/audio/copper-vale/nell-line/line-02-instruction.mp3");
+
+  const voice = button("Nell’s voice");
+  await activate(voice);
+  await expect(voice).toHaveAttribute("aria-pressed", "false");
+  expect(await page.evaluate(() => window.nellClips.at(-1).paused)).toBe(true);
+  await expect(page.locator("#lineTip")).toContainText("Send Crew 2 to scout Ash");
+});
+
 test("Copper Vale dispatches both trucks to East and restores their jobs paused", async ({ page, origin, activate }) => {
   // Even on a slow software renderer the save must land during the 3.8s survey.
   const time = new Date("2026-12-16T12:00:00Z");
