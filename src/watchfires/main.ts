@@ -17,7 +17,7 @@ import {
   campName, clockText, describeEvents, describeHex, featNews, holdUp, orderHelp, ordered, outcome, scorecardRows, shareMetrics,
   toolLine, watchNote, watchText, whyNot,
 } from "./describe";
-import { digitFor, issue, nextCraft, player, quote, rival, toolNames, tools, type Hand, type Tool } from "./input";
+import { digitFor, issue, nextCraft, player, rival, toolNames, tools, type Hand, type Tool } from "./input";
 import { hexAtPoint, layoutFor, stepFrom, type Layout } from "./layout";
 import { drawRidge } from "./render";
 import { createRidge } from "./ridge";
@@ -261,15 +261,14 @@ function press(target: number) {
   }
   cursor = target;
   if (night.result || tutorial?.finished) return;
-  const terms = quote(night, hand, target);
-  const refusal = "refused" in terms ? whyNot(terms, hand) : holdUp(night, terms);
-  if (!("refused" in terms) && !refusal && issue(night, hand, target)) {
+  const decision = issue(night, hand, target);
+  if (!("refused" in decision) && decision.readiness === "ready") {
     notice = "";
-    report = ordered(hand, terms);
+    report = ordered(hand, decision);
     play(hand.tool === "guard" ? cues.guard : cues.order);
     updateTutorial(night);
   } else {
-    notice = refusal;
+    notice = "refused" in decision ? whyNot(decision, hand) : holdUp(decision);
     play(cues.refuse);
   }
 }

@@ -33,7 +33,7 @@ test("an Avenue clock reads its tell, then its cooldown, then Ready", () => {
   const night = createNight("gold");
   const hearth = night.sides[0].clocks.Hearth;
   expect(clockText(hearth, night.tick)).toBe("Ready");
-  expect(issue(night, hand("light"), 5)).toBe(true);
+  expect(issue(night, hand("light"), 5)).toMatchObject({ readiness: "ready" });
   expect(clockText(hearth, night.tick)).toBe("Light 4s");
   ticks(night, 181);
   expect(clockText(hearth, night.tick)).toBe("Light 1s");
@@ -42,7 +42,7 @@ test("an Avenue clock reads its tell, then its cooldown, then Ready", () => {
   ticks(night, 480);
   expect(clockText(hearth, night.tick)).toBe("Ready");
   const forge = createNight("gold");
-  expect(issue(forge, hand("forge", "Stone Rings"), 5)).toBe(true);
+  expect(issue(forge, hand("forge", "Stone Rings"), 5)).toMatchObject({ readiness: "ready" });
   expect(clockText(forge.sides[0].clocks.Forge, forge.tick)).toBe("Forge 20s");
   ticks(forge, 20 * 60);
   expect(clockText(forge.sides[0].clocks.Forge, forge.tick)).toBe("4s");
@@ -91,17 +91,17 @@ test("the cursor line says what stands on a hex and what the order in hand would
 test("the cursor line follows a fire through a Flare, a Douse and the Dark", () => {
   const night = createNight("gold");
   for (const [q, r] of [[-2, 0], [-1, 0], [0, 0]]) {
-    expect(issue(night, hand("light"), at(night, q, r))).toBe(true);
+    expect(issue(night, hand("light"), at(night, q, r))).toMatchObject({ readiness: "ready" });
     ticks(night, 12 * 60);
   }
   const peak = at(night, 0, 0);
   const link = at(night, -1, 0);
   expect(describeHex(night, peak, hand("stoke")))
     .toBe("Beacon Hill. Your Watchfire. Stoke it into a Bonfire: 5 Fuel, 8s. (column 4, hex 4)");
-  expect(issue(night, hand("stoke"), peak)).toBe(true);
+  expect(issue(night, hand("stoke"), peak)).toMatchObject({ readiness: "ready" });
   expect(describeHex(night, peak, hand("flare")))
     .toBe("Beacon Hill. Your Watchfire. Flare it to double its push: 2 Fuel, 3s. (column 4, hex 4)");
-  expect(issue(night, hand("flare"), link)).toBe(true);
+  expect(issue(night, hand("flare"), link)).toMatchObject({ readiness: "ready" });
   ticks(night, 3 * 60);
   expect(describeHex(night, link, hand("stoke"))).toMatch(/^Your Watchfire, flaring\. Stoke it into a Bonfire: 5 Fuel, 8s\. Hearth is busy for 11s\./);
   ticks(night, 5 * 60);
@@ -193,15 +193,15 @@ test("the Forge and the Guard say what stands in their way", () => {
   const night = createNight("gold");
   expect(refusalAt(night, hand("forge"), 0)).toBe("A Craft cannot share the Camp's hex.");
   expect(refusalAt(night, hand("forge"), 36)).toBe("Build Crafts on your own Link.");
-  expect(issue(night, hand("forge", "Bellows"), 5)).toBe(true);
+  expect(issue(night, hand("forge", "Bellows"), 5)).toMatchObject({ readiness: "ready" });
   const terms = termsAt(night, hand("forge", "Pitch"), 1);
-  expect(holdUp(night, terms)).toBe("Forge is busy for 24s.");
+  expect(holdUp(terms)).toBe("Forge is busy for 24s.");
   // The Bellows took all 10 Fuel. Six seconds on, the Camp has burned 1 more.
-  expect(holdUp(night, termsAt(night, hand("light"), 1))).toBe("It costs 3 Fuel and you hold 0.");
+  expect(holdUp(termsAt(night, hand("light"), 1))).toBe("It costs 3 Fuel and you hold 0.");
   ticks(night, 6 * 60);
-  expect(holdUp(night, termsAt(night, hand("light"), 1))).toBe("It costs 3 Fuel and you hold 1.");
+  expect(holdUp(termsAt(night, hand("light"), 1))).toBe("It costs 3 Fuel and you hold 1.");
   ticks(night, 18 * 60);
-  expect(holdUp(night, termsAt(night, hand("light"), 1))).toBe("");
+  expect(holdUp(termsAt(night, hand("light"), 1))).toBe("");
   expect(refusalAt(night, hand("forge", "Pitch"), 5)).toBe("A Craft already stands here.");
   expect(refusalAt(night, hand("forge", "Bellows"), 1)).toBe("You have already built the Bellows.");
   expect(toolLine(night, hand("guard"))).toEqual({ text: "Unposted", ready: true });
@@ -209,18 +209,6 @@ test("the Forge and the Guard say what stands in their way", () => {
   expect(toolLine(night, hand("guard"))).toEqual({ text: "Moves in 10s", ready: false });
   ticks(night, 600);
   expect(toolLine(night, hand("guard"))).toEqual({ text: "Posted", ready: true });
-});
-
-test("Guard previews distinguish an ended Night from an invalid target", () => {
-  const night = createNight("gold");
-  const target = night.sides[player].camp;
-
-  expect.soft(preview(night, player, { kind: "guard", target: -1 }))
-    .toEqual({ refused: "invalid-order" });
-
-  night.result = { winner: null, reason: "Dawn" };
-  expect.soft(preview(night, player, { kind: "guard", target }))
-    .toEqual({ refused: "night-ended" });
 });
 
 test("an invalid order and an ended Night each have refusal wording", () => {
@@ -298,7 +286,7 @@ test("an order button prices its order across the ridge, then counts down its bu
   night.sides[1].fuel = 30;
   expect(order(night, 1, { kind: "light", target: at(night, 2, 0) })).toBe(true);
   for (const [q, r] of [[-2, 0], [-1, 0]]) {
-    expect(issue(night, hand("light"), at(night, q, r))).toBe(true);
+    expect(issue(night, hand("light"), at(night, q, r))).toMatchObject({ readiness: "ready" });
     ticks(night, 12 * 60);
   }
   const line = (tool: Hand["tool"], craft?: Hand["craft"]) => toolLine(night, hand(tool, craft));
@@ -313,14 +301,14 @@ test("an order button prices its order across the ridge, then counts down its bu
   expect(line("guard")).toEqual({ text: "Unposted", ready: true });
   const light = termsAt(night, hand("light"), 1);
   expect(ordered(hand("light"), light)).toBe("Lighting a Watchfire: it catches in 4s.");
-  expect(issue(night, hand("light"), 1)).toBe(true);
+  expect(issue(night, hand("light"), 1)).toMatchObject({ readiness: "ready" });
   expect(line("light")).toEqual({ text: "12s", ready: false });
   expect(line("stoke")).toEqual({ text: "12s", ready: false });
   // The third Watchfire leaves 7 Fuel: the Forge's clock is free and its price is out of reach.
   expect(line("forge", "Stone Rings")).toEqual({ text: "Stone Rings: 10 Fuel", ready: false });
   expect(ordered(hand("forge", "Pitch"), termsAt(night, hand("forge", "Pitch"), 5))).toBe("Forging the Pitch: it stands in 20s.");
   expect(ordered(hand("guard"), termsAt(night, hand("guard"), 5))).toBe("Your Guard is posted.");
-  expect(issue(night, hand("guard"), 5)).toBe(true);
+  expect(issue(night, hand("guard"), 5)).toMatchObject({ readiness: "ready" });
   expect(line("guard")).toEqual({ text: "Moves in 10s", ready: false });
   ticks(night, 21600);
   expect(line("douse")).toEqual({ text: "no target", ready: false });

@@ -1,11 +1,11 @@
 import type { Temperament } from "./bots";
-import { orderReadiness, player, quote, rival, tellVerb, toolNames, type Hand, type Quote, type Tool } from "./input";
+import { player, quote, rival, tellVerb, toolNames, type Hand, type Tool } from "./input";
 import type { Hex } from "./ridge";
 import {
   charSeconds, flareSeconds, flareWindupSeconds, graceSeconds, guardSeconds, pitchFlareSeconds, preDawnHearthMultiplier, second,
   shelterFeats, winningFeats, type Clock, type FeatCause, type Night, type NightEvent, type Side,
 } from "./rules";
-import { guarded, watch, type Refusal, type Refused } from "./simulation";
+import { guarded, watch, type LegalOrder, type Refusal, type Refused } from "./simulation";
 
 /** Joins the sentences that have something to say. */
 const sentences = (parts: readonly string[]) => parts.filter(Boolean).join(" ");
@@ -72,17 +72,17 @@ function standing(night: Night, target: number) {
   ]);
 }
 
-const orderLines: Record<Tool, (hand: Hand, terms: Quote) => string> = {
+const orderLines: Record<Tool, (hand: Hand, terms: LegalOrder) => string> = {
   light: (_, { cost, windup }) => `Light a Watchfire: ${cost} Fuel, ${secondsLeft(windup)}s.`,
   stoke: (_, { cost, windup }) => `Stoke it into a Bonfire: ${cost} Fuel, ${secondsLeft(windup)}s.`,
   douse: (_, { cost, windup }) => `Douse it: ${cost} Fuel, ${secondsLeft(windup)}s, then Charred for ${charSeconds}s.`,
   flare: (_, { cost, windup }) => `Flare it to double its push: ${cost} Fuel, ${secondsLeft(windup)}s.`,
-  forge: ({ craft }, { cost, windup, first }) =>
-    `Build the ${craft}: ${cost} Fuel, ${secondsLeft(windup)}s${first ? ", and a Feat for building it first" : ""}.`,
+  forge: ({ craft }, terms) =>
+    `Build the ${craft}: ${terms.cost} Fuel, ${secondsLeft(terms.windup)}s${terms.clock === "Forge" && terms.first ? ", and a Feat for building it first" : ""}.`,
   guard: () => "Post your Guard here.",
 };
 
-const orderedLines: Record<Tool, (hand: Hand, terms: Quote) => string> = {
+const orderedLines: Record<Tool, (hand: Hand, terms: LegalOrder) => string> = {
   light: (_, { windup }) => `Lighting a Watchfire: it catches in ${secondsLeft(windup)}s.`,
   stoke: (_, { windup }) => `Stoking a Bonfire: it roars up in ${secondsLeft(windup)}s.`,
   douse: (_, { windup }) => `Dousing: the hex is quenched in ${secondsLeft(windup)}s.`,
@@ -92,34 +92,33 @@ const orderedLines: Record<Tool, (hand: Hand, terms: Quote) => string> = {
 };
 
 /** The report for an order that just went out on the terms quoted. */
-export const ordered = (hand: Hand, terms: Quote) => orderedLines[hand.tool](hand, terms);
+export const ordered = (hand: Hand, terms: LegalOrder) => orderedLines[hand.tool](hand, terms);
 
 /** The line under an order button: its Guard, its busy clock, or its Fuel price across the hexes it fits. */
 export function toolLine(night: Night, hand: Hand) {
-  const { fuel, guard } = night.sides[player];
+  const { guard } = night.sides[player];
   const quotes = night.hexes.flatMap(site => {
     const terms = quote(night, hand, site.id);
     return "refused" in terms ? [] : [terms];
   });
   if (hand.tool === "guard") {
     // The Guard's wait is the same on every hex it may stand on.
-    const wait = quotes[0]?.wait ?? 0;
-    return { text: !guard ? "Unposted" : wait > 0 ? `Moves in ${secondsLeft(wait)}s` : "Posted", ready: wait === 0 };
+    const { wait, readiness } = quotes[0] ?? { wait: 0, readiness: "ready" };
+    return { text: !guard ? "Unposted" : wait > 0 ? `Moves in ${secondsLeft(wait)}s` : "Posted", ready: readiness === "ready" };
   }
   const craft = hand.tool === "forge" ? `${hand.craft}: ` : "";
   if (!quotes.length) return { text: `${craft}no target`, ready: false };
-  if (quotes[0].wait > 0) return { text: `${craft}${secondsLeft(quotes[0].wait)}s`, ready: false };
+  if (quotes[0].readiness === "cooldown") return { text: `${craft}${secondsLeft(quotes[0].wait)}s`, ready: false };
   const costs = quotes.map(terms => terms.cost);
   const [low, high] = [Math.min(...costs), Math.max(...costs)];
-  return { text: `${craft}${low === high ? low : `${low} to ${high}`} Fuel`, ready: fuel >= low };
+  return { text: `${craft}${low === high ? low : `${low} to ${high}`} Fuel`, ready: quotes.some(terms => terms.readiness === "ready") };
 }
 
 /** What keeps an order the simulation allows from going out now: a busy clock first, then short Fuel. */
-export function holdUp(night: Night, terms: Quote) {
-  const { clock, cost, wait } = terms;
-  switch (orderReadiness(night, terms)) {
+export function holdUp({ clock, cost, wait, readiness, availableFuel }: LegalOrder) {
+  switch (readiness) {
     case "cooldown": return clock === "Guard" ? `Your Guard moves in ${secondsLeft(wait)}s.` : `${clock} is busy for ${secondsLeft(wait)}s.`;
-    case "fuel": return `It costs ${cost} Fuel and you hold ${Math.floor(night.sides[player].fuel)}.`;
+    case "fuel": return `It costs ${cost} Fuel and you hold ${Math.floor(availableFuel)}.`;
     case "ready": return "";
   }
 }
@@ -154,7 +153,7 @@ export function whyNot(refusal: Refused, hand: Hand) {
 /** The cursor line: what stands on a hex and what the order in hand would do there. */
 export function describeHex(night: Night, target: number, hand: Hand) {
   const terms = quote(night, hand, target);
-  const effect = night.result ? "" : "refused" in terms ? whyNot(terms, hand) : sentences([orderLines[hand.tool](hand, terms), holdUp(night, terms)]);
+  const effect = night.result ? "" : "refused" in terms ? whyNot(terms, hand) : sentences([orderLines[hand.tool](hand, terms), holdUp(terms)]);
   return sentences([standing(night, target), effect, `(${place(night.hexes[target])})`]);
 }
 

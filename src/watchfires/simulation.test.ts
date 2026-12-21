@@ -1,18 +1,83 @@
 import { expect, test } from "vitest";
 import { createRidge } from "./ridge";
-import { createNight, guardWait, order, postGuard, preview, step, watch } from "./simulation";
+import type { Night, Side } from "./rules";
+import { createNight, order, postGuard, preview, step, submitOrder, watch } from "./simulation";
 
-test("a Guard preview on a friendly Camp reports that Dawn has ended the Night", () => {
+test("submission rechecks a ready preview after another order spends the Fuel and starts the clock", () => {
+  const night = createNight("gold");
+  const first = { kind: "light", target: 5 } as const;
+  const second = { kind: "light", target: 1 } as const;
+  night.sides[0].fuel = 3;
+  const before = structuredClone(night);
+  const ready = { clock: "Hearth", wait: 0, cost: 3, windup: 240, cooldown: 720, readiness: "ready" };
+  expect(preview(night, 0, first)).toMatchObject(ready);
+  expect(preview(night, 0, second)).toMatchObject(ready);
+  expect(night).toEqual(before);
+
+  expect(submitOrder(night, 0, first)).toMatchObject(ready);
+  expect(night.sides[0].fuel).toBe(0);
+  expect(night.sides[0].clocks.Hearth).toEqual({
+    readyAt: 720, tell: { ...first, start: 0, end: 240, cost: 3 },
+  });
+  const after = structuredClone(night);
+  const blocked = { ...ready, readiness: "cooldown", wait: 720, availableFuel: 0 };
+  expect(preview(night, 0, second)).toMatchObject(blocked);
+  expect(submitOrder(night, 0, second)).toMatchObject(blocked);
+  expect(night).toEqual(after);
+});
+
+test("an Avenue opens on its ready tick", () => {
+  const night = createNight("gold");
+  expect(order(night, 0, { kind: "light", target: 5 })).toBe(true);
+  ticks(night, 719);
+  const stoke = { kind: "stoke", target: 5 } as const;
+
+  const before = structuredClone(night);
+  const busy = { clock: "Hearth", readiness: "cooldown", wait: 1 };
+  expect(preview(night, 0, stoke)).toMatchObject(busy);
+  expect(submitOrder(night, 0, stoke)).toMatchObject(busy);
+  expect(night).toEqual(before);
+
+  step(night);
+  const ready = { clock: "Hearth", readiness: "ready", wait: 0 };
+  expect(preview(night, 0, stoke)).toMatchObject(ready);
+  expect(submitOrder(night, 0, stoke)).toMatchObject(ready);
+});
+
+test("refusals take precedence over readiness and leave the Night untouched", () => {
+  const night = createNight("gold");
+  const camp = { kind: "light", target: 0 } as const;
+  night.sides[0].fuel = 0;
+  night.sides[0].clocks.Hearth.readyAt = 720;
+  const check = (expected: ReturnType<typeof submitOrder>, side: Side = 0, action: Parameters<typeof submitOrder>[2] = camp) => {
+    const before = structuredClone(night);
+    expect(preview(night, side, action)).toEqual(expected);
+    expect(submitOrder(night, side, action)).toEqual(expected);
+    expect(night).toEqual(before);
+  };
+
+  check({ refused: "invalid-order" }, 0, { kind: "light", target: -1 });
+  check({ refused: "invalid-order" }, 2 as Side);
+  check({ refused: "occupied-fire" });
+  check({ refused: "guard-ground" }, 1, { kind: "guard", target: 0 });
+  night.hexes[camp.target].charredUntil = 60;
+  check({ refused: "charred", ticks: 60 });
+  night.result = { winner: null, reason: "Dawn" };
+  check({ refused: "night-ended" });
+});
+
+test("a Guard preview and submission report that Dawn has ended the Night", () => {
   const night = createNight("gold");
   while (!night.result) step(night);
 
   const target = night.sides[0].camp;
   expect(night.hexes[target].owner).toBe(0);
-  expect(preview(night, 0, { kind: "guard", target })).toEqual({
-    refused: "night-ended",
-  });
+  const action = { kind: "guard", target } as const;
+  const before = structuredClone(night);
+  expect(preview(night, 0, action)).toEqual({ refused: "night-ended" });
+  expect(submitOrder(night, 0, action)).toEqual({ refused: "night-ended" });
+  expect(night).toEqual(before);
 });
-import type { Night, Side } from "./rules";
 
 test("First Spark offers seeded, mirrored Camp picks around three central Beacon Hills", () => {
   const ridge = createRidge("sundown");
@@ -237,7 +302,7 @@ test("Forge reserves the premium, then refunds the runner-up when the first Bell
   const night = createNight("gold");
   const bellows = { kind: "Bellows", target: 5 } as const;
   const second = { kind: "Bellows", target: 31 } as const;
-  expect(preview(night, 0, bellows)).toMatchObject({ avenue: "Forge", cost: 10, windup: 1200 });
+  expect(preview(night, 0, bellows)).toMatchObject({ clock: "Forge", first: true, cost: 10, windup: 1200 });
   expect(order(night, 0, bellows)).toBe(true);
   expect(order(night, 0, { kind: "light", target: 1 })).toBe(false);
   ticks(night, 60);
@@ -556,30 +621,60 @@ test("a Flare reports its surge", () => {
   expect(night.events).toEqual([{ type: "flared", side: 0, target: 5 }]);
 });
 
-test("the Night counts the Watches each Horn has ended, and a Guard's wait before it may move", () => {
+test("the Night counts the Watches each Horn has ended", () => {
   const night = createNight("gold");
   expect(watch(night).survived).toBe(0);
-  expect(guardWait(night, 0, 0)).toBe(0);
-  expect(guardWait(night, 0, 36)).toBeNull();
-  expect(postGuard(night, 0, 0)).toBe(true);
-  ticks(night, 4 * 60);
-  expect(guardWait(night, 0, 5)).toBe(6 * 60);
-  ticks(night, 86 * 60);
+  ticks(night, 90 * 60);
   expect(watch(night).survived).toBe(1);
-  expect(guardWait(night, 0, 5)).toBe(0);
   ticks(night, 270 * 60);
   expect(watch(night)).toMatchObject({ number: 4, survived: 4 });
-  expect(guardWait(night, 0, 5)).toBeNull();
 });
 
-test("Firekeeper halves the preview and actual Hearth order on guarded ground", () => {
+test("the rival can move its Guard on the exact tick its own clock opens", () => {
+  const night = createNight("gold");
+  const post = { kind: "guard", target: 36 } as const;
+  const move = { kind: "guard", target: 31 } as const;
+  const seat = night.sides[1];
+  seat.fuel = 0;
+  const ready = { clock: "Guard", cost: 0, windup: 0, cooldown: 600, wait: 0, readiness: "ready" };
+  expect(preview(night, 1, post)).toMatchObject(ready);
+  expect(submitOrder(night, 1, post)).toMatchObject(ready);
+  expect(seat.guard).toEqual({ target: 36, readyAt: 600 });
+  expect(seat.fuel).toBe(0);
+
+  ticks(night, 599);
+  const before = structuredClone(night);
+  const moving = { ...ready, wait: 1, readiness: "cooldown" };
+  expect(preview(night, 1, move)).toMatchObject(moving);
+  expect(submitOrder(night, 1, move)).toMatchObject(moving);
+  expect(night).toEqual(before);
+
+  step(night);
+  const { fuel, clocks } = structuredClone(seat);
+  expect(preview(night, 1, move)).toMatchObject(ready);
+  expect(submitOrder(night, 1, move)).toMatchObject(ready);
+  expect(seat).toMatchObject({ guard: { target: 31, readyAt: 1200 }, fuel, clocks });
+});
+
+test("Firekeeper halves Hearth terms and takes exactly the fractional Fuel quoted", () => {
   const night = createNight("remix:ember");
   const target = night.hexes.findIndex(hex => hex.linked && hex.owner === 0 && !hex.fire);
   const action = { kind: "light", target } as const;
   expect(preview(night, 0, action)).toMatchObject({ cost: 3, windup: 240 });
   expect(postGuard(night, 0, target)).toBe(true);
-  expect(preview(night, 0, action)).toMatchObject({ cost: 1.5, windup: 120 });
-  expect(order(night, 0, action)).toBe(true);
-  expect(night.sides[0].fuel).toBe(8.5);
+
+  const terms = { cost: 1.5, windup: 120, cooldown: 360 };
+  night.sides[0].fuel = 1.499;
+  const before = structuredClone(night);
+  const blocked = { ...terms, readiness: "fuel", availableFuel: 1.499 };
+  expect(preview(night, 0, action)).toMatchObject(blocked);
+  expect(submitOrder(night, 0, action)).toMatchObject(blocked);
+  expect(night).toEqual(before);
+
+  night.sides[0].fuel = 1.5;
+  const ready = { ...terms, readiness: "ready", availableFuel: 1.5 };
+  expect(preview(night, 0, action)).toMatchObject(ready);
+  expect(submitOrder(night, 0, action)).toMatchObject(ready);
+  expect(night.sides[0].fuel).toBe(0);
   expect(night.sides[0].clocks.Hearth.readyAt).toBe(360);
 });

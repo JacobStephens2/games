@@ -16,36 +16,22 @@ test("the six orders answer to 1 through 6", () => {
   expect(digitFor("4", 3)).toBeNull();
 });
 
-test("a quote carries the simulation's terms and how long the order's clock is busy", () => {
+test("the Forge quotes and issues the selected Craft on the player's hex", () => {
   const night = createNight("gold");
-  expect(quote(night, hand("light"), 5)).toEqual({ clock: "Hearth", cost: 3, windup: 240, wait: 0, first: false });
-  expect(quote(night, hand("light"), 36)).toEqual({ refused: "light-link" });
-  expect(quote(night, hand("forge", "Pitch"), 5)).toEqual({ clock: "Forge", cost: 10, windup: 1200, wait: 0, first: true });
-  expect(issue(night, hand("light"), 5)).toBe(true);
-  expect(night.sides[0].fuel).toBe(7);
-  ticks(night, 300);
-  // The Watchfire is lit and the Hearth clock has 7 of its 12 seconds left.
-  expect(quote(night, hand("stoke"), 5)).toEqual({ clock: "Hearth", cost: 5, windup: 480, wait: 420, first: false });
-  expect(issue(night, hand("stoke"), 5)).toBe(false);
-  expect(quote(night, hand("flare"), 5)).toMatchObject({ clock: "Torch", cost: 2, wait: 0 });
-});
-
-test("the Guard is posted on the player's own ground and waits out its move", () => {
-  const night = createNight("gold");
-  expect(quote(night, hand("guard"), 36)).toEqual({ refused: "guard-ground" });
-  expect(quote(night, hand("guard"), 5)).toEqual({ clock: "Guard", cost: 0, windup: 0, wait: 0, first: false });
-  expect(issue(night, hand("guard"), 5)).toBe(true);
-  expect(night.sides[0].guard?.target).toBe(5);
-  ticks(night, 120);
-  expect(quote(night, hand("guard"), 0)).toMatchObject({ wait: 480 });
-  expect(issue(night, hand("guard"), 0)).toBe(false);
+  night.hexes[31].craft = { kind: "Pitch", side: 1, dark: false };
+  const selected = hand("forge", "Pitch");
+  const quoted = quote(night, selected, 5);
+  expect(quoted).toMatchObject({ clock: "Forge", first: false, readiness: "ready" });
+  expect(issue(night, selected, 5)).toEqual(quoted);
+  ticks(night, 1200);
+  expect(night.hexes[5].craft).toMatchObject({ kind: "Pitch", side: 0 });
 });
 
 test("the Forge offers the next Craft the player has yet to build", () => {
   const night = createNight("gold");
   expect(nextCraft(night, "Bellows")).toBe("Stone Rings");
   expect(nextCraft(night, "Pitch")).toBe("Bellows");
-  expect(issue(night, hand("forge", "Stone Rings"), 5)).toBe(true);
+  expect(issue(night, hand("forge", "Stone Rings"), 5)).toMatchObject({ readiness: "ready" });
   ticks(night, 1200);
   expect(nextCraft(night, "Bellows")).toBe("Pitch");
   expect(nextCraft(night, "Stone Rings")).toBe("Pitch");
