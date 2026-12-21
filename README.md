@@ -6,7 +6,21 @@ Search the Catalog by title, Genre, Tech Stack or Input Profile. Try `three.js s
 
 **Clear search** keeps your chosen order. The New row returns when the search is empty and **Top voted** is selected. Swipe through New, use the arrows to move one page at a time, or press Tab to browse individual games.
 
-Play now cards show **Published** for the first playable web release and **Updated** for the latest game change on a later day. Maintain `published` and `updated` in `src/games.ts` as `YYYY-MM-DD` dates in New York time. For older games, the dates use the earliest documented playable release and the latest game changes in the deployment or release history. Edits to the Catalog, Previews or documentation leave those dates unchanged.
+Play now cards show **Published** for the first playable web release and **Updated** for the latest game change on a later day. Maintain publication dates and bundled update dates in `src/games.ts` as `YYYY-MM-DD` dates in New York time. The Catalog also checks for fresher dates for External Games and Copper Vale.
+
+On `stephens.page`, a user systemd timer refreshes those dates daily at 4:30 a.m. New York time. [The poller](scripts/refresh-game-updates.mjs) takes the latest commit date across each game's configured source paths on its release branch. Patzer uses `deploy/stephens` and Copper Vale uses its paths in this repository's `main`. This tracks source changes, which can reach the branch before a deployment. If GitHub is unavailable for a game, the poller keeps its previous date and logs the failure. The Catalog falls back to its bundled dates when the generated JSON is unavailable. Both deployment commands preserve the generated `catalog-data/` directory.
+
+To install or update the poller, run these commands as `jacob` from a checkout on the host. Node and an authenticated `gh` with read access to the source repositories are required.
+
+```sh
+install -D -m 644 scripts/refresh-game-updates.mjs ~/.local/share/games-catalog-updates/refresh-game-updates.mjs
+install -D -m 644 scripts/systemd/games-catalog-updates.service ~/.config/systemd/user/games-catalog-updates.service
+install -D -m 644 scripts/systemd/games-catalog-updates.timer ~/.config/systemd/user/games-catalog-updates.timer
+systemctl --user daemon-reload
+systemctl --user start games-catalog-updates.service
+systemctl --user enable --now games-catalog-updates.timer
+journalctl --user -u games-catalog-updates.service -n 20
+```
 
 ## Playing a Remix
 

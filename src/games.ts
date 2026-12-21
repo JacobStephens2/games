@@ -103,7 +103,7 @@ export const playable: CatalogEntry[] = [
   },
   {
     slug: "copper-vale", title: "Copper Vale", genre: "Real-Time Strategy",
-    published: "2026-12-16",
+    published: "2026-12-16", updated: "2026-12-21",
     hook: "Power the valley. Cut your rival’s lines.", techStack: ["Three.js", "HTML/CSS"], profile: "Either",
   },
 ];
@@ -122,7 +122,7 @@ export function previewPath(game: CatalogEntry | ExternalGame) {
 export const externalGames: ExternalGame[] = [
   {
     slug: "codex", title: "Codex: Card-Time Strategy", url: "https://codex.stephens.page/",
-    published: "2026-12-17",
+    published: "2026-12-17", updated: "2026-12-19",
     genre: "Card Game", hook: "Play solo or challenge a friend in this unofficial adaptation of David Sirlin’s game.",
     techStack: ["HTML/CSS"], profile: "Laptop + Mouse",
   },
@@ -164,7 +164,7 @@ export const externalGames: ExternalGame[] = [
   },
   {
     slug: "the-public-city", title: "The Public City", url: "https://publiccity.stephens.page",
-    published: "2026-12-16",
+    published: "2026-12-16", updated: "2026-12-21",
     genre: "City Builder", hook: "Steer Philadelphia’s society from 1682 to 2050.",
     techStack: ["React", "LLM"], profile: "Laptop + Mouse",
   },

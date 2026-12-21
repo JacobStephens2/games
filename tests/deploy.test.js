@@ -61,6 +61,7 @@ test("deploy mirrors the production bundle and removes stale files on the destin
   assert.equal(result.status, 0, result.stderr);
   const args = result.stdout.trimEnd().split("\n");
   assert.ok(args.includes("--exclude=/codex/"), "keep the independently deployed Codex game");
+  assert.ok(args.includes("--exclude=/catalog-data/"), "keep the daily Catalog update dates");
   assert.ok(args.includes("--delete"), "rsync must receive --delete");
   assert.deepEqual(args.slice(-2), [`${join(root, "dist")}/`, "jacob@stephens.page:/var/www/games.stephens.page/"]);
 });

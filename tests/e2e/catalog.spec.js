@@ -121,6 +121,35 @@ test("Play now cards show publication and later update dates as calendar days", 
   }
 });
 
+test("polled dates refresh existing cards and the active update order", async ({ page }) => {
+  let releaseDates;
+  const ready = new Promise(resolve => { releaseDates = resolve; });
+  await page.route("**/catalog-data/game-updates.json", async route => {
+    await ready;
+    await route.fulfill({ json: {
+      codex: "2026-12-22",
+      "the-public-city": "2026-12-16",
+      thereish: "2027-02-30",
+    } });
+  });
+  try {
+    await page.goto(origin);
+    const grid = page.getByRole("region", { name: "Play now" });
+    const codex = grid.getByRole("link", { name: "Codex: Card-Time Strategy", exact: true });
+    await expect(codex.locator("time").last()).toHaveAttribute("datetime", "2026-12-19");
+    await page.getByRole("combobox", { name: "Order by" }).selectOption("updated");
+    releaseDates();
+    await expect(grid.getByRole("heading", { level: 3 }).first()).toHaveText("Codex: Card-Time Strategy");
+    await expect(codex.locator("time").last()).toHaveAttribute("datetime", "2026-12-22");
+    await expect(grid.getByRole("link", { name: "The Public City", exact: true })
+      .locator("time").last()).toHaveAttribute("datetime", "2026-12-21");
+    await expect(grid.getByRole("link", { name: "Thereish", exact: true })
+      .locator("time").last()).toHaveAttribute("datetime", "2026-12-10");
+  } finally {
+    releaseDates();
+  }
+});
+
 test("Order by sorts search results by publication date and can restore Vote order", async ({ page }) => {
   await mockVoteApi(page, { "wire-report": { up: 3 }, "copper-vale": { up: 2 } });
   await page.goto(origin);
