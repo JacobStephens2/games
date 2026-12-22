@@ -90,7 +90,7 @@ function voterId(storage: () => Pick<Storage, "getItem" | "setItem">) {
   const fresh = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
   try {
     const saved = storage().getItem(voterKey);
-    if (saved) return saved;
+    if (saved && /^[0-9a-f]{32}$/.test(saved)) return saved;
     storage().setItem(voterKey, fresh);
   } catch {
     // Storage is blocked: the identifier lasts for this visit only.

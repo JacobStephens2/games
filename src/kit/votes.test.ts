@@ -234,6 +234,29 @@ test("Feedback reaches the owner with the player's Vote and never comes back to 
   expect(await everything.text()).not.toMatch(/swarm|Lovely|Sam/);
 });
 
+test("a stored voter identifier that is not 32 lower-case hex characters is replaced, and a valid one is kept", async () => {
+  const api = await startApi();
+  for (const stale of ["lou", "A".repeat(32), "a".repeat(31), "g".repeat(32)]) {
+    const storage = browserStorage();
+    storage.setItem("games:voter-id", stale);
+    const votes = connectVotes({ api, storage });
+    expect(await votes.ready).toBe(true);
+    const fresh = storage.getItem("games:voter-id")!;
+    expect(fresh).toMatch(/^[0-9a-f]{32}$/);
+    expect(fresh).not.toBe(stale);
+    expect(await votes.cast("ice-cut", 1)).toBe(true);
+    const nextVisit = connectVotes({ api, storage });
+    await nextVisit.ready;
+    expect(storage.getItem("games:voter-id")).toBe(fresh);
+    expect(nextVisit.tally("ice-cut")?.vote).toBe(1);
+  }
+  const kept = browserStorage();
+  kept.setItem("games:voter-id", "c".repeat(32));
+  const votes = connectVotes({ api, storage: kept });
+  await votes.ready;
+  expect(kept.getItem("games:voter-id")).toBe("c".repeat(32));
+});
+
 test("a browser that blocks storage can still Vote during the visit", async () => {
   const api = await startApi();
   const blocked = {

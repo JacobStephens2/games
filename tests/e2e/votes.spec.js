@@ -300,7 +300,7 @@ test("a thumb casts, flips and clears the player's Vote, and the next visit keep
 
   expect(puts.map(put => [put.slug, put.vote])).toEqual([["ice-cut", 1], ["ice-cut", -1], ["ice-cut", 0]]);
   // One anonymous identifier for this browser, in the form the Vote API accepts (README).
-  expect(puts[0].voterId).toMatch(/^[A-Za-z0-9_.-]{1,128}$/);
+  expect(puts[0].voterId).toMatch(/^[0-9a-f]{32}$/);
   expect(new Set(puts.map(put => put.voterId)).size).toBe(1);
 });
 
