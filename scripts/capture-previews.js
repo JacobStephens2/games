@@ -5,17 +5,10 @@ import { chromium, expect } from "@playwright/test";
 import { build, preview } from "vite";
 import { playable, previewPath } from "../src/games.ts";
 import { beltTileCenter, pondCutLine, selectStartingVanguard } from "./playwright-game-input.js";
+import { playDeepVeinPreview, stepScene } from "./preview-scenes.js";
 
 const viewport = { width: 1280, height: 800 };
 const button = (page, name) => page.getByRole("button", { name, exact: typeof name === "string" });
-
-// Each jump renders one frame. Stay within the Slice Kit's 250 ms frame clamp so the
-// fixed-step simulation still advances through the full scene on software renderers.
-async function stepScene(page, milliseconds) {
-  for (let remaining = milliseconds; remaining > 0; remaining -= 200) {
-    await page.clock.fastForward(Math.min(remaining, 200));
-  }
-}
 
 // Drive the built routes to capture each Genre Slice in play.
 const scenes = {
@@ -77,15 +70,7 @@ const scenes = {
     await expect(page.getByRole("status", { name: "Orders remaining" })).toHaveText("6 orders");
     await stepScene(page, 200);
   } },
-  "deep-vein": { seed: "quartz", async play(page) {
-    await button(page, "Enter cavern").click();
-    await expect.poll(() => page.evaluate(() => Boolean(document.pointerLockElement))).toBe(true);
-    await page.keyboard.press("f");
-    await page.keyboard.down("w");
-    await stepScene(page, 1500);
-    await page.keyboard.up("w");
-    await expect(page.getByRole("status", { name: "Ammo" })).toHaveText("24");
-  } },
+  "deep-vein": { seed: "quartz", play: playDeepVeinPreview },
   beltline: { seed: "first snow", async play(page) {
     // Seeded Iron Ore Vein at (14, 5). Feed an Extractor south into Belts and a west-facing Processor.
     await page.keyboard.press("1");
@@ -199,17 +184,18 @@ try {
   for (const game of playable) {
     try {
       console.log(`Capturing ${game.title}`);
+      let attempt = 1;
       let screenshot;
       try {
         screenshot = await capture(browser, server.resolvedUrls.local[0], game);
       } catch (error) {
-        // A slow CI runner can miss a scene's timing once (#165). Retry once, so a
-        // Preview never blocks a deploy by chance, while a broken game still fails twice.
+        // Retry intermittent browser failures once (#165), then fail with the game's name.
         console.warn(`Retrying ${game.title} after: ${error.message.split("\n")[0]}`);
+        attempt = 2;
         screenshot = await capture(browser, server.resolvedUrls.local[0], game);
       }
       await writeFile(join(scratch, `${game.slug}.webp`), screenshot);
-      console.log(`${game.slug}.webp (${screenshot.length} bytes)`);
+      console.log(`${game.slug}.webp (${screenshot.length} bytes, attempt ${attempt})`);
     } catch (error) {
       throw new Error(`Could not capture ${game.title}`, { cause: error });
     }
