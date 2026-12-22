@@ -11,6 +11,8 @@ import { createVoteServer, type VoteServerOptions } from "./server";
 const directory = mkdtempSync(join(tmpdir(), "catalog-votes-"));
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 const databasePath = join(directory, "votes.sqlite");
+const louId = "a".repeat(32);
+const kitId = "b".repeat(32);
 let server: ReturnType<typeof createVoteServer>;
 
 async function start(options: Omit<VoteServerOptions, "databasePath"> = {}) {
@@ -25,8 +27,7 @@ afterEach(async () => {
 });
 
 async function summaries(api: string, voterId?: string) {
-  const query = voterId ? `?voterId=${voterId}` : "";
-  const response = await fetch(`${api}/votes${query}`);
+  const response = await fetch(`${api}/votes`, voterId ? { headers: { "X-Voter-Id": voterId } } : undefined);
   expect(response.status).toBe(200);
   return response.json();
 }
@@ -98,10 +99,10 @@ test("a Catalog launch only accepts an empty POST to a registered game", async (
 test("a repeated Vote counts once per game and voter across a restart", async () => {
   const api = await start();
   for (const slug of ["beltline", "beltline", "wire-report"]) {
-    const response = await put(api, slug, { voterId: "lou", vote: 1 });
+    const response = await put(api, slug, { voterId: louId, vote: 1 });
     expect(response.status).toBe(200);
   }
-  expect((await put(api, "beltline", { voterId: "kit", vote: -1 })).status).toBe(200);
+  expect((await put(api, "beltline", { voterId: kitId, vote: -1 })).status).toBe(200);
   await server[Symbol.asyncDispose]();
   const reopened = await start();
   const totals = await summaries(reopened);
@@ -111,29 +112,32 @@ test("a repeated Vote counts once per game and voter across a restart", async ()
 
 test("flipping a Vote changes only the caller’s direction, and clearing twice leaves no Vote", async () => {
   const api = await start();
-  await put(api, "beltline", { voterId: "kit", vote: -1 });
-  await put(api, "beltline", { voterId: "lou", vote: 1 });
-  const flipped = await put(api, "beltline", { voterId: "lou", vote: -1 });
+  await put(api, "beltline", { voterId: kitId, vote: -1 });
+  await put(api, "beltline", { voterId: louId, vote: 1 });
+  const flipped = await put(api, "beltline", { voterId: louId, vote: -1 });
   expect(await flipped.json()).toEqual({ up: 0, down: 2, net: -2, launches: 0, vote: -1, hasFeedback: false });
   for (let i = 0; i < 2; i++) {
-    const cleared = await put(api, "beltline", { voterId: "lou", vote: 0 });
+    const cleared = await put(api, "beltline", { voterId: louId, vote: 0 });
     expect(await cleared.json()).toEqual({ up: 0, down: 1, net: -1, launches: 0, vote: 0, hasFeedback: false });
   }
-  const lou = await summaries(api, "lou");
+  const lou = await summaries(api, louId);
   expect(lou.beltline).toEqual({ up: 0, down: 1, net: -1, launches: 0, vote: 0, hasFeedback: false });
-  const kit = await summaries(api, "kit");
+  const kit = await summaries(api, kitId);
   expect(kit.beltline).toEqual({ up: 0, down: 1, net: -1, launches: 0, vote: -1, hasFeedback: false });
 });
 
 test("only registered slugs and well-formed Votes are accepted", async () => {
   const api = await start();
-  const valid = { voterId: "lou", vote: 1 };
+  const valid = { voterId: louId, vote: 1 };
   for (const slug of ["not-a-game", "Beltline", "constructor", "beltline/extra"]) {
     expect((await put(api, slug, valid)).status).toBe(404);
   }
   for (const invalid of [
     { ...valid, vote: "1" }, { ...valid, vote: 2 }, { ...valid, vote: false },
     { vote: 1 }, { ...valid, voterId: " " }, { ...valid, voterId: 42 },
+    { ...valid, voterId: "lou" }, { ...valid, voterId: "example-player" },
+    { ...valid, voterId: "A".repeat(32) }, { ...valid, voterId: "a".repeat(31) },
+    { ...valid, voterId: "a".repeat(33) }, { ...valid, voterId: "g".repeat(32) },
     { ...valid, feedback: [] }, { ...valid, authorName: null }, null,
   ]) {
     expect((await put(api, "beltline", invalid)).status).toBe(400);
@@ -165,19 +169,19 @@ test("only the owner sees Feedback and names, newest first, even after a restart
   vi.setSystemTime("2026-01-01T10:00:00Z");
   const api = await start();
   const posted = await put(api, "clave", {
-    voterId: "kit", vote: -1, feedback: "Too fast", authorName: "Kit",
+    voterId: kitId, vote: -1, feedback: "Too fast", authorName: "Kit",
   });
   const own = { up: 0, down: 1, net: -1, launches: 0, vote: -1, hasFeedback: true };
   expect(await posted.json()).toEqual(own);
-  await put(api, "beltline", { voterId: "kit", vote: 1 });
+  await put(api, "beltline", { voterId: kitId, vote: 1 });
   vi.setSystemTime("2026-01-01T10:01:00Z");
-  await put(api, "beltline", { voterId: "lou", vote: 1, feedback: "Great!" });
+  await put(api, "beltline", { voterId: louId, vote: 1, feedback: "Great!" });
   await server[Symbol.asyncDispose]();
   const reopened = await start({ feedbackToken: "owner" });
 
   const anonymous = await summaries(reopened);
   expect(anonymous.clave).toEqual({ up: 0, down: 1, net: -1, launches: 0 });
-  const kit = await summaries(reopened, "kit");
+  const kit = await summaries(reopened, kitId);
   expect(kit.clave).toEqual(own);
   expect(kit.beltline).toEqual({ up: 2, down: 0, net: 2, launches: 0, vote: 1, hasFeedback: false });
   expect(await ownerNotes(reopened)).toEqual([
@@ -189,7 +193,7 @@ test("only the owner sees Feedback and names, newest first, even after a restart
 test("Feedback keeps at most 500 Unicode characters, including a final emoji", async () => {
   const api = await start({ feedbackToken: "owner" });
   const limit = "a".repeat(499) + "🎮";
-  await put(api, "beltline", { voterId: "kit", vote: 1, feedback: limit + "extra" });
+  await put(api, "beltline", { voterId: kitId, vote: 1, feedback: limit + "extra" });
   const notes = await ownerNotes(api);
   expect(notes[0].feedback).toHaveLength(limit.length);
   expect(notes[0].feedback).toBe(limit);
@@ -199,33 +203,33 @@ test("retries, flips and a cleared Vote preserve the note and submission time, a
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime("2026-01-01T10:00:00Z");
   const api = await start({ feedbackToken: "owner" });
-  const original = { voterId: "lou", vote: -1, feedback: "Hard", authorName: "Lou" };
+  const original = { voterId: louId, vote: -1, feedback: "Hard", authorName: "Lou" };
   expect((await put(api, "clave", original)).status).toBe(200);
   vi.setSystemTime("2026-01-01T10:05:00Z");
   expect((await put(api, "clave", original)).status).toBe(200);
-  await put(api, "clave", { voterId: "lou", vote: 1 });
+  await put(api, "clave", { voterId: louId, vote: 1 });
   expect(await ownerNotes(api)).toEqual([
     { slug: "clave", vote: 1, feedback: "Hard", authorName: "Lou", timestamp: "2026-01-01T10:00:00.000Z" },
   ]);
 
-  await put(api, "clave", { voterId: "lou", vote: 1, feedback: "Good", authorName: "" });
+  await put(api, "clave", { voterId: louId, vote: 1, feedback: "Good", authorName: "" });
   expect(await ownerNotes(api)).toEqual([
     { slug: "clave", vote: 1, feedback: "Good", authorName: null, timestamp: "2026-01-01T10:05:00.000Z" },
   ]);
   // Un-thumbing must not throw away what the voter wrote.
-  await put(api, "clave", { voterId: "lou", vote: 0 });
+  await put(api, "clave", { voterId: louId, vote: 0 });
   expect(await ownerNotes(api)).toEqual([
     { slug: "clave", vote: 0, feedback: "Good", authorName: null, timestamp: "2026-01-01T10:05:00.000Z" },
   ]);
-  expect((await summaries(api, "lou")).clave).toEqual({ up: 0, down: 0, net: 0, launches: 0, vote: 0, hasFeedback: true });
-  await put(api, "clave", { voterId: "lou", vote: 0, feedback: "" });
+  expect((await summaries(api, louId)).clave).toEqual({ up: 0, down: 0, net: 0, launches: 0, vote: 0, hasFeedback: true });
+  await put(api, "clave", { voterId: louId, vote: 0, feedback: "" });
   expect(await ownerNotes(api)).toEqual([]);
-  expect((await summaries(api, "lou")).clave).toEqual({ up: 0, down: 0, net: 0, launches: 0, vote: 0, hasFeedback: false });
+  expect((await summaries(api, louId)).clave).toEqual({ up: 0, down: 0, net: 0, launches: 0, vote: 0, hasFeedback: false });
 });
 
 test("an author name keeps at most 100 Unicode characters", async () => {
   const api = await start({ feedbackToken: "owner" });
-  await put(api, "clave", { voterId: "kit", vote: 1, feedback: "Fun", authorName: "k".repeat(99) + "🎮" + "extra" });
+  await put(api, "clave", { voterId: kitId, vote: 1, feedback: "Fun", authorName: "k".repeat(99) + "🎮" + "extra" });
   expect((await ownerNotes(api))[0].authorName).toBe("k".repeat(99) + "🎮");
 });
 
@@ -233,14 +237,14 @@ test("the per-IP limit slides over the last minute across voters and games", asy
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(0);
   const api = await start();
-  const vote = { voterId: "lou", vote: 1 };
+  const vote = { voterId: louId, vote: 1 };
   await put(api, "clave", vote);
   vi.setSystemTime(30_000);
   for (let i = 1; i < 30; i++) {
     expect((await put(api, "clave", vote)).status).toBe(200);
   }
   vi.setSystemTime(45_000);
-  const blocked = await put(api, "beltline", { voterId: "kit", vote: -1 }, { "X-Forwarded-For": "192.0.2.1" });
+  const blocked = await put(api, "beltline", { voterId: kitId, vote: -1 }, { "X-Forwarded-For": "192.0.2.1" });
   expect(blocked.status).toBe(429);
   expect(blocked.headers.get("retry-after")).toBe("15");
   const totals = await summaries(api);
@@ -261,12 +265,12 @@ test("launches have their own per-IP limit, so a launch loop cannot inflate coun
   expect(blocked.status).toBe(429);
   expect(blocked.headers.get("retry-after")).toBe("60");
   expect((await summaries(api)).beltline.launches).toBe(30);
-  expect((await put(api, "clave", { voterId: "lou", vote: 1 })).status).toBe(200);
+  expect((await put(api, "clave", { voterId: louId, vote: 1 })).status).toBe(200);
 });
 
 test("behind the local proxy only the address it appends gets a separate allowance", async () => {
   const api = await start({ trustProxy: true });
-  const voteFrom = (chain: string) => put(api, "clave", { voterId: "lou", vote: 1 }, {
+  const voteFrom = (chain: string) => put(api, "clave", { voterId: louId, vote: 1 }, {
     "X-Forwarded-For": chain,
   });
   for (let i = 0; i < 30; i++) {
@@ -278,7 +282,7 @@ test("behind the local proxy only the address it appends gets a separate allowan
 
 test("oversized requests are rejected before a Vote is written", async () => {
   const api = await start();
-  const response = await put(api, "clave", { voterId: "kit", vote: 1, feedback: "🍎".repeat(5000) });
+  const response = await put(api, "clave", { voterId: kitId, vote: 1, feedback: "🍎".repeat(5000) });
   expect(response.status).toBe(413);
   const totals = await summaries(api);
   expect(totals.clave).toEqual({ up: 0, down: 0, net: 0, launches: 0 });
@@ -286,7 +290,7 @@ test("oversized requests are rejected before a Vote is written", async () => {
 
 test("an interrupted PUT leaves the API and the previous Vote intact", async () => {
   const api = await start();
-  await put(api, "clave", { voterId: "kit", vote: 1 });
+  await put(api, "clave", { voterId: kitId, vote: 1 });
   const pending = request(`${api}/votes/clave`, {
     method: "PUT", headers: { Expect: "100-continue" },
   });
@@ -300,18 +304,44 @@ test("an interrupted PUT leaves the API and the previous Vote intact", async () 
 
 test("a voter can request their state without putting their identifier in the URL", async () => {
   const api = await start();
-  await put(api, "clave", { voterId: "lou", vote: 1, feedback: "Fast" });
-  const response = await fetch(`${api}/votes`, { headers: { "X-Voter-Id": "lou" } });
+  await put(api, "clave", { voterId: louId, vote: 1, feedback: "Fast" });
+  const response = await fetch(`${api}/votes`, { headers: { "X-Voter-Id": louId } });
   const totals = await response.json();
   expect(totals.clave).toEqual({ up: 1, down: 0, net: 1, launches: 0, vote: 1, hasFeedback: true });
   expect(totals.beltline).toEqual({ up: 0, down: 0, net: 0, launches: 0, vote: 0, hasFeedback: false });
 });
 
-test("a question mark in an earlier query value keeps the caller’s Vote state", async () => {
+test("a voterId in the query string is ignored, even after a question mark in an earlier value", async () => {
   const api = await start();
-  const response = await fetch(`${api}/votes?label=Fun?&voterId=lou`);
+  await put(api, "clave", { voterId: louId, vote: 1, feedback: "Fast" });
+  const response = await fetch(`${api}/votes?label=Fun?&voterId=${louId}`);
   expect(response.status).toBe(200);
-  expect((await response.json()).clave).toEqual({ up: 0, down: 0, net: 0, launches: 0, vote: 0, hasFeedback: false });
+  expect((await response.json()).clave).toEqual({ up: 1, down: 0, net: 1, launches: 0 });
+  const invalidQuery = await fetch(`${api}/votes?voterId=lou`);
+  expect(invalidQuery.status).toBe(200);
+  expect((await invalidQuery.json()).clave).toEqual({ up: 1, down: 0, net: 1, launches: 0 });
+});
+
+test("an X-Voter-Id header that is not 32 lower-case hex characters is rejected", async () => {
+  const api = await start();
+  for (const voterId of ["lou", "A".repeat(32), "a".repeat(31), "a".repeat(33), "g".repeat(32)]) {
+    const response = await fetch(`${api}/votes`, { headers: { "X-Voter-Id": voterId } });
+    expect(response.status).toBe(400);
+  }
+});
+
+test("tally reads have their own per-IP limit, so a read loop cannot block Votes", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(0);
+  const api = await start();
+  const read = () => fetch(`${api}/votes`);
+  for (let i = 0; i < 30; i++) expect((await read()).status).toBe(200);
+  const blocked = await read();
+  expect(blocked.status).toBe(429);
+  expect(blocked.headers.get("retry-after")).toBe("60");
+  expect((await put(api, "clave", { voterId: louId, vote: 1 })).status).toBe(200);
+  vi.setSystemTime(60_000);
+  expect((await read()).status).toBe(200);
 });
 
 test.each(["feedback", "authorName"])("retrying a split emoji in %s keeps the Feedback timestamp", async field => {
@@ -321,7 +351,7 @@ test.each(["feedback", "authorName"])("retrying a split emoji in %s keeps the Fe
   // Cut each field mid-emoji at its own limit: 500 for Feedback, 100 for a name.
   const limit = field === "feedback" ? 500 : 100;
   const splitEmoji = ("a".repeat(limit - 1) + "🎮").slice(0, limit);
-  const body = { voterId: "lou", vote: 1, feedback: "Great!", [field]: splitEmoji };
+  const body = { voterId: louId, vote: 1, feedback: "Great!", [field]: splitEmoji };
   expect((await put(api, "clave", body)).status).toBe(200);
   const before = await ownerNotes(api);
   expect(before[0][field]).toBe("a".repeat(limit - 1) + "\uFFFD");

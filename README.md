@@ -231,17 +231,17 @@ The pages treat a 404, a non-JSON answer or a lost connection the same way as th
 | Request | Response |
 | --- | --- |
 | `GET /api/health` | `{"ok":true}` |
-| `GET /api/votes` | An object keyed by the slugs of playable Genre Slices and External Games. Each entry has `up`, `down`, `net` and `launches`. Send `X-Voter-Id` or `?voterId=…` to include `vote` (zero if absent) and `hasFeedback` for that player. |
+| `GET /api/votes` | An object keyed by the slugs of playable Genre Slices and External Games. Each entry has `up`, `down`, `net` and `launches`. Send the `X-Voter-Id` header to include `vote` (zero if absent) and `hasFeedback` for that player. A `voterId` in the query string is ignored. |
 | `PUT /api/votes/:slug` | The updated entry for that game, including the caller's state. Unknown games return `404`, invalid Votes return `400` and request bodies over 16 KiB return `413`. |
 | `POST /api/launches/:slug` | Adds one Catalog launch and returns `204`. Unknown games return `404`. Send no body or voter identifier. A body returns `400`, or `413` over 16 KiB. |
 | `GET /api/feedback` | With `Authorization: Bearer <FEEDBACK_TOKEN>`, an array of notes ordered by most recent edit, each with `slug`, `vote`, `feedback`, `authorName` (nullable) and an ISO `timestamp`. Missing authorization returns `401` and an invalid token returns `403`. |
 
 The Catalog records a launch when a player activates a card in New or Play now for a Genre Slice or an External Game, including Play from a Preview. Direct visits, in-game Replay or New Seed and completed Runs are outside this count. SQLite stores one aggregate count per launched game. The Catalog sends launch requests when the Vote API provides launch counts and leaves navigation to the link.
 
-Include the player's desired `vote` in every JSON body. To edit Feedback while keeping the player's Vote, send the current `vote`. Use a random per-browser `voterId` of 1–128 ASCII letters, digits, dots, underscores or hyphens.
+Include the player's desired `vote` in every JSON body. To edit Feedback while keeping the player's Vote, send the current `vote`. Use a random per-browser `voterId` of 32 lower-case hex characters.
 
 ```json
-{ "voterId": "example-player", "vote": 1, "feedback": "Great final round", "authorName": "Sam" }
+{ "voterId": "0123456789abcdef0123456789abcdef", "vote": 1, "feedback": "Great final round", "authorName": "Sam" }
 ```
 
 Use `1` or `-1` to cast or flip a Vote. Retrying the same body has no effect. Omit `feedback` and `authorName` to keep them on a flip. Feedback is limited to the first 500 Unicode code points. An empty name removes the name, and an empty note removes both fields. Names are limited to 100 Unicode code points. Only the owner export returns notes and names.

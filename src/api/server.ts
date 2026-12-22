@@ -30,7 +30,7 @@ async function readBody(request: IncomingMessage) {
 }
 
 function validVoterId(value: unknown): value is string {
-  return typeof value === "string" && /^[A-Za-z0-9_.-]{1,128}$/.test(value);
+  return typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
 }
 
 function optionalText(value: unknown): value is string | undefined {
@@ -78,6 +78,8 @@ export function createVoteServer(options: VoteServerOptions) {
   const retryAfterSeconds = createVoteLimiter();
   // Launches get their own allowance, so browsing the Catalog never uses up a player's Votes.
   const launchRetryAfterSeconds = createVoteLimiter();
+  // Tally reads get their own allowance for the same reason.
+  const readRetryAfterSeconds = createVoteLimiter();
   const server = createServer((request, response) => {
     response.setHeader("Content-Type", "application/json");
     response.setHeader("Cache-Control", "no-store");
@@ -110,8 +112,12 @@ export function createVoteServer(options: VoteServerOptions) {
       return send(200, votes.feedback());
     }
     if (request.method === "GET" && path === "/api/votes") {
-      const query = new URLSearchParams(target.slice(path.length));
-      const voterId = request.headers["x-voter-id"] ?? query.get("voterId") ?? undefined;
+      const wait = readRetryAfterSeconds(clientIp(request, options.trustProxy));
+      if (wait) {
+        response.setHeader("Retry-After", wait);
+        return send(429, { error: "Too many Vote requests" });
+      }
+      const voterId = request.headers["x-voter-id"] ?? undefined;
       if (voterId !== undefined && !validVoterId(voterId)) return send(400, { error: "Invalid voterId" });
       return send(200, Object.fromEntries([...slugs].map(slug => [slug, votes.summary(slug, voterId)])));
     }
