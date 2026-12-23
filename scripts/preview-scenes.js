@@ -1,6 +1,8 @@
 import { expect } from "@playwright/test";
 
-export async function loadSeededRoute(page, url) {
+export async function loadSeededRoute(page, origin, slug, seed) {
+  const url = new URL(`/${slug}/`, origin);
+  url.searchParams.set("seed", seed);
   const time = new Date("2026-12-14T12:00:00Z");
   await page.clock.install({ time });
   await page.clock.pauseAt(new Date(+time + 60_000));
@@ -43,4 +45,10 @@ export const deepVeinScene = { seed: "quartz", async play(page) {
   await stepScene(page, 1500);
   await page.keyboard.up("w");
   await expect(page.getByRole("status", { name: "Ammo" })).toHaveText("24");
+} };
+
+export const watchfiresScene = { seed: "gold", async play(page) {
+  await page.getByRole("button", { name: "Light the Camp", exact: true }).click();
+  await stepScene(page, 20000);
+  await expect(page.locator("#watch")).toHaveText("Watch 1 of 4");
 } };

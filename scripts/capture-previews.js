@@ -5,7 +5,7 @@ import { chromium, expect } from "@playwright/test";
 import { build, preview } from "vite";
 import { playable, previewPath } from "../src/games.ts";
 import { beltTileCenter, pondCutLine, selectStartingVanguard } from "./playwright-game-input.js";
-import { deepVeinScene, loadSeededRoute, stepScene } from "./preview-scenes.js";
+import { deepVeinScene, loadSeededRoute, stepScene, watchfiresScene } from "./preview-scenes.js";
 
 const viewport = { width: 1280, height: 800 };
 const button = (page, name) => page.getByRole("button", { name, exact: typeof name === "string" });
@@ -27,6 +27,8 @@ const scenes = {
     await button(page, /^Mill /).click();
     await button(page, /^Skirmisher /).click();
     await page.clock.runFor(4500);
+    await expect(page.getByRole("status", { name: "Mills" })).toHaveText("1/3 Mills");
+    await expect(page.getByRole("status", { name: "Milepost Flag 1" })).toHaveText("Player");
   } },
   "ice-cut": { seed: "first snow", async play(page) {
     const pond = page.getByRole("img", { name: "Frozen pond" });
@@ -89,13 +91,11 @@ const scenes = {
     await stepScene(page, 6500);
     await expect(page.getByRole("status", { name: "Contract progress" })).toHaveText(/^[1-9]\d* \/ 72 Iron Plates$/);
   } },
-  watchfires: { seed: "gold", async play(page) {
-    await button(page, "Light the Camp").click();
-    await stepScene(page, 20000);
-  } },
+  watchfires: watchfiresScene,
   "breach-line": { seed: "first-snow", async play(page) {
     await button(page, "End Turn").click();
     await page.clock.runFor(800);
+    await expect(page.getByRole("status", { name: "Turn" })).toHaveText("2/6");
   } },
 };
 
@@ -107,9 +107,7 @@ async function capture(browser, origin, { slug }) {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
-    const url = new URL(`/${slug}/`, origin);
-    url.searchParams.set("seed", seed);
-    await loadSeededRoute(page, url);
+    await loadSeededRoute(page, origin, slug, seed);
     try {
       await play(page);
     } catch (error) {

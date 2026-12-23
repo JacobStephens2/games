@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { deepVeinScene, loadSeededRoute } from "../../scripts/preview-scenes.js";
+import { deepVeinScene, loadSeededRoute, watchfiresScene } from "../../scripts/preview-scenes.js";
 import { expect, test } from "./browser.js";
 
 test("Deep Vein Preview waits for the game to handle Pointer Lock", async ({ page, hasTouch, origin }) => {
@@ -15,9 +15,21 @@ test("Deep Vein Preview waits for the game to handle Pointer Lock", async ({ pag
     }, { capture: true, once: true });
   });
 
-  const url = new URL("deep-vein/", origin);
-  url.searchParams.set("seed", deepVeinScene.seed);
-  await loadSeededRoute(page, url);
+  await loadSeededRoute(page, origin, "deep-vein", deepVeinScene.seed);
   await deepVeinScene.play(page);
   await expect(page.locator("#flare")).toHaveText(/^Flare · \d+s/);
+});
+
+test("Watchfires Preview rejects a scene stuck at First Spark", async ({ page, origin }) => {
+  await page.addInitScript(() => {
+    document.addEventListener("click", event => {
+      if (event.target instanceof Element && event.target.closest("#light-camp")) {
+        event.stopImmediatePropagation();
+      }
+    }, { capture: true });
+  });
+
+  await loadSeededRoute(page, origin, "watchfires", watchfiresScene.seed);
+  await expect(watchfiresScene.play(page)).rejects.toThrow(/Watch 1 of 4/);
+  await expect(page.getByRole("region", { name: "First Spark" })).toBeVisible();
 });
