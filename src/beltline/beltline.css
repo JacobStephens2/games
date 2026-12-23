@@ -6,6 +6,8 @@
   color: #faf8ff;
   background: #10101b;
   font-family: "Space Grotesk Variable", system-ui, sans-serif;
+  --hotkey-border: #44435e;
+  --hotkey-color: #bfb3ff;
 }
 
 html, body {
@@ -88,6 +90,9 @@ html, body {
 .contract :is(.hint, .advice):empty { display: none; }
 
 .first-run { margin-block: 0.55rem; }
+.first-run.is-complete { margin-block: 0; }
+/* Keep the Kit's live region available when the visible checklist is dismissed. */
+.first-run.is-complete :is(h2, .tutorial-checklist) { display: none; }
 
 .first-run h2, .vein-key h2 {
   margin: 0 0 0.25rem;

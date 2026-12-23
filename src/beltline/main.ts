@@ -3,6 +3,8 @@ import { audioFeedbackPrompt } from "../kit/audio";
 import { sizeCanvas } from "../kit/canvas";
 import { mountScreen } from "../kit/dialogs";
 import { mountHud, releasePointerFocus } from "../kit/hud";
+import { hotkeyBadge, shouldIgnoreHotkey, shouldIgnoreKeyRepeat } from "../kit/keys";
+import "../kit/keys.css";
 import { mountShareCard } from "../kit/share";
 import { nextTake } from "../kit/takes";
 import { createStepper, maxFrameSeconds, stepsPerSecond } from "../kit/timestep";
@@ -37,8 +39,8 @@ const panKeys: Record<string, Vector> = {
 };
 /** Canvas pixels a second. */
 const panSpeed = 700;
-/** Canvas pixels kept clear above and below the grid for the HUD and the palette. */
-const panelMargin = 80;
+/** Canvas pixels kept clear on each side for the panels around the grid. */
+const panelMargin = { horizontal: 160, vertical: 80 };
 /** What a drag does, by the mouse button that started it: left, middle, right. */
 const dragActions = ["build", "pan", "demolish"] as const;
 /** The time left turns urgent when the Contract has this many seconds to go. */
@@ -148,7 +150,7 @@ paletteKinds.forEach((kind, i) => {
   button.setAttribute("aria-keyshortcuts", String(i + 1));
   // The label names the button even where a narrow window hides its text.
   button.setAttribute("aria-label", buildingNames[kind]);
-  button.innerHTML = `<canvas></canvas><span>${buildingNames[kind]}</span><kbd>${i + 1}</kbd>`;
+  button.innerHTML = `<canvas></canvas><span>${buildingNames[kind]}</span>${hotkeyBadge(String(i + 1))}`;
   drawIcon(sizeCanvas(button.querySelector("canvas")!, 28, 28), kind, 28);
   button.addEventListener("click", () => select(kind));
   palette.append(button);
@@ -269,6 +271,7 @@ function setFast(next: boolean) {
   speedToggle.setAttribute("aria-pressed", String(fast));
 }
 const toggleSpeed = () => setFast(!fast);
+speedToggle.insertAdjacentHTML("beforeend", hotkeyBadge("Space"));
 speedToggle.addEventListener("click", toggleSpeed);
 // A click must not leave focus on the toggle, or the next Space would press it and toggle twice.
 releasePointerFocus(speedToggle);
@@ -284,23 +287,21 @@ function cycleRecipe() {
 }
 
 window.addEventListener("keydown", event => {
-  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (shouldIgnoreHotkey(event) || shouldIgnoreKeyRepeat(event, { wasd: true })) return;
   const key = event.key.toLowerCase();
   const picked = paletteKinds[Number(key) - 1];
   if (key in panKeys) {
     heldKeys.add(key);
   } else if (key === " ") {
-    // On a focused control, Space belongs to that control.
-    if (event.target instanceof Element && event.target.closest("button, a, textarea")) return;
     event.preventDefault();
-    if (!event.repeat) toggleSpeed();
+    toggleSpeed();
   } else if (picked) {
     select(picked);
-  } else if (key === "r" && !event.repeat) {
+  } else if (key === "r") {
     // R turns the building under the pointer, or the next one to be placed when there is none.
     if (!pointer || !rotate(run, tileAtPointer(pointer))) brush.dir = turned(brush.dir, 1);
     cues.turn();
-  } else if (key === "e" && !event.repeat) {
+  } else if (key === "e") {
     cycleRecipe();
   }
 });
@@ -429,7 +430,10 @@ const hud = mountHud(document.body, seed => {
   run = createRun(generateMap(seed), isRemix(seed) ? rushOrders : undefined);
   checklist.replaceChildren();
   firstRun.hidden = false;
-  firstRunChecklist = mountChecklist(checklist, firstRunSteps, { done: () => { firstRun.hidden = true; } });
+  firstRun.classList.remove("is-complete");
+  firstRunChecklist = mountChecklist(checklist, firstRunSteps, {
+    done: () => firstRun.classList.add("is-complete"),
+  });
   advance = createStepper(() => step(run));
   resultShown = false;
   heard = nothingHeard();

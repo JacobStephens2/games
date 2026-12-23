@@ -42,11 +42,13 @@ export function zoomAbout(camera: Camera, canvasX: number, canvasY: number, fact
   camera.zoom = zoom;
 }
 
-/** Centres the grid in the canvas, scaled to fit it inside the zoom bounds with `margin` clear above and below. */
-export function fitGrid(camera: Camera, run: Run, width: number, height: number, margin: number) {
+/** Centres the grid between the HUD panels, within the same zoom bounds as the wheel. */
+export function fitGrid(camera: Camera, run: Run, width: number, height: number, margin: { horizontal: number; vertical: number }) {
   const gridWidth = run.width * tileSize;
   const gridHeight = run.height * tileSize;
-  camera.zoom = Math.min(maxZoom, Math.max(minZoom, Math.min(width / gridWidth, (height - margin * 2) / gridHeight)));
+  const fitWidth = (width - margin.horizontal * 2) / gridWidth;
+  const fitHeight = (height - margin.vertical * 2) / gridHeight;
+  camera.zoom = Math.min(maxZoom, Math.max(minZoom, Math.min(fitWidth, fitHeight)));
   camera.x = (gridWidth - width / camera.zoom) / 2;
   camera.y = (gridHeight - height / camera.zoom) / 2;
 }
