@@ -5,17 +5,10 @@ import { chromium, expect } from "@playwright/test";
 import { build, preview } from "vite";
 import { playable, previewPath } from "../src/games.ts";
 import { beltTileCenter, pondCutLine, selectStartingVanguard } from "./playwright-game-input.js";
+import { deepVeinScene, loadSeededRoute, stepScene, watchfiresScene } from "./preview-scenes.js";
 
 const viewport = { width: 1280, height: 800 };
 const button = (page, name) => page.getByRole("button", { name, exact: typeof name === "string" });
-
-// Each jump renders one frame. Stay within the Slice Kit's 250 ms frame clamp so the
-// fixed-step simulation still advances through the full scene on software renderers.
-async function stepScene(page, milliseconds) {
-  for (let remaining = milliseconds; remaining > 0; remaining -= 200) {
-    await page.clock.fastForward(Math.min(remaining, 200));
-  }
-}
 
 // Drive the built routes to capture each Genre Slice in play.
 const scenes = {
@@ -34,6 +27,8 @@ const scenes = {
     await button(page, /^Mill /).click();
     await button(page, /^Skirmisher /).click();
     await page.clock.runFor(4500);
+    await expect(page.getByRole("status", { name: "Mills" })).toHaveText("1/3 Mills");
+    await expect(page.getByRole("status", { name: "Milepost Flag 1" })).toHaveText("Player");
   } },
   "ice-cut": { seed: "first snow", async play(page) {
     const pond = page.getByRole("img", { name: "Frozen pond" });
@@ -77,15 +72,7 @@ const scenes = {
     await expect(page.getByRole("status", { name: "Orders remaining" })).toHaveText("6 orders");
     await stepScene(page, 200);
   } },
-  "deep-vein": { seed: "quartz", async play(page) {
-    await button(page, "Enter cavern").click();
-    await expect.poll(() => page.evaluate(() => Boolean(document.pointerLockElement))).toBe(true);
-    await page.keyboard.press("f");
-    await page.keyboard.down("w");
-    await stepScene(page, 1500);
-    await page.keyboard.up("w");
-    await expect(page.getByRole("status", { name: "Ammo" })).toHaveText("24");
-  } },
+  "deep-vein": deepVeinScene,
   beltline: { seed: "first snow", async play(page) {
     // Seeded Iron Ore Vein at (14, 5). Feed an Extractor south into Belts and a west-facing Processor.
     await page.keyboard.press("1");
@@ -104,39 +91,13 @@ const scenes = {
     await stepScene(page, 6500);
     await expect(page.getByRole("status", { name: "Contract progress" })).toHaveText(/^[1-9]\d* \/ 72 Iron Plates$/);
   } },
-  watchfires: { seed: "gold", async play(page) {
-    await button(page, "Light the Camp").click();
-    await stepScene(page, 20000);
-  } },
+  watchfires: watchfiresScene,
   "breach-line": { seed: "first-snow", async play(page) {
     await button(page, "End Turn").click();
     await page.clock.runFor(800);
+    await expect(page.getByRole("status", { name: "Turn" })).toHaveText("2/6");
   } },
 };
-
-async function loadSeededRoute(page, url) {
-  const time = new Date("2026-12-14T12:00:00Z");
-  await page.clock.install({ time });
-  await page.clock.pauseAt(new Date(+time + 60_000));
-  let releaseScripts;
-  const clockReady = new Promise(resolve => { releaseScripts = resolve; });
-  await page.route("**/*", async route => {
-    if (route.request().resourceType() === "script") await clockReady;
-    await route.continue();
-  });
-  try {
-    const response = await page.goto(url.href, { waitUntil: "commit" });
-    if (!response?.ok()) throw new Error(`could not load ${url.pathname}`);
-    // Clock installation and pause are separate calls. Align the animation clock
-    // before game code runs so their real-time gap cannot shift the simulated frames.
-    const elapsed = await page.evaluate(() => performance.now());
-    await page.clock.runFor(120_000 - elapsed);
-    await page.clock.setSystemTime(time);
-  } finally {
-    releaseScripts();
-  }
-  await page.waitForLoadState("load");
-}
 
 async function capture(browser, origin, { slug }) {
   const { seed, play } = scenes[slug];
@@ -146,11 +107,7 @@ async function capture(browser, origin, { slug }) {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
-    const url = new URL(`/${slug}/`, origin);
-    url.searchParams.set("seed", seed);
-    await loadSeededRoute(page, url);
-    await page.clock.runFor(100);
-    await page.evaluate(() => document.fonts.ready);
+    await loadSeededRoute(page, origin, slug, seed);
     try {
       await play(page);
     } catch (error) {
@@ -199,17 +156,18 @@ try {
   for (const game of playable) {
     try {
       console.log(`Capturing ${game.title}`);
+      let attempt = 1;
       let screenshot;
       try {
         screenshot = await capture(browser, server.resolvedUrls.local[0], game);
       } catch (error) {
-        // A slow CI runner can miss a scene's timing once (#165). Retry once, so a
-        // Preview never blocks a deploy by chance, while a broken game still fails twice.
+        // Retry intermittent browser failures once (#165), then fail with the game's name.
         console.warn(`Retrying ${game.title} after: ${error.message.split("\n")[0]}`);
+        attempt = 2;
         screenshot = await capture(browser, server.resolvedUrls.local[0], game);
       }
       await writeFile(join(scratch, `${game.slug}.webp`), screenshot);
-      console.log(`${game.slug}.webp (${screenshot.length} bytes)`);
+      console.log(`${game.slug}.webp (${screenshot.length} bytes, attempt ${attempt})`);
     } catch (error) {
       throw new Error(`Could not capture ${game.title}`, { cause: error });
     }
