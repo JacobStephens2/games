@@ -159,7 +159,7 @@ test("the Ore Vein legend uses the same swatches as the grid", async ({ page }) 
 test.describe("on a narrow laptop", () => {
   test.use({ viewport: { width: 1024, height: 768 } });
 
-  test("the Recipe toolbar leaves the grid's rightmost tile buildable", async ({ page }) => {
+  async function buildOnRightEdge(page) {
     await expect(readouts(page).progress).toHaveText("0 / 72 Iron Plates");
     const grid = page.getByLabel("Factory grid");
     const tile = await grid.evaluate(canvas => {
@@ -186,6 +186,17 @@ test.describe("on a narrow laptop", () => {
     await page.keyboard.press("2");
     await page.mouse.click(tile.x, tile.y);
     await expect(readouts(page).tile).toHaveText("Belt facing east");
+  }
+
+  test("the Recipe toolbar leaves the grid's rightmost tile buildable", async ({ page }) => {
+    await buildOnRightEdge(page);
+  });
+
+  test("the grid fits beside the Recipe toolbar with larger text", async ({ page }) => {
+    await page.addStyleTag({ content: ":root { font-size: 20px; }" });
+    await page.getByRole("button", { name: "Replay", exact: true }).click();
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(done)));
+    await buildOnRightEdge(page);
   });
 });
 

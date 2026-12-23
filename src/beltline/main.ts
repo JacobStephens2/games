@@ -39,8 +39,8 @@ const panKeys: Record<string, Vector> = {
 };
 /** Canvas pixels a second. */
 const panSpeed = 700;
-/** Canvas pixels kept clear on each side for the panels around the grid. */
-const panelMargin = { horizontal: 160, vertical: 80 };
+/** Canvas pixels kept clear above and below the grid for the HUD and the palette. */
+const verticalPanelMargin = 80;
 /** What a drag does, by the mouse button that started it: left, middle, right. */
 const dragActions = ["build", "pan", "demolish"] as const;
 /** The time left turns urgent when the Contract has this many seconds to go. */
@@ -56,6 +56,7 @@ document.body.classList.toggle("touch-only", touchOnly);
 if (touchOnly) mountLaptopNotice(document.body, { slug: "beltline", title: "Beltline" });
 
 const canvas = document.querySelector<HTMLCanvasElement>(".grid")!;
+const factoryTools = document.querySelector<HTMLElement>(".factory-tools")!;
 const palette = document.querySelector<HTMLElement>(".palette")!;
 const recipePanel = document.querySelector<HTMLElement>(".recipes")!;
 const contractPanel = document.querySelector<HTMLElement>(".contract")!;
@@ -448,7 +449,13 @@ const hud = mountHud(document.body, seed => {
   // The result dialog can open mid-drag and swallow the pointerup that would have ended it.
   drag = null;
   resultScreen.hide();
-  fitGrid(camera, run, window.innerWidth, window.innerHeight, panelMargin);
+  if (!touchOnly) {
+    const { innerWidth: width, innerHeight: height } = window;
+    const leftInset = contractPanel.getBoundingClientRect().right;
+    const rightInset = width - factoryTools.getBoundingClientRect().left;
+    const horizontal = Math.max(leftInset, rightInset) + 4;
+    fitGrid(camera, run, width, height, { horizontal, vertical: verticalPanelMargin });
+  }
 });
 hud.mountReplayControls(result);
 // A touch-only phone sees the laptop notice, so it downloads no Sampled Cues.
