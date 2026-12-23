@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { buildingAt, createRun, demolish, generateMap, place, replaceBelt, tileAt, veinAt } from "./sim";
 import { expansionHint, firstRunSteps } from "./tutorial";
 
-test("the tutorial walks from ore to the first counted Item, reading each step off the factory", () => {
+test("the First Run Checklist walks from ore to the first counted Item", () => {
   const run = createRun(generateMap("tutorial"));
   const vein = tileAt(run, run.veins.findIndex(found => found?.ore === "iron-ore"));
   const open = { x: 10, y: 7 };
@@ -32,6 +32,6 @@ test("the tutorial walks from ore to the first counted Item, reading each step o
   expect(expansionHint(run)).toBe("");
 });
 
-test("the tutorial teaches that a Processor goes onto the Belt line", () => {
+test("first-Run coaching teaches that a Processor goes onto the Belt line", () => {
   expect(firstRunSteps[2].hint).toContain("click a Belt in the line");
 });

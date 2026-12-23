@@ -219,9 +219,10 @@ export function createRun(map: GameMap, contractSet: readonly Contract[] = contr
 const tutorialContracts: readonly Contract[] = [
   { title: "Contract 1", quotas: { "iron-plate": 3 }, seconds: Infinity },
 ];
+export const tutorialSeed = "beltline-tutorial";
 
 export function createTutorialRun(): Run {
-  const map = generateMap("beltline-tutorial");
+  const map = generateMap(tutorialSeed);
   // Leave three clear tiles east of the Iron Ore Vein for Belt → Processor → Belt.
   map.veins.push(
     { x: 7, y: 7, ore: "iron-ore", amount: 60 },
@@ -350,6 +351,17 @@ export function outputs(building: Building) {
   return building.kind === "splitter" ? [3, 0, 1].map(turns => turned(building.dir, turns)) : [building.dir];
 }
 
+/** The adjacent building can accept input on this face if it does not push out through it. */
+function inputAt(run: Run, index: number, dir: Dir) {
+  const building = run.buildings[index];
+  return building && !outputs(building).includes(opposite(dir)) ? building : null;
+}
+
+export function hasBeltToProcessor(run: Run) {
+  return run.buildings.some((building, index) => building?.kind === "belt" &&
+    inputAt(run, neighbor(run, index, building.dir), building.dir)?.kind === "processor");
+}
+
 /** Downstream buildings step first, so a full run of Belts advances together like a train. */
 function computeStepOrder(run: Run) {
   const order: number[] = [];
@@ -423,9 +435,8 @@ function offer(run: Run, from: number, dir: Dir, item: Item) {
     deliver(run, item);
     return true;
   }
-  const target = run.buildings[to];
-  // Nothing enters a building through a face it pushes out of.
-  if (!target || outputs(target).includes(opposite(dir))) return false;
+  const target = inputAt(run, to, dir);
+  if (!target) return false;
   switch (target.kind) {
     case "belt":
       if (target.item) return false;

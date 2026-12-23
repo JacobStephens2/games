@@ -53,7 +53,7 @@ How a building reads once the **Item** at its exit has waited four seconds for t
 _Avoid_: Jammed, blocked, clogged
 
 **Contract**:
-A quota of crafted **Items** that the **Hub** must receive before the Contract's deadline. A **Run** has three: Iron Plates, then Copper Wire and Circuits, then Power Cores. Clearing the last one ends the **Run** in Victory. The **Run** is lost out of time when a Contract falls due unfilled, and out of ore when the veins and the factory can no longer cover the Contracts.
+A quota of crafted **Items** that the **Hub** must receive. A real **Run** has three timed Contracts: Iron Plates, then Copper Wire and Circuits, then Power Cores. Clearing the last one ends the **Run** in Victory. The **Run** is lost out of time when a Contract falls due unfilled, and out of ore when the veins and the factory can no longer cover the Contracts. The **Tutorial** has one Contract with no deadline.
 _Avoid_: Order, quest, objective, level
 
 **Scorecard**:

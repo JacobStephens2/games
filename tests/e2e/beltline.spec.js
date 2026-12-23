@@ -145,6 +145,12 @@ test("hotkeys 1 to 5 and the palette each pick one of the five buildings", async
     // A mouse click must not leave focus on the button, or Space and Enter would press it again.
     await expect(button).not.toBeFocused();
   }
+  // Holding a building hotkey leaves the next building selection in place.
+  await page.keyboard.down("2");
+  await page.keyboard.press("4");
+  await page.keyboard.down("2");
+  await page.keyboard.up("2");
+  await expect(pressed()).toHaveAccessibleName("Processor");
 });
 
 test("an Extractor, a drag-painted Belt line and a Processor deliver Iron Plates to the Hub", async ({ page }) => {
@@ -597,7 +603,7 @@ test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after th
 });
 
 
-test("the tutorial coaches ore through a Processor dropped onto the Belt line, and stays done", async ({ page }) => {
+test("the First Run Checklist coaches ore through a Processor dropped onto the Belt line, and stays done", async ({ page }) => {
   const { at, progress } = readouts(page);
   const hint = page.getByRole("status", { name: "Hint" });
   await expect(hint).toContainText("1/4 · Pick Extractor (1)");
@@ -617,7 +623,7 @@ test("the tutorial coaches ore through a Processor dropped onto the Belt line, a
   await expect(await at(14, 7)).toHaveText(/^Iron Plate Processor facing west/);
   await expect(progress).toHaveText("1 / 72 Iron Plates", { timeout: 10_000 });
   await expect(hint).toBeHidden();
-  await expect(page.getByRole("button", { name: "Skip tutorial" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Skip first Run checklist" })).toBeHidden();
 
   // The next visit starts without it.
   await page.reload();
@@ -625,10 +631,10 @@ test("the tutorial coaches ore through a Processor dropped onto the Belt line, a
   await expect(hint).toBeHidden();
 });
 
-test("Skip tutorial puts the coaching away for good", async ({ page }) => {
+test("skipping the First Run Checklist puts the coaching away for good", async ({ page }) => {
   const hint = page.getByRole("status", { name: "Hint" });
   await expect(hint).toContainText("1/4");
-  await page.getByRole("button", { name: "Skip tutorial" }).click();
+  await page.getByRole("button", { name: "Skip first Run checklist" }).click();
   await expect(hint).toBeHidden();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Beltline" })).toBeVisible();
@@ -642,6 +648,9 @@ test("Beltline offers a Tutorial on the first visit and remembers a decline", as
   await expect(decline).toBeVisible();
   await decline.click();
   await expect(decline).toBeHidden();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("status", { name: "Contract progress" })).toHaveText("0 / 72 Iron Plates");
+  await expect(page.getByRole("button", { name: "2× speed" })).toHaveAttribute("aria-pressed", "true");
   await page.reload();
   await expect(decline).toBeHidden();
   await expect(tutorial).toBeVisible();
@@ -707,4 +716,68 @@ test("the Tutorial Checklist ticks every factory step and starts a real Run on t
   await page.reload();
   await expect(page.getByRole("button", { name: "Not now", exact: true })).toBeHidden();
   await expect(tutorial).toBeVisible();
+});
+
+test("the Tutorial updates its advice when the Processor delivers directly to the Hub", async ({ page, origin }) => {
+  await pauseClock(page, origin);
+  await page.getByRole("button", { name: "Tutorial", exact: true }).click();
+
+  await build(page, "1", 0, [[7, 7]]);
+  await paint(page, [8, 7], [10, 7]);
+  await build(page, "4", 0, [[10, 7]]);
+  await page.clock.runFor(8000);
+
+  await expect(readouts(page).progress).toHaveText("3 / 3 Iron Plates");
+  const beltDelivery = page.getByRole("listitem").filter({ hasText: "Belt Iron Plates to the Hub" });
+  await expect(beltDelivery).toContainText("Pending");
+  await expect(page.getByRole("status", { name: "Contract advice" }))
+    .not.toContainText("Build east from the Iron Ore Vein");
+  await expect(page.getByRole("status", { name: "Contract advice" }))
+    .toContainText("Put a Belt between the Processor and the Hub");
+});
+
+test("remix rules apply only to the player's real Run", async ({ page, origin }) => {
+  await page.goto(`${origin}beltline/?seed=remix%3Arush`);
+  const remix = page.getByRole("button", { name: "Remix rules" });
+  await expect(remix).toBeVisible();
+
+  await page.getByRole("button", { name: "Tutorial", exact: true }).click();
+  await expect(page.getByRole("status", { name: "Contract advice" })).toContainText("No deadline");
+  await expect(remix).toBeHidden();
+
+  await page.getByRole("button", { name: "Leave Tutorial", exact: true }).click();
+  await expect(remix).toBeVisible();
+});
+
+test("Replay clears the Tutorial factory and keeps its fixed Seed", async ({ page, origin }) => {
+  await pauseClock(page, origin);
+  await page.getByRole("button", { name: "Tutorial", exact: true }).click();
+  await build(page, "1", 0, [[7, 7]]);
+  await expect(await readouts(page).inspect(7, 7)).toContainText("Extractor");
+
+  await page.getByRole("button", { name: "Replay", exact: true }).click();
+  const { inspect, progress } = readouts(page);
+  await expect(await inspect(7, 7)).toHaveText("Iron Ore Vein, 60 left");
+  await expect(progress).toHaveText("0 / 3 Iron Plates");
+  await expect(page.getByRole("status", { name: "Seed" })).toHaveText("beltline-tutorial");
+  await expect(page.getByRole("list", { name: "Tutorial Checklist" }).getByText("Pending", { exact: true })).toHaveCount(7);
+  await expect(page).toHaveURL(/seed=first\+snow&audio=classic$/);
+});
+
+test("the Tutorial explains surplus plates and Wasted raw ore after its quota fills", async ({ page, origin }) => {
+  await pauseClock(page, origin);
+  await page.getByRole("button", { name: "Tutorial", exact: true }).click();
+  await build(page, "1", 0, [[7, 7]]);
+  await paint(page, [8, 7], [10, 7]);
+  await build(page, "4", 0, [[9, 7]]);
+  await page.clock.runFor(8000);
+  await expect(readouts(page).progress).toHaveText("3 / 3 Iron Plates");
+  await expect(page.getByRole("button", { name: "Leave Tutorial" })).toBeVisible();
+  const hint = page.getByRole("status", { name: "Hint" });
+  await expect(hint).toContainText("this Contract has enough Iron Plates");
+
+  await demolish(page, [[9, 7]]);
+  await build(page, "2", 0, [[9, 7]]);
+  await page.clock.runFor(6000);
+  await expect(hint).toContainText("The Hub wasted Iron Ore");
 });

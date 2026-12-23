@@ -3,6 +3,8 @@ import { audioFeedbackPrompt } from "../kit/audio";
 import { sizeCanvas } from "../kit/canvas";
 import { mountScreen } from "../kit/dialogs";
 import { mountHud, releasePointerFocus } from "../kit/hud";
+import { hotkeyBadge, shouldIgnoreHotkey, shouldIgnoreKeyRepeat } from "../kit/keys";
+import "../kit/keys.css";
 import { mountShareCard } from "../kit/share";
 import { nextTake } from "../kit/takes";
 import { createStepper, maxFrameSeconds, stepsPerSecond } from "../kit/timestep";
@@ -13,10 +15,10 @@ import { humVolume, runsKey, samples, stemFor, takeOrder, takes, type Stem } fro
 import "./beltline.css";
 import { type Brush, type Camera, draw, drawIcon, drawItemIcon, fitGrid, panBy, tileUnder, zoomAbout } from "./render";
 import {
-  boosted, type Building, type BuildingKind, buildingAt, congestion, contractFilled, createRun, createTutorialRun,
+  boosted, type Building, type BuildingKind, buildingAt, congestion, createRun, createTutorialRun,
   currentContract, demolish, entries,
   generateMap, inBounds, isObstacle, type Item, onHub, overclock, paintBelt, place, type RecipeId, recipeIds, recipes,
-  replaceBelt, rotate, rushOrders, type Run, setRecipe, step, ticksLeft, type Tile, turned, type Vector, veinAt,
+  replaceBelt, rotate, rushOrders, type Run, setRecipe, step, ticksLeft, type Tile, turned, tutorialSeed, type Vector, veinAt,
 } from "./sim";
 import { formatClock, summarize } from "./summary";
 import { expansionHint, firstRunSteps, practiceSteps } from "./tutorial";
@@ -75,7 +77,7 @@ const progress = document.querySelector<HTMLOutputElement>(".quotas")!;
 const inspector = document.querySelector<HTMLOutputElement>(".inspector")!;
 const advice = document.querySelector<HTMLOutputElement>(".advice")!;
 const hint = document.querySelector<HTMLOutputElement>(".hint")!;
-const skipTutorial = document.querySelector<HTMLButtonElement>(".skip-tutorial")!;
+const skipChecklist = document.querySelector<HTMLButtonElement>(".skip-checklist")!;
 const tutorialOffer = document.querySelector<HTMLElement>(".tutorial-offer")!;
 const startTutorial = document.querySelector<HTMLButtonElement>(".start-tutorial")!;
 const declineTutorial = document.querySelector<HTMLButtonElement>(".decline-tutorial")!;
@@ -94,7 +96,7 @@ const storedTutorial = () => {
 let coachingDone = storedTutorial();
 function finishFirstRunCoaching() {
   coachingDone = true;
-  checklistPanel.hidden = skipTutorial.hidden = true;
+  checklistPanel.hidden = skipChecklist.hidden = true;
   checklist = undefined;
   try {
     localStorage.setItem(tutorialKey, "done");
@@ -102,8 +104,8 @@ function finishFirstRunCoaching() {
     // Storage can be off; the tutorial then ends for this visit only.
   }
 }
-skipTutorial.addEventListener("click", finishFirstRunCoaching);
-releasePointerFocus(skipTutorial);
+skipChecklist.addEventListener("click", finishFirstRunCoaching);
+releasePointerFocus(skipChecklist);
 /** How long the Hub's wasted-delivery notice stays up after the last waste. */
 const wasteNoticeTicks = 4 * stepsPerSecond;
 const ores: Item[] = ["iron-ore", "copper-ore", "coal"];
@@ -156,7 +158,7 @@ paletteKinds.forEach((kind, i) => {
   button.setAttribute("aria-keyshortcuts", String(i + 1));
   // The label names the button even where a narrow window hides its text.
   button.setAttribute("aria-label", buildingNames[kind]);
-  button.innerHTML = `<canvas></canvas><span>${buildingNames[kind]}</span><kbd>${i + 1}</kbd>`;
+  button.innerHTML = `<canvas></canvas><span>${buildingNames[kind]}</span>${hotkeyBadge(String(i + 1))}`;
   drawIcon(sizeCanvas(button.querySelector("canvas")!, 28, 28), kind, 28);
   button.addEventListener("click", () => select(kind));
   palette.append(button);
@@ -297,25 +299,25 @@ function cycleRecipe() {
   cues.turn();
 }
 
+const cursorKeys = { wasd: true };
 window.addEventListener("keydown", event => {
-  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (shouldIgnoreHotkey(event)) return;
   const key = event.key.toLowerCase();
+  if (key === " ") event.preventDefault();
+  if (shouldIgnoreKeyRepeat(event, cursorKeys)) return;
   const picked = paletteKinds[Number(key) - 1];
   if (key in panKeys) {
     heldKeys.add(key);
   } else if (key === " ") {
-    // On a focused control, Space belongs to that control.
-    if (event.target instanceof Element && event.target.closest("button, a, textarea")) return;
-    event.preventDefault();
-    if (!event.repeat) toggleSpeed();
+    toggleSpeed();
   } else if (picked) {
     select(picked);
-  } else if (key === "r" && !event.repeat) {
+  } else if (key === "r") {
     // R turns the building under the pointer, or the next one to be placed when there is none.
     if (!pointer || !rotate(run, tileAtPointer(pointer))) brush.dir = turned(brush.dir, 1);
     else checklist?.update(run);
     cues.turn();
-  } else if (key === "e" && !event.repeat) {
+  } else if (key === "e") {
     cycleRecipe();
   }
 });
@@ -363,8 +365,9 @@ function showContract() {
   const seconds = Math.ceil(ticksLeft(run) / stepsPerSecond);
   if (!run.tutorial) show(timeLeft, formatClock(seconds));
   show(hint, hintText());
+  const pending = checklist?.firstPendingIndex ?? -1;
   show(advice, run.tutorial
-    ? "No deadline. Build east from the Iron Ore Vein west of the Hub."
+    ? `No deadline. ${practiceSteps[pending]?.hint ?? "Tutorial complete."}`
     : started ? expansionHint(run) : "Clock starts on first build.");
   contractPanel.classList.toggle("urgent", seconds <= urgentSeconds);
 }
@@ -373,12 +376,12 @@ function showContract() {
 function hintText() {
   const notes = [];
   const last = run.lastDelivery;
-  const practiceContractFilled = run.tutorial && contractFilled(run);
-  if (!practiceContractFilled && last?.wasted && run.tick - last.tick < wasteNoticeTicks) {
-    const wanted = entries(currentContract(run).quotas).map(([item]) => itemNames[item].many).join(" and ");
-    const why = ores.includes(last.item)
-      ? "ore must pass through a Processor (4) on its Belt first"
-      : `this Contract counts only ${wanted}`;
+  if (last?.wasted && run.tick - last.tick < wasteNoticeTicks) {
+    const { quotas } = currentContract(run);
+    const wanted = entries(quotas).map(([item]) => itemNames[item].many).join(" and ");
+    const why = quotas[last.item]
+      ? `this Contract has enough ${itemNames[last.item].many}`
+      : ores.includes(last.item) ? "ore must pass through a Processor (4) on its Belt first" : `this Contract counts only ${wanted}`;
     notes.push(`The Hub wasted ${itemNames[last.item].one}: ${why}.`);
   }
   const pending = checklist?.firstPendingIndex ?? -1;
@@ -473,7 +476,7 @@ function beginRun(next: Run) {
   tutorialOffer.hidden = touchOnly || practice;
   contractClock.hidden = practice;
   leaveTutorial.hidden = !practice;
-  skipTutorial.hidden = touchOnly || practice || coachingDone;
+  skipChecklist.hidden = touchOnly || practice || coachingDone;
   checklistPanel.hidden = touchOnly || (!practice && coachingDone);
   checklist = undefined;
   if (checklistPanel.hidden) return;
@@ -496,6 +499,14 @@ function startRealRun(seed: string) {
 
 resize();
 const hud = mountHud(document.body, startRealRun);
+
+function startPractice() {
+  hud.setPractice({ seed: tutorialSeed, replay: startPractice });
+  declineTutorial.hidden = true;
+  beginRun(createTutorialRun());
+  canvas.focus();
+}
+
 hud.mountReplayControls(result);
 // A touch-only phone sees the laptop notice, so it downloads no Sampled Cues.
 const sampled = hud.loadSamples(touchOnly ? ({} as typeof samples) : samples);
@@ -504,16 +515,13 @@ if (!touchOnly) {
     declineTutorial.hidden = false;
     markTutorialSeen("beltline");
   }
-  declineTutorial.addEventListener("click", () => {
+  declineTutorial.addEventListener("click", event => {
     declineTutorial.hidden = true;
-    startTutorial.focus();
+    (event.detail === 0 ? startTutorial : canvas).focus();
   });
-  startTutorial.addEventListener("click", () => {
-    declineTutorial.hidden = true;
-    beginRun(createTutorialRun());
-    canvas.focus();
-  });
+  startTutorial.addEventListener("click", startPractice);
   leaveTutorial.addEventListener("click", () => {
+    hud.setPractice();
     startRealRun(hud.currentSeed());
     canvas.focus();
   });
