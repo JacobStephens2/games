@@ -328,8 +328,7 @@ dialog .run-actions { justify-content: center; }
 
 @media (max-width: 70rem) {
   .help { display: none; }
-  .palette button span, .recipes span, .recipes strong { display: none; }
-  .recipes button { display: inline-flex; justify-content: center; }
+  .palette button span { display: none; }
   .factory-tools { top: 0.75rem; }
 }
 

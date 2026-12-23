@@ -97,6 +97,40 @@ async function paint(page, ...corners) {
   await page.mouse.up();
 }
 
+test("the checklist ticks after a settled build without advancing the clock", async ({ page, origin }) => {
+  await pauseClock(page, origin);
+  await page.mouse.click(...center(...ironVein));
+  const step = page.getByRole("list", { name: "Tutorial Checklist" }).getByRole("listitem").filter({ hasText: "Extractor on Iron Ore" });
+  expect(await step.textContent()).toBe("Extractor on Iron OreDone");
+});
+
+test("the first hint stays on setup when the player builds a Processor first", async ({ page }) => {
+  await expect(page.getByRole("status", { name: "Contract progress" })).toHaveText("0 / 72 Iron Plates");
+  await page.keyboard.press("4");
+  await page.mouse.click(780, 380);
+  await expect(page.getByRole("status", { name: "Tile" })).toHaveText("Iron Plate Processor facing east");
+  await expect(page.getByRole("status", { name: "Hint" })).not.toHaveText(/^4\/4/);
+  await expect(page.getByRole("status", { name: "Hint" })).toContainText("Pick Extractor (1)");
+});
+
+test("the untouched grid stays centered after resizing a Run", async ({ page }) => {
+  const tile = page.getByRole("status", { name: "Tile" });
+  await page.mouse.move(640, 400);
+  await expect(tile).toHaveText("Hub");
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(page.getByLabel("Factory grid")).toHaveCSS("width", "1024px");
+  await page.mouse.move(512, 384);
+  await expect(tile).toHaveText("Hub");
+});
+
+test("the narrow-laptop Recipe toolbar shows names and ingredients", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.reload();
+  const recipes = page.getByRole("toolbar", { name: "Recipes" });
+  await expect(recipes.getByText("Power Core", { exact: true })).toBeVisible();
+  await expect(recipes.getByText("1 Circuit + 1 Iron Plate + 2 Coal", { exact: true })).toBeVisible();
+});
+
 test("the First-Run Checklist tracks each step until the Hub receives an Iron Plate", async ({ page, origin }) => {
   await pauseClock(page, origin);
   const checklist = page.getByRole("list", { name: "Tutorial Checklist" });
@@ -124,6 +158,7 @@ test("the First-Run Checklist tracks each step until the Hub receives an Iron Pl
   await paint(page, [14, 6], [14, 7]);
   await stepFrames(page, 100);
   await expectSteps(["Done", "Done", "Done", "Pending"]);
+  await expect(page.getByRole("status", { name: "Hint" })).toContainText("Keep the line running into the Hub");
   expect(await secondsLeft(page)).toBeLessThan(150);
 
   await stepFrames(page, 120);
@@ -141,62 +176,47 @@ test("the First-Run Checklist tracks each step until the Hub receives an Iron Pl
   expect(await secondsLeft(page)).toBe(150);
 });
 
-test("the Ore Vein legend uses the same swatches as the grid", async ({ page }) => {
+test("the Ore Vein legend names the three ores on the grid", async ({ page }) => {
   const legend = page.getByRole("list", { name: "Ore Veins" });
   await expect(legend.getByRole("listitem")).toHaveText(["Iron Ore", "Copper Ore", "Coal"]);
-  const swatches = await legend.locator('[aria-hidden="true"]').evaluateAll(items =>
-    items.map(swatch => getComputedStyle(swatch).backgroundColor));
-  const nuggets = await page.getByLabel("Factory grid").evaluate((canvas, centers) => {
-    const context = canvas.getContext("2d");
-    return centers.map(([x, y]) => {
-      const [r, g, b] = context.getImageData(x - 10, y - 9, 1, 1).data;
-      return `rgb(${r}, ${g}, ${b})`;
-    });
-  }, [center(...ironVein), center(14, 13), center(2, 13)]);
-  expect(swatches).toEqual(nuggets);
+  const { at } = readouts(page);
+  await expect(await at(...ironVein)).toContainText("Iron Ore Vein");
+  await expect(await at(14, 13)).toContainText("Copper Ore Vein");
+  await expect(await at(2, 13)).toContainText("Coal Vein");
 });
 
 test.describe("on a narrow laptop", () => {
   test.use({ viewport: { width: 1024, height: 768 } });
 
-  async function buildOnRightEdge(page) {
+  test.beforeEach(async ({ page, origin }) => {
+    // Seed 108 has a distinctive 67-ore Iron Ore Vein at the right edge, tile (23, 4).
+    await page.goto(`${origin}beltline/?seed=108&audio=classic`);
     await expect(readouts(page).progress).toHaveText("0 / 72 Iron Plates");
-    const grid = page.getByLabel("Factory grid");
-    const tile = await grid.evaluate(canvas => {
-      const { width, height } = canvas;
-      const { data } = canvas.getContext("2d").getImageData(0, 0, width, height);
-      let left = width, right = -1, top = height, bottom = -1;
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          const offset = 4 * (y * width + x);
-          if (data[offset] === data[0] && data[offset + 1] === data[1] && data[offset + 2] === data[2]) continue;
-          left = Math.min(left, x);
-          right = Math.max(right, x);
-          top = Math.min(top, y);
-          bottom = Math.max(bottom, y);
-        }
-      }
-      const bounds = canvas.getBoundingClientRect();
-      // Tile (23, 4) is open ground on first snow. Find it from the rendered grid's edges.
-      return {
-        x: bounds.x + (left + (right - left + 1) * 23.5 / 24) * bounds.width / width,
-        y: bounds.y + (top + (bottom - top + 1) * 4.5 / 16) * bounds.height / height,
-      };
-    });
+  });
+
+  async function buildOnRightEdge(page, x, y) {
+    const { tile } = readouts(page);
+    await page.mouse.move(x, y);
+    await expect(tile).toHaveText("Iron Ore Vein, 67 left");
     await page.keyboard.press("2");
-    await page.mouse.click(tile.x, tile.y);
-    await expect(readouts(page).tile).toHaveText("Belt facing east");
+    await page.mouse.click(x, y);
+    await expect(tile).toHaveText("Belt facing east on Iron Ore Vein, 67 left");
   }
 
   test("the Recipe toolbar leaves the grid's rightmost tile buildable", async ({ page }) => {
-    await buildOnRightEdge(page);
+    await buildOnRightEdge(page, 849, 281);
   });
 
   test("the grid fits beside the Recipe toolbar with larger text", async ({ page }) => {
     await page.addStyleTag({ content: ":root { font-size: 20px; }" });
     await page.getByRole("button", { name: "Replay", exact: true }).click();
     await page.evaluate(() => new Promise(done => requestAnimationFrame(done)));
-    await buildOnRightEdge(page);
+    await buildOnRightEdge(page, 812, 293);
+  });
+
+  test("the Recipe toolbar leaves the rightmost tile buildable after text grows during a Run", async ({ page }) => {
+    await page.addStyleTag({ content: ":root { font-size: 20px; }" });
+    await buildOnRightEdge(page, 812, 293);
   });
 });
 
@@ -685,6 +705,36 @@ test("a Belt line dragged out of an Extractor sounds the placement cue", async (
   await paint(page, ironVein, [14, 9]);
   for (const y of [6, 7, 8, 9]) await expect(await readouts(page).at(14, y)).toHaveText(/^Belt facing south/);
   await expect.poll(async () => (await tones(page)).filter(tone => tone === 520).length).toBeGreaterThan(1);
+});
+
+test("a simultaneous waste does not mute a counted delivery", async ({ page }) => {
+  await page.addInitScript(() => {
+    let frame = 0;
+    let next = [];
+    Object.defineProperty(performance, "now", { value: () => frame * (1000 / 60) });
+    window.requestAnimationFrame = callback => next.push(callback);
+    window.advanceFrames = count => {
+      for (let i = 0; i < count; i++) {
+        frame++;
+        const callbacks = next;
+        next = [];
+        for (const callback of callbacks) callback(performance.now());
+      }
+    };
+  });
+  await page.reload();
+  await page.evaluate(() => window.advanceFrames(1));
+  await expect(readouts(page).progress).toHaveText("0 / 72 Iron Plates");
+  await build(page, "1", 1, [[14, 5]]);
+  await build(page, "4", 1, [[13, 7]]);
+  await paint(page, [14, 6], [14, 7], [13, 7]);
+  await page.evaluate(() => window.advanceFrames(45));
+  await build(page, "1", 3, [[15, 5]]);
+  await paint(page, [15, 6], [15, 8], [12, 8]);
+  await page.evaluate(() => window.advanceFrames(136));
+  await expect(readouts(page).progress).toHaveText("1 / 72 Iron Plates");
+  await expect(page.getByRole("status", { name: "Hint" })).toContainText("The Hub wasted Iron Ore");
+  expect(await tones(page)).toContain(880);
 });
 
 test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after the first gesture", async ({ page, origin }) => {

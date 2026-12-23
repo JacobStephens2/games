@@ -123,8 +123,23 @@ let drag: { action: typeof dragActions[number]; tile: Tile; x: number; y: number
 const nothingHeard = () => ({ deliveryTick: 0, contractIndex: 0, stalled: 0, alertAt: -stallAlertGapMs });
 let heard = nothingHeard();
 
+let lastFit = { width: 0, height: 0, horizontal: 0 };
+
+function fitFactory(reset = false) {
+  if (touchOnly || !run) return;
+  const { innerWidth: width, innerHeight: height } = window;
+  const leftInset = contractPanel.getBoundingClientRect().right;
+  const rightInset = width - factoryTools.getBoundingClientRect().left;
+  const horizontal = Math.max(leftInset, rightInset) + 4;
+  // Checklist and hint text can change the panels' heights without changing the fit.
+  if (!reset && width === lastFit.width && height === lastFit.height && horizontal === lastFit.horizontal) return;
+  fitGrid(camera, run, width, height, { horizontal, vertical: verticalPanelMargin });
+  lastFit = { width, height, horizontal };
+}
+
 function resize() {
   context = sizeCanvas(canvas, window.innerWidth, window.innerHeight);
+  fitFactory();
 }
 
 // The canvas fills the viewport, so viewport coordinates are canvas coordinates.
@@ -238,8 +253,10 @@ canvas.addEventListener("pointerdown", event => {
   // Capture keeps the drag alive when the pointer crosses the HUD or leaves the window.
   canvas.setPointerCapture(event.pointerId);
   drag = { action, tile, x: event.clientX, y: event.clientY };
-  if (action === "build") build(tile);
-  else if (action === "demolish") demolishAt(tile);
+  if (action === "build") {
+    build(tile);
+    firstRunChecklist.update(run);
+  } else if (action === "demolish") demolishAt(tile);
 });
 
 canvas.addEventListener("pointermove", event => {
@@ -304,6 +321,7 @@ window.addEventListener("keydown", event => {
     cues.turn();
   } else if (key === "e") {
     cycleRecipe();
+    firstRunChecklist.update(run);
   }
 });
 window.addEventListener("keyup", event => heldKeys.delete(event.key.toLowerCase()));
@@ -387,9 +405,9 @@ function showResult() {
 
 /** Sounds each change in the Run since the last frame. */
 function playCues(now: number) {
-  if (run.lastDelivery && run.lastDelivery.tick !== heard.deliveryTick) {
-    heard.deliveryTick = run.lastDelivery.tick;
-    if (!run.lastDelivery.wasted) cues.delivery();
+  if (run.lastCountedDeliveryTick !== heard.deliveryTick) {
+    heard.deliveryTick = run.lastCountedDeliveryTick;
+    cues.delivery();
   }
   if (run.contractIndex !== heard.contractIndex) {
     heard.contractIndex = run.contractIndex;
@@ -449,19 +467,16 @@ const hud = mountHud(document.body, seed => {
   // The result dialog can open mid-drag and swallow the pointerup that would have ended it.
   drag = null;
   resultScreen.hide();
-  if (!touchOnly) {
-    const { innerWidth: width, innerHeight: height } = window;
-    const leftInset = contractPanel.getBoundingClientRect().right;
-    const rightInset = width - factoryTools.getBoundingClientRect().left;
-    const horizontal = Math.max(leftInset, rightInset) + 4;
-    fitGrid(camera, run, width, height, { horizontal, vertical: verticalPanelMargin });
-  }
+  fitFactory(true);
 });
 hud.mountReplayControls(result);
 // A touch-only phone sees the laptop notice, so it downloads no Sampled Cues.
 const sampled = hud.loadSamples(touchOnly ? ({} as typeof samples) : samples);
 if (!touchOnly) {
   mountVote(result.querySelector<HTMLElement>(".votes")!, { slug: "beltline", title: "Beltline", feedbackPrompt: audioFeedbackPrompt });
+  const panels = new ResizeObserver(() => fitFactory());
+  panels.observe(contractPanel, { box: "border-box" });
+  panels.observe(factoryTools, { box: "border-box" });
+  // The HUD starts the first Run in a microtask, which lands before the first frame.
+  requestAnimationFrame(frame);
 }
-// The HUD starts the first Run in a microtask, which lands before the first frame.
-if (!touchOnly) requestAnimationFrame(frame);

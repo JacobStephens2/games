@@ -128,6 +128,8 @@ export interface Run {
   ironPlateMilestones: { extractorPlaced: boolean; oreReceived: boolean; recipeSet: boolean };
   /** The Hub's latest delivery: what it was, when it landed, and whether it was wasted on a Contract that did not count it. */
   lastDelivery: { item: Item; tick: number; wasted: boolean } | null;
+  /** The latest tick a Contract counted an Item, or zero before the first counted delivery. */
+  lastCountedDeliveryTick: number;
   /** Fixed steps played since the first build. The clock stops when the Run ends. */
   tick: number;
   /** A Run is lost when a Contract falls due unfilled or the ore left cannot cover the Contracts. */
@@ -209,6 +211,7 @@ export function createRun(map: GameMap, contractSet: readonly Contract[] = contr
     delivered: {},
     ironPlateMilestones: { extractorPlaced: false, oreReceived: false, recipeSet: false },
     lastDelivery: null,
+    lastCountedDeliveryTick: 0,
     tick: 0,
     status: "running",
     oreLaid: map.veins.reduce((sum, vein) => sum + vein.amount, 0),
@@ -257,14 +260,18 @@ export function canPlace(run: Run, kind: BuildingKind, tile: Tile) {
   return kind !== "extractor" || run.veins[index] !== null;
 }
 
+/** Installs a new building, recording the Iron Plate setup milestones it fulfils. */
+function installBuilding(run: Run, index: number, building: Building) {
+  run.buildings[index] = building;
+  if (building.kind === "extractor" && run.veins[index]?.ore === "iron-ore") run.ironPlateMilestones.extractorPlaced = true;
+  if (building.kind === "processor" && building.recipe === "iron-plate") run.ironPlateMilestones.recipeSet = true;
+}
+
 /** `recipe` is what a Processor crafts. The other buildings ignore it. */
 export function place(run: Run, kind: BuildingKind, tile: Tile, dir: Dir, recipe: RecipeId = "iron-plate") {
   if (!canPlace(run, kind, tile)) return false;
-  const index = indexOf(run, tile);
-  run.buildings[index] = create[kind](dir, recipe);
+  installBuilding(run, indexOf(run, tile), create[kind](dir, recipe));
   run.contractStart ??= run.tick;
-  if (kind === "extractor" && run.veins[index]?.ore === "iron-ore") run.ironPlateMilestones.extractorPlaced = true;
-  if (kind === "processor" && recipe === "iron-plate") run.ironPlateMilestones.recipeSet = true;
   run.stepOrder = null;
   return true;
 }
@@ -275,8 +282,7 @@ export function setRecipe(run: Run, tile: Tile, recipe: RecipeId) {
   const building = run.buildings[index];
   if (building?.kind !== "processor") return false;
   if (building.recipe === recipe) return true;
-  run.buildings[index] = create.processor(building.dir, recipe);
-  if (recipe === "iron-plate") run.ironPlateMilestones.recipeSet = true;
+  installBuilding(run, index, create.processor(building.dir, recipe));
   run.oreSpent = true;
   return true;
 }
@@ -376,6 +382,7 @@ function deliver(run: Run, item: Item) {
     run.oreSpent = true;
     return;
   }
+  run.lastCountedDeliveryTick = run.tick;
   run.counted[item] = counted + 1;
   if (!entries(quotas).every(([asked, quota]) => (run.counted[asked] ?? 0) >= quota)) return;
   if (run.contractIndex === run.contracts.length - 1) {
