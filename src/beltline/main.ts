@@ -3,21 +3,24 @@ import { audioFeedbackPrompt } from "../kit/audio";
 import { sizeCanvas } from "../kit/canvas";
 import { mountScreen } from "../kit/dialogs";
 import { mountHud, releasePointerFocus } from "../kit/hud";
+import { hotkeyBadge, shouldIgnoreHotkey, shouldIgnoreKeyRepeat } from "../kit/keys";
+import "../kit/keys.css";
 import { mountShareCard } from "../kit/share";
 import { nextTake } from "../kit/takes";
 import { createStepper, maxFrameSeconds, stepsPerSecond } from "../kit/timestep";
 import { mountLaptopNotice, touchOnly as isTouchOnly } from "../kit/touch";
+import { mountChecklist } from "../kit/tutorial";
 import { mountVote } from "../kit/vote-controls";
 import { humVolume, runsKey, samples, stemFor, takeOrder, takes, type Stem } from "./audio";
 import "./beltline.css";
-import { type Brush, type Camera, draw, drawIcon, drawItemIcon, fitGrid, panBy, tileUnder, zoomAbout } from "./render";
+import { type Brush, type Camera, draw, drawIcon, drawItemIcon, fitGrid, itemDisplay, panBy, tileUnder, zoomAbout } from "./render";
 import {
   boosted, type Building, type BuildingKind, buildingAt, congestion, createRun, currentContract, demolish, entries,
   generateMap, inBounds, isObstacle, type Item, onHub, overclock, paintBelt, place, type RecipeId, recipeIds, recipes,
   rotate, rushOrders, type Run, setRecipe, step, ticksLeft, type Tile, turned, type Vector, veinAt,
 } from "./sim";
 import { formatClock, summarize } from "./summary";
-import { expansionHint, tutorialStep, tutorialText } from "./tutorial";
+import { expansionHint, firstRunSteps, tutorialStep, tutorialText } from "./tutorial";
 
 const buildingNames: Record<BuildingKind, string> = {
   extractor: "Extractor",
@@ -25,16 +28,6 @@ const buildingNames: Record<BuildingKind, string> = {
   splitter: "Splitter",
   processor: "Processor",
   beacon: "Overclock Beacon",
-};
-/** Each Item's name, and how a count of it reads, such as "72 Iron Plates" or "36 Copper Wire". */
-const itemNames: Record<Item, { one: string; many: string }> = {
-  "iron-ore": { one: "Iron Ore", many: "Iron Ore" },
-  "copper-ore": { one: "Copper Ore", many: "Copper Ore" },
-  coal: { one: "Coal", many: "Coal" },
-  "iron-plate": { one: "Iron Plate", many: "Iron Plates" },
-  "copper-wire": { one: "Copper Wire", many: "Copper Wire" },
-  circuit: { one: "Circuit", many: "Circuits" },
-  "power-core": { one: "Power Core", many: "Power Cores" },
 };
 /** Palette order. A building's hotkey is its position here, counted from 1. */
 const paletteKinds = Object.keys(buildingNames) as BuildingKind[];
@@ -47,7 +40,7 @@ const panKeys: Record<string, Vector> = {
 /** Canvas pixels a second. */
 const panSpeed = 700;
 /** Canvas pixels kept clear above and below the grid for the HUD and the palette. */
-const panelMargin = 80;
+const verticalPanelMargin = 80;
 /** What a drag does, by the mouse button that started it: left, middle, right. */
 const dragActions = ["build", "pan", "demolish"] as const;
 /** The time left turns urgent when the Contract has this many seconds to go. */
@@ -63,6 +56,7 @@ document.body.classList.toggle("touch-only", touchOnly);
 if (touchOnly) mountLaptopNotice(document.body, { slug: "beltline", title: "Beltline" });
 
 const canvas = document.querySelector<HTMLCanvasElement>(".grid")!;
+const factoryTools = document.querySelector<HTMLElement>(".factory-tools")!;
 const palette = document.querySelector<HTMLElement>(".palette")!;
 const recipePanel = document.querySelector<HTMLElement>(".recipes")!;
 const contractPanel = document.querySelector<HTMLElement>(".contract")!;
@@ -72,6 +66,9 @@ const progress = document.querySelector<HTMLOutputElement>(".quotas")!;
 const inspector = document.querySelector<HTMLOutputElement>(".inspector")!;
 const advice = document.querySelector<HTMLOutputElement>(".advice")!;
 const hint = document.querySelector<HTMLOutputElement>(".hint")!;
+const firstRun = document.querySelector<HTMLElement>(".first-run")!;
+const checklist = document.querySelector<HTMLElement>(".first-run-steps")!;
+let firstRunChecklist: ReturnType<typeof mountChecklist<Run>>;
 const skipTutorial = document.querySelector<HTMLButtonElement>(".skip-tutorial")!;
 /** Set once a player has counted an Item or skipped the tutorial, so later Runs start without it. */
 const tutorialKey = "games:beltline-tutorial";
@@ -96,6 +93,16 @@ releasePointerFocus(skipTutorial);
 /** How long the Hub's wasted-delivery notice stays up after the last waste. */
 const wasteNoticeTicks = 4 * stepsPerSecond;
 const ores: Item[] = ["iron-ore", "copper-ore", "coal"];
+const legend = document.querySelector<HTMLUListElement>(".vein-key ul")!;
+for (const ore of ores) {
+  const { one, color } = itemDisplay[ore];
+  const item = document.createElement("li");
+  const swatch = document.createElement("span");
+  swatch.setAttribute("aria-hidden", "true");
+  swatch.style.backgroundColor = color;
+  item.append(swatch, one);
+  legend.append(item);
+}
 const speedToggle = document.querySelector<HTMLButtonElement>(".speed")!;
 const result = document.querySelector("dialog")!;
 
@@ -144,7 +151,7 @@ paletteKinds.forEach((kind, i) => {
   button.setAttribute("aria-keyshortcuts", String(i + 1));
   // The label names the button even where a narrow window hides its text.
   button.setAttribute("aria-label", buildingNames[kind]);
-  button.innerHTML = `<canvas></canvas><span>${buildingNames[kind]}</span><kbd>${i + 1}</kbd>`;
+  button.innerHTML = `<canvas></canvas><span>${buildingNames[kind]}</span>${hotkeyBadge(String(i + 1))}`;
   drawIcon(sizeCanvas(button.querySelector("canvas")!, 28, 28), kind, 28);
   button.addEventListener("click", () => select(kind));
   palette.append(button);
@@ -154,14 +161,14 @@ select(brush.kind);
 
 /** A Recipe's inputs as a player reads them, such as "1 Iron Plate + 2 Copper Wire". */
 function inputsOf(recipe: RecipeId) {
-  return entries(recipes[recipe].inputs).map(([item, count]) => `${count} ${itemNames[item].one}`).join(" + ");
+  return entries(recipes[recipe].inputs).map(([item, count]) => `${count} ${itemDisplay[item].one}`).join(" + ");
 }
 
 for (const recipe of recipeIds) {
   const button = document.createElement("button");
   button.type = "button";
-  button.setAttribute("aria-label", `${itemNames[recipe].one}: ${inputsOf(recipe)}`);
-  button.innerHTML = `<canvas></canvas><strong>${itemNames[recipe].one}</strong><span>${inputsOf(recipe)}</span>`;
+  button.setAttribute("aria-label", `${itemDisplay[recipe].one}: ${inputsOf(recipe)}`);
+  button.innerHTML = `<canvas></canvas><strong>${itemDisplay[recipe].one}</strong><span>${inputsOf(recipe)}</span>`;
   drawItemIcon(sizeCanvas(button.querySelector("canvas")!, 22, 22), recipe, 22);
   // Picking a Recipe also picks the Processor, the one building it applies to.
   button.addEventListener("click", () => {
@@ -265,6 +272,7 @@ function setFast(next: boolean) {
   speedToggle.setAttribute("aria-pressed", String(fast));
 }
 const toggleSpeed = () => setFast(!fast);
+speedToggle.insertAdjacentHTML("beforeend", hotkeyBadge("Space"));
 speedToggle.addEventListener("click", toggleSpeed);
 // A click must not leave focus on the toggle, or the next Space would press it and toggle twice.
 releasePointerFocus(speedToggle);
@@ -280,23 +288,21 @@ function cycleRecipe() {
 }
 
 window.addEventListener("keydown", event => {
-  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (shouldIgnoreHotkey(event) || shouldIgnoreKeyRepeat(event, { wasd: true })) return;
   const key = event.key.toLowerCase();
   const picked = paletteKinds[Number(key) - 1];
   if (key in panKeys) {
     heldKeys.add(key);
   } else if (key === " ") {
-    // On a focused control, Space belongs to that control.
-    if (event.target instanceof Element && event.target.closest("button, a, textarea")) return;
     event.preventDefault();
-    if (!event.repeat) toggleSpeed();
+    toggleSpeed();
   } else if (picked) {
     select(picked);
-  } else if (key === "r" && !event.repeat) {
+  } else if (key === "r") {
     // R turns the building under the pointer, or the next one to be placed when there is none.
     if (!pointer || !rotate(run, tileAtPointer(pointer))) brush.dir = turned(brush.dir, 1);
     cues.turn();
-  } else if (key === "e" && !event.repeat) {
+  } else if (key === "e") {
     cycleRecipe();
   }
 });
@@ -310,7 +316,7 @@ function describeBuilding(building: Building, tile: Tile) {
     return `${buildingNames.beacon}, ${building.burning > 0 ? "lit" : "unlit"}, ${coal}`;
   }
   const name = building.kind === "processor"
-    ? `${itemNames[building.recipe].one} ${buildingNames.processor}`
+    ? `${itemDisplay[building.recipe].one} ${buildingNames.processor}`
     : buildingNames[building.kind];
   const notes = [`${name} facing ${building.dir}`];
   if (boosted(run, tile)) notes.push("boosted");
@@ -325,7 +331,7 @@ function describe(tile: Tile) {
   const vein = veinAt(run, tile);
   const parts = [];
   if (building) parts.push(describeBuilding(building, tile));
-  if (vein) parts.push(`${itemNames[vein.ore].one} Vein, ${vein.amount} left`);
+  if (vein) parts.push(`${itemDisplay[vein.ore].one} Vein, ${vein.amount} left`);
   if (parts.length) return parts.join(" on ");
   return inBounds(run, tile) ? "Open ground" : "";
 }
@@ -337,14 +343,15 @@ function show(output: HTMLOutputElement, text: string) {
 
 function showContract() {
   const contract = currentContract(run);
-  const quotas = entries(contract.quotas).map(([item, quota]) => `${run.counted[item] ?? 0} / ${quota} ${itemNames[item].many}`);
+  const quotas = entries(contract.quotas).map(([item, quota]) => `${run.counted[item] ?? 0} / ${quota} ${itemDisplay[item].many}`);
   if (contractTitle.textContent !== contract.title) contractTitle.textContent = contract.title;
   show(progress, quotas.join(" · "));
   const seconds = Math.ceil(ticksLeft(run) / stepsPerSecond);
   show(timeLeft, formatClock(seconds));
   show(hint, hintText());
-  show(advice, started ? expansionHint(run) : "Clock starts on first build.");
+  show(advice, run.contractStart === null ? "Clock starts on first build." : expansionHint(run));
   skipTutorial.hidden = tutorialDone;
+  firstRunChecklist.update(run);
   contractPanel.classList.toggle("urgent", seconds <= urgentSeconds);
 }
 
@@ -353,11 +360,11 @@ function hintText() {
   const notes = [];
   const last = run.lastDelivery;
   if (last?.wasted && run.tick - last.tick < wasteNoticeTicks) {
-    const wanted = entries(currentContract(run).quotas).map(([item]) => itemNames[item].many).join(" and ");
+    const wanted = entries(currentContract(run).quotas).map(([item]) => itemDisplay[item].many).join(" and ");
     const why = ores.includes(last.item)
       ? "ore must pass through a Processor (4) on its Belt first"
       : `this Contract counts only ${wanted}`;
-    notes.push(`The Hub wasted ${itemNames[last.item].one}: ${why}.`);
+    notes.push(`The Hub wasted ${itemDisplay[last.item].one}: ${why}.`);
   }
   const step = tutorialDone ? "done" : tutorialStep(run);
   if (step === "done") {
@@ -396,15 +403,13 @@ function playCues(now: number) {
   heard.stalled = stalled;
 }
 
-let started = false;
 let advance: ReturnType<typeof createStepper>;
 let lastFrame = performance.now();
 
 function frame(now: number) {
   const seconds = Math.min((now - lastFrame) / 1000, maxFrameSeconds);
   lastFrame = now;
-  if (!started && run.buildings.some(Boolean)) started = true;
-  if (started) advance(seconds, fast ? fastSpeed : 1);
+  advance(seconds, fast ? fastSpeed : 1);
   for (const key of heldKeys) panBy(camera, panKeys[key].x * panSpeed * seconds, panKeys[key].y * panSpeed * seconds);
   const hover = pointer && tileAtPointer(pointer);
   draw(context, { run, camera, width: window.innerWidth, height: window.innerHeight, hover, brush });
@@ -424,7 +429,12 @@ function frame(now: number) {
 resize();
 const hud = mountHud(document.body, seed => {
   run = createRun(generateMap(seed), isRemix(seed) ? rushOrders : undefined);
-  started = false;
+  checklist.replaceChildren();
+  firstRun.hidden = false;
+  firstRun.classList.remove("is-complete");
+  firstRunChecklist = mountChecklist(checklist, firstRunSteps, {
+    done: () => firstRun.classList.add("is-complete"),
+  });
   advance = createStepper(() => step(run));
   resultShown = false;
   heard = nothingHeard();
@@ -439,7 +449,13 @@ const hud = mountHud(document.body, seed => {
   // The result dialog can open mid-drag and swallow the pointerup that would have ended it.
   drag = null;
   resultScreen.hide();
-  fitGrid(camera, run, window.innerWidth, window.innerHeight, panelMargin);
+  if (!touchOnly) {
+    const { innerWidth: width, innerHeight: height } = window;
+    const leftInset = contractPanel.getBoundingClientRect().right;
+    const rightInset = width - factoryTools.getBoundingClientRect().left;
+    const horizontal = Math.max(leftInset, rightInset) + 4;
+    fitGrid(camera, run, width, height, { horizontal, vertical: verticalPanelMargin });
+  }
 });
 hud.mountReplayControls(result);
 // A touch-only phone sees the laptop notice, so it downloads no Sampled Cues.

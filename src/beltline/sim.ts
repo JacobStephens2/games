@@ -118,15 +118,17 @@ export interface Run {
   contracts: readonly Contract[];
   /** Index into `contracts` of the Contract the Hub is counting toward. */
   contractIndex: number;
-  /** The tick the current Contract began. Its deadline counts from here. */
-  contractStart: number;
+  /** The current Contract's start tick, or null while the player plans their first build. */
+  contractStart: number | null;
   /** What the Hub has counted toward the current Contract. */
   counted: ItemCounts;
   /** Every Item the Hub has taken this Run, counted or not. */
   delivered: ItemCounts;
+  /** Milestones reached while setting up Iron Plate production, even if the line changes later. */
+  ironPlateMilestones: { extractorPlaced: boolean; oreReceived: boolean; recipeSet: boolean };
   /** The Hub's latest delivery: what it was, when it landed, and whether it was wasted on a Contract that did not count it. */
   lastDelivery: { item: Item; tick: number; wasted: boolean } | null;
-  /** Fixed steps simulated so far. The clock stops when the Run ends. */
+  /** Fixed steps played since the first build. The clock stops when the Run ends. */
   tick: number;
   /** A Run is lost when a Contract falls due unfilled or the ore left cannot cover the Contracts. */
   status: "running" | "victory" | "timeout" | "exhausted";
@@ -167,7 +169,10 @@ export const rushOrders: readonly Contract[] = [
 
 export const currentContract = (run: Run) => run.contracts[run.contractIndex];
 /** Ticks until the current Contract falls due. */
-export const ticksLeft = (run: Run) => run.contractStart + currentContract(run).seconds * stepsPerSecond - run.tick;
+export function ticksLeft(run: Run) {
+  const elapsed = run.contractStart === null ? 0 : run.tick - run.contractStart;
+  return currentContract(run).seconds * stepsPerSecond - elapsed;
+}
 
 /**
  * A lit Overclock Beacon multiplies the work rate of every Extractor and Processor within `radius` tiles,
@@ -199,9 +204,10 @@ export function createRun(map: GameMap, contractSet: readonly Contract[] = contr
     buildings: Array(tiles).fill(null),
     contracts: contractSet,
     contractIndex: 0,
-    contractStart: 0,
+    contractStart: null,
     counted: {},
     delivered: {},
+    ironPlateMilestones: { extractorPlaced: false, oreReceived: false, recipeSet: false },
     lastDelivery: null,
     tick: 0,
     status: "running",
@@ -254,7 +260,11 @@ export function canPlace(run: Run, kind: BuildingKind, tile: Tile) {
 /** `recipe` is what a Processor crafts. The other buildings ignore it. */
 export function place(run: Run, kind: BuildingKind, tile: Tile, dir: Dir, recipe: RecipeId = "iron-plate") {
   if (!canPlace(run, kind, tile)) return false;
-  run.buildings[indexOf(run, tile)] = create[kind](dir, recipe);
+  const index = indexOf(run, tile);
+  run.buildings[index] = create[kind](dir, recipe);
+  run.contractStart ??= run.tick;
+  if (kind === "extractor" && run.veins[index]?.ore === "iron-ore") run.ironPlateMilestones.extractorPlaced = true;
+  if (kind === "processor" && recipe === "iron-plate") run.ironPlateMilestones.recipeSet = true;
   run.stepOrder = null;
   return true;
 }
@@ -266,6 +276,7 @@ export function setRecipe(run: Run, tile: Tile, recipe: RecipeId) {
   if (building?.kind !== "processor") return false;
   if (building.recipe === recipe) return true;
   run.buildings[index] = create.processor(building.dir, recipe);
+  if (recipe === "iron-plate") run.ironPlateMilestones.recipeSet = true;
   run.oreSpent = true;
   return true;
 }
@@ -402,6 +413,7 @@ function offer(run: Run, from: number, dir: Dir, item: Item) {
       const held = target.stock[item] ?? 0;
       if (!needed || held >= needed * stockedCrafts) return false;
       target.stock[item] = held + 1;
+      if (item === "iron-ore") run.ironPlateMilestones.oreReceived = true;
       return true;
     }
     case "beacon":
@@ -500,14 +512,17 @@ function canFillContracts(run: Run) {
 
 export function step(run: Run) {
   if (run.status !== "running") return;
-  run.tick++;
-  stepBuildings(run);
-  if (run.status !== "running") return;
+  const started = run.contractStart !== null;
+  if (started) {
+    run.tick++;
+    stepBuildings(run);
+    if (run.status !== "running") return;
+  }
   if (run.oreSpent) {
     run.oreSpent = false;
     if (!canFillContracts(run)) run.status = "exhausted";
   }
-  if (run.status === "running" && ticksLeft(run) <= 0) run.status = "timeout";
+  if (started && run.status === "running" && ticksLeft(run) <= 0) run.status = "timeout";
 }
 
 /** A Run's Scorecard: Contracts cleared, simulated seconds played and the share of the Seed's ore still in the veins. */

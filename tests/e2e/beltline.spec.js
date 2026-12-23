@@ -97,6 +97,109 @@ async function paint(page, ...corners) {
   await page.mouse.up();
 }
 
+test("the First-Run Checklist tracks each step until the Hub receives an Iron Plate", async ({ page, origin }) => {
+  await pauseClock(page, origin);
+  const checklist = page.getByRole("list", { name: "Tutorial Checklist" });
+  const steps = checklist.getByRole("listitem");
+  const labels = ["Extractor on Iron Ore", "Belt it to a Processor", "Processor on Iron Plate", "Belt plates to the Hub"];
+  const expectSteps = states => expect(steps).toHaveText(labels.map((label, index) => `${label}${states[index]}`));
+  await expect(checklist).toBeVisible();
+  await expectSteps(["Pending", "Pending", "Pending", "Pending"]);
+  const contract = await page.getByRole("region", { name: "Beltline" }).boundingBox();
+  expect(contract.x + contract.width).toBeLessThan(center(0, 0)[0] - 20);
+
+  await page.mouse.click(...center(11, 7)); // The Hub rejects the placement.
+  await stepFrames(page, 120);
+  expect(await secondsLeft(page)).toBe(150);
+
+  const place = brush(page);
+  await place("4", "west", [[14, 7]]);
+  await stepFrames(page, 1);
+  await expectSteps(["Pending", "Pending", "Done", "Pending"]);
+
+  await place("1", "south", [ironVein]);
+  await stepFrames(page, 1);
+  await expectSteps(["Done", "Pending", "Done", "Pending"]);
+
+  await paint(page, [14, 6], [14, 7]);
+  await stepFrames(page, 100);
+  await expectSteps(["Done", "Done", "Done", "Pending"]);
+  expect(await secondsLeft(page)).toBeLessThan(150);
+
+  await stepFrames(page, 120);
+  await expectSteps(["Done", "Done", "Done", "Pending"]);
+  await paint(page, [13, 7], [12, 7]);
+  await stepFrames(page, 20);
+  await expect(readouts(page).progress).toHaveText("1 / 72 Iron Plates");
+  await expect(checklist).toBeHidden();
+  await expect(page.getByText("Belt plates to the Hub", { exact: true }).locator("..")).toHaveText("Belt plates to the HubDone");
+  await expect(page.locator('[aria-live="polite"]').getByText("Belt plates to the Hub: done.")).toBeVisible();
+
+  await page.getByRole("group", { name: "Run controls" }).getByRole("button", { name: "Replay" }).click();
+  await stepFrames(page, 1);
+  await expectSteps(["Pending", "Pending", "Pending", "Pending"]);
+  expect(await secondsLeft(page)).toBe(150);
+});
+
+test("the Ore Vein legend uses the same swatches as the grid", async ({ page }) => {
+  const legend = page.getByRole("list", { name: "Ore Veins" });
+  await expect(legend.getByRole("listitem")).toHaveText(["Iron Ore", "Copper Ore", "Coal"]);
+  const swatches = await legend.locator('[aria-hidden="true"]').evaluateAll(items =>
+    items.map(swatch => getComputedStyle(swatch).backgroundColor));
+  const nuggets = await page.getByLabel("Factory grid").evaluate((canvas, centers) => {
+    const context = canvas.getContext("2d");
+    return centers.map(([x, y]) => {
+      const [r, g, b] = context.getImageData(x - 10, y - 9, 1, 1).data;
+      return `rgb(${r}, ${g}, ${b})`;
+    });
+  }, [center(...ironVein), center(14, 13), center(2, 13)]);
+  expect(swatches).toEqual(nuggets);
+});
+
+test.describe("on a narrow laptop", () => {
+  test.use({ viewport: { width: 1024, height: 768 } });
+
+  async function buildOnRightEdge(page) {
+    await expect(readouts(page).progress).toHaveText("0 / 72 Iron Plates");
+    const grid = page.getByLabel("Factory grid");
+    const tile = await grid.evaluate(canvas => {
+      const { width, height } = canvas;
+      const { data } = canvas.getContext("2d").getImageData(0, 0, width, height);
+      let left = width, right = -1, top = height, bottom = -1;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const offset = 4 * (y * width + x);
+          if (data[offset] === data[0] && data[offset + 1] === data[1] && data[offset + 2] === data[2]) continue;
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+          top = Math.min(top, y);
+          bottom = Math.max(bottom, y);
+        }
+      }
+      const bounds = canvas.getBoundingClientRect();
+      // Tile (23, 4) is open ground on first snow. Find it from the rendered grid's edges.
+      return {
+        x: bounds.x + (left + (right - left + 1) * 23.5 / 24) * bounds.width / width,
+        y: bounds.y + (top + (bottom - top + 1) * 4.5 / 16) * bounds.height / height,
+      };
+    });
+    await page.keyboard.press("2");
+    await page.mouse.click(tile.x, tile.y);
+    await expect(readouts(page).tile).toHaveText("Belt facing east");
+  }
+
+  test("the Recipe toolbar leaves the grid's rightmost tile buildable", async ({ page }) => {
+    await buildOnRightEdge(page);
+  });
+
+  test("the grid fits beside the Recipe toolbar with larger text", async ({ page }) => {
+    await page.addStyleTag({ content: ":root { font-size: 20px; }" });
+    await page.getByRole("button", { name: "Replay", exact: true }).click();
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(done)));
+    await buildOnRightEdge(page);
+  });
+});
+
 test("the Seed lays out the same grid around the central Hub on every load", async ({ page }) => {
   const { at } = readouts(page);
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("first snow");
@@ -145,6 +248,15 @@ test("hotkeys 1 to 5 and the palette each pick one of the five buildings", async
     // A mouse click must not leave focus on the button, or Space and Enter would press it again.
     await expect(button).not.toBeFocused();
   }
+});
+
+test("a held shortcut does not override a later palette click", async ({ page }) => {
+  const extractor = page.getByRole("button", { name: "Extractor", exact: true });
+  await page.keyboard.down("2");
+  await extractor.click();
+  await page.keyboard.down("2");
+  await page.keyboard.up("2");
+  await expect(extractor).toHaveAttribute("aria-pressed", "true");
 });
 
 test("an Extractor, a drag-painted Belt line and a Processor deliver Iron Plates to the Hub", async ({ page }) => {
@@ -403,8 +515,8 @@ test("a factory rebuilt for each Contract wins the Run, and its result shares an
   await expect(progress).toHaveText("18 / 18 Power Cores");
   expect(await tones(page)).toContain(1320);
   const detail = await result.locator(".detail").textContent();
-  // The sim's reference factory takes 2:52 with its builds landing in no time. Here the Run's clock is
-  // already moving when the test pauses it, and each build waits for the next whole second.
+  // The sim's reference factory takes 2:52 with its builds landing in no time. This test
+  // advances a whole second at a time while the factory runs, so later builds can land slightly later.
   const [, time, ore] = detail.match(/^All 3 Contracts cleared in (2:5[0-6]) with (7\d)% of the ore still in the veins\.$/);
 
   // The Share Card carries the scorecard and a link that opens the same Seed.
