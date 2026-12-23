@@ -5,7 +5,7 @@ import { chromium, expect } from "@playwright/test";
 import { build, preview } from "vite";
 import { playable, previewPath } from "../src/games.ts";
 import { beltTileCenter, pondCutLine, selectStartingVanguard } from "./playwright-game-input.js";
-import { playDeepVeinPreview, stepScene } from "./preview-scenes.js";
+import { deepVeinScene, loadSeededRoute, stepScene } from "./preview-scenes.js";
 
 const viewport = { width: 1280, height: 800 };
 const button = (page, name) => page.getByRole("button", { name, exact: typeof name === "string" });
@@ -70,7 +70,7 @@ const scenes = {
     await expect(page.getByRole("status", { name: "Orders remaining" })).toHaveText("6 orders");
     await stepScene(page, 200);
   } },
-  "deep-vein": { seed: "quartz", play: playDeepVeinPreview },
+  "deep-vein": deepVeinScene,
   beltline: { seed: "first snow", async play(page) {
     // Seeded Iron Ore Vein at (14, 5). Feed an Extractor south into Belts and a west-facing Processor.
     await page.keyboard.press("1");
@@ -99,30 +99,6 @@ const scenes = {
   } },
 };
 
-async function loadSeededRoute(page, url) {
-  const time = new Date("2026-12-14T12:00:00Z");
-  await page.clock.install({ time });
-  await page.clock.pauseAt(new Date(+time + 60_000));
-  let releaseScripts;
-  const clockReady = new Promise(resolve => { releaseScripts = resolve; });
-  await page.route("**/*", async route => {
-    if (route.request().resourceType() === "script") await clockReady;
-    await route.continue();
-  });
-  try {
-    const response = await page.goto(url.href, { waitUntil: "commit" });
-    if (!response?.ok()) throw new Error(`could not load ${url.pathname}`);
-    // Clock installation and pause are separate calls. Align the animation clock
-    // before game code runs so their real-time gap cannot shift the simulated frames.
-    const elapsed = await page.evaluate(() => performance.now());
-    await page.clock.runFor(120_000 - elapsed);
-    await page.clock.setSystemTime(time);
-  } finally {
-    releaseScripts();
-  }
-  await page.waitForLoadState("load");
-}
-
 async function capture(browser, origin, { slug }) {
   const { seed, play } = scenes[slug];
   const page = await browser.newPage({ viewport, reducedMotion: "reduce" });
@@ -134,8 +110,6 @@ async function capture(browser, origin, { slug }) {
     const url = new URL(`/${slug}/`, origin);
     url.searchParams.set("seed", seed);
     await loadSeededRoute(page, url);
-    await page.clock.runFor(100);
-    await page.evaluate(() => document.fonts.ready);
     try {
       await play(page);
     } catch (error) {
