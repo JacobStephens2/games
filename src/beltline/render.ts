@@ -69,14 +69,15 @@ const alarm = "#ff6b6b";
 /** An Overclock Beacon's ring with no Coal alight. */
 const unlit = "#5d5870";
 
-const itemColors: Record<Item, string> = {
-  "iron-ore": "#8fa9c4",
-  "copper-ore": "#e0703a",
-  coal: "#6a6078",
-  "iron-plate": "#e6ecf5",
-  "copper-wire": "#f7b267",
-  circuit: "#3fbf8a",
-  "power-core": lime,
+/** How each Item reads in the HUD and on the factory grid. */
+export const itemDisplay: Record<Item, { one: string; many: string; color: string }> = {
+  "iron-ore": { one: "Iron Ore", many: "Iron Ore", color: "#8fa9c4" },
+  "copper-ore": { one: "Copper Ore", many: "Copper Ore", color: "#e0703a" },
+  coal: { one: "Coal", many: "Coal", color: "#6a6078" },
+  "iron-plate": { one: "Iron Plate", many: "Iron Plates", color: "#e6ecf5" },
+  "copper-wire": { one: "Copper Wire", many: "Copper Wire", color: "#f7b267" },
+  circuit: { one: "Circuit", many: "Circuits", color: "#3fbf8a" },
+  "power-core": { one: "Power Core", many: "Power Cores", color: lime },
 };
 
 const outline = "#16121c";
@@ -104,7 +105,7 @@ const itemShapes: Record<RecipeId, (context: CanvasRenderingContext2D, x: number
 };
 
 function drawItem(context: CanvasRenderingContext2D, item: Item, x: number, y: number) {
-  context.fillStyle = itemColors[item];
+  context.fillStyle = itemDisplay[item].color;
   context.strokeStyle = outline;
   context.lineWidth = 1.5;
   context.beginPath();
@@ -136,10 +137,11 @@ function drawGround(context: CanvasRenderingContext2D, run: Run) {
     if (!vein) continue;
     const left = vein.x * tileSize;
     const top = vein.y * tileSize;
+    const { color } = itemDisplay[vein.ore];
     context.globalAlpha = vein.amount > 0 ? 1 : 0.3;
-    context.fillStyle = itemColors[vein.ore] + "38";
+    context.fillStyle = color + "38";
     context.fillRect(left + 1, top + 1, tileSize - 2, tileSize - 2);
-    context.fillStyle = itemColors[vein.ore];
+    context.fillStyle = color;
     for (const [dx, dy, size] of [[8, 9, 7], [22, 6, 5], [14, 21, 6], [27, 18, 8], [7, 29, 5]]) {
       context.fillRect(left + dx, top + dy, size, size);
     }
@@ -380,7 +382,7 @@ function drawMachine(context: CanvasRenderingContext2D, at: Point, kind: Machine
 
 /** The colour a machine works in: a Processor takes its Recipe's Item colour, and a Beacon glows only while lit. */
 function accentOf(kind: MachineKind, recipe: RecipeId, lit = true) {
-  if (kind === "processor") return itemColors[recipe];
+  if (kind === "processor") return itemDisplay[recipe].color;
   if (kind === "beacon") return lit ? lime : unlit;
   return amber;
 }

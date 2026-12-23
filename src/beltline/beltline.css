@@ -21,8 +21,7 @@ html, body {
   touch-action: none;
 }
 
-.contract, .help, .palette, .recipes, .inspector, .speed {
-  position: fixed;
+.contract, .help, .palette, .recipes, .vein-key, .inspector, .speed {
   box-sizing: border-box;
   margin: 0;
   background: #1d1d2ef5;
@@ -34,16 +33,14 @@ html, body {
   user-select: none;
 }
 
+.contract, .help, .palette, .factory-tools, .inspector, .speed { position: fixed; }
+
+.contract, .factory-tools { width: 9rem; }
+
 .contract {
   top: 0.75rem;
   left: 0.75rem;
-  padding: 0.3rem 0.9rem 0.45rem;
-}
-
-.contract header {
-  display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
+  padding: 0.45rem;
 }
 
 .contract h1 {
@@ -53,12 +50,16 @@ html, body {
 }
 
 .contract p {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.25rem;
   margin: 0;
   color: #bfb3ff;
-  font-size: 0.68rem;
+  font-size: 0.62rem;
   font-weight: 700;
   line-height: 1.4rem;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -72,22 +73,37 @@ html, body {
 
 .contract .quotas {
   display: block;
-  line-height: 1.4rem;
-  white-space: nowrap;
+  font-size: 0.72rem;
 }
+
+.contract header output { font-size: 0.72rem; }
 
 .contract :is(.hint, .advice) {
   display: block;
-  /* Wraps within the width the header sets, so the panel grows down over the grid's edge, not across it. */
-  width: 0;
-  min-width: 100%;
   color: #ffcf55;
-  font: 0.8rem/1.35 "Space Grotesk Variable", system-ui, sans-serif;
-  white-space: normal;
+  font: 0.75rem/1.35 "Space Grotesk Variable", system-ui, sans-serif;
 }
 
 .contract .advice { color: #8cf1cd; }
 .contract :is(.hint, .advice):empty { display: none; }
+
+.first-run { margin-block: 0.55rem; }
+
+.first-run h2, .vein-key h2 {
+  margin: 0 0 0.25rem;
+  color: #bfb3ff;
+  font-size: 0.75rem;
+}
+
+.first-run .tutorial-checklist {
+  padding: 0.4rem 0.35rem 0.4rem 1.15rem;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.25;
+}
+
+.first-run .tutorial-checklist > li + li { margin-block-start: 0.25rem; }
+.first-run .tutorial-step-state { margin-inline-start: 0.25rem; }
 
 .skip-tutorial {
   margin-top: 0.3rem;
@@ -119,6 +135,40 @@ html, body {
   line-height: 1.45;
 }
 
+.factory-tools {
+  top: 5.5rem;
+  right: 0.75rem;
+  display: grid;
+  gap: 0.75rem;
+  pointer-events: none;
+}
+
+.vein-key {
+  padding: 0.45rem 0.65rem;
+  font-size: 0.75rem;
+}
+
+.vein-key ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vein-key li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.vein-key li span {
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 1px solid #faf8ff45;
+  border-radius: 0.15rem;
+}
+
 kbd {
   padding: 0.05rem 0.3rem;
   color: #bfb3ff;
@@ -139,13 +189,9 @@ kbd {
 }
 
 .recipes {
-  top: 50%;
-  left: 0.75rem;
   display: grid;
   gap: 0.3rem;
-  width: 9.25rem;
   padding: 0.35rem;
-  translate: 0 -50%;
 }
 
 :is(.palette, .recipes) button, .speed {
@@ -278,9 +324,9 @@ dialog .run-actions { justify-content: center; }
 @media (max-width: 70rem) {
   .help { display: none; }
   .palette button span, .recipes span, .recipes strong { display: none; }
-  .recipes { width: auto; }
   .recipes button { display: inline-flex; justify-content: center; }
+  .factory-tools { top: 0.75rem; }
 }
 
 /* Laptop + Mouse only: a touch-only device sees the notice and the HUD, not the factory. */
-.touch-only :is(.grid, .contract, .help, .palette, .recipes, .inspector, .speed) { display: none; }
+.touch-only :is(.grid, .contract, .help, .factory-tools, .palette, .inspector, .speed) { display: none; }

@@ -1,5 +1,12 @@
 import { currentContract, held, type Run } from "./sim";
 
+export const firstRunSteps = [
+  { label: "Extractor on Iron Ore", isComplete: (run: Run) => run.ironPlateMilestones.extractorPlaced },
+  { label: "Belt it to a Processor", isComplete: (run: Run) => run.ironPlateMilestones.oreReceived },
+  { label: "Processor on Iron Plate", isComplete: (run: Run) => run.ironPlateMilestones.recipeSet },
+  { label: "Belt plates to the Hub", isComplete: (run: Run) => (run.delivered["iron-plate"] ?? 0) > 0 },
+];
+
 /** Where a new player stands on the way from ore to the first counted Item. */
 export type TutorialStep = "extract" | "belt" | "process" | "deliver" | "done";
 
@@ -7,7 +14,7 @@ export type TutorialStep = "extract" | "belt" | "process" | "deliver" | "done";
 export const tutorialText: Record<TutorialStep, string> = {
   extract: "1/4 · Pick Extractor (1) and click an Iron Ore Vein, the blue-grey tiles. It mines ore out of the side it faces; R turns it.",
   belt: "2/4 · Pick Belt (2) and drag from the Extractor's face toward the Hub. Raw ore is no use to the Hub yet.",
-  process: "3/4 · Pick Processor (4) with Iron Plate chosen on the left, and click a Belt in the line. It takes that Belt's place and turns ore into plates.",
+  process: "3/4 · Pick Processor (4) with the Iron Plate Recipe, and click a Belt in the line. It takes that Belt's place and turns ore into plates.",
   deliver: "4/4 · Keep the line running into the Hub: each Iron Plate it takes counts toward the Contract.",
   done: "",
 };

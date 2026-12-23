@@ -7,17 +7,18 @@ import { mountShareCard } from "../kit/share";
 import { nextTake } from "../kit/takes";
 import { createStepper, maxFrameSeconds, stepsPerSecond } from "../kit/timestep";
 import { mountLaptopNotice, touchOnly as isTouchOnly } from "../kit/touch";
+import { mountChecklist } from "../kit/tutorial";
 import { mountVote } from "../kit/vote-controls";
 import { humVolume, runsKey, samples, stemFor, takeOrder, takes, type Stem } from "./audio";
 import "./beltline.css";
-import { type Brush, type Camera, draw, drawIcon, drawItemIcon, fitGrid, panBy, tileUnder, zoomAbout } from "./render";
+import { type Brush, type Camera, draw, drawIcon, drawItemIcon, fitGrid, itemDisplay, panBy, tileUnder, zoomAbout } from "./render";
 import {
   boosted, type Building, type BuildingKind, buildingAt, congestion, createRun, currentContract, demolish, entries,
   generateMap, inBounds, isObstacle, type Item, onHub, overclock, paintBelt, place, type RecipeId, recipeIds, recipes,
   rotate, rushOrders, type Run, setRecipe, step, ticksLeft, type Tile, turned, type Vector, veinAt,
 } from "./sim";
 import { formatClock, summarize } from "./summary";
-import { expansionHint, tutorialStep, tutorialText } from "./tutorial";
+import { expansionHint, firstRunSteps, tutorialStep, tutorialText } from "./tutorial";
 
 const buildingNames: Record<BuildingKind, string> = {
   extractor: "Extractor",
@@ -25,16 +26,6 @@ const buildingNames: Record<BuildingKind, string> = {
   splitter: "Splitter",
   processor: "Processor",
   beacon: "Overclock Beacon",
-};
-/** Each Item's name, and how a count of it reads, such as "72 Iron Plates" or "36 Copper Wire". */
-const itemNames: Record<Item, { one: string; many: string }> = {
-  "iron-ore": { one: "Iron Ore", many: "Iron Ore" },
-  "copper-ore": { one: "Copper Ore", many: "Copper Ore" },
-  coal: { one: "Coal", many: "Coal" },
-  "iron-plate": { one: "Iron Plate", many: "Iron Plates" },
-  "copper-wire": { one: "Copper Wire", many: "Copper Wire" },
-  circuit: { one: "Circuit", many: "Circuits" },
-  "power-core": { one: "Power Core", many: "Power Cores" },
 };
 /** Palette order. A building's hotkey is its position here, counted from 1. */
 const paletteKinds = Object.keys(buildingNames) as BuildingKind[];
@@ -72,6 +63,9 @@ const progress = document.querySelector<HTMLOutputElement>(".quotas")!;
 const inspector = document.querySelector<HTMLOutputElement>(".inspector")!;
 const advice = document.querySelector<HTMLOutputElement>(".advice")!;
 const hint = document.querySelector<HTMLOutputElement>(".hint")!;
+const firstRun = document.querySelector<HTMLElement>(".first-run")!;
+const checklist = document.querySelector<HTMLElement>(".first-run-steps")!;
+let firstRunChecklist: ReturnType<typeof mountChecklist<Run>>;
 const skipTutorial = document.querySelector<HTMLButtonElement>(".skip-tutorial")!;
 /** Set once a player has counted an Item or skipped the tutorial, so later Runs start without it. */
 const tutorialKey = "games:beltline-tutorial";
@@ -96,6 +90,16 @@ releasePointerFocus(skipTutorial);
 /** How long the Hub's wasted-delivery notice stays up after the last waste. */
 const wasteNoticeTicks = 4 * stepsPerSecond;
 const ores: Item[] = ["iron-ore", "copper-ore", "coal"];
+const legend = document.querySelector<HTMLUListElement>(".vein-key ul")!;
+for (const ore of ores) {
+  const { one, color } = itemDisplay[ore];
+  const item = document.createElement("li");
+  const swatch = document.createElement("span");
+  swatch.setAttribute("aria-hidden", "true");
+  swatch.style.backgroundColor = color;
+  item.append(swatch, one);
+  legend.append(item);
+}
 const speedToggle = document.querySelector<HTMLButtonElement>(".speed")!;
 const result = document.querySelector("dialog")!;
 
@@ -154,14 +158,14 @@ select(brush.kind);
 
 /** A Recipe's inputs as a player reads them, such as "1 Iron Plate + 2 Copper Wire". */
 function inputsOf(recipe: RecipeId) {
-  return entries(recipes[recipe].inputs).map(([item, count]) => `${count} ${itemNames[item].one}`).join(" + ");
+  return entries(recipes[recipe].inputs).map(([item, count]) => `${count} ${itemDisplay[item].one}`).join(" + ");
 }
 
 for (const recipe of recipeIds) {
   const button = document.createElement("button");
   button.type = "button";
-  button.setAttribute("aria-label", `${itemNames[recipe].one}: ${inputsOf(recipe)}`);
-  button.innerHTML = `<canvas></canvas><strong>${itemNames[recipe].one}</strong><span>${inputsOf(recipe)}</span>`;
+  button.setAttribute("aria-label", `${itemDisplay[recipe].one}: ${inputsOf(recipe)}`);
+  button.innerHTML = `<canvas></canvas><strong>${itemDisplay[recipe].one}</strong><span>${inputsOf(recipe)}</span>`;
   drawItemIcon(sizeCanvas(button.querySelector("canvas")!, 22, 22), recipe, 22);
   // Picking a Recipe also picks the Processor, the one building it applies to.
   button.addEventListener("click", () => {
@@ -310,7 +314,7 @@ function describeBuilding(building: Building, tile: Tile) {
     return `${buildingNames.beacon}, ${building.burning > 0 ? "lit" : "unlit"}, ${coal}`;
   }
   const name = building.kind === "processor"
-    ? `${itemNames[building.recipe].one} ${buildingNames.processor}`
+    ? `${itemDisplay[building.recipe].one} ${buildingNames.processor}`
     : buildingNames[building.kind];
   const notes = [`${name} facing ${building.dir}`];
   if (boosted(run, tile)) notes.push("boosted");
@@ -325,7 +329,7 @@ function describe(tile: Tile) {
   const vein = veinAt(run, tile);
   const parts = [];
   if (building) parts.push(describeBuilding(building, tile));
-  if (vein) parts.push(`${itemNames[vein.ore].one} Vein, ${vein.amount} left`);
+  if (vein) parts.push(`${itemDisplay[vein.ore].one} Vein, ${vein.amount} left`);
   if (parts.length) return parts.join(" on ");
   return inBounds(run, tile) ? "Open ground" : "";
 }
@@ -337,14 +341,15 @@ function show(output: HTMLOutputElement, text: string) {
 
 function showContract() {
   const contract = currentContract(run);
-  const quotas = entries(contract.quotas).map(([item, quota]) => `${run.counted[item] ?? 0} / ${quota} ${itemNames[item].many}`);
+  const quotas = entries(contract.quotas).map(([item, quota]) => `${run.counted[item] ?? 0} / ${quota} ${itemDisplay[item].many}`);
   if (contractTitle.textContent !== contract.title) contractTitle.textContent = contract.title;
   show(progress, quotas.join(" · "));
   const seconds = Math.ceil(ticksLeft(run) / stepsPerSecond);
   show(timeLeft, formatClock(seconds));
   show(hint, hintText());
-  show(advice, started ? expansionHint(run) : "Clock starts on first build.");
+  show(advice, run.contractStart === null ? "Clock starts on first build." : expansionHint(run));
   skipTutorial.hidden = tutorialDone;
+  firstRunChecklist.update(run);
   contractPanel.classList.toggle("urgent", seconds <= urgentSeconds);
 }
 
@@ -353,11 +358,11 @@ function hintText() {
   const notes = [];
   const last = run.lastDelivery;
   if (last?.wasted && run.tick - last.tick < wasteNoticeTicks) {
-    const wanted = entries(currentContract(run).quotas).map(([item]) => itemNames[item].many).join(" and ");
+    const wanted = entries(currentContract(run).quotas).map(([item]) => itemDisplay[item].many).join(" and ");
     const why = ores.includes(last.item)
       ? "ore must pass through a Processor (4) on its Belt first"
       : `this Contract counts only ${wanted}`;
-    notes.push(`The Hub wasted ${itemNames[last.item].one}: ${why}.`);
+    notes.push(`The Hub wasted ${itemDisplay[last.item].one}: ${why}.`);
   }
   const step = tutorialDone ? "done" : tutorialStep(run);
   if (step === "done") {
@@ -396,15 +401,13 @@ function playCues(now: number) {
   heard.stalled = stalled;
 }
 
-let started = false;
 let advance: ReturnType<typeof createStepper>;
 let lastFrame = performance.now();
 
 function frame(now: number) {
   const seconds = Math.min((now - lastFrame) / 1000, maxFrameSeconds);
   lastFrame = now;
-  if (!started && run.buildings.some(Boolean)) started = true;
-  if (started) advance(seconds, fast ? fastSpeed : 1);
+  advance(seconds, fast ? fastSpeed : 1);
   for (const key of heldKeys) panBy(camera, panKeys[key].x * panSpeed * seconds, panKeys[key].y * panSpeed * seconds);
   const hover = pointer && tileAtPointer(pointer);
   draw(context, { run, camera, width: window.innerWidth, height: window.innerHeight, hover, brush });
@@ -424,7 +427,9 @@ function frame(now: number) {
 resize();
 const hud = mountHud(document.body, seed => {
   run = createRun(generateMap(seed), isRemix(seed) ? rushOrders : undefined);
-  started = false;
+  checklist.replaceChildren();
+  firstRun.hidden = false;
+  firstRunChecklist = mountChecklist(checklist, firstRunSteps, { done: () => { firstRun.hidden = true; } });
   advance = createStepper(() => step(run));
   resultShown = false;
   heard = nothingHeard();

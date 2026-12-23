@@ -12,10 +12,14 @@
     <section class="contract" aria-labelledby="title">
       <header>
         <h1 id="title">Beltline</h1>
-        <p><span class="contract-title"></span> · <output aria-label="Time left"></output> left</p>
+        <p><span class="contract-title"></span><span><output aria-label="Time left"></output> left</span></p>
       </header>
       <output class="quotas" aria-label="Contract progress"></output>
       <output class="advice" aria-label="Contract advice"></output>
+      <section class="first-run" hidden>
+        <h2>First-Run Checklist</h2>
+        <div class="first-run-steps"></div>
+      </section>
       <output class="hint" aria-label="Hint"></output>
       <button class="skip-tutorial" type="button" hidden>Skip tutorial</button>
     </section>
@@ -23,7 +27,13 @@
       <kbd>1</kbd>–<kbd>5</kbd> pick · drag lays Belts · <kbd>R</kbd> rotates · <kbd>E</kbd> next Recipe ·
       right-click demolishes · <kbd>Space</kbd> 2× speed · <kbd>WASD</kbd> or middle-drag pans · wheel zooms
     </p>
-    <div class="recipes" role="toolbar" aria-label="Recipes" aria-orientation="vertical"></div>
+    <div class="factory-tools">
+      <div class="vein-key">
+        <h2 id="ore-vein-key">Ore Veins</h2>
+        <ul role="list" aria-labelledby="ore-vein-key"></ul>
+      </div>
+      <div class="recipes" role="toolbar" aria-label="Recipes" aria-orientation="vertical"></div>
+    </div>
     <div class="palette" role="toolbar" aria-label="Buildings"></div>
     <output class="inspector" aria-label="Tile"></output>
     <button class="speed" type="button" aria-label="2× speed" aria-pressed="false" aria-keyshortcuts="Space">
