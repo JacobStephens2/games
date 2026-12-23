@@ -1,26 +1,73 @@
-import { currentContract, held, type Run } from "./sim";
+import { buildingAt, contractFilled, currentContract, held, opposite, type Run, tileAt, vectors } from "./sim";
 
-/** Where a new player stands on the way from ore to the first counted Item. */
-export type TutorialStep = "extract" | "belt" | "process" | "deliver" | "done";
+const hasCountedDelivery = (run: Run) => Object.keys(run.counted).length > 0 || run.contractIndex > 0;
 
-/** The tutorial's coaching for each step, in the order a first Run meets them. */
-export const tutorialText: Record<TutorialStep, string> = {
-  extract: "1/4 · Pick Extractor (1) and click an Iron Ore Vein, the blue-grey tiles. It mines ore out of the side it faces; R turns it.",
-  belt: "2/4 · Pick Belt (2) and drag from the Extractor's face toward the Hub. Raw ore is no use to the Hub yet.",
-  process: "3/4 · Pick Processor (4) with Iron Plate chosen on the left, and click a Belt in the line. It takes that Belt's place and turns ore into plates.",
-  deliver: "4/4 · Keep the line running into the Hub: each Iron Plate it takes counts toward the Contract.",
-  done: "",
-};
+/** The optional coaching in a first real Run ends as soon as the Hub counts a delivery. */
+export const firstRunSteps = [
+  {
+    label: "Place an Extractor",
+    hint: "Pick Extractor (1) and click an Iron Ore Vein, the blue-grey tiles. It mines ore out of the side it faces; R turns it.",
+    isComplete: (run: Run) => hasCountedDelivery(run) || run.buildings.some(building => building?.kind === "extractor"),
+  },
+  {
+    label: "Lay a Belt",
+    hint: "Pick Belt (2) and drag from the Extractor's face toward the Hub. Raw ore is no use to the Hub yet.",
+    isComplete: (run: Run) => hasCountedDelivery(run) || run.buildings.some(building => building?.kind === "belt"),
+  },
+  {
+    label: "Place a Processor",
+    hint: "Pick Processor (4) with Iron Plate chosen on the left, and click a Belt in the line. It takes that Belt's place and turns ore into plates.",
+    isComplete: (run: Run) => hasCountedDelivery(run) || run.buildings.some(building => building?.kind === "processor"),
+  },
+  {
+    label: "Deliver a Contract Item",
+    hint: "Keep the line running into the Hub: each Iron Plate it takes counts toward the Contract.",
+    isComplete: hasCountedDelivery,
+  },
+];
 
-/** Reads the step from the factory itself, so it moves on however the player gets there. */
-export function tutorialStep(run: Run): TutorialStep {
-  if (Object.keys(run.counted).length > 0 || run.contractIndex > 0) return "done";
-  const built = run.buildings.filter(building => building !== null);
-  if (built.some(building => building.kind === "processor")) return "deliver";
-  if (built.some(building => building.kind === "belt")) return "process";
-  if (built.some(building => building.kind === "extractor")) return "belt";
-  return "extract";
+function hasBeltToProcessor(run: Run) {
+  return run.buildings.some((building, index) => {
+    if (building?.kind !== "belt") return false;
+    const { x, y } = tileAt(run, index);
+    const offset = vectors[building.dir];
+    const target = buildingAt(run, { x: x + offset.x, y: y + offset.y });
+    return target?.kind === "processor" && target.dir !== opposite(building.dir);
+  });
 }
+
+export const practiceSteps = [
+  {
+    label: "Place an Extractor on Iron Ore (1)",
+    isComplete: (run: Run) => run.buildings.some((building, index) =>
+      building?.kind === "extractor" && run.veins[index]?.ore === "iron-ore"),
+  },
+  {
+    label: "Belt to a Processor (2, 4)",
+    isComplete: hasBeltToProcessor,
+  },
+  {
+    label: "Choose the Iron Plate Recipe",
+    isComplete: (run: Run) => run.buildings.some(building =>
+      building?.kind === "processor" && building.recipe === "iron-plate"),
+  },
+  {
+    label: "Belt Iron Plates to the Hub",
+    isComplete: (run: Run) => run.tutorial?.beltedPlateToHub === true,
+  },
+  {
+    label: "Rotate a Belt with R",
+    isComplete: (run: Run) => run.tutorial?.rotatedBelt === true,
+  },
+  {
+    label: "Demolish a building with right-click",
+    isComplete: (run: Run) => run.tutorial?.demolished === true,
+  },
+  {
+    label: "Fill the first Contract",
+    isComplete: contractFilled,
+  },
+];
 
 /** Even a perfect delivery line can run dry before the first deadline. Count its stock in transit too. */
 export function expansionHint(run: Run): string {

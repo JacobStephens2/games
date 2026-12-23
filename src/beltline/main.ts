@@ -7,17 +7,19 @@ import { mountShareCard } from "../kit/share";
 import { nextTake } from "../kit/takes";
 import { createStepper, maxFrameSeconds, stepsPerSecond } from "../kit/timestep";
 import { mountLaptopNotice, touchOnly as isTouchOnly } from "../kit/touch";
+import { markTutorialSeen, mountChecklist, tutorialSeen } from "../kit/tutorial";
 import { mountVote } from "../kit/vote-controls";
 import { humVolume, runsKey, samples, stemFor, takeOrder, takes, type Stem } from "./audio";
 import "./beltline.css";
 import { type Brush, type Camera, draw, drawIcon, drawItemIcon, fitGrid, panBy, tileUnder, zoomAbout } from "./render";
 import {
-  boosted, type Building, type BuildingKind, buildingAt, congestion, createRun, currentContract, demolish, entries,
+  boosted, type Building, type BuildingKind, buildingAt, congestion, contractFilled, createRun, createTutorialRun,
+  currentContract, demolish, entries,
   generateMap, inBounds, isObstacle, type Item, onHub, overclock, paintBelt, place, type RecipeId, recipeIds, recipes,
-  rotate, rushOrders, type Run, setRecipe, step, ticksLeft, type Tile, turned, type Vector, veinAt,
+  replaceBelt, rotate, rushOrders, type Run, setRecipe, step, ticksLeft, type Tile, turned, type Vector, veinAt,
 } from "./sim";
 import { formatClock, summarize } from "./summary";
-import { expansionHint, tutorialStep, tutorialText } from "./tutorial";
+import { expansionHint, firstRunSteps, practiceSteps } from "./tutorial";
 
 const buildingNames: Record<BuildingKind, string> = {
   extractor: "Extractor",
@@ -67,13 +69,20 @@ const palette = document.querySelector<HTMLElement>(".palette")!;
 const recipePanel = document.querySelector<HTMLElement>(".recipes")!;
 const contractPanel = document.querySelector<HTMLElement>(".contract")!;
 const contractTitle = document.querySelector<HTMLElement>(".contract-title")!;
+const contractClock = document.querySelector<HTMLElement>(".contract-clock")!;
 const timeLeft = document.querySelector<HTMLOutputElement>(".contract header output")!;
 const progress = document.querySelector<HTMLOutputElement>(".quotas")!;
 const inspector = document.querySelector<HTMLOutputElement>(".inspector")!;
 const advice = document.querySelector<HTMLOutputElement>(".advice")!;
 const hint = document.querySelector<HTMLOutputElement>(".hint")!;
 const skipTutorial = document.querySelector<HTMLButtonElement>(".skip-tutorial")!;
-/** Set once a player has counted an Item or skipped the tutorial, so later Runs start without it. */
+const tutorialOffer = document.querySelector<HTMLElement>(".tutorial-offer")!;
+const startTutorial = document.querySelector<HTMLButtonElement>(".start-tutorial")!;
+const declineTutorial = document.querySelector<HTMLButtonElement>(".decline-tutorial")!;
+const leaveTutorial = document.querySelector<HTMLButtonElement>(".leave-tutorial")!;
+const checklistPanel = document.querySelector<HTMLElement>(".checklist")!;
+let checklist: ReturnType<typeof mountChecklist<Run>> | undefined;
+/** Set once the Hub counts a delivery in a real Run or the player skips that coaching. */
 const tutorialKey = "games:beltline-tutorial";
 const storedTutorial = () => {
   try {
@@ -82,22 +91,25 @@ const storedTutorial = () => {
     return false;
   }
 };
-let tutorialDone = storedTutorial();
-function finishTutorial() {
-  tutorialDone = true;
+let coachingDone = storedTutorial();
+function finishFirstRunCoaching() {
+  coachingDone = true;
+  checklistPanel.hidden = skipTutorial.hidden = true;
+  checklist = undefined;
   try {
     localStorage.setItem(tutorialKey, "done");
   } catch {
     // Storage can be off; the tutorial then ends for this visit only.
   }
 }
-skipTutorial.addEventListener("click", finishTutorial);
+skipTutorial.addEventListener("click", finishFirstRunCoaching);
 releasePointerFocus(skipTutorial);
 /** How long the Hub's wasted-delivery notice stays up after the last waste. */
 const wasteNoticeTicks = 4 * stepsPerSecond;
 const ores: Item[] = ["iron-ore", "copper-ore", "coal"];
 const speedToggle = document.querySelector<HTMLButtonElement>(".speed")!;
 const result = document.querySelector("dialog")!;
+const votes = result.querySelector<HTMLElement>(".votes")!;
 
 let run: Run;
 let context: CanvasRenderingContext2D;
@@ -207,20 +219,21 @@ function quietFactory() {
  * into a line without breaking the flow.
  */
 function build(tile: Tile) {
-  if (place(run, brush.kind, tile, brush.dir, brush.recipe)) return cues.place();
-  const building = buildingAt(run, tile);
-  if (building?.kind === "belt" && brush.kind !== "belt" && brush.kind !== "extractor") {
-    demolish(run, tile);
-    place(run, brush.kind, tile, building.dir, brush.recipe);
+  if (place(run, brush.kind, tile, brush.dir, brush.recipe) || replaceBelt(run, brush.kind, tile, brush.recipe)) {
+    checklist?.update(run);
     return cues.place();
   }
+  const building = buildingAt(run, tile);
   if (brush.kind !== "processor" || building?.kind !== "processor" || building.recipe === brush.recipe) return;
   setRecipe(run, tile, brush.recipe);
+  checklist?.update(run);
   cues.turn();
 }
 
 function demolishAt(tile: Tile) {
-  if (demolish(run, tile)) cues.demolish();
+  if (!demolish(run, tile)) return;
+  checklist?.update(run);
+  cues.demolish();
 }
 
 canvas.addEventListener("pointerdown", event => {
@@ -242,7 +255,10 @@ canvas.addEventListener("pointermove", event => {
   if (drag.action === "pan") panBy(camera, drag.x - event.clientX, drag.y - event.clientY);
   else if (drag.action === "demolish") demolishAt(tile);
   // One cue for each stretch of the drag that laid a Belt, however many tiles it crossed.
-  else if (brush.kind === "belt" && paintBelt(run, drag.tile, tile)) cues.place();
+  else if (brush.kind === "belt") {
+    if (paintBelt(run, drag.tile, tile)) cues.place();
+    checklist?.update(run);
+  }
   drag = { action: drag.action, tile, x: event.clientX, y: event.clientY };
 });
 
@@ -274,8 +290,10 @@ function cycleRecipe() {
   const tile = pointer && tileAtPointer(pointer);
   const building = tile && buildingAt(run, tile);
   const after = (recipe: RecipeId) => recipeIds[(recipeIds.indexOf(recipe) + 1) % recipeIds.length];
-  if (tile && building?.kind === "processor") setRecipe(run, tile, after(building.recipe));
-  else selectRecipe(after(brush.recipe));
+  if (tile && building?.kind === "processor") {
+    setRecipe(run, tile, after(building.recipe));
+    checklist?.update(run);
+  } else selectRecipe(after(brush.recipe));
   cues.turn();
 }
 
@@ -295,6 +313,7 @@ window.addEventListener("keydown", event => {
   } else if (key === "r" && !event.repeat) {
     // R turns the building under the pointer, or the next one to be placed when there is none.
     if (!pointer || !rotate(run, tileAtPointer(pointer))) brush.dir = turned(brush.dir, 1);
+    else checklist?.update(run);
     cues.turn();
   } else if (key === "e" && !event.repeat) {
     cycleRecipe();
@@ -338,31 +357,32 @@ function show(output: HTMLOutputElement, text: string) {
 function showContract() {
   const contract = currentContract(run);
   const quotas = entries(contract.quotas).map(([item, quota]) => `${run.counted[item] ?? 0} / ${quota} ${itemNames[item].many}`);
-  if (contractTitle.textContent !== contract.title) contractTitle.textContent = contract.title;
+  const title = run.tutorial ? `Tutorial · ${contract.title}` : contract.title;
+  if (contractTitle.textContent !== title) contractTitle.textContent = title;
   show(progress, quotas.join(" · "));
   const seconds = Math.ceil(ticksLeft(run) / stepsPerSecond);
-  show(timeLeft, formatClock(seconds));
+  if (!run.tutorial) show(timeLeft, formatClock(seconds));
   show(hint, hintText());
-  show(advice, started ? expansionHint(run) : "Clock starts on first build.");
-  skipTutorial.hidden = tutorialDone;
+  show(advice, run.tutorial
+    ? "No deadline. Build east from the Iron Ore Vein west of the Hub."
+    : started ? expansionHint(run) : "Clock starts on first build.");
   contractPanel.classList.toggle("urgent", seconds <= urgentSeconds);
 }
 
-/** What the Hub just wasted, then the tutorial's next step while it lasts. */
+/** What the Hub just wasted, then the next first-Run coaching step. */
 function hintText() {
   const notes = [];
   const last = run.lastDelivery;
-  if (last?.wasted && run.tick - last.tick < wasteNoticeTicks) {
+  const practiceContractFilled = run.tutorial && contractFilled(run);
+  if (!practiceContractFilled && last?.wasted && run.tick - last.tick < wasteNoticeTicks) {
     const wanted = entries(currentContract(run).quotas).map(([item]) => itemNames[item].many).join(" and ");
     const why = ores.includes(last.item)
       ? "ore must pass through a Processor (4) on its Belt first"
       : `this Contract counts only ${wanted}`;
     notes.push(`The Hub wasted ${itemNames[last.item].one}: ${why}.`);
   }
-  const step = tutorialDone ? "done" : tutorialStep(run);
-  if (step === "done") {
-    if (!tutorialDone) finishTutorial();
-  } else notes.push(tutorialText[step]);
+  const pending = checklist?.firstPendingIndex ?? -1;
+  if (!run.tutorial && pending >= 0) notes.push(`${pending + 1}/${firstRunSteps.length} · ${firstRunSteps[pending].hint}`);
   return notes.join(" ");
 }
 
@@ -374,6 +394,7 @@ function showResult() {
   const share = result.querySelector<HTMLElement>(".share")!;
   share.replaceChildren();
   mountShareCard(share, { won: run.status === "victory", title: "Beltline", seed: hud.currentSeed(), metrics, url: location.href });
+  if (!votes.firstElementChild) mountVote(votes, { slug: "beltline", title: "Beltline", feedbackPrompt: audioFeedbackPrompt });
   resultShown = true;
   resultScreen.show();
 }
@@ -421,14 +442,21 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 
-resize();
-const hud = mountHud(document.body, seed => {
-  run = createRun(generateMap(seed), isRemix(seed) ? rushOrders : undefined);
+function beginRun(next: Run) {
+  if (run?.tutorial || next.tutorial) {
+    brush.dir = "east";
+    select("extractor");
+    selectRecipe("iron-plate");
+  }
+  run = next;
   started = false;
-  advance = createStepper(() => step(run));
+  advance = createStepper(() => {
+    step(run);
+    checklist?.update(run);
+  });
   resultShown = false;
   heard = nothingHeard();
-  // Runs alternate between two soundtracks; each opens on its calm stem over the Factory Hum. A touch-only
+  // Runs cycle through soundtracks; each opens on its calm stem over the Factory Hum. A touch-only
   // device sees the laptop notice instead of a factory, so it hears nothing.
   quietFactory();
   if (!touchOnly) {
@@ -440,12 +468,56 @@ const hud = mountHud(document.body, seed => {
   drag = null;
   resultScreen.hide();
   fitGrid(camera, run, window.innerWidth, window.innerHeight, panelMargin);
-});
+  checklistPanel.replaceChildren();
+  const practice = run.tutorial !== null;
+  tutorialOffer.hidden = touchOnly || practice;
+  contractClock.hidden = practice;
+  leaveTutorial.hidden = !practice;
+  skipTutorial.hidden = touchOnly || practice || coachingDone;
+  checklistPanel.hidden = touchOnly || (!practice && coachingDone);
+  checklist = undefined;
+  if (checklistPanel.hidden) return;
+  if (practice) {
+    leaveTutorial.textContent = "Leave Tutorial";
+    checklist = mountChecklist(checklistPanel, practiceSteps, {
+      done() {
+        leaveTutorial.textContent = "Start a real Run";
+        leaveTutorial.focus();
+      },
+    });
+  } else {
+    checklist = mountChecklist(checklistPanel, firstRunSteps, { done: finishFirstRunCoaching });
+  }
+}
+
+function startRealRun(seed: string) {
+  beginRun(createRun(generateMap(seed), isRemix(seed) ? rushOrders : undefined));
+}
+
+resize();
+const hud = mountHud(document.body, startRealRun);
 hud.mountReplayControls(result);
 // A touch-only phone sees the laptop notice, so it downloads no Sampled Cues.
 const sampled = hud.loadSamples(touchOnly ? ({} as typeof samples) : samples);
 if (!touchOnly) {
-  mountVote(result.querySelector<HTMLElement>(".votes")!, { slug: "beltline", title: "Beltline", feedbackPrompt: audioFeedbackPrompt });
+  if (!tutorialSeen("beltline")) {
+    declineTutorial.hidden = false;
+    markTutorialSeen("beltline");
+  }
+  declineTutorial.addEventListener("click", () => {
+    declineTutorial.hidden = true;
+    startTutorial.focus();
+  });
+  startTutorial.addEventListener("click", () => {
+    declineTutorial.hidden = true;
+    beginRun(createTutorialRun());
+    canvas.focus();
+  });
+  leaveTutorial.addEventListener("click", () => {
+    startRealRun(hud.currentSeed());
+    canvas.focus();
+  });
+  canvas.tabIndex = -1;
+  // The HUD starts the first Run in a microtask, which lands before the first frame.
+  requestAnimationFrame(frame);
 }
-// The HUD starts the first Run in a microtask, which lands before the first frame.
-if (!touchOnly) requestAnimationFrame(frame);

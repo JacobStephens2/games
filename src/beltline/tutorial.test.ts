@@ -1,30 +1,29 @@
 import { expect, test } from "vitest";
-import { createRun, generateMap, place } from "./sim";
-import { expansionHint, tutorialStep, tutorialText } from "./tutorial";
+import { buildingAt, createRun, demolish, generateMap, place, replaceBelt, tileAt, veinAt } from "./sim";
+import { expansionHint, firstRunSteps } from "./tutorial";
 
 test("the tutorial walks from ore to the first counted Item, reading each step off the factory", () => {
   const run = createRun(generateMap("tutorial"));
-  const vein = run.veins.findIndex(found => found?.ore === "iron-ore");
-  const at = (index: number) => ({ x: index % run.width, y: Math.floor(index / run.width) });
-  const open = run.veins.findIndex((found, index) => !found && !run.obstacles[index] && place(run, "belt", at(index), "east"));
+  const vein = tileAt(run, run.veins.findIndex(found => found?.ore === "iron-ore"));
+  const open = { x: 10, y: 7 };
+  const ticked = () => firstRunSteps.map(({ isComplete }) => isComplete(run));
 
-  // The Belt above came first, yet the tutorial still asks for an Extractor before anything else.
-  expect(tutorialStep(run)).toBe("process");
-  run.buildings[open] = null;
-  expect(tutorialStep(run)).toBe("extract");
-  expect(place(run, "extractor", at(vein), "east")).toBe(true);
-  expect(tutorialStep(run)).toBe("belt");
-  expect(place(run, "belt", at(open), "east")).toBe(true);
-  expect(tutorialStep(run)).toBe("process");
-  run.buildings[open] = null;
-  expect(place(run, "processor", at(open), "east", "iron-plate")).toBe(true);
-  expect(tutorialStep(run)).toBe("deliver");
+  // A Belt built first earns its own tick without skipping the Extractor.
+  expect(place(run, "belt", open, "east")).toBe(true);
+  expect(ticked()).toEqual([false, true, false, false]);
+  expect(demolish(run, open)).toBe(true);
+  expect(ticked()).toEqual([false, false, false, false]);
+  expect(place(run, "extractor", vein, "east")).toBe(true);
+  expect(ticked()).toEqual([true, false, false, false]);
+  expect(place(run, "belt", open, "east")).toBe(true);
+  expect(ticked()).toEqual([true, true, false, false]);
+  expect(replaceBelt(run, "processor", open, "iron-plate")).toBe(true);
+  expect(ticked()).toEqual([true, false, true, false]);
   run.counted = { "iron-plate": 1 };
-  expect(tutorialStep(run)).toBe("done");
-  expect(tutorialText.done).toBe("");
-  run.veins[vein]!.amount = 70;
+  expect(ticked()).toEqual([true, true, true, true]);
+  veinAt(run, vein)!.amount = 70;
   expect(expansionHint(run)).toContain("Short by 1 plate.");
-  const processor = run.buildings.at(open);
+  const processor = buildingAt(run, open);
   if (processor?.kind !== "processor") throw new Error("Missing Processor");
   processor.crafting = true;
   expect(expansionHint(run)).toBe("");
@@ -34,5 +33,5 @@ test("the tutorial walks from ore to the first counted Item, reading each step o
 });
 
 test("the tutorial teaches that a Processor goes onto the Belt line", () => {
-  expect(tutorialText.process).toContain("click a Belt in the line");
+  expect(firstRunSteps[2].hint).toContain("click a Belt in the line");
 });

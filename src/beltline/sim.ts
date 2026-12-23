@@ -136,6 +136,8 @@ export interface Run {
   oreSpent: boolean;
   /** Tile indices in the sequence buildings step. Cleared whenever the layout changes. */
   stepOrder: number[] | null;
+  /** Milestones that cannot be recovered from the current layout alone. */
+  tutorial: { rotatedBelt: boolean; demolished: boolean; beltedPlateToHub: boolean } | null;
 }
 
 export const extractTicks = stepsPerSecond;
@@ -166,6 +168,8 @@ export const rushOrders: readonly Contract[] = [
 ];
 
 export const currentContract = (run: Run) => run.contracts[run.contractIndex];
+export const contractFilled = (run: Run) =>
+  entries(currentContract(run).quotas).every(([item, quota]) => (run.counted[item] ?? 0) >= quota);
 /** Ticks until the current Contract falls due. */
 export const ticksLeft = (run: Run) => run.contractStart + currentContract(run).seconds * stepsPerSecond - run.tick;
 
@@ -208,7 +212,25 @@ export function createRun(map: GameMap, contractSet: readonly Contract[] = contr
     oreLaid: map.veins.reduce((sum, vein) => sum + vein.amount, 0),
     oreSpent: true,
     stepOrder: null,
+    tutorial: null,
   };
+}
+
+const tutorialContracts: readonly Contract[] = [
+  { title: "Contract 1", quotas: { "iron-plate": 3 }, seconds: Infinity },
+];
+
+export function createTutorialRun(): Run {
+  const map = generateMap("beltline-tutorial");
+  // Leave three clear tiles east of the Iron Ore Vein for Belt → Processor → Belt.
+  map.veins.push(
+    { x: 7, y: 7, ore: "iron-ore", amount: 60 },
+    { x: 10, y: 5, ore: "copper-ore", amount: 60 },
+    { x: 14, y: 8, ore: "coal", amount: 60 },
+  );
+  const run = createRun(map, tutorialContracts);
+  run.tutorial = { rotatedBelt: false, demolished: false, beltedPlateToHub: false };
+  return run;
 }
 
 function indexOf(run: Run, tile: Tile) {
@@ -259,6 +281,17 @@ export function place(run: Run, kind: BuildingKind, tile: Tile, dir: Dir, recipe
   return true;
 }
 
+/** Fits a building onto a Belt line without turning it or counting the refit as a demolition. */
+export function replaceBelt(run: Run, kind: BuildingKind, tile: Tile, recipe: RecipeId) {
+  const index = indexOf(run, tile);
+  const belt = run.buildings[index];
+  if (belt?.kind !== "belt" || kind === "belt" || kind === "extractor") return false;
+  run.buildings[index] = create[kind](belt.dir, recipe);
+  run.stepOrder = null;
+  run.oreSpent = true;
+  return true;
+}
+
 /** Refits the Processor on a tile for another Recipe. It starts empty, so whatever it held is lost. */
 export function setRecipe(run: Run, tile: Tile, recipe: RecipeId) {
   const index = indexOf(run, tile);
@@ -275,6 +308,7 @@ export function rotate(run: Run, tile: Tile) {
   if (!building) return false;
   building.dir = turned(building.dir, 1);
   run.stepOrder = null;
+  if (run.tutorial && building.kind === "belt") run.tutorial.rotatedBelt = true;
   return true;
 }
 
@@ -284,6 +318,7 @@ export function demolish(run: Run, tile: Tile) {
   run.buildings[index] = null;
   run.stepOrder = null;
   run.oreSpent = true;
+  if (run.tutorial) run.tutorial.demolished = true;
   return true;
 }
 
@@ -366,9 +401,10 @@ function deliver(run: Run, item: Item) {
     return;
   }
   run.counted[item] = counted + 1;
-  if (!entries(quotas).every(([asked, quota]) => (run.counted[asked] ?? 0) >= quota)) return;
+  if (!contractFilled(run)) return;
   if (run.contractIndex === run.contracts.length - 1) {
-    run.status = "victory";
+    // Keep the practice factory running so the player can finish the other steps in any order.
+    if (!run.tutorial) run.status = "victory";
     return;
   }
   run.contractIndex++;
@@ -381,6 +417,9 @@ function offer(run: Run, from: number, dir: Dir, item: Item) {
   const to = neighbor(run, from, dir);
   if (to < 0) return false;
   if (onHub(run, tileAt(run, to))) {
+    if (run.tutorial && item === "iron-plate" && run.buildings[from]?.kind === "belt") {
+      run.tutorial.beltedPlateToHub = true;
+    }
     deliver(run, item);
     return true;
   }
@@ -505,7 +544,7 @@ export function step(run: Run) {
   if (run.status !== "running") return;
   if (run.oreSpent) {
     run.oreSpent = false;
-    if (!canFillContracts(run)) run.status = "exhausted";
+    if (!run.tutorial && !canFillContracts(run)) run.status = "exhausted";
   }
   if (run.status === "running" && ticksLeft(run) <= 0) run.status = "timeout";
 }

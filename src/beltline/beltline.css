@@ -89,7 +89,7 @@ html, body {
 .contract .advice { color: #8cf1cd; }
 .contract :is(.hint, .advice):empty { display: none; }
 
-.skip-tutorial {
+.contract button {
   margin-top: 0.3rem;
   padding: 0.15rem 0.6rem;
   color: #bfb3ff;
@@ -103,7 +103,21 @@ html, body {
   pointer-events: auto;
 }
 
-.skip-tutorial[hidden] { display: none; }
+.tutorial-offer:not([hidden]) { display: flex; gap: 0.4rem; }
+
+.contract button:hover { background: #34334f; }
+.contract button:focus-visible { outline: 2px solid #c7fa69; outline-offset: 2px; }
+
+.checklist {
+  position: fixed;
+  top: 5.5rem;
+  right: 0.75rem;
+  width: 15rem;
+  max-width: calc(100% - 1.5rem);
+  color: #faf8ff;
+  font-size: 0.8rem;
+  pointer-events: none;
+}
 
 /* The last half minute of a Contract. */
 .contract.urgent { border-color: #ff6b6b; }

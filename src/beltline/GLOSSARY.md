@@ -61,8 +61,11 @@ How an ended **Run** is measured: Contracts cleared, simulated time played and t
 _Avoid_: Score, rating, grade
 
 **Tutorial**:
-The coaching under the **Contract** on a first **Run**: place an **Extractor**, lay a **Belt** toward the **Hub**, drop a **Processor** onto the Belt line, and deliver. Each step reads off the factory, and it ends for good once the **Hub** counts an **Item** or the player skips it. A Processor, **Splitter** or **Overclock Beacon** placed on a Belt takes that Belt's place, facing the way it did.
+A guided practice **Run** offered on the first visit and available through the Tutorial button. Its fixed **Seed** has Iron Ore, Copper Ore and Coal near the **Hub**. The Tutorial Checklist reads the factory and ticks seven steps, from mining Iron Ore to filling the first **Contract**. Production runs without a deadline. Finishing offers a real **Run** on the player's **Seed**. The Tutorial has no **Share Card** or **Vote** prompt.
 _Avoid_: Onboarding, guide, walkthrough
+
+**First Run Checklist**:
+The coaching in a first real **Run**. It teaches placing an **Extractor**, laying a **Belt**, fitting a **Processor** and delivering to the **Hub**. It ends once the Hub counts an **Item** or the player skips it. A Processor, **Splitter** or **Overclock Beacon** can take the place of a Belt, facing the way the Belt did.
 
 **Wasted**:
 How the **Hub** reads an **Item** the current **Contract** does not count, such as raw ore. It takes the Item all the same, flashes red and says why under the Contract.
