@@ -1,4 +1,44 @@
-import { currentContract, held, type Run } from "./sim";
+import { contractFilled, currentContract, hasBeltToProcessor, held, type Run } from "./sim";
+
+export const practiceSteps = [
+  {
+    label: "Place an Extractor on Iron Ore (1)",
+    hint: "Place an east-facing Extractor on the Iron Ore Vein west of the Hub.",
+    isComplete: (run: Run) => run.buildings.some((building, index) =>
+      building?.kind === "extractor" && run.veins[index]?.ore === "iron-ore"),
+  },
+  {
+    label: "Belt to a Processor (2, 4)",
+    hint: "Lay a Belt east from the Extractor, then place a Processor with one tile to spare before the Hub.",
+    isComplete: hasBeltToProcessor,
+  },
+  {
+    label: "Choose the Iron Plate Recipe",
+    hint: "Choose Iron Plate in Recipes and click the Processor to apply it.",
+    isComplete: (run: Run) => run.buildings.some(building =>
+      building?.kind === "processor" && building.recipe === "iron-plate"),
+  },
+  {
+    label: "Belt Iron Plates to the Hub",
+    hint: "Put a Belt between the Processor and the Hub. If the Processor touches the Hub, rebuild it one tile back.",
+    isComplete: (run: Run) => run.tutorial?.beltedPlateToHub === true,
+  },
+  {
+    label: "Rotate a Belt with R",
+    hint: "Place a spare Belt away from the working line. Point at it and press R.",
+    isComplete: (run: Run) => run.tutorial?.rotatedBelt === true,
+  },
+  {
+    label: "Demolish a building with right-click",
+    hint: "Right-click the spare Belt to demolish it.",
+    isComplete: (run: Run) => run.tutorial?.demolished === true,
+  },
+  {
+    label: "Fill the first Contract",
+    hint: "Let the line run until the Hub counts every Iron Plate the Contract asks for.",
+    isComplete: contractFilled,
+  },
+];
 
 export const firstRunSteps = [
   { label: "Extractor on Iron Ore", isComplete: (run: Run) => run.ironPlateMilestones.extractorPlaced },

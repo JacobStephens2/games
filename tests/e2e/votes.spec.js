@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sirv from "sirv";
 import { preview } from "vite";
+import { beltTileCenter } from "../../scripts/playwright-game-input.js";
 import { listen } from "../../src/api/listen.ts";
 import { createVoteServer } from "../../src/api/server.ts";
 import { externalGames, newReleases, playable } from "../../src/games.ts";
@@ -555,8 +556,20 @@ for (const { slug, title, profile } of dialogResults) {
   test(`${title}'s own button styles stay off its Vote controls under the pointer and after a tap`, async ({ page, origin, activate, hasTouch }) => {
     test.skip(hasTouch && profile === "Laptop + Mouse", profile);
     await mockVoteApi(page);
-    await page.goto(`${origin}${slug}/`);
-    await page.evaluate(() => document.querySelector(".vote").closest("dialog").showModal());
+    if (slug === "beltline") {
+      // Beltline mounts Vote controls when a real Run ends.
+      await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+      await page.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
+      await page.goto(`${origin}beltline/?seed=first+snow`);
+      await page.keyboard.press("2");
+      await page.mouse.click(...beltTileCenter(6, 10));
+      await page.keyboard.press("Space");
+      await page.clock.runFor(80_000);
+      await expect(page.getByRole("dialog", { name: "Out of time" })).toBeVisible();
+    } else {
+      await page.goto(`${origin}${slug}/`);
+      await page.evaluate(() => document.querySelector(".vote").closest("dialog").showModal());
+    }
     const vote = voteOn(page, title);
     const up = thumbsUp(vote);
     await expect(up).toBeVisible();

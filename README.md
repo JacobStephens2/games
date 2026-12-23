@@ -109,7 +109,9 @@ Add `?audio=classic` to any Genre Slice URL to hear it as it sounded before ADR 
 
 ### Run controls
 
-Mount the HUD once alongside the canvas. It shows the current Seed, persistent mute toggle, Catalog link and both replay controls. The Genre Slice's `startRun(seed)` callback runs once just after `mountHud` returns, so it can use the returned controls, and again on each restart. `hud.currentSeed()` reads the Seed in play. A control clicked with a mouse or finger drops focus afterwards, so the Genre Slice's own Space and Enter bindings never re-trigger it. Replay keeps the Seed and New Seed generates one. Both write `?seed=` before the callback runs.
+Mount the HUD once alongside the canvas. It shows the current Seed, persistent mute toggle, Catalog link and both replay controls. The Genre Slice's `startRun(seed)` callback runs once just after `mountHud` returns, so it can use the returned controls, and again on each restart. `hud.currentSeed()` reads the Seed in play. A control clicked with a mouse or finger drops focus afterwards, so the Genre Slice's own Space and Enter bindings never re-trigger it. Replay keeps the Seed and New Seed generates one. In a real Run, both write `?seed=` before the callback runs.
+
+For a Tutorial, `hud.setPractice({ seed, replay })` shows the practice Seed and gives Replay the Tutorial's restart action. The URL keeps the player's Seed. Call `hud.setPractice()` to show the player's Seed and restore normal replay controls.
 
 ```ts
 import { mountScreen } from "../kit/dialogs";

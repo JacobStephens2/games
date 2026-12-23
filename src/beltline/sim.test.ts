@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { stepsPerSecond } from "../kit/timestep";
 import {
-  boosted, buildingAt, type BuildingKind, congestion, type Contract, contracts, createRun, currentContract, demolish,
+  boosted, buildingAt, type BuildingKind, congestion, type Contract, contracts, createRun, createTutorialRun, currentContract, demolish,
   type Dir, dirs, type GameMap, generateMap, isObstacle, paintBelt, place, type RecipeId, rotate, type Run, scorecard,
   rushOrders, setRecipe, step, ticksLeft, type Vein, veinAt,
 } from "./sim";
@@ -41,6 +41,25 @@ test.each(["first snow", "2026-12-14", "ember"])("the Seed %j fixes a 24×16 map
 
 test("different Seeds lay out different veins", () => {
   expect(generateMap("first snow").veins).not.toEqual(generateMap("ember").veins);
+});
+
+test("a Tutorial Run can fill its Contract after the ordinary deadline and keep practicing", () => {
+  const run = createTutorialRun();
+  expect(createTutorialRun()).toEqual(run);
+  expect(veinAt(run, { x: 10, y: 5 })?.ore).toBe("copper-ore");
+  expect(veinAt(run, { x: 14, y: 8 })?.ore).toBe("coal");
+  advance(run, 151);
+  expect(ticksLeft(run)).toBe(Infinity);
+
+  // Build east from the Iron Ore Vein through the Processor on the way to the Hub.
+  expect(place(run, "extractor", { x: 7, y: 7 }, "east")).toBe(true);
+  expect(place(run, "belt", { x: 8, y: 7 }, "east")).toBe(true);
+  expect(place(run, "processor", { x: 9, y: 7 }, "east")).toBe(true);
+  expect(place(run, "belt", { x: 10, y: 7 }, "east")).toBe(true);
+  advance(run, 10);
+  expect(run.counted).toEqual({ "iron-plate": 3 });
+  expect(run.delivered["iron-plate"]).toBeGreaterThan(3);
+  expect(run.status).toBe("running");
 });
 
 test("an Extractor mines its finite vein dry and Belts carry every ore into the Hub", () => {

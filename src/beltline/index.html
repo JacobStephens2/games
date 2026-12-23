@@ -12,16 +12,21 @@
     <section class="contract" aria-labelledby="title">
       <header>
         <h1 id="title">Beltline</h1>
-        <p><span class="contract-title"></span><span><output aria-label="Time left"></output> left</span></p>
+        <p><span class="contract-title"></span><span class="contract-clock"><output aria-label="Time left"></output> left</span></p>
       </header>
       <output class="quotas" aria-label="Contract progress"></output>
       <output class="advice" aria-label="Contract advice"></output>
-      <section class="first-run" hidden>
-        <h2>First-Run Checklist</h2>
-        <div class="first-run-steps"></div>
+      <section class="checklist" hidden>
+        <h2 class="first-run-title">First-Run Checklist</h2>
+        <div class="checklist-steps"></div>
       </section>
       <output class="hint" aria-label="Hint"></output>
-      <button class="skip-tutorial" type="button" hidden>Skip tutorial</button>
+      <button class="skip-coaching" type="button" hidden>Skip first Run coaching</button>
+      <div class="tutorial-offer" hidden>
+        <button class="start-tutorial" type="button">Tutorial</button>
+        <button class="decline-tutorial" type="button" hidden>Not now</button>
+      </div>
+      <button class="leave-tutorial" type="button" hidden>Leave Tutorial</button>
     </section>
     <p class="help">
       <kbd>1</kbd>–<kbd>5</kbd> pick · drag lays Belts · <kbd>R</kbd> rotates · <kbd>E</kbd> next Recipe ·

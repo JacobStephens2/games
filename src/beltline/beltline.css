@@ -89,28 +89,28 @@ html, body {
 .contract .advice { color: #8cf1cd; }
 .contract :is(.hint, .advice):empty { display: none; }
 
-.first-run { margin-block: 0.55rem; }
-.first-run.is-complete { margin-block: 0; }
+.checklist { margin-block: 0.55rem; }
+.checklist.is-complete { margin-block: 0; }
 /* Keep the Kit's live region available when the visible checklist is dismissed. */
-.first-run.is-complete :is(h2, .tutorial-checklist) { display: none; }
+.checklist.is-complete :is(h2, .tutorial-checklist) { display: none; }
 
-.first-run h2, .vein-key h2 {
+.checklist h2, .vein-key h2 {
   margin: 0 0 0.25rem;
   color: #bfb3ff;
   font-size: 0.75rem;
 }
 
-.first-run .tutorial-checklist {
+.checklist .tutorial-checklist {
   padding: 0.4rem 0.35rem 0.4rem 1.15rem;
   border-radius: 0.5rem;
   font-size: 0.75rem;
   line-height: 1.25;
 }
 
-.first-run .tutorial-checklist > li + li { margin-block-start: 0.25rem; }
-.first-run .tutorial-step-state { margin-inline-start: 0.25rem; }
+.checklist .tutorial-checklist > li + li { margin-block-start: 0.25rem; }
+.checklist .tutorial-step-state { margin-inline-start: 0.25rem; }
 
-.skip-tutorial {
+.contract button {
   margin-top: 0.3rem;
   padding: 0.15rem 0.6rem;
   color: #bfb3ff;
@@ -124,7 +124,10 @@ html, body {
   pointer-events: auto;
 }
 
-.skip-tutorial[hidden] { display: none; }
+.tutorial-offer:not([hidden]) { display: flex; gap: 0.4rem; }
+
+.contract button:hover { background: #34334f; }
+.contract button:focus-visible { outline: 2px solid #c7fa69; outline-offset: 2px; }
 
 /* The last half minute of a Contract. */
 .contract.urgent { border-color: #ff6b6b; }

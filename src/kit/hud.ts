@@ -12,6 +12,11 @@ export function releasePointerFocus(controls: HTMLElement) {
   });
 }
 
+interface PracticeRun {
+  seed: string;
+  replay: () => void;
+}
+
 export function mountHud(container: HTMLElement, startRun: (seed: string) => void) {
   const hud = document.createElement("div");
   hud.className = "run-hud";
@@ -21,9 +26,12 @@ export function mountHud(container: HTMLElement, startRun: (seed: string) => voi
     <a href="/" aria-label="Back to Catalog">← <span>Catalog</span></a>
     <label>Seed <output></output></label>`;
   const seedOutput = hud.querySelector("output")!;
-  seedOutput.value = getSeed();
+  let playerSeed = getSeed();
+  let practice: PracticeRun | undefined;
+  seedOutput.value = playerSeed;
+  let showRemixRules: ((show: boolean) => void) | undefined;
   const remix = remixes[location.pathname.split("/")[1]];
-  if (isRemix(seedOutput.value) && remix) {
+  if (isRemix(playerSeed) && remix) {
     const rules = document.createElement("div");
     rules.popover = "auto";
     rules.className = "remix-rules";
@@ -48,16 +56,33 @@ export function mountHud(container: HTMLElement, startRun: (seed: string) => voi
     label.replaceWith(button);
     rules.insertBefore(label, original);
     document.body.append(rules);
+    showRemixRules = show => {
+      if (show) {
+        label.replaceWith(button);
+        rules.insertBefore(label, original);
+      } else {
+        if (rules.matches(":popover-open")) rules.hidePopover();
+        button.replaceWith(label);
+      }
+    };
   }
   container.append(hud);
   const audio = mountAudio(hud);
   releasePointerFocus(hud);
 
+  /** Show and replay a fixed practice Seed while keeping the player's Seed in the URL. */
+  function setPractice(next?: PracticeRun) {
+    if (Boolean(next) !== Boolean(practice)) showRemixRules?.(!next);
+    practice = next;
+    seedOutput.value = practice?.seed ?? playerSeed;
+  }
+
   function restart(seed: string) {
     const url = new URL(location.href);
     url.searchParams.set("seed", seed);
     history.replaceState(history.state, "", url);
-    seedOutput.value = seed;
+    playerSeed = seed;
+    setPractice();
     startRun(seed);
   }
 
@@ -67,9 +92,12 @@ export function mountHud(container: HTMLElement, startRun: (seed: string) => voi
     actions.innerHTML = `
       <button type="button" class="replay">Replay</button>
       <button type="button" class="new-seed">New Seed</button>`;
-    actions.querySelector(".replay")!.addEventListener("click", () => restart(seedOutput.value));
+    actions.querySelector(".replay")!.addEventListener("click", () => {
+      if (practice) practice.replay();
+      else restart(playerSeed);
+    });
     actions.querySelector(".new-seed")!.addEventListener("click", () => {
-      restart((isRemix(seedOutput.value) ? remixPrefix : "") + freshSeed());
+      restart((isRemix(playerSeed) ? remixPrefix : "") + freshSeed());
     });
     releasePointerFocus(actions);
     target.append(actions);
@@ -77,6 +105,6 @@ export function mountHud(container: HTMLElement, startRun: (seed: string) => voi
 
   mountReplayControls(hud);
   // Start the first Run after mountHud returns, so startRun can use the returned controls.
-  queueMicrotask(() => startRun(seedOutput.value));
-  return { ...audio, mountReplayControls, currentSeed: () => seedOutput.value };
+  queueMicrotask(() => startRun(playerSeed));
+  return { ...audio, mountReplayControls, setPractice, currentSeed: () => seedOutput.value };
 }
