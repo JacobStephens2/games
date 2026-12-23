@@ -1,31 +1,5 @@
 import { contractFilled, currentContract, hasBeltToProcessor, held, type Run } from "./sim";
 
-const hasCountedDelivery = (run: Run) => Object.keys(run.counted).length > 0 || run.contractIndex > 0;
-
-/** The optional coaching in a first real Run ends as soon as the Hub counts a delivery. */
-export const firstRunSteps = [
-  {
-    label: "Place an Extractor",
-    hint: "Pick Extractor (1) and click an Iron Ore Vein, the blue-grey tiles. It mines ore out of the side it faces; R turns it.",
-    isComplete: (run: Run) => hasCountedDelivery(run) || run.buildings.some(building => building?.kind === "extractor"),
-  },
-  {
-    label: "Lay a Belt",
-    hint: "Pick Belt (2) and drag from the Extractor's face toward the Hub. Raw ore is no use to the Hub yet.",
-    isComplete: (run: Run) => hasCountedDelivery(run) || run.buildings.some(building => building?.kind === "belt"),
-  },
-  {
-    label: "Place a Processor",
-    hint: "Pick Processor (4) with Iron Plate chosen on the left, and click a Belt in the line. It takes that Belt's place and turns ore into plates.",
-    isComplete: (run: Run) => hasCountedDelivery(run) || run.buildings.some(building => building?.kind === "processor"),
-  },
-  {
-    label: "Deliver a Contract Item",
-    hint: "Keep the line running into the Hub: each Iron Plate it takes counts toward the Contract.",
-    isComplete: hasCountedDelivery,
-  },
-];
-
 export const practiceSteps = [
   {
     label: "Place an Extractor on Iron Ore (1)",
@@ -65,6 +39,42 @@ export const practiceSteps = [
     isComplete: contractFilled,
   },
 ];
+
+export const firstRunSteps = [
+  { label: "Extractor on Iron Ore", isComplete: (run: Run) => run.ironPlateMilestones.extractorPlaced },
+  { label: "Belt it to a Processor", isComplete: (run: Run) => run.ironPlateMilestones.oreReceived },
+  { label: "Processor on Iron Plate", isComplete: (run: Run) => run.ironPlateMilestones.recipeSet },
+  { label: "Belt plates to the Hub", isComplete: (run: Run) => (run.delivered["iron-plate"] ?? 0) > 0 },
+];
+
+/** Where a new player stands on the way from ore to the first counted Item. */
+export type TutorialStep = "extract" | "belt" | "process" | "feed" | "deliver" | "done";
+
+/** The tutorial's coaching for each step, in the order a first Run meets them. */
+export const tutorialText: Record<TutorialStep, string> = {
+  extract: "1/4 · Pick Extractor (1) and click an Iron Ore Vein, the blue-grey tiles. It mines ore out of the side it faces; R turns it.",
+  belt: "2/4 · Pick Belt (2) and drag from the Extractor's face toward the Hub. Raw ore is no use to the Hub yet.",
+  process: "3/4 · Pick Processor (4) with the Iron Plate Recipe, and click a Belt in the line. It takes that Belt's place and turns ore into plates.",
+  feed: "2/4 · Lay Belts from the Extractor's output to the Iron Plate Processor. R turns a building to face its output.",
+  deliver: "4/4 · Keep the line running into the Hub: each Iron Plate it takes counts toward the Contract.",
+  done: "",
+};
+
+/** Reads the step from the factory itself, so it moves on however the player gets there. */
+export function tutorialStep(run: Run): TutorialStep {
+  if (Object.keys(run.counted).length > 0 || run.contractIndex > 0) return "done";
+  const extractingIron = run.buildings.some((building, index) =>
+    building?.kind === "extractor" && run.veins[index]?.ore === "iron-ore");
+  if (!extractingIron) return "extract";
+  let hasPlateProcessor = false;
+  for (const building of run.buildings) {
+    if (building?.kind !== "processor" || building.recipe !== "iron-plate") continue;
+    if (building.stock["iron-ore"] || building.crafting || building.output) return "deliver";
+    hasPlateProcessor = true;
+  }
+  if (hasPlateProcessor) return "feed";
+  return run.buildings.some(building => building?.kind === "belt") ? "process" : "belt";
+}
 
 /** Even a perfect delivery line can run dry before the first deadline. Count its stock in transit too. */
 export function expansionHint(run: Run): string {

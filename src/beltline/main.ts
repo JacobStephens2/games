@@ -13,7 +13,7 @@ import { markTutorialSeen, mountChecklist, tutorialSeen } from "../kit/tutorial"
 import { mountVote } from "../kit/vote-controls";
 import { humVolume, runsKey, samples, stemFor, takeOrder, takes, type Stem } from "./audio";
 import "./beltline.css";
-import { type Brush, type Camera, draw, drawIcon, drawItemIcon, fitGrid, panBy, tileUnder, zoomAbout } from "./render";
+import { type Brush, type Camera, draw, drawIcon, drawItemIcon, fitGrid, itemDisplay, panBy, tileUnder, zoomAbout } from "./render";
 import {
   boosted, type Building, type BuildingKind, buildingAt, congestion, createRun, createTutorialRun,
   currentContract, demolish, entries,
@@ -21,7 +21,7 @@ import {
   replaceBelt, rotate, rushOrders, type Run, setRecipe, step, ticksLeft, type Tile, turned, tutorialSeed, type Vector, veinAt,
 } from "./sim";
 import { formatClock, summarize } from "./summary";
-import { expansionHint, firstRunSteps, practiceSteps } from "./tutorial";
+import { expansionHint, firstRunSteps, practiceSteps, tutorialStep, tutorialText } from "./tutorial";
 
 const buildingNames: Record<BuildingKind, string> = {
   extractor: "Extractor",
@@ -29,16 +29,6 @@ const buildingNames: Record<BuildingKind, string> = {
   splitter: "Splitter",
   processor: "Processor",
   beacon: "Overclock Beacon",
-};
-/** Each Item's name, and how a count of it reads, such as "72 Iron Plates" or "36 Copper Wire". */
-const itemNames: Record<Item, { one: string; many: string }> = {
-  "iron-ore": { one: "Iron Ore", many: "Iron Ore" },
-  "copper-ore": { one: "Copper Ore", many: "Copper Ore" },
-  coal: { one: "Coal", many: "Coal" },
-  "iron-plate": { one: "Iron Plate", many: "Iron Plates" },
-  "copper-wire": { one: "Copper Wire", many: "Copper Wire" },
-  circuit: { one: "Circuit", many: "Circuits" },
-  "power-core": { one: "Power Core", many: "Power Cores" },
 };
 /** Palette order. A building's hotkey is its position here, counted from 1. */
 const paletteKinds = Object.keys(buildingNames) as BuildingKind[];
@@ -51,7 +41,7 @@ const panKeys: Record<string, Vector> = {
 /** Canvas pixels a second. */
 const panSpeed = 700;
 /** Canvas pixels kept clear above and below the grid for the HUD and the palette. */
-const panelMargin = 80;
+const verticalPanelMargin = 80;
 /** What a drag does, by the mouse button that started it: left, middle, right. */
 const dragActions = ["build", "pan", "demolish"] as const;
 /** The time left turns urgent when the Contract has this many seconds to go. */
@@ -67,6 +57,7 @@ document.body.classList.toggle("touch-only", touchOnly);
 if (touchOnly) mountLaptopNotice(document.body, { slug: "beltline", title: "Beltline" });
 
 const canvas = document.querySelector<HTMLCanvasElement>(".grid")!;
+const factoryTools = document.querySelector<HTMLElement>(".factory-tools")!;
 const palette = document.querySelector<HTMLElement>(".palette")!;
 const recipePanel = document.querySelector<HTMLElement>(".recipes")!;
 const contractPanel = document.querySelector<HTMLElement>(".contract")!;
@@ -77,12 +68,14 @@ const progress = document.querySelector<HTMLOutputElement>(".quotas")!;
 const inspector = document.querySelector<HTMLOutputElement>(".inspector")!;
 const advice = document.querySelector<HTMLOutputElement>(".advice")!;
 const hint = document.querySelector<HTMLOutputElement>(".hint")!;
-const skipChecklist = document.querySelector<HTMLButtonElement>(".skip-checklist")!;
+const skipCoaching = document.querySelector<HTMLButtonElement>(".skip-coaching")!;
 const tutorialOffer = document.querySelector<HTMLElement>(".tutorial-offer")!;
 const startTutorial = document.querySelector<HTMLButtonElement>(".start-tutorial")!;
 const declineTutorial = document.querySelector<HTMLButtonElement>(".decline-tutorial")!;
 const leaveTutorial = document.querySelector<HTMLButtonElement>(".leave-tutorial")!;
 const checklistPanel = document.querySelector<HTMLElement>(".checklist")!;
+const firstRunTitle = document.querySelector<HTMLElement>(".first-run-title")!;
+const checklistSteps = document.querySelector<HTMLElement>(".checklist-steps")!;
 let checklist: ReturnType<typeof mountChecklist<Run>> | undefined;
 /** Set once the Hub counts a delivery in a real Run or the player skips that coaching. */
 const tutorialKey = "games:beltline-tutorial";
@@ -96,19 +89,28 @@ const storedTutorial = () => {
 let coachingDone = storedTutorial();
 function finishFirstRunCoaching() {
   coachingDone = true;
-  checklistPanel.hidden = skipChecklist.hidden = true;
-  checklist = undefined;
+  skipCoaching.hidden = true;
   try {
     localStorage.setItem(tutorialKey, "done");
   } catch {
     // Storage can be off; the tutorial then ends for this visit only.
   }
 }
-skipChecklist.addEventListener("click", finishFirstRunCoaching);
-releasePointerFocus(skipChecklist);
+skipCoaching.addEventListener("click", finishFirstRunCoaching);
+releasePointerFocus(skipCoaching);
 /** How long the Hub's wasted-delivery notice stays up after the last waste. */
 const wasteNoticeTicks = 4 * stepsPerSecond;
 const ores: Item[] = ["iron-ore", "copper-ore", "coal"];
+const legend = document.querySelector<HTMLUListElement>(".vein-key ul")!;
+for (const ore of ores) {
+  const { one, color } = itemDisplay[ore];
+  const item = document.createElement("li");
+  const swatch = document.createElement("span");
+  swatch.setAttribute("aria-hidden", "true");
+  swatch.style.backgroundColor = color;
+  item.append(swatch, one);
+  legend.append(item);
+}
 const speedToggle = document.querySelector<HTMLButtonElement>(".speed")!;
 const result = document.querySelector("dialog")!;
 const votes = result.querySelector<HTMLElement>(".votes")!;
@@ -130,8 +132,23 @@ let drag: { action: typeof dragActions[number]; tile: Tile; x: number; y: number
 const nothingHeard = () => ({ deliveryTick: 0, contractIndex: 0, stalled: 0, alertAt: -stallAlertGapMs });
 let heard = nothingHeard();
 
+let lastFit = { width: 0, height: 0, horizontal: 0 };
+
+function fitFactory(reset = false) {
+  if (touchOnly || !run) return;
+  const { innerWidth: width, innerHeight: height } = window;
+  const leftInset = contractPanel.getBoundingClientRect().right;
+  const rightInset = width - factoryTools.getBoundingClientRect().left;
+  const horizontal = Math.max(leftInset, rightInset) + 4;
+  // Checklist and hint text can change the panels' heights without changing the fit.
+  if (!reset && width === lastFit.width && height === lastFit.height && horizontal === lastFit.horizontal) return;
+  fitGrid(camera, run, width, height, { horizontal, vertical: verticalPanelMargin });
+  lastFit = { width, height, horizontal };
+}
+
 function resize() {
   context = sizeCanvas(canvas, window.innerWidth, window.innerHeight);
+  fitFactory();
 }
 
 // The canvas fills the viewport, so viewport coordinates are canvas coordinates.
@@ -168,14 +185,14 @@ select(brush.kind);
 
 /** A Recipe's inputs as a player reads them, such as "1 Iron Plate + 2 Copper Wire". */
 function inputsOf(recipe: RecipeId) {
-  return entries(recipes[recipe].inputs).map(([item, count]) => `${count} ${itemNames[item].one}`).join(" + ");
+  return entries(recipes[recipe].inputs).map(([item, count]) => `${count} ${itemDisplay[item].one}`).join(" + ");
 }
 
 for (const recipe of recipeIds) {
   const button = document.createElement("button");
   button.type = "button";
-  button.setAttribute("aria-label", `${itemNames[recipe].one}: ${inputsOf(recipe)}`);
-  button.innerHTML = `<canvas></canvas><strong>${itemNames[recipe].one}</strong><span>${inputsOf(recipe)}</span>`;
+  button.setAttribute("aria-label", `${itemDisplay[recipe].one}: ${inputsOf(recipe)}`);
+  button.innerHTML = `<canvas></canvas><strong>${itemDisplay[recipe].one}</strong><span>${inputsOf(recipe)}</span>`;
   drawItemIcon(sizeCanvas(button.querySelector("canvas")!, 22, 22), recipe, 22);
   // Picking a Recipe also picks the Processor, the one building it applies to.
   button.addEventListener("click", () => {
@@ -283,6 +300,7 @@ function setFast(next: boolean) {
   speedToggle.setAttribute("aria-pressed", String(fast));
 }
 const toggleSpeed = () => setFast(!fast);
+speedToggle.insertAdjacentHTML("beforeend", hotkeyBadge("Space"));
 speedToggle.addEventListener("click", toggleSpeed);
 // A click must not leave focus on the toggle, or the next Space would press it and toggle twice.
 releasePointerFocus(speedToggle);
@@ -331,7 +349,7 @@ function describeBuilding(building: Building, tile: Tile) {
     return `${buildingNames.beacon}, ${building.burning > 0 ? "lit" : "unlit"}, ${coal}`;
   }
   const name = building.kind === "processor"
-    ? `${itemNames[building.recipe].one} ${buildingNames.processor}`
+    ? `${itemDisplay[building.recipe].one} ${buildingNames.processor}`
     : buildingNames[building.kind];
   const notes = [`${name} facing ${building.dir}`];
   if (boosted(run, tile)) notes.push("boosted");
@@ -346,7 +364,7 @@ function describe(tile: Tile) {
   const vein = veinAt(run, tile);
   const parts = [];
   if (building) parts.push(describeBuilding(building, tile));
-  if (vein) parts.push(`${itemNames[vein.ore].one} Vein, ${vein.amount} left`);
+  if (vein) parts.push(`${itemDisplay[vein.ore].one} Vein, ${vein.amount} left`);
   if (parts.length) return parts.join(" on ");
   return inBounds(run, tile) ? "Open ground" : "";
 }
@@ -358,7 +376,7 @@ function show(output: HTMLOutputElement, text: string) {
 
 function showContract() {
   const contract = currentContract(run);
-  const quotas = entries(contract.quotas).map(([item, quota]) => `${run.counted[item] ?? 0} / ${quota} ${itemNames[item].many}`);
+  const quotas = entries(contract.quotas).map(([item, quota]) => `${run.counted[item] ?? 0} / ${quota} ${itemDisplay[item].many}`);
   const title = run.tutorial ? `Tutorial · ${contract.title}` : contract.title;
   if (contractTitle.textContent !== title) contractTitle.textContent = title;
   show(progress, quotas.join(" · "));
@@ -368,7 +386,7 @@ function showContract() {
   const pending = checklist?.firstPendingIndex ?? -1;
   show(advice, run.tutorial
     ? `No deadline. ${practiceSteps[pending]?.hint ?? "Tutorial complete."}`
-    : started ? expansionHint(run) : "Clock starts on first build.");
+    : run.contractStart === null ? "Clock starts on first build." : expansionHint(run));
   contractPanel.classList.toggle("urgent", seconds <= urgentSeconds);
 }
 
@@ -378,14 +396,17 @@ function hintText() {
   const last = run.lastDelivery;
   if (last?.wasted && run.tick - last.tick < wasteNoticeTicks) {
     const { quotas } = currentContract(run);
-    const wanted = entries(quotas).map(([item]) => itemNames[item].many).join(" and ");
+    const wanted = entries(quotas).map(([item]) => itemDisplay[item].many).join(" and ");
     const why = quotas[last.item]
-      ? `this Contract has enough ${itemNames[last.item].many}`
+      ? `this Contract has enough ${itemDisplay[last.item].many}`
       : ores.includes(last.item) ? "ore must pass through a Processor (4) on its Belt first" : `this Contract counts only ${wanted}`;
-    notes.push(`The Hub wasted ${itemNames[last.item].one}: ${why}.`);
+    notes.push(`The Hub wasted ${itemDisplay[last.item].one}: ${why}.`);
   }
-  const pending = checklist?.firstPendingIndex ?? -1;
-  if (!run.tutorial && pending >= 0) notes.push(`${pending + 1}/${firstRunSteps.length} · ${firstRunSteps[pending].hint}`);
+  if (!run.tutorial && !coachingDone) {
+    const next = tutorialStep(run);
+    if (next === "done") finishFirstRunCoaching();
+    else notes.push(tutorialText[next]);
+  }
   return notes.join(" ");
 }
 
@@ -404,9 +425,9 @@ function showResult() {
 
 /** Sounds each change in the Run since the last frame. */
 function playCues(now: number) {
-  if (run.lastDelivery && run.lastDelivery.tick !== heard.deliveryTick) {
-    heard.deliveryTick = run.lastDelivery.tick;
-    if (!run.lastDelivery.wasted) cues.delivery();
+  if (run.lastCountedDeliveryTick !== heard.deliveryTick) {
+    heard.deliveryTick = run.lastCountedDeliveryTick;
+    cues.delivery();
   }
   if (run.contractIndex !== heard.contractIndex) {
     heard.contractIndex = run.contractIndex;
@@ -420,15 +441,13 @@ function playCues(now: number) {
   heard.stalled = stalled;
 }
 
-let started = false;
 let advance: ReturnType<typeof createStepper>;
 let lastFrame = performance.now();
 
 function frame(now: number) {
   const seconds = Math.min((now - lastFrame) / 1000, maxFrameSeconds);
   lastFrame = now;
-  if (!started && run.buildings.some(Boolean)) started = true;
-  if (started) advance(seconds, fast ? fastSpeed : 1);
+  advance(seconds, fast ? fastSpeed : 1);
   for (const key of heldKeys) panBy(camera, panKeys[key].x * panSpeed * seconds, panKeys[key].y * panSpeed * seconds);
   const hover = pointer && tileAtPointer(pointer);
   draw(context, { run, camera, width: window.innerWidth, height: window.innerHeight, hover, brush });
@@ -452,7 +471,6 @@ function beginRun(next: Run) {
     selectRecipe("iron-plate");
   }
   run = next;
-  started = false;
   advance = createStepper(() => {
     step(run);
     checklist?.update(run);
@@ -470,26 +488,30 @@ function beginRun(next: Run) {
   // The result dialog can open mid-drag and swallow the pointerup that would have ended it.
   drag = null;
   resultScreen.hide();
-  fitGrid(camera, run, window.innerWidth, window.innerHeight, panelMargin);
-  checklistPanel.replaceChildren();
+  fitFactory(true);
+  checklistSteps.replaceChildren();
+  checklistPanel.classList.remove("is-complete");
   const practice = run.tutorial !== null;
   tutorialOffer.hidden = touchOnly || practice;
   contractClock.hidden = practice;
   leaveTutorial.hidden = !practice;
-  skipChecklist.hidden = touchOnly || practice || coachingDone;
-  checklistPanel.hidden = touchOnly || (!practice && coachingDone);
+  skipCoaching.hidden = touchOnly || practice || coachingDone;
+  checklistPanel.hidden = touchOnly;
+  firstRunTitle.hidden = practice;
   checklist = undefined;
   if (checklistPanel.hidden) return;
   if (practice) {
     leaveTutorial.textContent = "Leave Tutorial";
-    checklist = mountChecklist(checklistPanel, practiceSteps, {
+    checklist = mountChecklist(checklistSteps, practiceSteps, {
       done() {
         leaveTutorial.textContent = "Start a real Run";
         leaveTutorial.focus();
       },
     });
   } else {
-    checklist = mountChecklist(checklistPanel, firstRunSteps, { done: finishFirstRunCoaching });
+    checklist = mountChecklist(checklistSteps, firstRunSteps, {
+      done: () => checklistPanel.classList.add("is-complete"),
+    });
   }
 }
 
@@ -526,6 +548,9 @@ if (!touchOnly) {
     canvas.focus();
   });
   canvas.tabIndex = -1;
+  const panels = new ResizeObserver(() => fitFactory());
+  panels.observe(contractPanel, { box: "border-box" });
+  panels.observe(factoryTools, { box: "border-box" });
   // The HUD starts the first Run in a microtask, which lands before the first frame.
   requestAnimationFrame(frame);
 }

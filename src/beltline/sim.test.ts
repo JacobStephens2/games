@@ -383,8 +383,8 @@ test("delivering 72 Iron Plates clears Contract 1 and starts Contract 2 with a f
   advance(run, 10);
   expect(run.status).toBe("running");
   expect(currentContract(run).title).toBe("Contract 2");
-  expect(run.contractStart / stepsPerSecond).toBeGreaterThan(108);
-  expect(run.contractStart / stepsPerSecond).toBeLessThan(112);
+  expect(run.contractStart).toBeGreaterThan(108 * stepsPerSecond);
+  expect(run.contractStart).toBeLessThan(112 * stepsPerSecond);
   // Contract 2 has no use for Iron Plates, so the Hub takes the rest without counting them.
   expect(run.counted).toEqual({});
   advance(run, 30);
@@ -488,11 +488,18 @@ test("each Contract's deadline counts from when that Contract began", () => {
   expect([run.status, run.contractIndex, run.tick]).toEqual(["timeout", 1, 585]);
 });
 
-test("an untouched Run on the shipped Contracts times out when Contract 1 falls due at 2:30", () => {
+test("Contract 1 holds until the first successful build and the Scorecard skips planning time", () => {
   const run = createRun(generateMap("first snow"));
+  expect(place(run, "belt", run.hub, "east")).toBe(false);
+  advance(run, 180);
+  expect([run.status, ticksLeft(run), scorecard(run).seconds]).toEqual(["running", 9000, 0]);
+
+  const tile = { x: 0, y: 0 };
+  expect(place(run, "belt", tile, "east")).toBe(true);
+  expect(demolish(run, tile)).toBe(true);
+  advance(run, 1);
+  expect([run.status, ticksLeft(run)]).toEqual(["running", 8940]);
   advance(run, 149);
-  expect(run.status).toBe("running");
-  advance(run, 60);
   expect([run.status, run.tick / stepsPerSecond]).toEqual(["timeout", 150]);
   expect(scorecard(run)).toEqual({ cleared: 0, seconds: 150, oreLeft: 1 });
 });
@@ -577,10 +584,11 @@ test("the scorecard reports the share of the Seed's ore still in the veins", () 
   expect(scorecard(run)).toMatchObject({ cleared: 1, oreLeft: 0.75 });
 });
 
-test("the same Seed and the same build inputs replay to the same Run", () => {
-  function play() {
+test("the same Seed and build inputs replay to the same Run even with different planning time", () => {
+  function play(planningSeconds: number) {
     const map = generateMap("first snow");
     const run = createRun(map);
+    advance(run, planningSeconds);
     map.veins.forEach((vein, i) => {
       place(run, "extractor", vein, dirs[i % 4]);
       paintBelt(run, { x: vein.x + 1, y: vein.y }, { x: vein.x + 3, y: vein.y + 1 });
@@ -593,8 +601,8 @@ test("the same Seed and the same build inputs replay to the same Run", () => {
     advance(run, 10);
     return run;
   }
-  const run = play();
-  expect(play()).toEqual(run);
+  const run = play(0);
+  expect(play(175)).toEqual(run);
   expect(run.tick).toBe(1200);
   const mined = generateMap("first snow").veins.filter(vein => veinAt(run, vein)!.amount < vein.amount);
   expect(mined.length).toBeGreaterThan(0);
@@ -867,6 +875,8 @@ test("a Processor's finished Item and the craft behind it both count toward what
 test("Rush Orders opens with a mixed contract and short deadlines", () => {
   const run = createRun(generateMap("remix:rush"), rushOrders);
   expect(currentContract(run).quotas).toEqual({ "iron-plate": 24, "copper-wire": 24 });
+  expect(ticksLeft(run)).toBe(90 * stepsPerSecond);
+  expect(place(run, "belt", { x: 0, y: 0 }, "east")).toBe(true);
   advance(run, 89);
   expect(run.status).toBe("running");
   advance(run, 1);
