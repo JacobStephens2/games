@@ -218,6 +218,14 @@ test.describe("on a narrow laptop", () => {
     await page.addStyleTag({ content: ":root { font-size: 20px; }" });
     await buildOnRightEdge(page, 812, 293);
   });
+
+  test("Run controls leave the side panels readable at larger text", async ({ page }) => {
+    await page.addStyleTag({ content: ":root { font-size: 20px; }" });
+    const hud = await page.getByRole("group", { name: "Run controls" }).boundingBox();
+    const contract = await page.getByRole("region", { name: "Beltline" }).boundingBox();
+    const legend = await page.getByRole("heading", { name: "Ore Veins" }).boundingBox();
+    expect(Math.min(contract.y, legend.y)).toBeGreaterThan(hud.y + hud.height);
+  });
 });
 
 test("the Seed lays out the same grid around the central Hub on every load", async ({ page }) => {

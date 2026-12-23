@@ -329,7 +329,7 @@ dialog .run-actions { justify-content: center; }
 @media (max-width: 70rem) {
   .help { display: none; }
   .palette button span { display: none; }
-  .factory-tools { top: 0.75rem; }
+  .contract, .factory-tools { top: 5rem; }
 }
 
 /* Laptop + Mouse only: a touch-only device sees the notice and the HUD, not the factory. */
