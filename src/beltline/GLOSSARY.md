@@ -53,12 +53,15 @@ How a building reads once the **Item** at its exit has waited four seconds for t
 _Avoid_: Jammed, blocked, clogged
 
 **Contract**:
-A quota of crafted **Items** that the **Hub** must receive before the Contract's deadline. A **Run** has three: Iron Plates, then Copper Wire and Circuits, then Power Cores. Clearing the last one ends the **Run** in Victory. The **Run** is lost out of time when a Contract falls due unfilled, and out of ore when the veins and the factory can no longer cover the Contracts.
+A quota of crafted **Items** that the **Hub** must receive before the Contract's deadline. A **Run** has three: Iron Plates, then Copper Wire and Circuits, then Power Cores. The first Contract begins with the first successful build. Clearing the last one ends the **Run** in Victory. The **Run** is lost out of time when a Contract falls due unfilled, and out of ore when the veins and the factory can no longer cover the Contracts.
 _Avoid_: Order, quest, objective, level
 
 **Scorecard**:
-How an ended **Run** is measured: Contracts cleared, simulated time played and the share of the **Seed**'s ore still in the veins.
+How an ended **Run** is measured: Contracts cleared, simulated time played since the first build and the share of the **Seed**'s ore still in the veins.
 _Avoid_: Score, rating, grade
+
+**First-Run Checklist**:
+The Slice Kit **Tutorial Checklist** in the **Contract** panel. It marks four milestones as they happen in any order: an **Extractor** stands on Iron Ore, Iron Ore enters a **Processor**, a **Processor** is set to the Iron Plate **Recipe**, and the **Hub** receives an Iron Plate. It hides on that first Iron Plate delivery and resets on a fresh **Run**.
 
 **Tutorial**:
 The coaching under the **Contract** on a first **Run**: place an **Extractor**, lay a **Belt** toward the **Hub**, drop a **Processor** onto the Belt line, and deliver. Each step reads off the factory, and it ends for good once the **Hub** counts an **Item** or the player skips it. A Processor, **Splitter** or **Overclock Beacon** placed on a Belt takes that Belt's place, facing the way it did.
