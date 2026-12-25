@@ -1,7 +1,7 @@
 import {
-  beltTicks, type Building, type BuildingKind, buildingAt, canPlace, type Congestion, congestion, currentContract,
+  beltTicks, type Brush, type Building, type BuildingKind, buildingAt, type Congestion, congestion, currentContract,
   type Dir, dirs, entries, extractTicks, hubSize, inBounds, type Item, opposite, outputs, overclock, type RecipeId,
-  recipes, type Run, type Tile, tileAt, vectors,
+  previewBuild, recipes, type Run, type Tile, tileAt, vectors,
 } from "./sim";
 
 /** World pixels per tile at zoom 1. */
@@ -52,9 +52,6 @@ export function fitGrid(camera: Camera, run: Run, width: number, height: number,
   camera.x = (gridWidth - width / camera.zoom) / 2;
   camera.y = (gridHeight - height / camera.zoom) / 2;
 }
-
-/** What the next click builds. `recipe` is the Recipe a Processor is placed with. */
-export interface Brush { kind: BuildingKind; dir: Dir; recipe: RecipeId }
 
 export interface Scene {
   run: Run;
@@ -453,15 +450,16 @@ function drawBuildings(context: CanvasRenderingContext2D, run: Run) {
 
 function drawBrush(context: CanvasRenderingContext2D, { run, hover, brush }: Scene) {
   if (!hover || !inBounds(run, hover)) return;
-  const free = canPlace(run, brush.kind, hover);
-  context.strokeStyle = free ? lime : "#faf8ff66";
+  const preview = previewBuild(run, hover, brush);
+  context.strokeStyle = preview ? lime : "#faf8ff66";
   context.lineWidth = 2;
   context.strokeRect(hover.x * tileSize + 1, hover.y * tileSize + 1, tileSize - 2, tileSize - 2);
-  if (!free) return;
-  if (brush.kind === "beacon") drawBoostArea(context, hover, false);
+  if (!preview) return;
+  const { kind, dir, recipe } = preview;
+  if (kind === "beacon") drawBoostArea(context, hover, false);
   context.globalAlpha = 0.55;
-  if (brush.kind === "belt") drawBelt(context, center(hover), brush.dir, [brush.dir], run.tick);
-  else drawMachine(context, center(hover), brush.kind, brush.dir, { gauge: 0, accent: accentOf(brush.kind, brush.recipe) });
+  if (kind === "belt") drawBelt(context, center(hover), dir, [dir], run.tick);
+  else drawMachine(context, center(hover), kind, dir, { gauge: 0, accent: accentOf(kind, recipe) });
   context.globalAlpha = 1;
 }
 

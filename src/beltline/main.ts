@@ -13,12 +13,12 @@ import { markTutorialSeen, mountChecklist, tutorialSeen } from "../kit/tutorial"
 import { mountVote } from "../kit/vote-controls";
 import { humVolume, runsKey, samples, stemFor, takeOrder, takes, type Stem } from "./audio";
 import "./beltline.css";
-import { type Brush, type Camera, draw, drawIcon, drawItemIcon, fitGrid, itemDisplay, panBy, tileUnder, zoomAbout } from "./render";
+import { type Camera, draw, drawIcon, drawItemIcon, fitGrid, itemDisplay, panBy, tileUnder, zoomAbout } from "./render";
 import {
-  boosted, type Building, type BuildingKind, buildingAt, congestion, createRun, createTutorialRun,
+  boosted, type Brush, build, type Building, type BuildingKind, buildingAt, congestion, createRun, createTutorialRun,
   currentContract, demolish, entries,
-  generateMap, inBounds, isObstacle, type Item, onHub, overclock, paintBelt, place, type RecipeId, recipeIds, recipes,
-  replaceBelt, rotate, rushOrders, type Run, setRecipe, step, ticksLeft, type Tile, turned, tutorialSeed, type Vector, veinAt,
+  generateMap, inBounds, isObstacle, type Item, onHub, overclock, paintBelt, type RecipeId, recipeIds, recipes,
+  rotate, rushOrders, type Run, setRecipe, step, ticksLeft, type Tile, turned, tutorialSeed, type Vector, veinAt,
 } from "./sim";
 import { formatClock, summarize } from "./summary";
 import { expansionHint, firstRunSteps, practiceSteps, tutorialStep, tutorialText } from "./tutorial";
@@ -232,21 +232,12 @@ function quietFactory() {
   stopHum = undefined;
 }
 
-/**
- * Places the brush's building, or refits a Processor already on the tile for the brush's Recipe. A Processor,
- * Splitter or Overclock Beacon placed on a Belt takes the Belt's place and faces the way it did, so it drops
- * into a line without breaking the flow.
- */
-function build(tile: Tile) {
-  if (place(run, brush.kind, tile, brush.dir, brush.recipe) || replaceBelt(run, brush.kind, tile, brush.recipe)) {
-    checklist?.update(run);
-    return cues.place();
-  }
-  const building = buildingAt(run, tile);
-  if (brush.kind !== "processor" || building?.kind !== "processor" || building.recipe === brush.recipe) return;
-  setRecipe(run, tile, brush.recipe);
+function buildAt(tile: Tile) {
+  const result = build(run, tile, brush);
+  if (!result) return;
   checklist?.update(run);
-  cues.turn();
+  if (result.action === "refit") cues.turn();
+  else cues.place();
 }
 
 function demolishAt(tile: Tile) {
@@ -263,7 +254,7 @@ canvas.addEventListener("pointerdown", event => {
   // Capture keeps the drag alive when the pointer crosses the HUD or leaves the window.
   canvas.setPointerCapture(event.pointerId);
   drag = { action, tile, x: event.clientX, y: event.clientY };
-  if (action === "build") build(tile);
+  if (action === "build") buildAt(tile);
   else if (action === "demolish") demolishAt(tile);
 });
 
