@@ -82,6 +82,15 @@ async function pauseClock(page, origin) {
 // Moves a paused clock on by whole frames. Playwright's clock runs one frame every 16 ms.
 const stepFrames = (page, count) => page.clock.runFor(count * 16);
 
+// Sample the left edge of one tile at the desktop grid's initial 40 px per tile.
+async function hoverOutline(page, x, y) {
+  const point = center(x, y);
+  await page.mouse.move(...point);
+  await stepFrames(page, 1);
+  return page.getByLabel("Factory grid").evaluate((canvas, [cx, cy]) =>
+    Array.from(canvas.getContext("2d").getImageData(cx - 19, cy, 1, 1).data), point);
+}
+
 // The time left on the current Contract, in seconds.
 async function secondsLeft(page) {
   const [minutes, seconds] = (await page.getByRole("status", { name: "Time left" }).textContent()).split(":");
@@ -773,6 +782,25 @@ test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after th
 });
 
 
+test("the First-Run Checklist previews a Processor facing down a westbound Belt", async ({ page, origin }) => {
+  await pauseClock(page, origin);
+  await build(page, "1", 1, [ironVein]);
+  await paint(page, [14, 6], [14, 7], [13, 7]);
+  const blocked = await hoverOutline(page, 14, 7);
+  const milestone = page.getByRole("listitem").filter({ hasText: "Processor on Iron Plate" });
+  await expect(readouts(page).tile).toHaveText("Belt facing west");
+  await page.keyboard.press("4");
+  expect(await hoverOutline(page, 14, 7)).not.toEqual(blocked);
+  await expect(readouts(page).tile).toHaveText("Belt facing west");
+  expect(await milestone.getByText("Pending").isVisible()).toBe(true);
+
+  const before = await tones(page);
+  await page.mouse.click(...center(14, 7));
+  expect(await milestone.getByText("Done").isVisible()).toBe(true);
+  expect(await tones(page)).toEqual([...before, 520]);
+  await expect(await readouts(page).inspect(14, 7)).toHaveText("Iron Plate Processor facing west");
+});
+
 test("the First Run Checklist coaches ore through a Processor dropped onto the Belt line, and stays done", async ({ page }) => {
   const { at, progress } = readouts(page);
   const hint = page.getByRole("status", { name: "Hint" });
@@ -856,9 +884,17 @@ test("the Tutorial Checklist ticks every factory step and starts a real Run on t
   await expect(steps.filter({ hasText: "Iron Plate Recipe" }).getByText("Pending")).toBeVisible();
   await expect(steps.filter({ hasText: "Demolish a building" }).getByText("Pending")).toBeVisible();
 
-  await recipes.getByRole("button", { name: /^Iron Plate/ }).click();
+  const blocked = await hoverOutline(page, 9, 7);
+  const before = await tones(page);
   await page.mouse.click(...center(9, 7));
+  expect(await tones(page)).toEqual(before);
+  await recipes.getByRole("button", { name: /^Iron Plate/ }).click();
+  expect(await hoverOutline(page, 9, 7)).not.toEqual(blocked);
+  await expect(readouts(page).tile).toHaveText("Copper Wire Processor facing east");
+  await page.mouse.click(...center(9, 7));
+  expect(await tones(page)).toEqual([...before, 660]);
   await tick("Iron Plate Recipe");
+  await expect(readouts(page).tile).toHaveText("Iron Plate Processor facing east");
   await page.clock.runFor(3300);
   await tick("Belt Iron Plates to the Hub");
   await expect(progress).toHaveText("1 / 3 Iron Plates");
