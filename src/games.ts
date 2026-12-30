@@ -128,7 +128,7 @@ export const externalGames: ExternalGame[] = [
   {
     slug: "horse-poker", title: "HORSE Poker", url: "https://horse.stephens.page/",
     published: "2026-12-30",
-    genre: "Card Game", hook: "Five poker games in rotation, built three times over. Browser and Android.",
+    genre: "Card Game", hook: "Five poker games in rotation, built three times over. Browser, Mac and Android.",
     techStack: ["Bevy", "Unity", "Unreal Engine"], profile: "Either",
   },
   {
