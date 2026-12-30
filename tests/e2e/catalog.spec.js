@@ -157,13 +157,13 @@ test("Order by sorts search results by publication date and can restore Vote ord
   const order = page.getByRole("combobox", { name: "Order by" });
   const titles = page.getByRole("heading", { level: 3 });
   await page.getByRole("searchbox").fill("Three.js");
-  await expect(titles).toHaveText(["Wire Report", "Copper Vale", "Deep Vein"]);
+  await expect(titles).toHaveText(["Wire Report", "Copper Vale", "Deep Vein", "Practical Range"]);
   await order.selectOption({ label: "Most recently published" });
-  await expect(titles).toHaveText(["Copper Vale", "Deep Vein", "Wire Report"]);
+  await expect(titles).toHaveText(["Copper Vale", "Deep Vein", "Wire Report", "Practical Range"]);
   await order.selectOption({ label: "Oldest published" });
-  await expect(titles).toHaveText(["Wire Report", "Deep Vein", "Copper Vale"]);
+  await expect(titles).toHaveText(["Practical Range", "Wire Report", "Deep Vein", "Copper Vale"]);
   await order.selectOption({ label: "Top voted" });
-  await expect(titles).toHaveText(["Wire Report", "Copper Vale", "Deep Vein"]);
+  await expect(titles).toHaveText(["Wire Report", "Copper Vale", "Deep Vein", "Practical Range"]);
 });
 
 test("update order uses the last date on each card and survives clearing a search", async ({ page, activate }) => {
@@ -198,9 +198,9 @@ test("a late Vote ranking respects the chosen title order", async ({ page }) => 
   await page.getByRole("searchbox").fill("three.js");
   tally.resolve();
   await expect(page.getByRole("group", { name: "Vote on Deep Vein" })).toBeVisible();
-  await expect(titles).toHaveText(["Copper Vale", "Deep Vein", "Wire Report"]);
+  await expect(titles).toHaveText(["Copper Vale", "Deep Vein", "Practical Range", "Wire Report"]);
   await order.selectOption({ label: "Title Z–A" });
-  await expect(titles).toHaveText(["Wire Report", "Deep Vein", "Copper Vale"]);
+  await expect(titles).toHaveText(["Wire Report", "Practical Range", "Deep Vein", "Copper Vale"]);
   await order.selectOption({ label: "Top voted" });
   await expect(titles.first()).toHaveText("Deep Vein");
 });
@@ -213,8 +213,8 @@ test("typing immediately after the Catalog loads searches titles, Genres and tec
   await expect(search).toBeFocused();
   await expect(playNow.getByText(String(playNowCount), { exact: true })).toBeVisible();
   await page.keyboard.type("  THREEjs  ");
-  await expect(titles).toHaveText(["Deep Vein", "Copper Vale", "Wire Report"]);
-  await expect(playNow).toContainText(`3 of ${playNowCount}`);
+  await expect(titles).toHaveText(["Deep Vein", "Copper Vale", "Practical Range", "Wire Report"]);
+  await expect(playNow).toContainText(`4 of ${playNowCount}`);
   await search.fill("three.js real time strategy");
   await expect(titles).toHaveText(["Copper Vale", "Wire Report"]);
   await search.fill("wire");
