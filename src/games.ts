@@ -41,7 +41,8 @@ export type TechTag =
 export type TechStack =
   | readonly [TechTag]
   | readonly [TechTag, TechTag]
-  | readonly [TechTag, TechTag, TechTag];
+  | readonly [TechTag, TechTag, TechTag]
+  | readonly [TechTag, TechTag, TechTag, TechTag];
 
 export interface CatalogEntry {
   slug: string;
@@ -144,10 +145,10 @@ export const externalGames: ExternalGame[] = [
     techStack: ["2D Canvas", "HTML/CSS"], profile: "Either",
   },
   {
-    slug: "practical-range", title: "Practical Range", url: "https://uspsa-shooter.stephens.page/",
-    published: "2026-08-01", updated: "2026-12-30",
-    genre: "First-Person Shooter", hook: "Beat the clock on two stages. The second one shoots back.",
-    techStack: ["Three.js"], profile: "Laptop + Mouse",
+    slug: "practical-range", title: "Practical Range", url: "https://range.stephens.page/",
+    published: "2026-06-17", updated: "2026-12-30",
+    genre: "First-Person Shooter", hook: "Beat the clock on two stages. The second one shoots back. One range, built in four engines.",
+    techStack: ["Three.js", "Bevy", "Unity", "Unreal Engine"], profile: "Either",
   },
   {
     slug: "codex", title: "Codex: Card-Time Strategy", url: "https://codex.stephens.page/",
