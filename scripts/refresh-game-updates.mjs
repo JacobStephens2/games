@@ -19,6 +19,7 @@ const sources = {
   codex: { repo: "codex-card-time-strategy", branch: "main", paths: ["codex", "src", "server"] },
   patzer: { repo: "patzer", branch: "deploy/stephens", paths: ["web/src", "web/public", "server/src"] },
   "princess-rosie": { repo: "princess-rosie", branch: "main", paths: ["apps/web", "shared/edition"] },
+  "the-long-night": { repo: "the-long-night", branch: "prototype/footwork", paths: ["prototype"] },
   "the-public-city": { repo: "the-public-city", branch: "main", paths: ["src", "public", "server"] },
   thereish: { repo: "thereish", branch: "master", paths: ["lib", "assets", "priv", "config"] },
   "wire-report": { repo: "wire-report", branch: "main", paths: ["src", "server"] },

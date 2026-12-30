@@ -310,6 +310,29 @@
     <path fill="#ff7eb6" d="M40 24h4v3h-4zm-1 3h6v5h-6zm-4 1h4v2h-4z"/>
   </g>
 
+  <g id="the-long-night">
+    <path fill="#0d1c2e" d="M0 0h112v56H0z"/>
+    <path fill="#25485e" d="M6 0h9v36H6zm15 0h12v36H21zm58 0h11v36H79zm17 0h10v36H96z"/>
+    <path fill="#4f8299" d="M10 0h2v30h-2zm16 0h3v34h-3zm57 0h3v32h-3zm17 0h2v28h-2z"/>
+    <path fill="#8fb9c9" d="M36 0h40v36h-4V14h-3v-4h-4V7H47v3h-4v4h-3v22h-4z"/>
+    <path fill="#7d3028" d="M40 14h3v-4h4V7h18v3h4v4h3v22H40z"/>
+    <path fill="#4d1c1d" d="M55 7h2v29h-2zM40 18h32v2H40zm0 10h32v2H40z"/>
+    <path fill="#e3edf0" d="M43 7h2v4h-2zm7 0h2v3h-2zm10 0h2v4h-2zm7 0h2v3h-2z"/>
+    <path fill="#53687a" d="M0 36h112v20H0z"/>
+    <path fill="#c98f6b" d="M12 38h26v3h5v4H8v-4h4zm62 0h26v3h4v4H69v-4h5z"/>
+    <path fill="#8a9dab" d="M0 47h20v2h24v2h22v-2h26v-2h20v9H0z"/>
+    <path fill="#2a1f22" d="M22 33h8v7h-8zm60 0h8v7h-8z"/>
+    <g fill="#ff8a3c"><use href="#flame" x="26" y="33"/><use href="#flame" x="86" y="33"/></g>
+    <g fill="#ffe08a"><use href="#flame-core" x="26" y="33"/><use href="#flame-core" x="86" y="33"/></g>
+    <path fill="#1b2029" d="M53 32h6v3h2v4h2v13H49V39h2v-4h2z"/>
+    <path fill="#59636f" d="M53 31h6v3h-6z"/>
+    <path fill="#5f2a2a" d="M44 38h6v1h2v7h-2v1h-6v-1h-2v-7h2z"/>
+    <path fill="#f0c17a" d="M46 41h2v3h-2z"/>
+    <path fill="#e8f1f4" d="M66 26h2v12h-2z"/>
+    <path fill="#f0c17a" d="M64 38h6v1h-6z"/>
+    <path fill="#e8f1f4" d="M18 9h1v1h-1zm31-6h1v1h-1zm44 9h1v1h-1zM34 27h1v1h-1zm42-5h1v1h-1zM8 31h1v1H8zm95 2h1v1h-1z"/>
+  </g>
+
   <g id="the-public-city">
     <path fill="#efe6d2" d="M0 0h112v56H0z"/>
     <path fill="#8cb1c2" d="M26 0h7v56h-7zm52 0h9l-4 56h-9z"/>
