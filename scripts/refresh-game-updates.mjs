@@ -22,6 +22,7 @@ const sources = {
   "the-long-night": { repo: "the-long-night", branch: "prototype/footwork", paths: ["prototype"] },
   "the-public-city": { repo: "the-public-city", branch: "main", paths: ["src", "public", "server"] },
   thereish: { repo: "thereish", branch: "master", paths: ["lib", "assets", "priv", "config"] },
+  "until-the-river-freezes": { repo: "ferry-game", branch: "main", paths: ["game"] },
   "wire-report": { repo: "wire-report", branch: "main", paths: ["src", "server"] },
 };
 

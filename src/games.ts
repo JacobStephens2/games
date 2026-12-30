@@ -129,6 +129,12 @@ export const externalGames: ExternalGame[] = [
     techStack: ["Godot"], profile: "Laptop + Mouse",
   },
   {
+    slug: "until-the-river-freezes", title: "Until the River Freezes", url: "https://ferry.stephens.page/",
+    published: "2026-12-19",
+    genre: "Adventure", hook: "Choose who shares each crossing in this short story. A playable draft.",
+    techStack: ["2D Canvas", "HTML/CSS"], profile: "Either",
+  },
+  {
     slug: "codex", title: "Codex: Card-Time Strategy", url: "https://codex.stephens.page/",
     published: "2026-12-17", updated: "2026-12-19",
     genre: "Card Game", hook: "Play solo or challenge a friend in this unofficial adaptation of David Sirlin’s game.",
@@ -189,7 +195,7 @@ export const externalGames: ExternalGame[] = [
 // so prepend newly released or graduated slugs here. Breach Line and Beltline sit last by choice.
 const allReleased: (CatalogEntry | ExternalGame)[] = [...playable, ...externalGames];
 const newSlugs = [
-  "the-long-night", "codex", "copper-vale", "the-public-city", "watchfires", "patzer", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
+  "the-long-night", "until-the-river-freezes", "codex", "copper-vale", "the-public-city", "watchfires", "patzer", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
 ];
 export const newReleases: (CatalogEntry | ExternalGame)[] = newSlugs.map(
   slug => allReleased.find(game => game.slug === slug)!,

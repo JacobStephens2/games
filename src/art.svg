@@ -333,6 +333,36 @@
     <path fill="#e8f1f4" d="M18 9h1v1h-1zm31-6h1v1h-1zm44 9h1v1h-1zM34 27h1v1h-1zm42-5h1v1h-1zM8 31h1v1H8zm95 2h1v1h-1z"/>
   </g>
 
+  <g id="until-the-river-freezes">
+    <path fill="#2b3346" d="M0 0h112v56H0z"/>
+    <path fill="#5b5468" d="M0 6h112v6H0z"/>
+    <path fill="#a8695a" d="M0 12h112v5H0z"/>
+    <path fill="#d99a63" d="M0 17h112v4H0z"/>
+    <path fill="#39405a" d="M0 16l12-7 10 5 13-8 15 9 14-6 16 7 13-8 19 9v9H0z"/>
+    <path fill="#1d2433" d="M4 14h2v3h1v3h1v5H2v-5h1v-3h1zm12-1h2v3h1v4h1v5h-6v-5h1v-4h1zm80 0h2v3h1v4h1v5h-6v-5h1v-4h1zm10 2h2v3h1v3h1v4h-6v-4h1v-3h1z"/>
+    <path fill="#4a2f33" d="M40 17l6-5 6 5v8H40zm16 1l8-6 8 6v7H56zm20 1l5-4 5 4v6H76z"/>
+    <path fill="#ffc766" d="M43 18h2v3h-2zm4 0h2v3h-2zm12 1h2v3h-2zm5 0h4v3h-4zm15 1h3v2h-3z"/>
+    <path fill="#33485c" d="M0 25h112v31H0z"/>
+    <path fill="#d99a63" d="M43 27h6v1h-6zm17 0h8v1h-8zm18 0h5v1h-5zM44 30h4v1h-4zm18 1h5v1h-5zm-17 3h2v1h-2z"/>
+    <path fill="#4c667b" d="M2 29h12v1H2zm20 3h10v1H22zm64-1h14v1H86zM6 37h9v1H6zm88 1h12v1H94zM4 49h16v1H4zm26 4h20v1H30zm56-3h18v1H86z"/>
+    <path fill="#cfe2ea" d="M8 33h7v2H8zm90 1h8v2h-8zM18 45h6v2h-6zm74 0h7v2h-7zM62 52h7v2h-7zM3 53h5v1H3z"/>
+    <path fill="#5a3424" d="M30 39h3v2h46v-2h3v4h-2v3h-3v2H35v-2h-3v-3h-2z"/>
+    <path fill="#8a5233" d="M33 41h46v2H33z"/>
+    <path fill="#3b2219" d="M41 44l2 1-5 9h-2z"/>
+    <path fill="#22324a" d="M41 34h6v7h-6z"/>
+    <path fill="#c9553a" d="M55 34h6v7h-6z"/>
+    <path fill="#3f6b52" d="M67 34h6v7h-6z"/>
+    <path fill="#e3b08a" d="M42 30h4v4h-4zm14 0h4v4h-4zm12 0h4v4h-4z"/>
+    <path fill="#1a1f2b" d="M40 29h8v1h-8zm1-2h6v2h-6z"/>
+    <path fill="#8f3b22" d="M55 28h6v2h-6zm0 2h1v2h-1z"/>
+    <path fill="#dfe3e4" d="M67 28h6v2h-6zm5 2h1v3h-1z"/>
+    <path fill="#e9cf9a" d="M61 37h5v1h-5z"/>
+    <path fill="#3b2219" d="M34 30h1v9h-1zm0-1h4v1h-4z"/>
+    <path fill="#ffd77a" d="M36 30h3v4h-3z"/>
+    <path fill="#fff3c4" d="M37 31h1v2h-1z"/>
+    <path fill="#ffc766" d="M34 49h5v1h-5zm1 2h3v1h-3z"/>
+  </g>
+
   <g id="the-public-city">
     <path fill="#efe6d2" d="M0 0h112v56H0z"/>
     <path fill="#8cb1c2" d="M26 0h7v56h-7zm52 0h9l-4 56h-9z"/>
