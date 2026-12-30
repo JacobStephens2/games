@@ -135,6 +135,12 @@ export const externalGames: ExternalGame[] = [
     techStack: ["2D Canvas", "HTML/CSS"], profile: "Either",
   },
   {
+    slug: "practical-range", title: "Practical Range", url: "https://uspsa-shooter.stephens.page/",
+    published: "2026-08-01", updated: "2026-12-30",
+    genre: "First-Person Shooter", hook: "Beat the clock on two stages. The second one shoots back.",
+    techStack: ["Three.js"], profile: "Laptop + Mouse",
+  },
+  {
     slug: "codex", title: "Codex: Card-Time Strategy", url: "https://codex.stephens.page/",
     published: "2026-12-17", updated: "2026-12-19",
     genre: "Card Game", hook: "Play solo or challenge a friend in this unofficial adaptation of David Sirlin’s game.",

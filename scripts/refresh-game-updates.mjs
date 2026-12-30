@@ -18,6 +18,7 @@ const sources = {
   "clowder-and-crest": { repo: "clowder-and-crest", branch: "main", paths: ["src", "public", "server"] },
   codex: { repo: "codex-card-time-strategy", branch: "main", paths: ["codex", "src", "server"] },
   patzer: { repo: "patzer", branch: "deploy/stephens", paths: ["web/src", "web/public", "server/src"] },
+  "practical-range": { repo: "uspsa-shooter-web", branch: "main", paths: ["src", "styles", "index.html"] },
   "princess-rosie": { repo: "princess-rosie", branch: "main", paths: ["apps/web", "shared/edition"] },
   "the-long-night": { repo: "the-long-night", branch: "prototype/footwork", paths: ["prototype"] },
   "the-public-city": { repo: "the-public-city", branch: "main", paths: ["src", "public", "server"] },
