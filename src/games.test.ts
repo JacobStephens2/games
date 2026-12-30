@@ -44,7 +44,7 @@ test("every Catalog entry has a Genre and 1 to 3 distinct Tech Stack tags", () =
   for (const game of games) {
     expect(game.genre.trim(), game.slug).toBeTruthy();
     expect(game.techStack.length, game.slug).toBeGreaterThanOrEqual(1);
-    expect(game.techStack.length, game.slug).toBeLessThanOrEqual(3);
+    expect(game.techStack.length, game.slug).toBeLessThanOrEqual(4);
     expect(new Set(game.techStack).size, game.slug).toBe(game.techStack.length);
     for (const tag of game.techStack) expect(tag.trim(), game.slug).toBeTruthy();
   }

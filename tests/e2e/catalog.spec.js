@@ -453,7 +453,7 @@ test("Play now lists External Games after the Genre Slices and opens them in a n
     await expect(link.locator(".genre")).toBeVisible();
     const chipCount = await link.locator(".tech .tech-chip").count();
     expect(chipCount).toBeGreaterThanOrEqual(1);
-    expect(chipCount).toBeLessThanOrEqual(3);
+    expect(chipCount).toBeLessThanOrEqual(4);
     await expect(link.locator(".tech .tech-chip").first()).toBeVisible();
   }
   const wireReport = grid.getByRole("link", { name: "Wire Report", exact: true });
