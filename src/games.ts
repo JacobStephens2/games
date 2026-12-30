@@ -20,6 +20,7 @@ export type Genre =
 export type TechTag =
   | "2D Canvas"
   | "Axum"
+  | "Bevy"
   | "Capacitor"
   | "Elixir"
   | "Godot"
@@ -33,6 +34,8 @@ export type TechTag =
   | "React"
   | "Rust"
   | "Three.js"
+  | "Unity"
+  | "Unreal Engine"
   | "WebSockets";
 
 export type TechStack =
@@ -123,6 +126,12 @@ export function previewPath(game: CatalogEntry | ExternalGame) {
 
 export const externalGames: ExternalGame[] = [
   {
+    slug: "horse-poker", title: "HORSE Poker", url: "https://horse.stephens.page/",
+    published: "2026-12-30",
+    genre: "Card Game", hook: "Five poker games in rotation, built three times over. Browser and Android.",
+    techStack: ["Bevy", "Unity", "Unreal Engine"], profile: "Either",
+  },
+  {
     slug: "the-long-night", title: "The Long Night", url: "https://long-night.stephens.page/",
     published: "2026-12-30",
     genre: "Hack and Slash", hook: "Hold a frozen gate with sword, shield and bow. Mac download.",
@@ -201,7 +210,7 @@ export const externalGames: ExternalGame[] = [
 // so prepend newly released or graduated slugs here. Breach Line and Beltline sit last by choice.
 const allReleased: (CatalogEntry | ExternalGame)[] = [...playable, ...externalGames];
 const newSlugs = [
-  "the-long-night", "until-the-river-freezes", "codex", "copper-vale", "the-public-city", "watchfires", "patzer", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
+  "horse-poker", "the-long-night", "until-the-river-freezes", "codex", "copper-vale", "the-public-city", "watchfires", "patzer", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
 ];
 export const newReleases: (CatalogEntry | ExternalGame)[] = newSlugs.map(
   slug => allReleased.find(game => game.slug === slug)!,
