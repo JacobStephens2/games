@@ -111,7 +111,7 @@ test("Order Ledger plays four shared Orders and an early Harvest under the Run H
   await expect(orders).toHaveText("4 / 4");
   await activate(page.getByRole("button", { name: "Harvest now" }));
   await expect(page.getByRole("heading", { name: "Quota missed" })).toBeFocused();
-  await expect(page.getByText("26 / 40 Harvest")).toBeVisible();
+  await expect(page.getByText("26 / 50 Harvest")).toBeVisible();
 
   await activate(page.locator("#result-actions").getByRole("button", { name: "Replay" }));
   await expect(orders).toHaveText("4 / 4");
@@ -131,6 +131,7 @@ test("a finished Run offers both Copy Share Card and Share on WhatsApp for the e
   await expect(hud.getByRole("status", { name: "Seed" })).toHaveText("first snow+❄");
   await expect(hint).toBeVisible();
   await expect(page.getByText("Next Summer")).toBeVisible();
+  await expect(page.locator("#next-quota")).toHaveText("Quota 50.");
   await activate(hud.getByRole("button", { name: "Mute", exact: true }));
   await expect(hint).toBeHidden();
   await expect(hud.getByRole("button", { name: "Unmute" })).toBeVisible();
@@ -339,14 +340,18 @@ test("Order Ledger previews Winter warmth and shows the effective Spring rule af
   page, origin, activate,
 }) => {
   await page.goto(origin + demo);
-  const { build, tend, clearBrambles } = playOn(page, activate);
-  await build("Quarry", "Plot B2, Hill");
-  for (const tier of [1, 2]) await tend(new RegExp(`Quarry, Tier ${tier}`));
+  const { build, tend } = playOn(page, activate);
   const harvest = page.getByRole("button", { name: "Harvest now" });
   const charterDraft = page.getByRole("group", { name: "Choose a Charter" });
-  await activate(harvest);
+  // Two Markets and a Hearth around the Producers carry the Quotas through Winter.
+  await build("Quarry", "Plot B4, Meadow");
+  await tend(/^Plot B4,/);
+  await build("Market", "Plot C4, Meadow");
+  await build("Farm", "Plot D4, Meadow");
   await activate(charterDraft.getByRole("button", { name: /^Land Grant/ }));
-  await clearBrambles();
+  await build("Hearth", "Plot C3, Meadow");
+  await build("Market", "Plot B3, Hill");
+  await tend(/^Plot C4,/);
   await activate(harvest);
   await activate(charterDraft.getByRole("button", { name: /^Early Rains/ }));
   await expect(page.getByText("Next Winter", { exact: true })).toBeVisible();
@@ -358,7 +363,6 @@ test("Order Ledger previews Winter warmth and shows the effective Spring rule af
   await expect(page.locator("#next-rule")).toHaveText("Farms & Orchards +100%.");
   expect(await page.locator("#season-rule").evaluate(rule => rule.getClientRects().length)).toBe(1);
 
-  for (let order = 0; order < 2; order += 1) await clearBrambles();
   await activate(harvest);
   await activate(charterDraft.getByRole("button").first());
   await expect(page.locator("#season")).toHaveText("Spring");
@@ -378,18 +382,24 @@ test("Order Ledger awards Victory with a Share Card and Vote controls before the
     if (slotsFull) await activate(button(/^Replace /).first());
   };
 
-  await build("Quarry", "Plot D1, Meadow");
-  await tend(/^Plot D1,/);
-  await tend(/^Plot D1,/);
-  await build("Market", "Plot E1, Meadow");
+  // Eleven Orders of mixed Holdings around Plot B4 out-harvest all eight Quotas.
+  await build("Quarry", "Plot B4, Meadow");
+  await tend(/^Plot B4,/);
+  await build("Market", "Plot B3, Hill");
+  await build("Farm", "Plot C3, Meadow");
   await chooseFirstCharter(false);
-  await build("Market", "Plot D2, Hill");
-  await tend(/^Plot E1,/);
-  await tend(/^Plot D2,/);
-  await tend(/^Plot E1,/);
+  await build("Hearth", "Plot A3, Hill");
+  await build("Market", "Plot A4, Meadow");
+  await tend(/^Plot B3,/);
+  await tend(/^Plot A4,/);
   await chooseFirstCharter(false);
+  await tend(/^Plot A3,/);
+  await build("Orchard", "Plot A5, Meadow");
+  await activate(button("Harvest now"));
+  await chooseFirstCharter(false);
+  await build("Market", "Plot C4, Meadow");
 
-  for (let season = 3; season <= 8; season += 1) {
+  for (let season = 4; season <= 8; season += 1) {
     await activate(button("Harvest now"));
     if (season < 8) await chooseFirstCharter(season >= 5);
   }
@@ -540,7 +550,7 @@ test("desktop hotkeys pick from the Draft Hand, walk the Valley, Redraw and Harv
   await expect(orders).toHaveText("4 / 4");
   await page.keyboard.press("h");
   await expect(page.getByRole("heading", { name: "Quota missed" })).toBeFocused();
-  await expect(page.getByText("26 / 40 Harvest")).toBeVisible();
+  await expect(page.getByText("26 / 50 Harvest")).toBeVisible();
   await page.keyboard.press("r");
   await expect(status).toHaveText("Season ended.");
   await expect(page.getByRole("heading", { name: "Quota missed" })).toBeVisible();

@@ -331,6 +331,7 @@ function render(message: string) {
   byId("season-rule").textContent = season.modifier;
   byId("next-season").textContent = `Next ${upcoming.name}`;
   byId("next-rule").textContent = upcoming.modifier;
+  byId("next-quota").textContent = `Quota ${formatHarvest(upcoming.quota)}.`;
 
   renderValley(harvest);
   renderActiveCharters();
