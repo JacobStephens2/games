@@ -172,13 +172,19 @@ function seasonRule(name: SeasonName, effects: CharterEffects): SeasonRule {
   }
 }
 
+/**
+ * Harvests multiply as Holdings combine, so Quotas multiply too: 30, 50, 100, 170, 310, 570, 1020, 1840.
+ * A straight climb let one kind of Producer win every Run. balance.test.ts holds the win rates.
+ */
+const quotaAt = (number: number) => Math.round(3 * 1.8 ** (number - 1)) * 10;
+
 export function seasonAt(number: number, charters: readonly Charter[] = []): Season {
   const name = SEASONS[(number - 1) % SEASONS.length];
   return {
     number,
     name,
     year: Math.ceil(number / SEASONS.length),
-    quota: 30 + (number - 1) * 10,
+    quota: quotaAt(number),
     modifier: seasonRule(name, charterEffects(charters)).modifier,
   };
 }

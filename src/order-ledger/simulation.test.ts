@@ -188,7 +188,7 @@ test("the fourth Order closes the Season and its surplus cannot pay the next Quo
 
   run = advanceSeason(run, { charterId: neutralCharter(run).id });
   expect(run.orders).toBe(4);
-  expect(run.season.quota).toBe(40);
+  expect(run.season.quota).toBe(50);
   const [plotIndex] = plotsOf(run, "Hill");
   run = applyOrder(run, { type: "Build", holding: "Quarry", plotIndex });
   run = applyOrder(run, { type: "Tend", plotIndex });
@@ -291,19 +291,19 @@ test("eight escalating Quotas lead to Victory and optional Endless Seasons with 
   let run = startRun("Two years");
   run = {
     ...run,
-    valley: run.valley.map((_, index): Plot => index < 4
-      ? { terrain: "Hill", ...holding("Quarry", 3) }
-      : { terrain: "Meadow", holding: null }),
+    // Quarries and Markets in a checkerboard out-harvest every Quota here.
+    valley: run.valley.map((_, index): Plot => ({ terrain: "Hill", ...holding(index % 2 ? "Market" : "Quarry", 3) })),
   };
-  const quotas = [30, 40, 50, 60, 70, 80, 90, 100, 110];
+  const quotas = [30, 50, 100, 170, 310, 570, 1020, 1840, 3310];
   const seasons = ["Spring", "Summer", "Autumn", "Winter", "Spring", "Summer", "Autumn", "Winter", "Spring"];
-  const cumulative = [156, 312, 624, 780, 936, 1092, 1404, 1560, 1716];
+  let cumulative = 0;
   for (const [index, quota] of quotas.entries()) {
     expect(run.season).toMatchObject({ number: index + 1, name: seasons[index], quota });
     run = endSeason(run);
     expect(run.harvest!.passed).toBe(true);
     expect(outcomeOf(run)).toBe(index === 7 ? "Victory" : "Quota met");
-    expect(run.cumulativeHarvest).toBe(cumulative[index]);
+    cumulative += run.harvest!.total;
+    expect(run.cumulativeHarvest).toBe(cumulative);
     expect(endSeason(run)).toBe(run);
     if (index === 7) {
       expect(run.season.year).toBe(2);
@@ -323,7 +323,7 @@ test("eight escalating Quotas lead to Victory and optional Endless Seasons with 
   run = endSeason(applyOrder({ ...run, valley }, { type: "Clear", plotIndex: 0 }));
   expect(run.harvest!.passed).toBe(false);
   expect(outcomeOf(run)).toBe("Quota missed");
-  expect(run.cumulativeHarvest).toBe(1726);
+  expect(run.cumulativeHarvest).toBe(cumulative + run.harvest!.total);
   expect(run.charterDraft).toEqual([]);
   expect(advanceSeason(run)).toBe(run);
 });
