@@ -13,7 +13,7 @@ test("New highlights releases from the full Catalog exactly once", () => {
   // the end. Play now keeps the original Round 1 order.
   expect(playable.map(game => game.slug).slice(0, 3)).toEqual(["sunset-claim", "supply-line", "ice-cut"]);
   expect(newReleases.map(game => game.slug)).toEqual([
-    "horse-poker", "the-long-night", "until-the-river-freezes", "codex", "copper-vale", "the-public-city", "watchfires", "patzer", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
+    "practical-range", "horse-poker", "the-long-night", "until-the-river-freezes", "codex", "copper-vale", "the-public-city", "watchfires", "patzer", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
   ]);
   expect(new Set(newReleases).size).toBe(newReleases.length);
   const releasedPool = [...playable, ...externalGames];
