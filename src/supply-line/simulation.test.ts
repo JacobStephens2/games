@@ -12,6 +12,7 @@ import {
   orderWait,
   SUPPLY_CAP,
   TICKS_PER_SECOND,
+  type OrderKind,
   type Run,
 } from "./simulation";
 
@@ -19,6 +20,27 @@ function advance(run: Run, ticks: number): Run {
   let next = run;
   for (let i = 0; i < ticks; i += 1) next = advanceRun(next);
   return next;
+}
+
+const rushBot = (run: Run) => order(run, "player", "Skirmisher");
+const turtleBot = (run: Run) => order(order(run, "player", "Fortify"), "player", "Vanguard");
+/** A Skirmisher takes flags and a Mill pays for two Vanguards to each Fortify. */
+function allFourOrdersBot() {
+  const opening: OrderKind[] = ["Skirmisher", "Mill"];
+  const loop: OrderKind[] = ["Vanguard", "Vanguard", "Fortify"];
+  let given = 0;
+  return (run: Run) => {
+    const next = opening[given] ?? loop[(given - opening.length) % loop.length];
+    const ordered = order(run, "player", next);
+    if (ordered !== run || (next === "Fortify" && run.sides.player.supply >= 35)) given += 1;
+    return ordered;
+  };
+}
+
+function playStrategy(seed: string, buy: (run: Run) => Run): Run {
+  let run = createRun(seed);
+  while (!run.result && run.tick < 60 * 180) run = advanceRun(buy(run));
+  return run;
 }
 
 describe("Supply Line 60Hz simulation", () => {
@@ -187,11 +209,7 @@ describe("Supply Line 60Hz simulation", () => {
 
   test("destroying the Enemy Keep wins and destroying the Player Base loses, halting further ticks and orders", () => {
     const opening = createRun("forts");
-    let winRun = opening;
-    for (let tick = 0; tick < 60 * 30 && !winRun.result; tick += 1) {
-      if (canOrder(winRun, "player", "Vanguard")) winRun = order(winRun, "player", "Vanguard");
-      winRun = advanceRun(winRun);
-    }
+    const winRun = playStrategy("forts", allFourOrdersBot());
     expect(winRun.result).toBe("win");
     expect(winRun.sides.enemy.hp).toBe(0);
     expect(advanceRun(winRun)).toBe(winRun);
@@ -232,28 +250,39 @@ describe("Supply Line 60Hz simulation", () => {
     expect(paid).toBeCloseTo(getOrderCost(createRun("advance"), "player", action), 4);
   });
 
-  const rushBot = (run: Run) => order(run, "player", "Skirmisher");
-  const turtleBot = (run: Run) => order(order(run, "player", "Fortify"), "player", "Vanguard");
-  const boomBot = (run: Run) => order(run, "player", run.sides.player.mills < 2 ? "Mill" : "Vanguard");
-
-  function playStrategy(seed: string, buy: (run: Run) => Run): Run {
-    let run = createRun(seed);
-    while (!run.result && run.tick < 60 * 75) run = advanceRun(buy(run));
-    return run;
-  }
-
-  test("Rush beats Boom before Boom pays off across seeded Boom commanders", () => {
+  test("Boom opens with two Mills, and a Skirmisher ahead of Vanguards punishes it", () => {
     for (const seed of ["forts", "ridge"]) {
       const opening = advance(createRun(seed), 60 * 6);
       expect(opening.commander.tendency).toBe("Boom");
       expect(opening.sides.enemy.mills).toBe(2);
-      const raid = playStrategy(seed, rushBot);
+      let scouted = false;
+      const raid = playStrategy(seed, run => {
+        const ordered = order(run, "player", scouted ? "Vanguard" : "Skirmisher");
+        scouted ||= ordered !== run;
+        return ordered;
+      });
       expect(raid.result).toBe("win");
-      expect(raid.tick).toBeLessThan(60 * 20);
     }
   });
 
-  test("Turtle holds off Rush at full Base HP while Rush checks Boom across seeded Rush commanders", () => {
+  test("the commander answers an advance with Fortify, or with a Vanguard once the flag is overrun", () => {
+    const run = order(createRun("forts"), "player", "Vanguard");
+    const answer = (position: number) => {
+      const scene: Run = {
+        ...run,
+        units: [{ ...run.units[0], position }],
+        commander: { ...run.commander, purchases: 5, nextDecision: 0, scouting: true },
+      };
+      scene.sides.enemy.supply = 160;
+      const { sides, units } = advanceRun(scene);
+      return sides.enemy.fort ? "Fortify" : units.find(unit => unit.side === "enemy")?.type;
+    };
+    expect(answer(0.1)).toBe("Vanguard");
+    expect(answer(0.6)).toBe("Fortify");
+    expect(answer(0.95)).toBe("Vanguard");
+  });
+
+  test("Turtle holds off Rush at full Base HP across seeded Rush commanders", () => {
     for (const seed of ["briar", "amber"]) {
       const opening = advance(createRun(seed), 60 * 6);
       expect(opening.commander.tendency).toBe("Rush");
@@ -261,24 +290,22 @@ describe("Supply Line 60Hz simulation", () => {
       const defense = playStrategy(seed, turtleBot);
       expect(defense.result).toBe("win");
       expect(defense.sides.player.hp).toBe(defense.sides.player.maxHp);
-      expect(playStrategy(seed, boomBot).result).not.toBe("win");
     }
   });
 
-  test("Turtle stops Rush and Boom outgrows Turtle across seeded Turtle commanders", () => {
+  test("Turtle claims and fortifies a flag, then stops Rush across seeded Turtle commanders", () => {
     for (const seed of ["advance", "bastion"]) {
-      const opening = advance(createRun(seed), 60 * 6);
+      const opening = advance(createRun(seed), 60 * 9);
       expect(opening.commander.tendency).toBe("Turtle");
-      expect(opening.sides.enemy.fort).not.toBeNull();
+      expect(opening.flags.some(flag => flag.owner === "enemy" && flag.fort)).toBe(true);
       expect(opening.units.some(u => u.side === "enemy" && u.type === "Vanguard")).toBe(true);
       expect(playStrategy(seed, rushBot).result).toBe("loss");
-      expect(playStrategy(seed, boomBot).result).toBe("win");
     }
   });
 
   test("computes Run summary metrics and Share Card lines from a completed Run", () => {
     let run = createRun("advance");
-    while (!run.result && run.tick < 60 * 60) {
+    while (!run.result && run.tick < 60 * 180) {
       run = advanceRun(order(run, "player", "Vanguard"));
     }
     expect(run.result).not.toBeNull();

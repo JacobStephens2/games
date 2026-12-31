@@ -175,6 +175,8 @@ Sunset Claim steps its simulation once per Daylight command, as ADR 0002 allows 
 
 Supply Line uses a vertical 60Hz HiDPI 2D Canvas lane at `/supply-line/?seed=advance` (`Either`). Tap the four portrait order buttons or press `1–4` on a laptop to order **Mill** (`1`), **Skirmisher** (`2`), **Vanguard** (`3`), or **Fortify** (`4`). Contest three **Milepost Flags** to grow **Supply** income, counter the seeded **Rush**, **Boom**, or **Turtle** commander, and destroy the Enemy **Keep** before your **Base** falls.
 
+After its opening, the commander scouts the lane for four purchases in five: it raises **Fortify** ahead of an advance and buys **Vanguards** while outmatched. `balance.test.ts` plays fixed plans through the rules to check that repeating one order loses most Runs and that using all four wins most.
+
 The pure fixed-timestep (`1/60`) simulation lives in `src/supply-line/simulation.ts`, paired with `renderer.ts`, `effects.ts`, `input.ts`, `audio.ts`, and `main.ts`. Terms are in `src/supply-line/GLOSSARY.md`.
 
 ### Ice Cut
