@@ -37,8 +37,12 @@ The enemy commander's 240 HP northern stronghold at lane position `1` where riva
 _Avoid_: Castle, citadel, fortress, enemy base
 
 **Commander Tendency**:
-One of three deterministic AI strategies selected by the **Seed** - **Rush** (early **Skirmisher** flood), **Boom** (two opening **Mills** into heavy **Vanguards**), or **Turtle** (opening **Fortify** and **Vanguard** defense) - forming a Rush > Boom > Turtle > Rush counter cycle and revealed on the end-of-**Run** scorecard.
+One of three deterministic AI strategies selected by the **Seed** - **Rush** (two early **Skirmishers**, then **Fortify**), **Boom** (two opening **Mills** into heavy **Vanguards**), or **Turtle** (a **Skirmisher** to claim a **Milepost Flag**, then **Fortify** and **Vanguards** to hold it) - revealed on the end-of-**Run** scorecard. Keeping a **Fortify** up behind **Vanguards** counters Rush, one **Skirmisher** ahead of **Vanguards** counters Boom, and two **Mills** before **Vanguards** counter Turtle.
 _Avoid_: Difficulty, AI mode, personality, script
+
+**Scouting**:
+How the commander answers the lane after its opening. Four purchases in five it raises **Fortify** once a player unit passes the first **Milepost Flag**, unless player units already stand where the barricade would go, and buys **Vanguards** while the player's army is worth more. Otherwise it follows its **Commander Tendency**.
+_Avoid_: Cheating, rubber-banding, difficulty scaling
 
 **Calm Stem**:
 The melodic layer of a Supply Line soundtrack, heard until the fighting reaches a stronghold.

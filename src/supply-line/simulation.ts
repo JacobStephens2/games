@@ -15,6 +15,13 @@ export const CAPTURE_GOAL = 96;
 export const ATTACK_INTERVAL_TICKS = 6;
 
 const COMMANDER_CADENCE_TICKS = 6;
+/** Share of the commander's purchases that answer the lane. The rest follow its Tendency's habits. */
+const SCOUT_CHANCE = 0.8;
+/** The commander answers with Fortify once a player unit is this far up the lane, past the first Milepost Flag. */
+const SCOUT_LINE = 0.35;
+/** Fortify comes too late once player units worth this much Supply are this close to where it would stand. */
+const OVERRUN_WORTH = 20;
+const OVERRUN_RADIUS = 0.06;
 const SUPPLY_SCALE = 120;
 const SIDES: readonly SideId[] = ["player", "enemy"];
 
@@ -71,6 +78,8 @@ export interface CommanderState {
   nextDecision: number;
   purchases: number;
   pending: OrderKind | null;
+  /** Whether the next purchase answers the lane. */
+  scouting: boolean;
 }
 
 export type SimEvent =
@@ -133,9 +142,9 @@ interface CommanderStyle {
 }
 
 const COMMANDER_STYLES: readonly CommanderStyle[] = [
-  { tendency: "Rush", opening: ["Skirmisher", "Skirmisher"], preferences: ["Skirmisher", "Skirmisher", "Vanguard", "Fortify"] },
+  { tendency: "Rush", opening: ["Skirmisher", "Skirmisher", "Fortify"], preferences: ["Skirmisher", "Skirmisher", "Vanguard", "Fortify"] },
   { tendency: "Boom", opening: ["Mill", "Mill"], preferences: ["Mill", "Skirmisher", "Vanguard", "Vanguard", "Fortify"] },
-  { tendency: "Turtle", opening: ["Fortify", "Vanguard"], preferences: ["Fortify", "Vanguard", "Vanguard", "Skirmisher", "Mill"] },
+  { tendency: "Turtle", opening: ["Skirmisher", "Fortify", "Vanguard"], preferences: ["Fortify", "Vanguard", "Vanguard", "Skirmisher", "Mill"] },
 ];
 
 const COMMANDER_STYLE_MAP: Readonly<Record<CommanderTendency, CommanderStyle>> = {
@@ -238,6 +247,7 @@ export function createRun(seed: string): Run {
       nextDecision: random.nextInt(12, 19) * COMMANDER_CADENCE_TICKS,
       purchases: 0,
       pending: null,
+      scouting: random.nextFloat() < SCOUT_CHANCE,
     },
   };
 }
@@ -534,19 +544,39 @@ function captureFlags(run: Run): void {
   }
 }
 
+/** What the lane calls for: Fortify ahead of a player's advance, Vanguards while outmatched. */
+function scoutLane(run: Run): OrderKind | null {
+  const strength: Record<SideId, number> = { player: 0, enemy: 0 };
+  const fortifyAt = getFortifyTarget(run, "enemy").position;
+  let advancing = false;
+  let overrun = 0;
+  for (const unit of run.units) {
+    const worth = UNIT_STATS[unit.type].cost * unit.hp / unit.maxHp;
+    strength[unit.side] += worth;
+    if (unit.side === "enemy") continue;
+    if (unit.position >= SCOUT_LINE) advancing = true;
+    if (unit.position >= fortifyAt - OVERRUN_RADIUS) overrun += worth;
+  }
+  if (advancing && overrun < OVERRUN_WORTH && ORDER_RULES.Fortify.hasRoom(run, "enemy")) return "Fortify";
+  return strength.player > strength.enemy ? "Vanguard" : null;
+}
+
 function stepCommander(run: Run): void {
   const commander = run.commander;
   if (run.tick < commander.nextDecision) return;
   const random = createRandom(`${run.seed}:${run.tick}`);
+  const { opening, preferences } = COMMANDER_STYLE_MAP[commander.tendency];
+  commander.pending = opening[commander.purchases]
+    ?? (commander.scouting ? scoutLane(run) : null)
+    ?? commander.pending;
   if (!commander.pending || !ORDER_RULES[commander.pending].hasRoom(run, "enemy")) {
-    const { opening, preferences } = COMMANDER_STYLE_MAP[commander.tendency];
-    const options = preferences.filter(action => ORDER_RULES[action].hasRoom(run, "enemy"));
-    commander.pending = opening[commander.purchases] ?? random.pick(options);
+    commander.pending = random.pick(preferences.filter(action => ORDER_RULES[action].hasRoom(run, "enemy")));
   }
   if (canOrder(run, "enemy", commander.pending)) {
     applyOrder(run, "enemy", commander.pending);
     commander.purchases += 1;
     commander.pending = null;
+    commander.scouting = random.nextFloat() < SCOUT_CHANCE;
     commander.nextDecision = run.tick + random.nextInt(20, 32) * COMMANDER_CADENCE_TICKS;
   }
 }
