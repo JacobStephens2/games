@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
 import { stepsPerSecond } from "../kit/timestep";
 import {
-  boosted, buildingAt, type BuildingKind, congestion, type Contract, contracts, createRun, createTutorialRun, currentContract, demolish,
-  type Dir, dirs, type GameMap, generateMap, isObstacle, paintBelt, place, type RecipeId, rotate, type Run, scorecard,
-  rushOrders, setRecipe, step, ticksLeft, type Vein, veinAt,
+  boosted, type Brush, build, buildingAt, type BuildingKind, congestion, type Contract, contracts, createRun, createTutorialRun, currentContract, demolish,
+  type Dir, dirs, type GameMap, generateMap, isObstacle, paintBelt, previewBuild, type RecipeId, rotate, type Run, scorecard,
+  rushOrders, setRecipe, step, ticksLeft, type Tile, type Vein, veinAt,
 } from "./sim";
 
 // A hand-laid strip: the Hub's west face is at x = 8 on rows 1 and 2.
@@ -17,6 +17,114 @@ const freeBuild: Contract[] = [{ title: "Free build", quotas: {}, seconds: Infin
 function advance(run: Run, seconds: number) {
   for (let i = 0; i < seconds * stepsPerSecond; i++) step(run);
 }
+
+function place(run: Run, kind: BuildingKind, tile: Tile, dir: Dir, recipe: RecipeId = "iron-plate") {
+  return build(run, tile, { kind, dir, recipe })?.action === "place";
+}
+
+function previewAndClick(run: Run, tile: Tile, brush: Brush) {
+  const before = structuredClone(run);
+  const preview = previewBuild(run, tile, brush);
+  expect(run).toEqual(before);
+  expect(build(run, tile, brush)).toEqual(preview);
+  if (!preview) expect(run).toEqual(before);
+  return preview;
+}
+
+test.each([
+  ["belt", { x: 1, y: 0 }, true],
+  ["processor", { x: 1, y: 0 }, true],
+  ["splitter", { x: 1, y: 0 }, true],
+  ["beacon", { x: 1, y: 0 }, true],
+  ["extractor", { x: 0, y: 0 }, true],
+  ["extractor", { x: 1, y: 0 }, false],
+  ["belt", { x: 8, y: 1 }, false], // Hub
+  ["belt", { x: 2, y: 0 }, false], // Obstacle
+  ["processor", { x: -1, y: 1 }, false],
+  ["processor", { x: 10, y: 0 }, false],
+] as const)("preview and click agree on placing a %s at %j", (kind, tile, allowed) => {
+  const run = createRun({
+    ...mapWith([{ x: 0, y: 0, ore: "iron-ore", amount: 10 }]),
+    obstacles: [{ x: 2, y: 0 }],
+  }, freeBuild);
+  const brush: Brush = { kind, dir: "south", recipe: "copper-wire" };
+  const preview = previewAndClick(run, tile, brush);
+  if (!allowed) {
+    expect(preview).toBeNull();
+    return;
+  }
+  expect(preview).toMatchObject({ action: "place", kind, dir: "south" });
+  expect(buildingAt(run, tile)).toMatchObject({ kind, dir: "south" });
+  if (kind === "processor") {
+    expect(preview?.recipe).toBe("copper-wire");
+    expect(buildingAt(run, tile)).toMatchObject({ recipe: "copper-wire" });
+  }
+  expect(run.contractStart).toBe(0);
+});
+
+test.each([
+  ["processor", true], ["splitter", true], ["beacon", true], ["belt", false], ["extractor", false],
+] as const)("preview and click agree on a %s over a loaded westbound Belt on an Ore Vein", (kind, allowed) => {
+  const run = createRun(mapWith([
+    { x: 1, y: 1, ore: "copper-ore", amount: 2 },
+    { x: 2, y: 1, ore: "iron-ore", amount: 1 },
+  ]), freeBuild);
+  const tile = { x: 1, y: 1 };
+  place(run, "extractor", { x: 2, y: 1 }, "west");
+  place(run, "belt", tile, "west");
+  advance(run, 1);
+  expect(buildingAt(run, tile)).toMatchObject({ item: "iron-ore" });
+  const brush: Brush = { kind, dir: "east", recipe: "iron-plate" };
+  const preview = previewAndClick(run, tile, brush);
+  if (!allowed) {
+    expect(preview).toBeNull();
+    return;
+  }
+  expect(preview).toMatchObject({ action: "replace", kind, dir: "west" });
+  expect(buildingAt(run, tile)).toMatchObject({ kind, dir: "west" });
+  expect(run.stepOrder).toBeNull();
+  expect(run.oreSpent).toBe(true);
+  expect(run.contractStart).toBe(0);
+});
+
+test.each(["iron-plate", "copper-wire"] as const)("preview and click agree on a stocked Processor with %s selected", recipe => {
+  const run = createRun(mapWith([{ x: 0, y: 1, ore: "iron-ore", amount: 4 }]), [
+    { title: "Contract 1", quotas: { "iron-plate": 4 }, seconds: 600 },
+  ]);
+  const tile = { x: 1, y: 1 };
+  place(run, "extractor", { x: 0, y: 1 }, "east");
+  place(run, "processor", tile, "east");
+  advance(run, 10);
+  expect(buildingAt(run, tile)).toMatchObject({ output: "iron-plate", crafting: true, stock: { "iron-ore": 2 } });
+  const brush = { kind: "processor", dir: "west", recipe } as const;
+  const order = run.stepOrder;
+  const preview = previewAndClick(run, tile, brush);
+  if (recipe === "iron-plate") {
+    expect(preview).toBeNull();
+    return;
+  }
+  expect(preview).toEqual({ action: "refit", kind: "processor", dir: "east", recipe: "copper-wire" });
+  expect(buildingAt(run, tile)).toMatchObject({
+    kind: "processor", dir: "east", recipe: "copper-wire", stock: {}, crafting: false, output: null,
+  });
+  expect(run.stepOrder).toBe(order);
+  step(run);
+  expect(run.status).toBe("exhausted");
+});
+
+test("a click uses the Belt's current direction even if it turned after hover", () => {
+  const run = createTutorialRun();
+  const tile = { x: 9, y: 7 };
+  place(run, "belt", tile, "west");
+  const brush = { kind: "processor", dir: "east", recipe: "iron-plate" } as const;
+  const before = structuredClone(run);
+  expect(previewBuild(run, tile, brush)).toMatchObject({ action: "replace", dir: "west" });
+  expect(run).toEqual(before);
+  rotate(run, tile);
+  expect(build(run, tile, brush)).toMatchObject({ action: "replace", dir: "north" });
+  expect(buildingAt(run, tile)).toMatchObject({ kind: "processor", dir: "north", recipe: "iron-plate" });
+  expect(run.tutorial?.demolished).toBe(false);
+});
 
 test.each(["first snow", "2026-12-14", "ember"])("the Seed %j fixes a 24×16 map of finite veins around a central Hub", seed => {
   const map = generateMap(seed);

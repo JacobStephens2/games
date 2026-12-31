@@ -107,6 +107,11 @@ interface Beacon { kind: "beacon"; dir: Dir; fuel: number; burning: number }
 export type Building = Extractor | Belt | Splitter | Processor | Beacon;
 export type BuildingKind = Building["kind"];
 
+/** The selected building and facing. Only a Processor uses the selected Recipe. */
+export interface Brush { kind: BuildingKind; dir: Dir; recipe: RecipeId }
+
+type Build = Brush & { action: "place" | "replace" | "refit" };
+
 export interface Run {
   width: number;
   height: number;
@@ -267,7 +272,7 @@ export function onHub(run: Run, { x, y }: Tile) {
 export const turned = (dir: Dir, quarterTurns: number) => dirs[(dirs.indexOf(dir) + quarterTurns) % 4];
 export const opposite = (dir: Dir) => turned(dir, 2);
 
-const create: { [Kind in BuildingKind]: (dir: Dir, recipe: RecipeId) => Extract<Building, { kind: Kind }> } = {
+const create = {
   extractor: dir => ({ kind: "extractor", dir, waited: 0, progress: 0, output: null }),
   belt: dir => ({ kind: "belt", dir, waited: 0, item: null, progress: 0, entered: dir }),
   splitter: dir => ({ kind: "splitter", dir, waited: 0, item: null, progress: 0, turn: 0 }),
@@ -275,9 +280,9 @@ const create: { [Kind in BuildingKind]: (dir: Dir, recipe: RecipeId) => Extract<
     kind: "processor", dir, waited: 0, recipe, stock: {}, crafting: false, progress: 0, output: null,
   }),
   beacon: dir => ({ kind: "beacon", dir, fuel: 0, burning: 0 }),
-};
+} satisfies { [Kind in BuildingKind]: (dir: Dir, recipe: RecipeId) => Extract<Building, { kind: Kind }> };
 
-export function canPlace(run: Run, kind: BuildingKind, tile: Tile) {
+function canPlace(run: Run, kind: BuildingKind, tile: Tile) {
   const index = indexOf(run, tile);
   if (index < 0 || onHub(run, tile) || run.obstacles[index] || run.buildings[index]) return false;
   return kind !== "extractor" || run.veins[index] !== null;
@@ -290,24 +295,36 @@ function installBuilding(run: Run, index: number, building: Building) {
   if (building.kind === "processor" && building.recipe === "iron-plate") run.ironPlateMilestones.recipeSet = true;
 }
 
-/** `recipe` is what a Processor crafts. The other buildings ignore it. */
-export function place(run: Run, kind: BuildingKind, tile: Tile, dir: Dir, recipe: RecipeId = "iron-plate") {
-  if (!canPlace(run, kind, tile)) return false;
-  installBuilding(run, indexOf(run, tile), create[kind](dir, recipe));
+function place(run: Run, tile: Tile, building: Building) {
+  installBuilding(run, indexOf(run, tile), building);
   run.contractStart ??= run.tick;
   run.stepOrder = null;
-  return true;
 }
 
-/** Fits a building onto a Belt line without turning it or counting the refit as a demolition. */
-export function replaceBelt(run: Run, kind: BuildingKind, tile: Tile, recipe: RecipeId) {
-  const index = indexOf(run, tile);
-  const belt = run.buildings[index];
-  if (belt?.kind !== "belt" || kind === "belt" || kind === "extractor") return false;
-  installBuilding(run, index, create[kind](belt.dir, recipe));
-  run.stepOrder = null;
-  run.oreSpent = true;
-  return true;
+/** What a click would build. Replacements and refits face down the existing line. */
+export function previewBuild(run: Run, tile: Tile, brush: Brush): Build | null {
+  const current = buildingAt(run, tile);
+  if (!current) return canPlace(run, brush.kind, tile) ? { ...brush, action: "place" } : null;
+  if (current.kind === "belt" && (brush.kind === "processor" || brush.kind === "splitter" || brush.kind === "beacon")) {
+    return { ...brush, action: "replace", dir: current.dir };
+  }
+  if (current.kind === "processor" && brush.kind === "processor" && current.recipe !== brush.recipe) {
+    return { ...brush, action: "refit", dir: current.dir };
+  }
+  return null;
+}
+
+/** Decide again at click time: the building under the brush may have changed since hover. */
+export function build(run: Run, tile: Tile, brush: Brush) {
+  const result = previewBuild(run, tile, brush);
+  if (!result) return null;
+  if (result.action === "refit") {
+    setRecipe(run, tile, result.recipe);
+  } else {
+    place(run, tile, create[result.kind](result.dir, result.recipe));
+    if (result.action === "replace") run.oreSpent = true;
+  }
+  return result;
 }
 
 /** Refits the Processor on a tile for another Recipe. It starts empty, so whatever it held is lost. */
@@ -354,7 +371,10 @@ export function paintBelt(run: Run, from: Tile, to: Tile) {
     for (const laid of [tile, next]) {
       const building = buildingAt(run, laid);
       if (building?.kind === "belt") building.dir = dir;
-      else if (place(run, "belt", laid, dir)) placed++;
+      else if (canPlace(run, "belt", laid)) {
+        place(run, laid, create.belt(dir));
+        placed++;
+      }
     }
     tile = next;
   }
