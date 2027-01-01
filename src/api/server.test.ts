@@ -90,6 +90,11 @@ test("page loads augment clicks once per snapshot on reads and Vote changes", as
   const totals = await summaries(api);
   expect(totals.beltline).toEqual({ up: 0, down: 0, net: 0, launches: 4 });
   expect(totals.thereish.launches).toBe(5);
+  const catalog = await summaries(api, louId);
+  expect(catalog.beltline).toMatchObject({ launches: 4, clicks: 1, loads: 3 });
+  expect(catalog.thereish).toMatchObject({ launches: 5, clicks: 0, loads: 5 });
+  expect(catalog.codex.clicks).toBe(0);
+  expect(catalog.codex).not.toHaveProperty("loads");
   expect(totals.codex.launches).toBe(0);
   const response = await put(api, "beltline", { voterId: louId, vote: 1 });
   expect(await response.json()).toMatchObject({ launches: 4, up: 1 });

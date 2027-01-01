@@ -166,6 +166,29 @@ test("Order by sorts search results by publication date and can restore Vote ord
   await expect(titles).toHaveText(["Wire Report", "Copper Vale", "Deep Vein", "Practical Range"]);
 });
 
+test("launch, click and load orders show the selected count and put unknown loads last", async ({ page }) => {
+  await mockVoteApi(page, {
+    "wire-report": { launches: 7, clicks: 7 },
+    "copper-vale": { launches: 9, clicks: 3, loads: 6 },
+    "deep-vein": { launches: 10, clicks: 10, loads: 0 },
+    "practical-range": { launches: 7, clicks: 6, loads: 1 },
+  });
+  await page.goto(origin);
+  const order = page.getByRole("combobox", { name: "Order by" });
+  const titles = page.getByRole("heading", { level: 3 });
+  await page.getByRole("searchbox").fill("Three.js");
+  await order.selectOption({ label: "Most launches" });
+  await expect(titles).toHaveText(["Deep Vein", "Copper Vale", "Practical Range", "Wire Report"]);
+  await order.selectOption({ label: "Most catalog clicks" });
+  await expect(titles).toHaveText(["Deep Vein", "Wire Report", "Practical Range", "Copper Vale"]);
+  await expect(page.getByText("3 clicks", { exact: true })).toBeVisible();
+  await order.selectOption({ label: "Most page loads" });
+  await expect(titles).toHaveText(["Copper Vale", "Practical Range", "Deep Vein", "Wire Report"]);
+  await expect(page.locator("#playable li:visible .launches")).toHaveText(["6 loads", "1 load", "0 loads", "No data"]);
+  await order.selectOption("az");
+  await expect(page.getByText("9 launches", { exact: true })).toBeVisible();
+});
+
 test("update order uses the last date on each card and survives clearing a search", async ({ page, activate }) => {
   await page.goto(origin);
   const order = page.getByRole("combobox", { name: "Order by" });

@@ -11,11 +11,11 @@ let mounted = 0;
  */
 export function mountVote(
   container: HTMLElement,
-  { slug, title, feedbackPrompt, showLaunches }: {
+  { slug, title, feedbackPrompt, activityCount }: {
     slug: string;
     title: string;
     feedbackPrompt?: string;
-    showLaunches?: boolean;
+    activityCount?: HTMLElement;
   },
   votes: Votes = connectVotes(),
 ) {
@@ -43,11 +43,7 @@ export function mountVote(
   const thumbs = ([1, -1] satisfies Thumb[]).map(thumb =>
     [thumb, group.querySelector<HTMLButtonElement>(`.thumb[value="${thumb}"]`)!] as const);
   const note = group.querySelector<HTMLButtonElement>(".note")!;
-  const launches = document.createElement("span");
-  if (showLaunches) {
-    launches.className = "launches";
-    note.before(launches);
-  }
+  if (activityCount) note.before(activityCount);
   const form = group.querySelector("form")!;
   const text = form.querySelector("textarea")!;
   if (feedbackPrompt) text.placeholder = feedbackPrompt;
@@ -76,10 +72,6 @@ export function mountVote(
       button.setAttribute("aria-pressed", String(tally.vote === thumb));
       button.setAttribute("aria-label", `${label}: ${count}`);
       button.querySelector(".count")!.textContent = String(count);
-    }
-    if (showLaunches) {
-      launches.textContent = tally.launches === undefined ? ""
-        : `${tally.launches} ${tally.launches === 1 ? "launch" : "launches"}`;
     }
     note.textContent = tally.hasFeedback ? "Feedback sent" : "Feedback";
   }

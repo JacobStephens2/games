@@ -187,25 +187,58 @@ for (const container of [releases, grid, document.getElementById("preview-sheet"
   container.addEventListener("click", recordCardLaunch);
   container.addEventListener("auxclick", recordCardLaunch);
 }
+const activity = new Map<string, HTMLElement>();
 for (const [game, card] of cards) {
-  mountVote(card, { ...game, showLaunches: true }, votes);
+  const count = document.createElement("span");
+  count.className = "launches";
+  mountVote(card, { ...game, activityCount: count }, votes);
+  activity.set(game.slug, count);
   if (hasBoard(game.slug)) mountLeaderboard(card, game.slug, "original");
 }
 
 const order = document.querySelector<HTMLSelectElement>("#order-by")!;
 let voteOrder = games;
+const metrics = {
+  launches: ["launch", "launches", "Catalog clicks plus tracked page loads outside the catalog"],
+  clicks: ["click", "clicks", "Clicks from the catalog"],
+  loads: ["load", "loads", "Tracked game page loads outside the catalog"],
+} as const;
+
+function selectedMetric() {
+  const value = order.value;
+  if (value === "launches" || value === "clicks" || value === "loads") return value;
+}
 
 // Keep a single Vote ranking for this visit, even if the player switches orders.
 votes.ready.then(ready => {
   if (!ready) return;
   voteOrder = rankByVotes(games, votes.tally);
-  if (order.value === "votes") sortCatalog();
+  sortCatalog();
 });
+
+function showActivity(metric: keyof typeof metrics) {
+  const [one, many, description] = metrics[metric];
+  for (const [slug, label] of activity) {
+    const tally = votes.tally(slug);
+    const count = tally?.[metric];
+    label.title = description;
+    if (count === undefined) {
+      label.textContent = tally ? "No data" : "";
+    } else {
+      label.textContent = `${count} ${count === 1 ? one : many}`;
+    }
+  }
+}
 
 function orderedGames() {
   if (order.value === "votes") return voteOrder;
-  // A stable date sort keeps games from the same day in alphabetical order.
+  const metric = selectedMetric();
+  // Stable activity and date sorts keep ties in alphabetical order.
   const sorted = [...games].sort((a, b) => a.title.localeCompare(b.title, "en"));
+  if (metric) {
+    const count = (game: CatalogEntry) => votes.tally(game.slug)?.[metric] ?? -1;
+    return sorted.sort((a, b) => count(b) - count(a));
+  }
   const published = (game: CatalogEntry) => game.published!;
   const updated = (game: CatalogEntry) => game.updated ?? published(game);
   switch (order.value) {
@@ -220,6 +253,7 @@ function orderedGames() {
 }
 
 function sortCatalog() {
+  showActivity(selectedMetric() ?? "launches");
   const ranked = orderedGames().map(game => cards.get(game)!);
   if (ranked.every((card, index) => card === grid.children[index])) return;
   // Moving a card drops the focus inside it, so give it back.

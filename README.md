@@ -2,7 +2,7 @@
 
 Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite prints for the Catalog. Run `npx playwright install chromium` once to install the browser used by `npm run capture` and the browser tests. Run `npm run build` to typecheck and build `dist/` with the committed Previews, then `npm run preview` to serve that bundle.
 
-Search the Catalog by title, Genre, Tech Stack or Input Profile. Try `three.js strategy` to find strategy games built with Three.js. Use **Order by** to sort Play now by Votes, publication date, last update or title. Update order uses the publication date until a game gets its first update. Games with the same date appear alphabetically.
+Search the Catalog by title, Genre, Tech Stack or Input Profile. Try `three.js strategy` to find strategy games built with Three.js. Use **Order by** to sort Play now by Votes, launches, catalog clicks, page loads outside the catalog, publication date, last update or title. Activity counts sort highest first with alphabetical ties. Games without page-load data appear last in page-load order. Update order uses the publication date until a game gets its first update. Games with the same date appear alphabetically.
 
 **Clear search** keeps your chosen order. The New row returns when the search is empty and **Top voted** is selected. Swipe through New, use the arrows to move one page at a time, or press Tab to browse individual games.
 
@@ -246,7 +246,7 @@ The pages treat a 404, a non-JSON answer or a lost connection the same way as th
 | `GET /api/leaderboards` | The `games` array lists the hosted game slugs that accept results. |
 | `GET /api/leaderboards/:slug?mode=original` | The `top` array holds up to ten entries with public `name`, `score` and `won`. Use `mode=remix` for the Remix board. |
 | `POST /api/leaderboards/:slug?mode=original` | Send JSON with a public `name` of 1–20 characters, numeric `score`, boolean `won` and a random 32-character lowercase hexadecimal `runId`. Returns `top` and the player's `rank`. Retry with the same body to recover a lost response. Changing an existing result returns `409`. |
-| `GET /api/votes` | An object keyed by the slugs of playable Genre Slices and External Games. Each entry has `up`, `down`, `net` and `launches`. Send the `X-Voter-Id` header to include `vote` (zero if absent) and `hasFeedback` for that player. A `voterId` in the query string is ignored. |
+| `GET /api/votes` | An object keyed by the slugs of playable Genre Slices and External Games. Each entry has `up`, `down`, `net` and `launches`. Send the `X-Voter-Id` header to include `vote` (zero if absent) and `hasFeedback` for that player. With the analytics export configured, this also includes `clicks` and, where measured, `loads`. A `voterId` in the query string is ignored. |
 | `PUT /api/votes/:slug` | The updated entry for that game, including the caller's state. Unknown games return `404`, invalid Votes return `400` and request bodies over 16 KiB return `413`. |
 | `POST /api/launches/:slug` | Adds one Catalog launch and returns `204`. Unknown games return `404`. Send no body or voter identifier. A body returns `400`, or `413` over 16 KiB. |
 | `GET /api/feedback` | With `Authorization: Bearer <FEEDBACK_TOKEN>`, an array of notes ordered by most recent edit, each with `slug`, `vote`, `feedback`, `authorName` (nullable) and an ISO `timestamp`. Missing authorization returns `401` and an invalid token returns `403`. |

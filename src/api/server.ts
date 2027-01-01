@@ -115,9 +115,12 @@ export function createVoteServer(options: VoteServerOptions) {
   const votes = openVotes(options.databasePath);
   function summary(slug: string, voterId: string | undefined, views: Record<string, number>) {
     const tally = votes.summary(slug, voterId);
-    const loads = views[pages.get(slug)!];
-    if (!Number.isSafeInteger(loads) || loads < 0) return tally;
-    return { ...tally, launches: tally.launches + loads };
+    const count = views[pages.get(slug)!];
+    const loads = Number.isSafeInteger(count) && count >= 0 ? count : undefined;
+    const launches = tally.launches + (loads ?? 0);
+    // Keep the public four-field summary stable. The Catalog requests a browser tally.
+    if (voterId && options.pageViewsPath) return { ...tally, launches, clicks: tally.launches, loads };
+    return { ...tally, launches };
   }
 
   const scoreLimit = createVoteLimiter();
