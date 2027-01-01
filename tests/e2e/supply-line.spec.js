@@ -112,6 +112,8 @@ test("tap buttons dispatch Mill, Skirmisher, Fortify, and Vanguard accurately wi
   await expect(supply).toHaveText("50");
   await expect(mills).toHaveText("1/3 Mills");
   await expect(income).toHaveText("+5.5/sec");
+  await expect(page.locator("#income-change")).toHaveText("Mill +2.5/sec");
+  await expect(page.locator("#income-sources")).toHaveText("Base 3 · Mills 2.5 · Flags 0");
   await expect(mill).toContainText("60 Supply");
 
   // Pointer click/tap releases focus so Space never double-triggers an order button
@@ -128,9 +130,12 @@ test("tap buttons dispatch Mill, Skirmisher, Fortify, and Vanguard accurately wi
   await expect(flag1).toHaveText("Player");
   await expect(fortify).toContainText("Guard flag 1");
   await expect(income).toHaveText("+7.5/sec");
+  await expect(page.locator("#income-change")).toHaveText("Flag 1 +2/sec");
+  await expect(page.locator("#income-sources")).toHaveText("Base 3 · Mills 2.5 · Flags 2");
 
   await activate(fortify);
   await expect(flag1).toHaveText("Player · Fort");
+  await expect(income).toHaveText("+7.5/sec");
 
   for (let i = 0; i < 32; i += 1) await page.clock.fastForward(250);
   const supplyBeforeVanguard = Number(await supply.textContent());
@@ -138,6 +143,54 @@ test("tap buttons dispatch Mill, Skirmisher, Fortify, and Vanguard accurately wi
   await activate(vanguard);
   const supplyAfterVanguard = Number(await supply.textContent());
   expect(supplyBeforeVanguard - supplyAfterVanguard).toBe(55);
+});
+
+test("the rate readout names the flag when a capture is reversed", async ({ page, origin, activate }) => {
+  await page.clock.install({ time: new Date("2026-12-14T15:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-14T15:00:01Z"));
+  await page.goto(`${origin}supply-line/?seed=guard`);
+  await activate(page.locator('[data-order="Skirmisher"]'));
+  const change = page.locator("#income-change");
+  for (let i = 0; i < 120; i++) {
+    await page.clock.fastForward(250);
+    if (await change.locator('[data-direction="down"]').count()) break;
+  }
+  await expect(change).toHaveText("Flag 2 −2/sec");
+  await expect(page.locator("#income")).toHaveText("+5/sec");
+  await expect(page.locator("#income-sources")).toHaveText("Base 3 · Mills 0 · Flags 2");
+});
+
+test("pause freezes both sides and blocks orders until resume, and Replay clears the pause", async ({
+  page, origin, activate,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-14T15:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-14T15:00:01Z"));
+  await page.goto(`${origin}supply-line/?seed=advance`);
+  await activate(page.locator('[data-order="Skirmisher"]'));
+  await page.clock.runFor(300);
+  await activate(page.getByRole("button", { name: "Pause", exact: true }));
+  const resume = page.getByRole("button", { name: "Resume", exact: true });
+  await expect(resume).toBeVisible();
+  await expect(page.locator("#paused")).toBeVisible();
+  const supply = page.locator("#supply");
+  const amount = await supply.textContent();
+  const lane = page.locator("#lane");
+  const frozen = await canvasSignature(lane);
+  await expect(page.locator("[data-order]:enabled")).toHaveCount(0);
+  await page.keyboard.press("Digit1");
+  for (let i = 0; i < 18; i++) await page.clock.fastForward(250);
+  await expect(supply).toHaveText(amount);
+  expect(await canvasSignature(lane)).toEqual(frozen);
+  await expect(page.locator("#mills")).toHaveText("0/3 Mills");
+  await activate(resume);
+  await page.clock.runFor(650);
+  expect(Number(await supply.textContent())).toBeGreaterThan(Number(amount));
+  await page.keyboard.press("p");
+  await expect(resume).toBeVisible();
+  await activate(page.getByRole("group", { name: "Run controls" }).getByRole("button", { name: "Replay" }));
+  await expect(page.locator("#paused")).toBeHidden();
+  await expect(supply).toHaveText("90");
+  await expect(page.locator("#income-change")).toBeEmpty();
 });
 
 test("desktop 1–4 hotkeys dispatch orders accurately without double-triggers or modifier hijack", async ({
@@ -329,7 +382,7 @@ test("completed Run shows scorecard with dual Copy and WhatsApp Share Card and R
   // Copy Share Card copies exact text to clipboard
   const copyBtn = dialog.getByRole("button", { name: "Copy Share Card" });
   await activate(copyBtn);
-  await expect(dialog.getByRole("status")).toHaveText("Share Card copied.");
+  await expect(dialog.getByRole("status", { name: "Share Card status" })).toHaveText("Share Card copied.");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expectedCard);
 
   // Clipboard denial reveals manual copy textarea fallback with exact text
@@ -351,6 +404,26 @@ test("completed Run shows scorecard with dual Copy and WhatsApp Share Card and R
   await expect(page.getByRole("img", { name: "Supply Line battlefield" })).toBeFocused();
   await expect(page.getByRole("status", { name: "Seed" })).toHaveText("first snow+❄");
   await expect(page.getByRole("status", { name: "Player Base health" })).toHaveText("240 HP");
+});
+
+test("the Supply Line leaderboard posts the scorecard total after defeat", async ({ page, origin, activate }) => {
+  await page.clock.install({ time: new Date("2026-12-14T15:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-14T15:00:01Z"));
+  await page.route("**/api/leaderboards", route => route.fulfill({ json: { games: ["supply-line"] } }));
+  let submitted;
+  await page.route("**/api/leaderboards/supply-line?mode=original", route => {
+    submitted = route.request().postDataJSON();
+    return route.fulfill({ json: { top: [submitted], rank: 1 } });
+  });
+  await page.goto(origin + "supply-line/?seed=first+snow%2B%E2%9D%84");
+  const dialog = await runToScorecard(page);
+  await expect(dialog.locator("#run-score")).toHaveText("120");
+  await dialog.getByRole("textbox", { name: "Public display name" }).fill("Piper");
+  await activate(dialog.getByRole("button", { name: "Post score" }));
+  await expect(dialog.locator(".leaderboard li.my-run")).toContainText("Piper");
+  expect(submitted).toMatchObject({ name: "Piper", score: 120, won: false });
+  await activate(dialog.getByRole("button", { name: "Replay" }));
+  await expect(dialog).toBeHidden();
 });
 
 test("the Run scorecard takes a Vote on Supply Line", async ({ page, origin, activate }) => {

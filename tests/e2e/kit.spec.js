@@ -180,7 +180,7 @@ test("the Share Card copies the same text as its WhatsApp link or selects it for
   await page.evaluate(async () => {
     const { mountShareCard } = await import("/kit/share.ts");
     mountShareCard(document.body, {
-      won: true, title: "Ice Run", seed: "ice + fire", metrics: ["Points: 42"], url: "https://example.test/run/",
+      won: true, score: null, title: "Ice Run", seed: "ice + fire", metrics: ["Points: 42"], url: "https://example.test/run/",
     });
   });
   const text = "Ice Run\nSeed: ice + fire\nPoints: 42\nhttps://example.test/run/?seed=ice+%2B+fire";
@@ -190,7 +190,7 @@ test("the Share Card copies the same text as its WhatsApp link or selects it for
 
   const copy = page.getByRole("button", { name: "Copy Share Card" });
   await copy.click();
-  await expect(page.getByRole("status")).toHaveText("Share Card copied.");
+  await expect(page.getByRole("status", { name: "Share Card status" })).toHaveText("Share Card copied.");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
 
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));

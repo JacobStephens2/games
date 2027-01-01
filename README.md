@@ -219,7 +219,15 @@ To announce a new game or a major update, open **Newsletter → Open Games list*
 
 The [newsletter service](https://github.com/JacobStephens2/newsletter.stephens.page) owns verification, delivery and subscriber data. The Catalog stores no email addresses. Local browser tests replace the challenge and subscription endpoints with test responses.
 
-## Vote and private Feedback API
+## Public leaderboards
+
+After finishing a game, enter a public nickname and choose **Post score** to see your rank. The browser remembers the nickname for next time. Posting is optional and independent of private Feedback. Open **Leaderboard** on a Catalog card to see the top ten for Original or Remix. Tutorial and practice results skip posting.
+
+Each game uses [its own metric](src/leaderboards.ts). Wins rank first. Beltline and Crown & Frontier reward faster wins, and Breach Line rewards wins in fewer turns. Other results rank by higher totals, including longer defenses in Crown & Frontier. Earlier submissions break ties. Scores come from the game client and use the honor system.
+
+Leaderboards use the same service and SQLite database as Votes. Update the service checkout, including `src/leaderboards.ts`, and restart the API to create the scores table before publishing the bundle. The static fallback in `public/api/leaderboards` hides the controls when hosting without the API.
+
+## Vote, leaderboard and private Feedback API
 
 Run `npm run api` with Node.js 22.12+ to listen on `127.0.0.1:8787`. The service uses Node's built-in SQLite (`~/.games-votes.sqlite` by default) and reads the playable and External Game slugs from `src/games.ts`. It runs separately from Vite and the static deploy.
 
@@ -235,6 +243,9 @@ The pages treat a 404, a non-JSON answer or a lost connection the same way as th
 | Request | Response |
 | --- | --- |
 | `GET /api/health` | `{"ok":true}` |
+| `GET /api/leaderboards` | The `games` array lists the hosted game slugs that accept results. |
+| `GET /api/leaderboards/:slug?mode=original` | The `top` array holds up to ten entries with public `name`, `score` and `won`. Use `mode=remix` for the Remix board. |
+| `POST /api/leaderboards/:slug?mode=original` | Send JSON with a public `name` of 1–20 characters, numeric `score`, boolean `won` and a random 32-character lowercase hexadecimal `runId`. Returns `top` and the player's `rank`. Retry with the same body to recover a lost response. Changing an existing result returns `409`. |
 | `GET /api/votes` | An object keyed by the slugs of playable Genre Slices and External Games. Each entry has `up`, `down`, `net` and `launches`. Send the `X-Voter-Id` header to include `vote` (zero if absent) and `hasFeedback` for that player. A `voterId` in the query string is ignored. |
 | `PUT /api/votes/:slug` | The updated entry for that game, including the caller's state. Unknown games return `404`, invalid Votes return `400` and request bodies over 16 KiB return `413`. |
 | `POST /api/launches/:slug` | Adds one Catalog launch and returns `204`. Unknown games return `404`. Send no body or voter identifier. A body returns `400`, or `413` over 16 KiB. |

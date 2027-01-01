@@ -122,6 +122,7 @@ if (unsupported) {
       `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("");
     mountShareCard(share, {
       won: result === "Extracted",
+      score: run.kills,
       title: "Deep Vein", seed: hud.currentSeed(), url: location.href,
       metrics: [`Result: ${result}`, ...stats.map(([name, value]) => `${name}: ${value}`)],
     });

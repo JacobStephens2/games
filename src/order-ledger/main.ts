@@ -10,7 +10,7 @@ import { CHARTER_SLOTS, type Charter } from "./charters";
 import { cascadePitch, CHARTER_CUE, CHARTER_SAMPLE, DRAFT_HAND_CUE, ORDER_CUES, ORDER_SAMPLES, samples, stemFor, takes } from "./cues";
 import {
   breakdownLines, cascadeLine, cascadeValue, charterSwapPrompt, describeHolding, draftHandPrompt, EARLY_HARVEST_STATUS,
-  formatHarvest, orderStatus, plotLabel, plotSummary, seasonOpening, seasonReached, shareMetrics,
+  formatHarvest, orderStatus, plotLabel, plotSummary, seasonChanges, seasonOpening, seasonReached, shareMetrics,
 } from "./describe";
 import { commandForKey, movePlot } from "./input";
 import {
@@ -223,6 +223,7 @@ function renderResult(harvest: Harvest) {
     resultShare.replaceChildren();
     mountShareCard(resultShare, {
       won: outcome === "Victory",
+      score: Number(run.cumulativeHarvest.toFixed(8)),
       title: "Order Ledger", seed: run.seed, metrics: shareMetrics(run), url: window.location.href,
     });
   } else {
@@ -311,8 +312,7 @@ async function showHarvest(harvest: Harvest, message: string) {
   renderResult(harvest);
 }
 
-function render(message: string) {
-  const harvest = run.harvest ?? calculateHarvest(run);
+function render(message: string, harvest = run.harvest ?? calculateHarvest(run)) {
   const { season, orders } = run;
   const upcoming = seasonAt(season.number + 1, run.charters);
   byId("season").textContent = season.name;
@@ -356,13 +356,30 @@ byId("redraw").addEventListener("click", redraw);
 byId("end-season").addEventListener("click", harvestNow);
 
 function beginNextSeason(choice: { charterId: string; replaceSlot?: number }) {
+  const previous = run.harvest;
+  if (!previous) return;
   const next = advanceSeason(run, choice);
   if (next === run) return;
   run = next;
   selectedCharter = null;
   void sampled.play(CHARTER_SAMPLE, CHARTER_CUE);
-  render(seasonOpening(run.season));
-  offers[0].focus();
+  const opening = calculateHarvest(run);
+  render(seasonOpening(run.season), opening);
+  const changes = seasonChanges(previous, opening);
+  for (const [i, { plotIndex, from, to, multiplier }] of changes.entries()) {
+    const plot = plots[plotIndex];
+    const prefix = multiplier ? "×" : "";
+    const badge = textElement("span", `${prefix}${formatHarvest(from)} → ${prefix}${formatHarvest(to)}`);
+    badge.className = "season-change";
+    badge.dataset.direction = to > from ? "up" : "down";
+    badge.setAttribute("aria-hidden", "true");
+    badge.style.animationDelay = `${i * 35}ms`;
+    badge.addEventListener("animationend", () => badge.remove(), { once: true });
+    plot.setAttribute("aria-description", `${multiplier ? "Multiplier" : "Harvest"} changed from ${formatHarvest(from)} to ${formatHarvest(to)}.`);
+    plot.append(badge);
+  }
+  offers[0].focus({ preventScroll: changes.length > 0 });
+  if (changes.length) valley.scrollIntoView({ block: "nearest" });
 }
 
 continueEndless.addEventListener("click", () => {

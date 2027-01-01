@@ -12,16 +12,19 @@ import { bindOrderInputs } from "./input";
 import { createLaneRenderer } from "./renderer";
 import {
   advanceRun,
+  BASE_INCOME,
   canOrder,
   catchUpDiscount,
   createRun,
   formatFlagStatus,
   formatShareMetrics,
+  FLAG_INCOME,
   getFortifyTarget,
   getIncome,
   getOrderCost,
   getRunSummary,
   MILL_CAP,
+  MILL_INCOME,
   order,
   orderWait,
   ORDER_KINDS,
@@ -38,6 +41,10 @@ const supplyCapEl = document.querySelector<HTMLElement>("#supply-cap")!;
 const supplyBar = document.querySelector<HTMLProgressElement>("#supply-bar")!;
 const millsOut = document.querySelector<HTMLOutputElement>("#mills")!;
 const incomeOut = document.querySelector<HTMLOutputElement>("#income")!;
+const incomeSources = document.querySelector<HTMLElement>("#income-sources")!;
+const incomeChange = document.querySelector<HTMLElement>("#income-change")!;
+const pauseButton = document.querySelector<HTMLButtonElement>("#pause")!;
+const pauseOverlay = document.querySelector<HTMLElement>("#paused")!;
 const keepHpOut = document.querySelector<HTMLOutputElement>("#keep-hp")!;
 const baseHpOut = document.querySelector<HTMLOutputElement>("#base-hp")!;
 const hintEl = document.querySelector<HTMLElement>("#hint")!;
@@ -80,6 +87,8 @@ let hitstopTicks = 0;
 let resultShown = false;
 const resultScreen = mountScreen(resultDialog, { isStillNeeded: () => !!run?.result, returnFocus: canvas });
 let started = false;
+let paused = false;
+let battleTime = 0;
 const flashTimers = new Map<OrderKind, number>();
 
 function showScorecard(finished: Run): void {
@@ -97,6 +106,7 @@ function showScorecard(finished: Run): void {
   resultShareEl.replaceChildren();
   mountShareCard(resultShareEl, {
     won,
+    score: summary.score,
     title: "Supply Line",
     seed: finished.seed,
     metrics: formatShareMetrics(finished),
@@ -104,6 +114,30 @@ function showScorecard(finished: Run): void {
   });
 
   resultScreen.show();
+}
+
+function updateIncome(current: Run, previous?: Run): void {
+  const rate = getIncome(current, "player");
+  const mills = current.sides.player.mills;
+  const flags = current.flags.filter(flag => flag.owner === "player");
+  incomeOut.value = `+${rate}/sec`;
+  incomeSources.textContent = `Base ${BASE_INCOME} · Mills ${mills * MILL_INCOME} · Flags ${flags.length * FLAG_INCOME}`;
+  if (!previous) {
+    incomeChange.replaceChildren();
+    return;
+  }
+
+  const delta = rate - getIncome(previous, "player");
+  if (!delta) return;
+  const changedFlags = current.flags.filter(flag =>
+    (flag.owner === "player") !== (previous.flags[flag.index].owner === "player"));
+  const source = mills !== previous.sides.player.mills ? "Mill" :
+    `${changedFlags.length === 1 ? "Flag" : "Flags"} ${changedFlags.map(flag => flag.index + 1).join(", ")}`;
+  const pop = document.createElement("strong");
+  pop.dataset.direction = delta > 0 ? "up" : "down";
+  pop.textContent = `${source} ${delta > 0 ? "+" : "−"}${Math.abs(delta)}/sec`;
+  pop.addEventListener("animationend", () => pop.remove(), { once: true });
+  incomeChange.replaceChildren(pop);
 }
 
 function syncHud(): void {
@@ -114,7 +148,7 @@ function syncHud(): void {
   supplyOut.value = String(Math.floor(player.supply));
   supplyBar.value = player.supply;
   millsOut.value = `${player.mills}/${MILL_CAP} Mills`;
-  incomeOut.value = `+${getIncome(run, "player")}/sec`;
+  pauseButton.disabled = !!run.result;
 
   keepHpOut.value = `${Math.ceil(enemy.hp)} HP`;
   baseHpOut.value = `${Math.ceil(player.hp)} HP`;
@@ -141,7 +175,7 @@ function syncHud(): void {
       const discount = catchUpDiscount(run, "player", action);
       costEl.textContent = discount ? `${cost} Supply ↓${discount}` : `${cost} Supply`;
     }
-    button.disabled = !canOrder(run, "player", action);
+    button.disabled = paused || !canOrder(run, "player", action);
     const seconds = button.disabled ? orderWait(run, "player", action) : 0;
     if (seconds && button.dataset.wait !== seconds + "s") button.dataset.wait = seconds + "s";
     if (!seconds && button.dataset.wait) delete button.dataset.wait;
@@ -176,16 +210,38 @@ mountVote(document.querySelector<HTMLElement>("#result-vote")!, {
   slug: "supply-line", title: "Supply Line", feedbackPrompt: audioFeedbackPrompt,
 });
 
-function presentEvents(events: readonly SimEvent[], result: RunResult | null): void {
+function presentEvents(previous: Run): void {
+  if (!run) return;
+  const { events, result } = run;
+  if (events.some(event => event.type === "capture" || (event.type === "mill" && event.side === "player"))) {
+    updateIncome(run, previous);
+  }
   const now = lastFrame ?? performance.now();
-  const { hitstopTicks: addedStop } = effects.ingest(events, now, reducedMotionQuery.matches);
+  const { hitstopTicks: addedStop } = effects.ingest(events, battleTime, reducedMotionQuery.matches);
   hitstopTicks = Math.max(hitstopTicks, addedStop);
   audio.playEvents(events, result, now);
-  if (run) music?.select(stemFor(run));
+  music?.select(stemFor(run));
 }
 
+function setPaused(value: boolean): void {
+  paused = value;
+  lastFrame = null;
+  pauseButton.textContent = paused ? "Resume" : "Pause";
+  pauseOverlay.hidden = !paused;
+  syncHud();
+}
+
+pauseButton.addEventListener("click", () => setPaused(!paused));
+window.addEventListener("keydown", event => {
+  if (event.code !== "KeyP" || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (!run || run.result || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+  event.preventDefault();
+  setPaused(!paused);
+});
+
 function dispatchPlayerOrder(action: OrderKind, viaKeyboard: boolean): void {
-  if (!run || run.result) return;
+  if (!run || run.result || paused) return;
+  const previous = run;
   const next = order(run, "player", action);
   if (next === run) return;
   if (!started) {
@@ -195,14 +251,14 @@ function dispatchPlayerOrder(action: OrderKind, viaKeyboard: boolean): void {
   }
   run = next;
   if (viaKeyboard) flashHotkeyButton(action);
-  presentEvents(run.events, run.result);
+  presentEvents(previous);
   syncHud();
 }
 
 bindOrderInputs(
   ordersEl,
   orderButtons,
-  () => resultDialog.open || !run || run.result !== null,
+  () => paused || resultDialog.open || !run || run.result !== null,
   dispatchPlayerOrder,
 );
 
@@ -214,8 +270,9 @@ function stepSimulation(): void {
     hitstopTicks -= 1;
     return;
   }
+  const previous = run;
   run = advanceRun(run);
-  presentEvents(run.events, run.result);
+  presentEvents(previous);
 }
 
 function resizeCanvas(): void {
@@ -230,16 +287,17 @@ function startRun(seed: string): void {
   resultShareEl.replaceChildren();
   resultShown = false;
   hitstopTicks = 0;
-  lastFrame = null;
+  battleTime = 0;
   effects.reset();
   audio.reset();
   started = false;
   hintEl.hidden = false;
   step = createStepper(stepSimulation);
   run = createRun(seed);
+  updateIncome(run);
   music = hud.playMusic(takes[nextTake()], "calm");
   resizeCanvas();
-  syncHud();
+  setPaused(false);
 }
 
 const observer = new ResizeObserver(resizeCanvas);
@@ -252,11 +310,12 @@ function frame(now: number): void {
   const elapsed = lastFrame === null ? 0 : (now - lastFrame) / 1000;
   lastFrame = now;
   if (run) {
-    if (started) {
+    if (!paused) battleTime += elapsed * 1000;
+    if (started && !paused) {
       step(elapsed);
       syncHud();
     }
-    renderer.draw(run, effects, now, reducedMotionQuery.matches);
+    renderer.draw(run, effects, battleTime, reducedMotionQuery.matches);
   }
   requestAnimationFrame(frame);
 }

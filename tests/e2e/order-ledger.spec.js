@@ -108,6 +108,7 @@ test("Order Ledger plays four shared Orders and an early Harvest under the Run H
   const charterDraft = page.getByRole("group", { name: "Choose a Charter" });
   await expect(charterDraft.getByRole("button")).toHaveCount(3);
   await activate(neutralCharter(page));
+  await expect(valley.locator(".season-change")).toHaveCount(0);
   await expect(orders).toHaveText("4 / 4");
   await activate(page.getByRole("button", { name: "Harvest now" }));
   await expect(page.getByRole("heading", { name: "Quota missed" })).toBeFocused();
@@ -349,7 +350,16 @@ test("Order Ledger previews Winter warmth and shows the effective Spring rule af
   await build("Market", "Plot C4, Meadow");
   await build("Farm", "Plot D4, Meadow");
   await activate(charterDraft.getByRole("button", { name: /^Land Grant/ }));
+  const valley = page.getByRole("group", { name: "Valley" });
+  const market = valley.getByRole("button", { name: /^Plot C4,/ }).locator(".season-change");
+  const farm = valley.getByRole("button", { name: /^Plot D4,/ }).locator(".season-change");
+  await expect(market).toHaveText("×2 → ×2.5");
+  await expect(market).toHaveAttribute("data-direction", "up");
+  await expect(farm).toHaveText("42 → 45");
+  await expect(farm).toHaveAttribute("data-direction", "up");
+  await expect(farm).toBeInViewport();
   await build("Hearth", "Plot C3, Meadow");
+  await expect(valley.locator(".season-change")).toHaveCount(0);
   await build("Market", "Plot B3, Hill");
   await tend(/^Plot C4,/);
   await activate(harvest);

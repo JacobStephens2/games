@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { metricFor, type BoardGame, type BoardMode, type Leaderboard, type Score } from "../leaderboards.ts";
 
 export interface Vote {
   voterId: string;
@@ -21,10 +22,34 @@ export function openVotes(databasePath: string) {
       updated_at TEXT NOT NULL,
       PRIMARY KEY (slug, voter_id)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS scores (
+      id INTEGER PRIMARY KEY,
+      run_id TEXT NOT NULL UNIQUE,
+      slug TEXT NOT NULL,
+      mode TEXT NOT NULL,
+      name TEXT NOT NULL,
+      won INTEGER NOT NULL CHECK (won IN (0, 1)),
+      score REAL NOT NULL CHECK (score >= 0),
+      sort_score REAL NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS scores_by_game ON scores(slug, mode, won DESC, sort_score DESC, id);
     CREATE TABLE IF NOT EXISTS launches (
       slug TEXT NOT NULL PRIMARY KEY,
       count INTEGER NOT NULL CHECK (count >= 0)
     ) STRICT;
+  `);
+  const post = db.prepare(`
+    INSERT INTO scores (run_id, slug, mode, name, won, score, sort_score) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(run_id) DO NOTHING
+  `);
+  const posted = db.prepare("SELECT * FROM scores WHERE run_id = ?");
+  const leaders = db.prepare(`
+    SELECT name, score, won FROM scores WHERE slug = ? AND mode = ?
+    ORDER BY won DESC, sort_score DESC, id LIMIT 10
+  `);
+  const place = db.prepare(`
+    SELECT 1 + count(*) AS rank FROM scores WHERE slug = ? AND mode = ?
+      AND (won > ? OR (won = ? AND (sort_score > ? OR (sort_score = ? AND id < ?))))
   `);
   const cast = db.prepare(`
     INSERT INTO votes (slug, voter_id, vote, feedback_text, author_name, feedback_at, created_at, updated_at)
@@ -57,7 +82,26 @@ export function openVotes(databasePath: string) {
     FROM votes WHERE feedback_text IS NOT NULL ORDER BY feedback_at DESC, rowid DESC
   `);
 
+  function leaderboard(slug: BoardGame, mode: BoardMode): Leaderboard {
+    const top = leaders.all(slug, mode).map(row => ({
+      name: String(row.name), score: Number(row.score), won: Boolean(row.won),
+    }));
+    return { top };
+  }
+
   return {
+    leaderboard,
+    submitScore(slug: BoardGame, mode: BoardMode, entry: Score & { name: string; runId: string }) {
+      const { runId, name, score, won } = entry;
+      const win = Number(won);
+      const metric = metricFor(slug, won);
+      const sortScore = won && (metric === "Time" || metric === "Turns") ? -score : score;
+      post.run(runId, slug, mode, name, win, score, sortScore);
+      const row = posted.get(runId)!;
+      if (row.slug !== slug || row.mode !== mode || row.name !== name || row.won !== win || row.score !== score) return;
+      const rank = place.get(slug, mode, win, win, sortScore, sortScore, row.id)!.rank;
+      return { ...leaderboard(slug, mode), rank: Number(rank) };
+    },
     cast(slug: string, { voterId, vote, feedback, authorName }: Vote) {
       const prior = previous.get(slug, voterId);
       const text = (feedback?.trim() ?? prior?.feedback_text) || null;

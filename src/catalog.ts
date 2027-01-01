@@ -7,6 +7,8 @@ import { mountSignup } from "./catalog-signup";
 import { type CatalogEntry, type ExternalGame, externalGames, newReleases, playable, previewPath, upcoming } from "./games";
 import { mountCatalogPreviews, mountHoverPreview } from "./catalog-previews";
 import { mountVote } from "./kit/vote-controls";
+import { hasBoard } from "./leaderboards";
+import { mountLeaderboard } from "./kit/leaderboard";
 import { connectVotes, rankByVotes } from "./kit/votes";
 
 const icons = { "Laptop + Mouse": "laptop", Phone: "phone", Either: "either" };
@@ -185,7 +187,10 @@ for (const container of [releases, grid, document.getElementById("preview-sheet"
   container.addEventListener("click", recordCardLaunch);
   container.addEventListener("auxclick", recordCardLaunch);
 }
-for (const [game, card] of cards) mountVote(card, game, votes);
+for (const [game, card] of cards) {
+  mountVote(card, game, votes);
+  if (hasBoard(game.slug)) mountLeaderboard(card, game.slug, "original");
+}
 
 const order = document.querySelector<HTMLSelectElement>("#order-by")!;
 let voteOrder = games;

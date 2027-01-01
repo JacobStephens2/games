@@ -289,7 +289,10 @@ function showResult(finished: Night) {
   }));
   const share = find("#share");
   share.replaceChildren();
-  mountShareCard(share, { won: finished.result?.winner === player, title: "Watchfires", seed, metrics: shareMetrics(finished, revealed), url: location.href });
+  mountShareCard(share, {
+    won: finished.result?.winner === player, score: practice ? null : finished.sides[0].feats,
+    title: "Watchfires", seed, metrics: shareMetrics(finished, revealed), url: location.href,
+  });
   resultScreen.show();
 }
 

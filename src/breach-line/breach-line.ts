@@ -374,6 +374,7 @@ function showResult() {
   share.replaceChildren();
   mountShareCard(share, {
     won: operation.outcome === "victory",
+    score: card.outcome === "victory" ? card.turnsUsed : card.encountersWon,
     title: "Breach Line",
     seed: operation.seed,
     metrics: shareMetrics(card),

@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isIP } from "node:net";
+import { hasBoard, scoreRules, type BoardGame } from "../leaderboards.ts";
 import { toUSVString } from "node:util";
 import { externalGames, playable } from "../games.ts";
 import { createVoteLimiter } from "./rate-limit.ts";
@@ -73,8 +74,28 @@ function clientIp(request: IncomingMessage, trustProxy = false) {
   return client && isIP(client) ? client : peer;
 }
 
+function parseScore(body: string, game: BoardGame) {
+  let data;
+  try {
+    data = JSON.parse(body);
+  } catch {
+    return;
+  }
+  if (!data || typeof data !== "object") return;
+  const { score, won, runId } = data;
+  if (!Number.isFinite(score) || score < 0 || score > Number.MAX_SAFE_INTEGER || typeof won !== "boolean") return;
+  if (game !== "order-ledger" && !Number.isInteger(score)) return;
+  if (typeof runId !== "string" || !/^[a-f0-9]{32}$/.test(runId)) return;
+  if (typeof data.name !== "string") return;
+  const name = data.name.normalize("NFC").trim();
+  if (!name || [...name].length > 20 || /[<>\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name)) return;
+  return { name, score, won, runId };
+}
+
 export function createVoteServer(options: VoteServerOptions) {
   const votes = openVotes(options.databasePath);
+  const scoreLimit = createVoteLimiter();
+  const boardReadLimit = createVoteLimiter();
   const retryAfterSeconds = createVoteLimiter();
   // Launches get their own allowance, so browsing the Catalog never uses up a player's Votes.
   const launchRetryAfterSeconds = createVoteLimiter();
@@ -120,6 +141,32 @@ export function createVoteServer(options: VoteServerOptions) {
       const voterId = request.headers["x-voter-id"] ?? undefined;
       if (voterId !== undefined && !validVoterId(voterId)) return send(400, { error: "Invalid voterId" });
       return send(200, Object.fromEntries([...slugs].map(slug => [slug, votes.summary(slug, voterId)])));
+    }
+    if (request.method === "GET" && path === "/api/leaderboards") {
+      return send(200, { games: Object.keys(scoreRules) });
+    }
+    const game = path.match(/^\/api\/leaderboards\/([^/]+)$/)?.[1];
+    if (game && (request.method === "GET" || request.method === "POST")) {
+      if (!hasBoard(game)) return send(404, { error: "Unknown leaderboard" });
+      const mode = new URL(target, "http://localhost").searchParams.get("mode") ?? "original";
+      if (mode !== "original" && mode !== "remix") return send(400, { error: "Unknown mode" });
+      const limit = request.method === "GET" ? boardReadLimit : scoreLimit;
+      const wait = limit(clientIp(request, options.trustProxy));
+      if (wait) {
+        response.setHeader("Retry-After", wait);
+        return send(429, { error: "Too many leaderboard requests" });
+      }
+      if (request.method === "GET") return send(200, votes.leaderboard(game, mode));
+      if (request.headers["content-type"]?.split(";")[0].trim() !== "application/json") {
+        return send(415, { error: "Expected JSON" });
+      }
+      const body = await readBody(request);
+      if (body === undefined) return send(413, { error: "Request too large" });
+      const entry = parseScore(body, game);
+      if (!entry) return send(400, { error: "Invalid score or display name" });
+      const board = votes.submitScore(game, mode, entry);
+      if (!board) return send(409, { error: "This run already has a score" });
+      return send(200, board);
     }
     const launchSlug = path.match(/^\/api\/launches\/([^/]+)$/)?.[1];
     if (request.method === "POST" && launchSlug) {

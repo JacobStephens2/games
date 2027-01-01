@@ -343,6 +343,11 @@ test("each Catalog Preview loads on demand through hover, keyboard focus or touc
         await expect(card.locator(".remix-link")).toBeFocused();
         await expect(card.getByRole("tooltip")).toBeVisible();
       }
+      const board = card.locator(".leaderboard summary:visible");
+      if (await board.count()) {
+        await page.keyboard.press("Tab");
+        await expect(board).toBeFocused();
+      }
     }
     await expect(cards.first().locator("img")).toBeHidden();
   }
