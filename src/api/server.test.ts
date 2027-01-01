@@ -88,7 +88,7 @@ test("page loads augment clicks once per snapshot on reads and Vote changes", as
   expect((await summaries(api)).beltline.launches).toBe(1);
   writeFileSync(pageViewsPath, JSON.stringify({ "games.stephens.page/beltline": 3, "thereish.app/game": 5 }));
   const totals = await summaries(api);
-  expect(totals.beltline).toMatchObject({ clicks: 1, loads: 3, launches: 4 });
+  expect(totals.beltline).toEqual({ up: 0, down: 0, net: 0, launches: 4 });
   expect(totals.thereish.launches).toBe(5);
   expect(totals.codex.launches).toBe(0);
   const response = await put(api, "beltline", { voterId: louId, vote: 1 });

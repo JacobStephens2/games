@@ -117,7 +117,7 @@ export function createVoteServer(options: VoteServerOptions) {
     const tally = votes.summary(slug, voterId);
     const loads = views[pages.get(slug)!];
     if (!Number.isSafeInteger(loads) || loads < 0) return tally;
-    return { ...tally, clicks: tally.launches, loads, launches: tally.launches + loads };
+    return { ...tally, launches: tally.launches + loads };
   }
 
   const scoreLimit = createVoteLimiter();
