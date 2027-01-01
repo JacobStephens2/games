@@ -188,7 +188,7 @@ for (const container of [releases, grid, document.getElementById("preview-sheet"
   container.addEventListener("auxclick", recordCardLaunch);
 }
 for (const [game, card] of cards) {
-  mountVote(card, game, votes);
+  mountVote(card, { ...game, showLaunches: true }, votes);
   if (hasBoard(game.slug)) mountLeaderboard(card, game.slug, "original");
 }
 

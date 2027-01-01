@@ -285,17 +285,24 @@ li:has(a:is(:hover, :focus-visible)) { border-color: var(--violet); }
 
 li .vote {
   --vote-align: start;
+  column-gap: 0.3rem;
   margin: 0;
-  padding: 0.4rem var(--inset);
+  padding: 0.4rem 0.625rem;
   border-top: 1px solid var(--line);
   background: #191929;
 }
-li .vote button { padding-inline: 0.65rem; }
+li .vote button { padding-inline: 0.45rem; }
 li .vote .thumb[aria-pressed="false"]:not(:hover), li .vote .note:not(:hover) {
   --vote-edge: #45445e;
   --vote-fill: #242438;
 }
 li .vote .note { margin-left: auto; }
+li .vote .launches {
+  color: var(--violet);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+li .vote .launches:empty { display: none; }
 
 .art {
   display: block;

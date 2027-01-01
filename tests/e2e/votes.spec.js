@@ -94,7 +94,7 @@ test("every Catalog card shows its Vote counts, and Play now ranks by Votes and 
     // Net 6 twice: Rift Blade has more thumbs-up.
     beltline: { up: 6, down: 0, launches: 100 },
     "rift-blade": { up: 9, down: 3 },
-    "wire-report": { up: 1, down: 1 },
+    "wire-report": { up: 1, down: 1, launches: 1 },
     "ice-cut": { up: 0, down: 2, launches: 100 },
     "supply-line": { launches: 5 },
   });
@@ -106,6 +106,9 @@ test("every Catalog card shows its Vote counts, and Play now ranks by Votes and 
   }
   await expect(thumbsUp(voteOn(page, "Rift Blade"))).toHaveText("👍 9");
   await expect(thumbsDown(voteOn(page, "Rift Blade"))).toHaveText("👎 3");
+  await expect(voteOn(page, "Rift Blade").getByText("0 launches")).toBeVisible();
+  await expect(voteOn(page, "Wire Report").getByText("1 launch")).toBeVisible();
+  await expect(voteOn(page, "Supply Line").getByText("5 launches")).toBeVisible();
   await expect(thumbsUp(voteOn(page, "Princess Rosie"))).toHaveText("👍 0");
   await expect(thumbsUp(voteOn(page, "Rift Blade"))).toHaveAttribute("aria-pressed", "false");
 
