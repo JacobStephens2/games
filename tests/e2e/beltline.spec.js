@@ -568,7 +568,7 @@ test("a factory rebuilt for each Contract wins the Run, and its result shares an
     `${origin}beltline/?seed=first+snow`,
   ].join("\n");
   await result.getByRole("button", { name: "Copy Share Card" }).click();
-  await expect(result.getByRole("status")).toHaveText("Share Card copied.");
+  await expect(result.getByRole("status", { name: "Share Card status" })).toHaveText("Share Card copied.");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(card);
   const whatsapp = new URL(await result.getByRole("link", { name: "Share on WhatsApp" }).getAttribute("href"));
   expect(whatsapp.searchParams.get("text")).toBe(card);

@@ -8,7 +8,9 @@ import { type CatalogEntry, type ExternalGame, externalGames, newReleases, playa
 import { mountCatalogPreviews, mountHoverPreview } from "./catalog-previews";
 import { mountVote } from "./kit/vote-controls";
 import { connectVotes } from "./kit/votes";
-import { createCatalogOrder } from "./catalog-order";
+import { activityMetric, createCatalogOrder } from "./catalog-order";
+import { hasBoard } from "./leaderboards";
+import { mountLeaderboard } from "./kit/leaderboard";
 
 const icons = { "Laptop + Mouse": "laptop", Phone: "phone", Either: "either" };
 
@@ -186,10 +188,22 @@ for (const container of [releases, grid, document.getElementById("preview-sheet"
   container.addEventListener("click", recordCardLaunch);
   container.addEventListener("auxclick", recordCardLaunch);
 }
-for (const [game, card] of cards) mountVote(card, game, votes);
+const activity = new Map<string, HTMLElement>();
+for (const [game, card] of cards) {
+  const count = document.createElement("span");
+  count.className = "launches";
+  mountVote(card, { ...game, activityCount: count }, votes);
+  activity.set(game.slug, count);
+  if (hasBoard(game.slug)) mountLeaderboard(card, game.slug, "original");
+}
 
 const order = document.querySelector<HTMLSelectElement>("#order-by")!;
 const ordering = createCatalogOrder(games);
+const metrics = {
+  launches: ["launch", "launches", "Catalog clicks plus tracked page loads outside the catalog"],
+  clicks: ["click", "clicks", "Clicks from the catalog"],
+  loads: ["load", "loads", "Tracked game page loads outside the catalog"],
+} as const;
 
 votes.ready.then(ready => {
   if (!ready) return;
@@ -197,7 +211,22 @@ votes.ready.then(ready => {
   sortCatalog();
 });
 
+function showActivity(metric: keyof typeof metrics) {
+  const [one, many, description] = metrics[metric];
+  for (const [slug, label] of activity) {
+    const tally = votes.tally(slug);
+    const count = tally?.[metric];
+    label.title = description;
+    if (count === undefined) {
+      label.textContent = tally ? "No data" : "";
+    } else {
+      label.textContent = `${count} ${count === 1 ? one : many}`;
+    }
+  }
+}
+
 function sortCatalog() {
+  showActivity(activityMetric(order.value) ?? "launches");
   const ranked = ordering.ordered(order.value).map(game => cards.get(game)!);
   if (ranked.every((card, index) => card === grid.children[index])) return;
   // Moving a card drops the focus inside it, so give it back.

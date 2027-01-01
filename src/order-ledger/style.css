@@ -586,8 +586,47 @@ body {
   pointer-events: none;
 }
 
-/* Ambient motion runs only for players who have not asked to reduce it. */
+.plot > .season-change {
+  position: absolute;
+  z-index: 2;
+  top: -0.18rem;
+  left: 50%;
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0.14rem 0.22rem;
+  border: 1px solid var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+  background: #244d39;
+  color: #fff9dd;
+  font: 750 clamp(0.56rem, 2.45vw, 0.875rem)/1.15 system-ui, sans-serif;
+  word-spacing: -0.08em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  translate: -50% 0;
+  animation: season-change 2.4s ease-out both;
+}
+
+.season-change[data-direction="down"] {
+  background: #873527;
+}
+
+@keyframes season-change {
+  0% { opacity: 0; transform: translateY(var(--arrival, 0)); }
+  10%, 86% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .season-change {
+    --arrival: 0.8rem;
+  }
+
+  .season-change[data-direction="down"] {
+    --arrival: -0.8rem;
+  }
+
   .harvest-pop {
     animation: harvest-pop 260ms cubic-bezier(0.2, 1.6, 0.4, 1);
   }

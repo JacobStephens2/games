@@ -187,7 +187,10 @@ function showResult() {
   }));
   const share = find("#share");
   share.replaceChildren();
-  mountShareCard(share, { won: island.phase === "Victory", title: "Sunset Claim", seed: island.seed, metrics: shareMetrics(island), url: location.href });
+  mountShareCard(share, {
+    won: island.phase === "Victory", score: island.result!.score,
+    title: "Sunset Claim", seed: island.seed, metrics: shareMetrics(island), url: location.href,
+  });
   resultScreen.show();
 }
 

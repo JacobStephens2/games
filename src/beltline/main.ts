@@ -16,7 +16,7 @@ import "./beltline.css";
 import { type Camera, draw, drawIcon, drawItemIcon, fitGrid, itemDisplay, panBy, tileUnder, zoomAbout } from "./render";
 import {
   boosted, type Brush, build, type Building, type BuildingKind, buildingAt, congestion, createRun, createTutorialRun,
-  currentContract, demolish, entries,
+  currentContract, demolish, entries, scorecard,
   generateMap, inBounds, isObstacle, type Item, onHub, overclock, paintBelt, type RecipeId, recipeIds, recipes,
   rotate, rushOrders, type Run, setRecipe, step, ticksLeft, type Tile, turned, tutorialSeed, type Vector, veinAt,
 } from "./sim";
@@ -403,12 +403,17 @@ function hintText() {
 
 function showResult() {
   const { headline, detail, metrics } = summarize(run);
+  const { cleared, seconds } = scorecard(run);
+  const won = run.status === "victory";
   result.dataset.status = run.status;
   result.querySelector("h2")!.textContent = headline;
   result.querySelector(".detail")!.textContent = detail;
   const share = result.querySelector<HTMLElement>(".share")!;
   share.replaceChildren();
-  mountShareCard(share, { won: run.status === "victory", title: "Beltline", seed: hud.currentSeed(), metrics, url: location.href });
+  mountShareCard(share, {
+    won, score: run.tutorial ? null : won ? Math.floor(seconds) : cleared,
+    title: "Beltline", seed: hud.currentSeed(), metrics, url: location.href,
+  });
   if (!votes.firstElementChild) mountVote(votes, { slug: "beltline", title: "Beltline", feedbackPrompt: audioFeedbackPrompt });
   resultShown = true;
   resultScreen.show();

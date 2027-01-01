@@ -6,6 +6,8 @@ export const TICKS_PER_SECOND = stepsPerSecond;
 export const SUPPLY_CAP = 160;
 export const MILL_CAP = 3;
 export const BASE_INCOME = 3;
+export const MILL_INCOME = 2.5;
+export const FLAG_INCOME = 2;
 export const FORT_HP = 110;
 export const STRONGHOLD_HP = 240;
 export const CAPTURE_RADIUS = 0.032;
@@ -254,7 +256,7 @@ export function createRun(seed: string): Run {
 
 export function getIncome(run: Run, side: SideId): number {
   const held = run.flags.filter(flag => flag.owner === side).length;
-  return BASE_INCOME + run.sides[side].mills * 2.5 + held * 2;
+  return BASE_INCOME + run.sides[side].mills * MILL_INCOME + held * FLAG_INCOME;
 }
 
 export function catchUpDiscount(run: Run, side: SideId, action: OrderKind): number {

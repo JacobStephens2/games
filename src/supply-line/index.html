@@ -10,7 +10,10 @@
   <body>
     <div class="shell">
       <header class="masthead">
-        <h1>Supply Line</h1>
+        <div class="battle-title">
+          <h1>Supply Line</h1>
+          <button id="pause" type="button" aria-keyshortcuts="P" title="Pause or resume battle (P)">Pause</button>
+        </div>
       </header>
 
       <main class="game">
@@ -22,6 +25,7 @@
             <output id="income" aria-label="Supply income">+3/sec</output>
           </div>
           <progress id="supply-bar" max="160" value="90"></progress>
+          <div id="income-sources"></div>
         </section>
 
         <p id="hint"><strong>Break the red Keep</strong> Flags earn +2 Supply/sec each.<br>Your first order starts the battle.</p>
@@ -53,6 +57,12 @@
         <section class="board" aria-label="Battlefield">
           <div class="stage">
             <canvas id="lane" role="img" aria-label="Supply Line battlefield"></canvas>
+            <div id="income-change" role="status" aria-relevant="additions"></div>
+            <div id="paused" hidden>
+              <strong>Battle paused</strong>
+              <span>Each Mill adds 2.5 Supply/sec.</span>
+              <span>Each flag you hold adds 2 Supply/sec.</span>
+            </div>
           </div>
         </section>
 

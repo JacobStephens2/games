@@ -1,17 +1,25 @@
 import type { CatalogEntry } from "./games";
 import type { Tally } from "./kit/votes";
 
-type Counts = Pick<Tally, "up" | "down" | "launches">;
+type Counts = Pick<Tally, "up" | "down" | "launches" | "clicks" | "loads">;
+type TallyLookup = (slug: string) => Counts | undefined;
+
+export function activityMetric(value: string) {
+  if (value === "launches" || value === "clicks" || value === "loads") return value;
+}
 
 export function createCatalogOrder(games: readonly CatalogEntry[]) {
   let voteOrder: CatalogEntry[] | undefined;
+  let activityOf: TallyLookup | undefined;
   const updates = new Map<CatalogEntry, string>();
   const published = (game: CatalogEntry) => game.published!;
   const updated = (game: CatalogEntry) => updates.get(game) ?? game.updated ?? published(game);
 
   // Capture the first ranking before any Votes or Feedback can change the tallies.
-  function loadVotes(tallyOf: (slug: string) => Counts | undefined) {
+  function loadVotes(tallyOf: TallyLookup) {
     if (voteOrder) return;
+    // Activity orders use the counts shown on the cards, even after a Vote.
+    activityOf = tallyOf;
     const net = (tally?: Counts) => (tally?.up ?? 0) - (tally?.down ?? 0);
     // Array.prototype.sort is stable, so equal games stay in registry order.
     voteOrder = [...games].sort((a, b) => {
@@ -41,8 +49,13 @@ export function createCatalogOrder(games: readonly CatalogEntry[]) {
 
   function ordered(value: string) {
     if (value === "votes") return voteOrder ?? games;
-    // A stable date sort keeps games from the same day in alphabetical order.
+    // Stable activity and date sorts keep ties in alphabetical order.
     const sorted = [...games].sort((a, b) => a.title.localeCompare(b.title, "en"));
+    const metric = activityMetric(value);
+    if (metric) {
+      const count = (game: CatalogEntry) => activityOf?.(game.slug)?.[metric] ?? -1;
+      return sorted.sort((a, b) => count(b) - count(a));
+    }
     switch (value) {
       case "updated": return sorted.sort((a, b) => updated(b).localeCompare(updated(a)));
       case "least-updated": return sorted.sort((a, b) => updated(a).localeCompare(updated(b)));

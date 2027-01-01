@@ -3,9 +3,9 @@
  * rotates through the rest in order (A, B, A, … for two; A, B, C, A, … for three) across Runs
  * and visits, remembered in localStorage under `key`.
  */
-export type Take = "a" | "b" | "c";
+export type Take = "a" | "b" | "c" | "d";
 
-/** The usual pair. A Genre Slice with a third take passes its own list. */
+/** Games with more than two takes pass their own rotation. */
 export const twoTakes = ["a", "b"] as const;
 
 export function takeForRun<T extends Take = "a" | "b">(runsBefore: number, takes: readonly T[] = twoTakes as unknown as readonly T[]): T {

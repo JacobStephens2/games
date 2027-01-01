@@ -270,6 +270,7 @@ if (touchOnly()) {
       resultShare.replaceChildren();
       mountShareCard(resultShare, {
         won: state.result === "victory",
+        score: Math.floor(state.elapsed),
         title: "Crown & Frontier",
         seed: state.seed,
         metrics: [

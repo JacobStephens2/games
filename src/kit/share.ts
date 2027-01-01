@@ -1,4 +1,6 @@
 import { isRemix, remixes, winStar } from "./remix";
+import { hasBoard } from "../leaderboards";
+import { mountLeaderboard } from "./leaderboard";
 
 interface ShareCard {
   title: string;
@@ -22,7 +24,7 @@ export function formatShareCard({ title, seed, metrics, url }: ShareCard) {
   return [title, `Seed: ${seed}`, ...metrics].map(oneLine).concat(link.href).join("\n");
 }
 
-export function mountShareCard(container: HTMLElement, card: ShareCard & { won: boolean }) {
+export function mountShareCard(container: HTMLElement, card: ShareCard & { won: boolean; score: number | null }) {
   const text = formatShareCard(card);
   const slug = new URL(card.url).pathname.split("/")[1];
   if (isRemix(card.seed) && remixes[slug]) {
@@ -54,6 +56,7 @@ export function mountShareCard(container: HTMLElement, card: ShareCard & { won: 
 
   const status = document.createElement("p");
   status.setAttribute("role", "status");
+  status.setAttribute("aria-label", "Share Card status");
   const fallback = document.createElement("textarea");
   fallback.setAttribute("aria-label", "Share Card");
   fallback.readOnly = true;
@@ -61,6 +64,9 @@ export function mountShareCard(container: HTMLElement, card: ShareCard & { won: 
   fallback.value = text;
   fallback.rows = card.metrics.length + 3;
   container.append(copy, whatsapp, status, fallback);
+  if (card.score !== null && hasBoard(slug)) {
+    mountLeaderboard(container, slug, isRemix(card.seed) ? "remix" : "original", { won: card.won, score: card.score });
+  }
 
   copy.addEventListener("click", async () => {
     try {

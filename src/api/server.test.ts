@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -79,6 +79,27 @@ test("Catalog launches count once per request and persist across a restart", asy
   expect(totals.beltline).toEqual({ up: 0, down: 0, net: 0, launches: 2 });
   expect(totals.clave.launches).toBe(1);
   expect(totals["rift-blade"].launches).toBe(0);
+});
+
+test("page loads augment clicks once per snapshot on reads and Vote changes", async () => {
+  const pageViewsPath = join(directory, "loads.json");
+  const api = await start({ pageViewsPath });
+  await fetch(`${api}/launches/beltline`, { method: "POST" });
+  expect((await summaries(api)).beltline.launches).toBe(1);
+  writeFileSync(pageViewsPath, JSON.stringify({ "games.stephens.page/beltline": 3, "thereish.app/game": 5 }));
+  const totals = await summaries(api);
+  expect(totals.beltline).toEqual({ up: 0, down: 0, net: 0, launches: 4 });
+  expect(totals.thereish.launches).toBe(5);
+  const catalog = await summaries(api, louId);
+  expect(catalog.beltline).toMatchObject({ launches: 4, clicks: 1, loads: 3 });
+  expect(catalog.thereish).toMatchObject({ launches: 5, clicks: 0, loads: 5 });
+  expect(catalog.codex.clicks).toBe(0);
+  expect(catalog.codex).not.toHaveProperty("loads");
+  expect(totals.codex.launches).toBe(0);
+  const response = await put(api, "beltline", { voterId: louId, vote: 1 });
+  expect(await response.json()).toMatchObject({ launches: 4, up: 1 });
+  writeFileSync(pageViewsPath, '{"games.stephens.page/beltline":4}');
+  expect((await summaries(api)).beltline.launches).toBe(5);
 });
 
 test("a Catalog launch only accepts an empty POST to a registered game", async () => {

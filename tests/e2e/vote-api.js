@@ -13,14 +13,14 @@ export async function mockVoteApi(page, others = {}) {
   const puts = [];
 
   function summary(slug, voterId) {
-    let { up = 0, down = 0, launches = 0 } = others[slug] ?? {};
+    let { up = 0, down = 0, launches = 0, clicks, loads } = others[slug] ?? {};
     for (const [key, row] of rows) {
       if (!key.startsWith(`${slug} `)) continue;
       up += row.vote === 1;
       down += row.vote === -1;
     }
     const own = rows.get(`${slug} ${voterId}`);
-    return { up, down, net: up - down, launches, vote: own?.vote ?? 0, hasFeedback: Boolean(own?.feedback) };
+    return { up, down, net: up - down, launches, clicks, loads, vote: own?.vote ?? 0, hasFeedback: Boolean(own?.feedback) };
   }
 
   await page.route(/\/api\/votes(\/[^/?]+)?$/, async route => {

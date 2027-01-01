@@ -110,6 +110,7 @@ function showResult(run: Run) {
   share.replaceChildren();
   mountShareCard(share, {
     won: run.phase === "victory",
+    score: run.score,
     title: "Ice Cut", seed: run.seed, url: location.href,
     metrics: [title, ...stats.map(([label, amount]) => `${label}: ${amount}`)],
   });

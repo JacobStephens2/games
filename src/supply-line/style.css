@@ -70,6 +70,57 @@ body {
   white-space: nowrap;
 }
 
+.battle-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+}
+
+#pause {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  min-width: 6rem;
+  border: 1px solid var(--brass);
+  border-radius: 7px;
+  background: var(--surface-hi);
+  color: var(--supply);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+#pause::before {
+  content: "";
+  width: 4px;
+  height: 12px;
+  border-inline: 4px solid;
+}
+
+.shell:has(#paused:not([hidden])) #pause,
+#pause:hover:not(:disabled) {
+  background: var(--supply);
+  color: var(--page);
+}
+
+.shell:has(#paused:not([hidden])) #pause::before {
+  width: 0;
+  height: 0;
+  border: 7px solid transparent;
+  border-right: 0;
+  border-left: 11px solid currentColor;
+}
+
+#pause:focus-visible {
+  outline: 2px solid var(--supply);
+  outline-offset: 2px;
+}
+
 /* Theme the shared Slice Kit Run HUD to Supply Line's frontier palette */
 .masthead .run-hud {
   position: static;
@@ -180,6 +231,80 @@ dialog .run-actions button:focus-visible {
   color: var(--player);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+#income-sources {
+  display: flex;
+  align-items: center;
+  min-height: 1.45rem;
+  margin-top: 0.2rem;
+  color: var(--muted);
+  font-size: clamp(0.65rem, 2.8vw, 0.78rem);
+  font-variant-numeric: tabular-nums;
+}
+
+#income-change {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font: 700 clamp(0.76rem, 3.4vw, 0.9rem)/1.35 "Space Grotesk Variable", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+#income-change strong {
+  position: absolute;
+  left: min(var(--flag-left), 100% - 7rem);
+  translate: 0 -50%;
+  white-space: nowrap;
+  color: var(--page);
+  background: var(--player);
+  border: 1px solid var(--page);
+  box-shadow: 0 2px 3px #170f0980;
+  border-radius: 0.3rem;
+  padding: 0.25rem 0.4rem;
+  transform-origin: left center;
+  animation: income-change 2.8s ease-out both;
+}
+
+#income-change [data-source="Mill"] {
+  bottom: 0.45rem;
+  left: max(12.5%, 3.6rem);
+  translate: -50% 0;
+  transform-origin: center bottom;
+  text-align: center;
+}
+
+/* Keep the base's name and HP readable when the first button is narrower than the badge. */
+@media (max-width: 440px) {
+  #income-change [data-source="Mill"] {
+    left: max(12.5%, 2.6rem);
+  }
+
+  #income-change [data-source="Mill"] span {
+    display: block;
+  }
+}
+
+#income-change [data-direction="down"] {
+  background: var(--enemy);
+}
+
+@keyframes income-change {
+  0% { opacity: 0; transform: scale(var(--pop-start, 1)); }
+  6% { opacity: 1; transform: scale(var(--pop-peak, 1)); }
+  12%, 88% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #income-change strong {
+    --pop-start: 0.78;
+    --pop-peak: 1.09;
+  }
+}
+
+.shell:has(#paused:not([hidden])) #income-change strong {
+  animation-play-state: paused;
 }
 
 progress {
@@ -332,6 +457,23 @@ progress::-moz-progress-bar {
   inset: 0;
   touch-action: manipulation;
   user-select: none;
+}
+
+#paused {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 0.2rem;
+  background: #170f09c9;
+  font-size: 0.85rem;
+}
+
+#paused strong {
+  font: 400 2rem "Jersey 10", monospace;
+  color: var(--supply);
+  text-transform: uppercase;
 }
 
 #hint {

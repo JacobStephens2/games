@@ -1,13 +1,11 @@
 import { nextTake as nextTakeFor, takeStems } from "../kit/takes";
 import type { Run } from "./simulation";
 
-/**
- * Supply Line's two soundtracks, alternated Run by Run. Each holds a Calm Stem and an Intense Stem
- * cut from the same bars (see public/audio/supply-line/README.md).
- */
-export const takes = takeStems("supply-line", ["calm", "intense"]);
+/** Each march has synchronized calm and intense mixes. Load only this Run's pair. */
+const takeOrder = ["a", "b", "c", "d"] as const;
+export const takes = takeStems("supply-line", ["calm", "intense"], takeOrder);
 export type Stem = "calm" | "intense";
-export const nextTake = () => nextTakeFor("games:supply-line-runs");
+export const nextTake = () => nextTakeFor("games:supply-line-runs", undefined, takeOrder);
 
 /** The march turns intense once either stronghold is struck, or the rival holds two Milepost Flags. */
 export function stemFor(run: Pick<Run, "sides" | "flags">): Stem {

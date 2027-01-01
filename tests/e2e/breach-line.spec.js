@@ -383,7 +383,7 @@ test("a full Operation: three Encounters, two Perk Drafts, the Run scorecard, th
   expect(new URL(await whatsapp.getAttribute("href")).searchParams.get("text")).toBe(text);
   await expectTouchTargets(copy.or(whatsapp).or(result.getByRole("button", { name: /Replay|New Seed/ })));
   await activate(copy);
-  await expect(result.getByRole("status")).toHaveText("Share Card copied.");
+  await expect(result.getByRole("status", { name: "Share Card status" })).toHaveText("Share Card copied.");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
 

@@ -26,6 +26,23 @@ const apple = { ...playable[0], slug: "a", title: "Apple", published: "2024-01-0
 const berry = { ...playable[0], slug: "b", title: "Berry", published: "2024-02-01", updated: undefined };
 const registry = [zebra, apple, berry];
 
+test("activity uses current counts with title ties while Top voted keeps the first ranking", () => {
+  const visit = createCatalogOrder(registry);
+  expect(visit.ordered("clicks")).toEqual([apple, berry, zebra]);
+  const tallies = new Map([
+    ["z", { up: 1, down: 0, launches: 5, clicks: 5, loads: 0 }],
+    ["a", { up: 1, down: 0, launches: 5, clicks: 3, loads: 2 }],
+    ["b", { up: 0, down: 0, launches: 4, clicks: 4 }],
+  ]);
+  visit.loadVotes(slug => tallies.get(slug));
+  expect(visit.ordered("launches")).toEqual([apple, zebra, berry]);
+  expect(visit.ordered("clicks")).toEqual([zebra, berry, apple]);
+  expect(visit.ordered("loads")).toEqual([apple, zebra, berry]);
+  tallies.set("b", { up: 2, down: 0, launches: 9, clicks: 9 });
+  expect(visit.ordered("launches")).toEqual([berry, apple, zebra]);
+  expect(visit.ordered("votes")).toEqual([zebra, apple, berry]);
+});
+
 test("publication and update ties keep English title order in both directions", () => {
   const visit = createCatalogOrder(registry);
   expect(visit.ordered("za")).toEqual([zebra, berry, apple]);

@@ -11,7 +11,12 @@ let mounted = 0;
  */
 export function mountVote(
   container: HTMLElement,
-  { slug, title, feedbackPrompt }: { slug: string; title: string; feedbackPrompt?: string },
+  { slug, title, feedbackPrompt, activityCount }: {
+    slug: string;
+    title: string;
+    feedbackPrompt?: string;
+    activityCount?: HTMLElement;
+  },
   votes: Votes = connectVotes(),
 ) {
   const group = document.createElement("div");
@@ -38,6 +43,7 @@ export function mountVote(
   const thumbs = ([1, -1] satisfies Thumb[]).map(thumb =>
     [thumb, group.querySelector<HTMLButtonElement>(`.thumb[value="${thumb}"]`)!] as const);
   const note = group.querySelector<HTMLButtonElement>(".note")!;
+  if (activityCount) note.before(activityCount);
   const form = group.querySelector("form")!;
   const text = form.querySelector("textarea")!;
   if (feedbackPrompt) text.placeholder = feedbackPrompt;

@@ -19,7 +19,7 @@ const hud = mountHud(controls, seed => {
     const container = document.getElementById("share")!;
     container.replaceChildren();
     mountShareCard(container, {
-      title: "Copper Vale", seed, url: location.href, won: west > east,
+      title: "Copper Vale", seed, url: location.href, won: west > east, score: west,
       metrics: [`West ${west} · East ${east} · ${rival}`],
     });
   });

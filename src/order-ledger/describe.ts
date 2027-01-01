@@ -77,6 +77,25 @@ export function seasonOpening({ name }: Season) {
   return `${name} begins. ${draftHandPrompt(null)}`;
 }
 
+function holdingOutput(result: ProducerResult | MultiplierResult) {
+  if (result.kind === "Producer") return result.total;
+  return result.applies ? result.factor : result.bonusFactor ?? 1;
+}
+
+/** A draft keeps each Holding in place. Compare its output without one-time Clear rewards. */
+export function seasonChanges(previous: Harvest, opening: Harvest) {
+  const before = new Map(previous.steps.map(step => [step.plotIndex, step]));
+  const changes = [];
+  for (const step of opening.steps) {
+    const old = before.get(step.plotIndex);
+    if (!old || old.kind === "Clear" || step.kind === "Clear") continue;
+    const from = holdingOutput(old);
+    const to = holdingOutput(step);
+    if (from !== to) changes.push({ plotIndex: step.plotIndex, from, to, multiplier: step.kind === "Multiplier" });
+  }
+  return changes;
+}
+
 /** What the Charter draft asks once every Charter slot is full. */
 export function charterSwapPrompt({ name }: Charter) {
   return `Choose which Charter to replace with ${name}.`;

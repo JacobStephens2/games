@@ -7,6 +7,8 @@ export interface Tally {
   down: number;
   /** Absent on Vote APIs that do not support recording Catalog launches. */
   launches?: number;
+  clicks?: number;
+  loads?: number;
   vote: Thumb | 0;
   hasFeedback: boolean;
 }
@@ -55,14 +57,20 @@ interface VoteOptions {
   storage?: Pick<Storage, "getItem" | "setItem">;
 }
 
+function validCount(value: unknown) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
 function parseTally(value: unknown): Tally | undefined {
   if (!value || typeof value !== "object") return;
-  const { up, down, launches, vote, hasFeedback } = value as Record<string, unknown>;
+  const { up, down, launches, clicks, loads, vote, hasFeedback } = value as Record<string, unknown>;
   if (!Number.isSafeInteger(up) || !Number.isSafeInteger(down)) return;
   return {
     up: up as number,
     down: down as number,
-    launches: typeof launches === "number" && Number.isSafeInteger(launches) && launches >= 0 ? launches : undefined,
+    launches: validCount(launches),
+    clicks: validCount(clicks),
+    loads: validCount(loads),
     vote: vote === 1 || vote === -1 ? vote : 0,
     hasFeedback: hasFeedback === true,
   };

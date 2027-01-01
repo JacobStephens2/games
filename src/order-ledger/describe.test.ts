@@ -1,13 +1,23 @@
 import { expect, test } from "vitest";
 import {
   breakdownLines, cascadeLine, cascadeValue, charterSwapPrompt, describeHolding, draftHandPrompt, EARLY_HARVEST_STATUS,
-  orderStatus, plotLabel, plotName, plotSummary, seasonOpening, seasonReached, shareMetrics,
+  orderStatus, plotLabel, plotName, plotSummary, seasonChanges, seasonOpening, seasonReached, shareMetrics,
 } from "./describe";
 import { CHARTERS } from "./charters";
 import { applyOrder, calculateHarvest, endSeason, seasonAt, startRun } from "./simulation";
 import { holding, onMeadows, plotsOf, type PlotOverrides } from "./test-helpers";
 
 const runWith = (plots: PlotOverrides) => onMeadows(startRun("ledger-demo"), plots);
+
+test("a new Season shows changed yields and boosts on their own Plots, including dormancy", () => {
+  const run = runWith({ 1: holding("Farm"), 2: holding("Market"), 20: holding("Quarry") });
+  const summer = calculateHarvest({ ...run, season: seasonAt(2) });
+  const winter = calculateHarvest({ ...run, season: seasonAt(4) });
+  expect(seasonChanges(summer, winter)).toEqual([
+    { plotIndex: 1, from: 10.5, to: 0, multiplier: false },
+    { plotIndex: 2, from: 1.75, to: 1, multiplier: true },
+  ]);
+});
 
 test("Plots are named by column letter and row number", () => {
   expect([0, 6, 12, 24].map(plotName)).toEqual(["Plot A1", "Plot B2", "Plot C3", "Plot E5"]);

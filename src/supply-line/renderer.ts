@@ -871,13 +871,14 @@ function drawEffects({ ctx, layout, nowMs }: DrawContext, effects: BattleEffects
 }
 
 export interface LaneRenderer {
-  resize(width: number, height: number): void;
+  resize(width: number, height: number): LaneLayout;
   draw(run: Run, effects: BattleEffects, nowMs: number, reducedMotion: boolean): void;
 }
 
 export function createLaneRenderer(canvas: HTMLCanvasElement): LaneRenderer {
   let width = 360;
   let height = 520;
+  let layout = computeLayout(width, height);
   let ctx = sizeCanvas(canvas, width, height);
   let scenery: Scenery | null = null;
   let sceneryKey = "";
@@ -887,11 +888,12 @@ export function createLaneRenderer(canvas: HTMLCanvasElement): LaneRenderer {
       width = Math.max(240, Math.floor(nextWidth));
       height = Math.max(240, Math.floor(nextHeight));
       ctx = sizeCanvas(canvas, width, height);
+      layout = computeLayout(width, height);
+      return layout;
     },
 
     draw(run, effects, nowMs, reducedMotion) {
       effects.prune(nowMs);
-      const layout = computeLayout(width, height);
       const scale = window.devicePixelRatio || 1;
       const key = `${run.seed}|${width}x${height}@${scale}`;
       if (!scenery || key !== sceneryKey) {
