@@ -123,7 +123,7 @@ export function openVotes(databasePath: string) {
       launch.run(slug);
     },
     summary(slug: string, voterId?: string) {
-      const counts = totals.get(slug, slug);
+      const counts = totals.get(slug, slug) as { up: number; down: number; net: number; launches: number };
       if (!voterId) return counts;
       const row = own.get(slug, voterId);
       return { ...counts, vote: row?.vote ?? 0, hasFeedback: Boolean(row?.hasFeedback) };

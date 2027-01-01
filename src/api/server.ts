@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isIP } from "node:net";
 import { hasBoard, scoreRules, type BoardGame } from "../leaderboards.ts";
@@ -7,13 +8,20 @@ import { externalGames, playable } from "../games.ts";
 import { createVoteLimiter } from "./rate-limit.ts";
 import { openVotes, type Vote } from "./votes.ts";
 
-const slugs = new Set([...playable, ...externalGames].map(game => game.slug));
+const pages = new Map([
+  ...playable.map(({ slug }) => [slug, `games.stephens.page/${slug}`] as const),
+  ...externalGames.map(({ slug, url }) => {
+    const { hostname, pathname } = new URL(url);
+    return [slug, hostname + pathname.replace(/\/$/, "")] as const;
+  }),
+]);
 const feedbackLimit = 500;
 const authorNameLimit = 100;
 const maxBodyBytes = 16 * 1024;
 
 export interface VoteServerOptions {
   databasePath: string;
+  pageViewsPath?: string;
   feedbackToken?: string;
   trustProxy?: boolean;
 }
@@ -92,8 +100,26 @@ function parseScore(body: string, game: BoardGame) {
   return { name, score, won, runId };
 }
 
+// Read one atomic Umami snapshot per response. A missing export leaves clicks intact.
+function pageViews(path?: string): Record<string, number> {
+  if (!path) return {};
+  try {
+    const counts = JSON.parse(readFileSync(path, "utf8"));
+    return counts ?? {};
+  } catch {
+    return {};
+  }
+}
+
 export function createVoteServer(options: VoteServerOptions) {
   const votes = openVotes(options.databasePath);
+  function summary(slug: string, voterId: string | undefined, views: Record<string, number>) {
+    const tally = votes.summary(slug, voterId);
+    const loads = views[pages.get(slug)!];
+    if (!Number.isSafeInteger(loads) || loads < 0) return tally;
+    return { ...tally, clicks: tally.launches, loads, launches: tally.launches + loads };
+  }
+
   const scoreLimit = createVoteLimiter();
   const boardReadLimit = createVoteLimiter();
   const retryAfterSeconds = createVoteLimiter();
@@ -140,7 +166,8 @@ export function createVoteServer(options: VoteServerOptions) {
       }
       const voterId = request.headers["x-voter-id"] ?? undefined;
       if (voterId !== undefined && !validVoterId(voterId)) return send(400, { error: "Invalid voterId" });
-      return send(200, Object.fromEntries([...slugs].map(slug => [slug, votes.summary(slug, voterId)])));
+      const views = pageViews(options.pageViewsPath);
+      return send(200, Object.fromEntries([...pages.keys()].map(slug => [slug, summary(slug, voterId, views)])));
     }
     if (request.method === "GET" && path === "/api/leaderboards") {
       return send(200, { games: Object.keys(scoreRules) });
@@ -175,7 +202,7 @@ export function createVoteServer(options: VoteServerOptions) {
         response.setHeader("Retry-After", wait);
         return send(429, { error: "Too many launches" });
       }
-      if (!slugs.has(launchSlug)) return send(404, { error: "Unknown game" });
+      if (!pages.has(launchSlug)) return send(404, { error: "Unknown game" });
       const body = await readBody(request);
       if (body === undefined) return send(413, { error: "Request too large" });
       if (body !== "") return send(400, { error: "A launch takes no body" });
@@ -189,13 +216,13 @@ export function createVoteServer(options: VoteServerOptions) {
         response.setHeader("Retry-After", wait);
         return send(429, { error: "Too many Vote attempts" });
       }
-      if (!slugs.has(slug)) return send(404, { error: "Unknown game" });
+      if (!pages.has(slug)) return send(404, { error: "Unknown game" });
       const body = await readBody(request);
       if (body === undefined) return send(413, { error: "Request too large" });
       const vote = parseVote(body);
       if (!vote) return send(400, { error: "Invalid Vote" });
       votes.cast(slug, vote);
-      return send(200, votes.summary(slug, vote.voterId));
+      return send(200, summary(slug, vote.voterId, pageViews(options.pageViewsPath)));
     }
     send(404, { error: "Not found" });
   }

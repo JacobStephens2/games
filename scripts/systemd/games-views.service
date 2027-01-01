@@ -1,0 +1,10 @@
+[Unit]
+Description=Count game page loads outside the Catalog
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=postgres
+StateDirectory=games-views
+ExecStart=/usr/bin/psql -XqAt -v ON_ERROR_STOP=1 -d umami -f /usr/local/share/games-views.sql -o /var/lib/games-views/loads.tmp
+ExecStart=/usr/bin/mv /var/lib/games-views/loads.tmp /var/lib/games-views/loads.json
