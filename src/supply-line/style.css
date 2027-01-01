@@ -233,10 +233,9 @@ dialog .run-actions button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.income-detail {
+#income-sources {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   min-height: 1.45rem;
   margin-top: 0.2rem;
   color: var(--muted);
@@ -244,14 +243,46 @@ dialog .run-actions button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+#income-change {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font: 700 clamp(0.76rem, 3.4vw, 0.9rem)/1.35 "Space Grotesk Variable", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
 #income-change strong {
-  display: block;
+  position: absolute;
+  left: min(var(--flag-left), 100% - 7rem);
+  translate: 0 -50%;
+  white-space: nowrap;
   color: var(--page);
   background: var(--player);
+  border: 1px solid var(--page);
+  box-shadow: 0 2px 3px #170f0980;
   border-radius: 0.3rem;
-  padding: 0.15rem 0.4rem;
-  transform-origin: right center;
+  padding: 0.25rem 0.4rem;
+  transform-origin: left center;
   animation: income-change 2.8s ease-out both;
+}
+
+#income-change [data-source="Mill"] {
+  bottom: 0.45rem;
+  left: max(12.5%, 3.6rem);
+  translate: -50% 0;
+  transform-origin: center bottom;
+  text-align: center;
+}
+
+/* Keep the base's name and HP readable when the first button is narrower than the badge. */
+@media (max-width: 440px) {
+  #income-change [data-source="Mill"] {
+    left: max(12.5%, 2.6rem);
+  }
+
+  #income-change [data-source="Mill"] span {
+    display: block;
+  }
 }
 
 #income-change [data-direction="down"] {

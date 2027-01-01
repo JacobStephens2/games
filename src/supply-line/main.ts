@@ -10,6 +10,7 @@ import { nextTake, sampleVolume, samples, stemFor, takes, type Stem } from "./so
 import { createBattleEffects } from "./effects";
 import { bindOrderInputs } from "./input";
 import { createLaneRenderer } from "./renderer";
+import { posToY } from "./scenery";
 import {
   advanceRun,
   BASE_INCOME,
@@ -116,6 +117,20 @@ function showScorecard(finished: Run): void {
   resultScreen.show();
 }
 
+function showIncomeChange(source: string, delta: number, flagIndex?: number): void {
+  const pop = document.createElement("strong");
+  pop.dataset.source = source;
+  pop.dataset.direction = delta > 0 ? "up" : "down";
+  const label = document.createElement("span");
+  label.textContent = source;
+  pop.append(label, ` ${delta > 0 ? "+" : "−"}${Math.abs(delta)}/sec`);
+  if (flagIndex !== undefined) pop.style.top = `var(--flag-${flagIndex}-y)`;
+  pop.addEventListener("animationend", () => pop.remove(), { once: true });
+  // A quick second purchase can replace the Mill badge while a capture stays in view.
+  incomeChange.querySelector(`[data-source="${source}"]`)?.remove();
+  incomeChange.append(pop);
+}
+
 function updateIncome(current: Run, previous?: Run): void {
   const rate = getIncome(current, "player");
   const mills = current.sides.player.mills;
@@ -127,17 +142,13 @@ function updateIncome(current: Run, previous?: Run): void {
     return;
   }
 
-  const delta = rate - getIncome(previous, "player");
-  if (!delta) return;
-  const changedFlags = current.flags.filter(flag =>
-    (flag.owner === "player") !== (previous.flags[flag.index].owner === "player"));
-  const source = mills !== previous.sides.player.mills ? "Mill" :
-    `${changedFlags.length === 1 ? "Flag" : "Flags"} ${changedFlags.map(flag => flag.index + 1).join(", ")}`;
-  const pop = document.createElement("strong");
-  pop.dataset.direction = delta > 0 ? "up" : "down";
-  pop.textContent = `${source} ${delta > 0 ? "+" : "−"}${Math.abs(delta)}/sec`;
-  pop.addEventListener("animationend", () => pop.remove(), { once: true });
-  incomeChange.replaceChildren(pop);
+  const newMills = mills - previous.sides.player.mills;
+  if (newMills) showIncomeChange("Mill", newMills * MILL_INCOME);
+  for (const flag of current.flags) {
+    const held = flag.owner === "player";
+    if (held === (previous.flags[flag.index].owner === "player")) continue;
+    showIncomeChange(`Flag ${flag.index + 1}`, held ? FLAG_INCOME : -FLAG_INCOME, flag.index);
+  }
 }
 
 function syncHud(): void {
@@ -278,7 +289,12 @@ function stepSimulation(): void {
 function resizeCanvas(): void {
   const rect = stageEl.getBoundingClientRect();
   if (rect.width > 0 && rect.height > 0) {
-    renderer.resize(rect.width, rect.height);
+    const layout = renderer.resize(rect.width, rect.height);
+    // The canvas labels sit left of the road. Put changes on the opposite shoulder.
+    incomeChange.style.setProperty("--flag-left", `${layout.centerX + layout.roadWidth / 2 + 6}px`);
+    for (const flag of run?.flags ?? []) {
+      incomeChange.style.setProperty(`--flag-${flag.index}-y`, `${posToY(layout, flag.position)}px`);
+    }
   }
 }
 

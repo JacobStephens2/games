@@ -1,5 +1,6 @@
 import { expect, expectFreshSeed, expectScreenToStayOpen, test } from "./browser.js";
 import { mockRunEndVote } from "./vote-api.js";
+import { computeLayout, posToY } from "../../src/supply-line/scenery.ts";
 
 async function canvasSignature(canvas) {
   return canvas.evaluate(element => {
@@ -112,7 +113,13 @@ test("tap buttons dispatch Mill, Skirmisher, Fortify, and Vanguard accurately wi
   await expect(supply).toHaveText("50");
   await expect(mills).toHaveText("1/3 Mills");
   await expect(income).toHaveText("+5.5/sec");
-  await expect(page.locator("#income-change")).toHaveText("Mill +2.5/sec");
+  const purchase = page.locator('#income-change [data-source="Mill"]');
+  await expect(purchase).toHaveText("Mill +2.5/sec");
+  const badge = await purchase.boundingBox();
+  const button = await mill.boundingBox();
+  expect(badge.y + badge.height).toBeLessThan(button.y);
+  expect(button.y - badge.y - badge.height).toBeLessThan(32);
+  expect(Math.abs(badge.x + badge.width / 2 - button.x - button.width / 2)).toBeLessThan(24);
   await expect(page.locator("#income-sources")).toHaveText("Base 3 · Mills 2.5 · Flags 0");
   await expect(mill).toContainText("60 Supply");
 
@@ -130,7 +137,15 @@ test("tap buttons dispatch Mill, Skirmisher, Fortify, and Vanguard accurately wi
   await expect(flag1).toHaveText("Player");
   await expect(fortify).toContainText("Guard flag 1");
   await expect(income).toHaveText("+7.5/sec");
-  await expect(page.locator("#income-change")).toHaveText("Flag 1 +2/sec");
+  const capture = page.locator('#income-change [data-source="Flag 1"]');
+  await expect(capture).toHaveText("Flag 1 +2/sec");
+  const lane = await page.locator("#lane").boundingBox();
+  const gain = await capture.boundingBox();
+  // Flag 1 is a quarter of the way from the player's base to the enemy keep.
+  expect(gain.x).toBeGreaterThan(lane.x + lane.width / 2);
+  expect(gain.x + gain.width).toBeLessThanOrEqual(lane.x + lane.width);
+  const flagY = lane.y + posToY(computeLayout(lane.width, lane.height), 0.25);
+  expect(Math.abs(gain.y + gain.height / 2 - flagY)).toBeLessThan(2);
   await expect(page.locator("#income-sources")).toHaveText("Base 3 · Mills 2.5 · Flags 2");
 
   await activate(fortify);
@@ -155,7 +170,12 @@ test("the rate readout names the flag when a capture is reversed", async ({ page
     await page.clock.fastForward(250);
     if (await change.locator('[data-direction="down"]').count()) break;
   }
-  await expect(change).toHaveText("Flag 2 −2/sec");
+  const loss = change.locator('[data-direction="down"]');
+  await expect(loss).toHaveText("Flag 2 −2/sec");
+  const lane = await page.locator("#lane").boundingBox();
+  const badge = await loss.boundingBox();
+  expect(badge.x).toBeGreaterThan(lane.x + lane.width / 2);
+  expect(Math.abs(badge.y + badge.height / 2 - lane.y - lane.height / 2)).toBeLessThan(2);
   await expect(page.locator("#income")).toHaveText("+5/sec");
   await expect(page.locator("#income-sources")).toHaveText("Base 3 · Mills 0 · Flags 2");
 });

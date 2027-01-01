@@ -25,10 +25,7 @@
             <output id="income" aria-label="Supply income">+3/sec</output>
           </div>
           <progress id="supply-bar" max="160" value="90"></progress>
-          <div class="income-detail">
-            <span id="income-sources"></span>
-            <span id="income-change" role="status"></span>
-          </div>
+          <div id="income-sources"></div>
         </section>
 
         <p id="hint"><strong>Break the red Keep</strong> Flags earn +2 Supply/sec each.<br>Your first order starts the battle.</p>
@@ -60,6 +57,7 @@
         <section class="board" aria-label="Battlefield">
           <div class="stage">
             <canvas id="lane" role="img" aria-label="Supply Line battlefield"></canvas>
+            <div id="income-change" role="status" aria-relevant="additions"></div>
             <div id="paused" hidden>
               <strong>Battle paused</strong>
               <span>Each Mill adds 2.5 Supply/sec.</span>
