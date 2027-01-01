@@ -15,22 +15,6 @@ export interface Tally {
 
 type Tallies = Record<string, Tally>;
 
-/** Highest net Votes first, then most thumbs-up, then most launches. */
-export function rankByVotes<Game extends { slug: string }>(
-  games: readonly Game[],
-  tallyOf: (slug: string) => Tally | undefined,
-) {
-  const net = (tally?: Tally) => (tally?.up ?? 0) - (tally?.down ?? 0);
-  // Array.prototype.sort is stable, so equal games stay in registry order.
-  return [...games].sort((a, b) => {
-    const first = tallyOf(a.slug);
-    const second = tallyOf(b.slug);
-    return net(second) - net(first)
-      || (second?.up ?? 0) - (first?.up ?? 0)
-      || (second?.launches ?? 0) - (first?.launches ?? 0);
-  });
-}
-
 /** The tally after the player presses a thumb: pressing their own Vote again clears it. */
 export function castVote(tally: Tally, thumb: Thumb): Tally {
   const vote = tally.vote === thumb ? 0 : thumb;

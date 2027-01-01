@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
 import { listen } from "../api/listen";
 import { createVoteServer } from "../api/server";
-import { castVote, connectVotes, rankByVotes, type Tally } from "./votes";
+import { castVote, connectVotes } from "./votes";
 
 // The client runs against the real Vote API, so the two cannot drift apart.
 const directory = mkdtempSync(join(tmpdir(), "kit-votes-"));
@@ -50,22 +50,6 @@ function browserStorage() {
 }
 
 const tally = (up: number, down: number) => ({ up, down, vote: 0 as const, hasFeedback: false });
-
-test("the Catalog ranks by net Votes, thumbs-up, launches, then registry order", () => {
-  const games = ["first", "sunk", "loved", "split", "busy", "played", "unknown"].map(slug => ({ slug }));
-  const tallies: Record<string, Tally | undefined> = {
-    first: tally(0, 0),
-    sunk: { ...tally(1, 4), launches: 100 },
-    loved: tally(5, 0),
-    // Net 2 either way: the game with more thumbs-up leads.
-    split: { ...tally(2, 0), launches: 100 },
-    busy: { ...tally(6, 4), launches: 1 },
-    played: { ...tally(0, 0), launches: 2 },
-  };
-  const ranked = rankByVotes(games, slug => tallies[slug]);
-  expect(ranked.map(game => game.slug)).toEqual(["loved", "busy", "split", "played", "first", "unknown", "sunk"]);
-  expect(games.map(game => game.slug)).toEqual(["first", "sunk", "loved", "split", "busy", "played", "unknown"]);
-});
 
 test("a thumb casts a Vote, the same thumb clears it and the other thumb flips it", () => {
   const cast = castVote(tally(3, 1), 1);

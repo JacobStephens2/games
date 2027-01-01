@@ -121,7 +121,8 @@ test("Play now cards show publication and later update dates as calendar days", 
   }
 });
 
-test("polled dates refresh existing cards and the active update order", async ({ page }) => {
+test("a delayed update reorders existing cards and keeps focus in a Feedback draft", async ({ page, activate }) => {
+  await mockVoteApi(page);
   let releaseDates;
   const ready = new Promise(resolve => { releaseDates = resolve; });
   await page.route("**/catalog-data/game-updates.json", async route => {
@@ -138,8 +139,15 @@ test("polled dates refresh existing cards and the active update order", async ({
     const codex = grid.getByRole("link", { name: "Codex: Card-Time Strategy", exact: true });
     await expect(codex.locator("time").last()).toHaveAttribute("datetime", "2026-12-19");
     await page.getByRole("combobox", { name: "Order by" }).selectOption("updated");
+    const vote = grid.getByRole("group", { name: "Vote on Codex: Card-Time Strategy" });
+    await activate(vote.getByRole("button", { name: "Feedback", exact: true }));
+    const draft = vote.getByRole("textbox", { name: "Feedback for the owner" });
+    await draft.fill("More cards please");
+    await expect(draft).toBeFocused();
     releaseDates();
     await expect(grid.getByRole("heading", { level: 3 }).first()).toHaveText("Codex: Card-Time Strategy");
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue("More cards please");
     await expect(codex.locator("time").last()).toHaveAttribute("datetime", "2099-12-31");
     await expect(grid.getByRole("link", { name: "The Public City", exact: true })
       .locator("time").last()).toHaveAttribute("datetime", "2026-12-21");
