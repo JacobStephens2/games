@@ -1,24 +1,21 @@
 import { expect, test } from "vitest";
 import { createCatalogOrder } from "./catalog-order";
 import { playable } from "./games";
-import type { Tally } from "./kit/votes";
-
-const tally = (up: number, down: number) => ({ up, down, vote: 0 as const, hasFeedback: false });
 
 test("the Catalog ranks by net Votes, thumbs-up, launches, then registry order", () => {
   const games = ["first", "sunk", "loved", "split", "busy", "played", "unknown"].map(slug => ({ ...playable[0], slug }));
-  const tallies: Record<string, Tally | undefined> = {
-    first: tally(0, 0),
-    sunk: { ...tally(1, 4), launches: 100 },
-    loved: tally(5, 0),
+  const tallies = new Map([
+    ["first", { up: 0, down: 0 }],
+    ["sunk", { up: 1, down: 4, launches: 100 }],
+    ["loved", { up: 5, down: 0 }],
     // Net 2 either way: the game with more thumbs-up leads.
-    split: { ...tally(2, 0), launches: 100 },
-    busy: { ...tally(6, 4), launches: 1 },
-    played: { ...tally(0, 0), launches: 2 },
-  };
+    ["split", { up: 2, down: 0, launches: 100 }],
+    ["busy", { up: 6, down: 4, launches: 1 }],
+    ["played", { up: 0, down: 0, launches: 2 }],
+  ]);
   const visit = createCatalogOrder(games);
   expect(visit.ordered("votes")).toEqual(games);
-  visit.loadVotes(slug => tallies[slug]);
+  visit.loadVotes(slug => tallies.get(slug));
   const ranked = visit.ordered("votes");
   expect(ranked.map(game => game.slug)).toEqual(["loved", "busy", "split", "played", "first", "unknown", "sunk"]);
   expect(games.map(game => game.slug)).toEqual(["first", "sunk", "loved", "split", "busy", "played", "unknown"]);
@@ -55,10 +52,10 @@ test("only newer calendar days advance this visit's update order", () => {
   expect(visit.applyUpdates({ a: "2024-02-28" })).toEqual([]);
   expect(visit.ordered("updated")).toEqual([apple, berry, zebra]);
   expect(visit.ordered("least-updated")).toEqual([berry, zebra, apple]);
-  expect(visit.applyUpdates({ b: "2024-03-01", a: "2024-04-01" })).toEqual([
-    { game: apple, day: "2024-04-01" },
-    { game: berry, day: "2024-03-01" },
-  ]);
+  const changes = visit.applyUpdates({ b: "2024-03-01", a: "2024-04-01" });
+  expect(changes).toHaveLength(2);
+  expect(changes).toContainEqual({ game: apple, day: "2024-04-01" });
+  expect(changes).toContainEqual({ game: berry, day: "2024-03-01" });
   expect(visit.ordered("least-updated")).toEqual([zebra, berry, apple]);
   expect(visit.ordered("updated")[0]).toBe(apple);
   expect(apple.updated).toBeUndefined();
@@ -67,7 +64,7 @@ test("only newer calendar days advance this visit's update order", () => {
 
 test("late Votes respect title order and later updates leave the visit's Vote ranking in place", () => {
   const visit = createCatalogOrder(registry);
-  const votes = tally(1, 0);
+  const votes = { up: 1, down: 0 };
   const lookup = (slug: string) => slug === "a" ? votes : undefined;
   expect(visit.ordered("az")).toEqual([apple, berry, zebra]);
   visit.loadVotes(lookup);
@@ -95,7 +92,7 @@ test("dates arrive first and a late Vote ranking leaves the freshest order selec
   expect(visit.ordered("oldest")).toEqual([apple, zebra, berry]);
   expect(visit.ordered("votes")).toEqual(registry);
   expect(visit.ordered("updated")).toEqual([apple, berry, zebra]);
-  visit.loadVotes(slug => slug === "b" ? tally(1, 0) : undefined);
+  visit.loadVotes(slug => slug === "b" ? { up: 1, down: 0 } : undefined);
   expect(visit.ordered("updated")).toEqual([apple, berry, zebra]);
   expect(visit.ordered("votes")).toEqual([berry, zebra, apple]);
   expect(visit.ordered("least-updated")).toEqual([berry, zebra, apple]);

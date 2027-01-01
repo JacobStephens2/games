@@ -1,6 +1,8 @@
 import type { CatalogEntry } from "./games";
 import type { Tally } from "./kit/votes";
 
+type Counts = Pick<Tally, "up" | "down" | "launches">;
+
 export function createCatalogOrder(games: readonly CatalogEntry[]) {
   let voteOrder: CatalogEntry[] | undefined;
   const updates = new Map<CatalogEntry, string>();
@@ -8,9 +10,9 @@ export function createCatalogOrder(games: readonly CatalogEntry[]) {
   const updated = (game: CatalogEntry) => updates.get(game) ?? game.updated ?? published(game);
 
   // Capture the first ranking before any Votes or Feedback can change the tallies.
-  function loadVotes(tallyOf: (slug: string) => Tally | undefined) {
+  function loadVotes(tallyOf: (slug: string) => Counts | undefined) {
     if (voteOrder) return;
-    const net = (tally?: Tally) => (tally?.up ?? 0) - (tally?.down ?? 0);
+    const net = (tally?: Counts) => (tally?.up ?? 0) - (tally?.down ?? 0);
     // Array.prototype.sort is stable, so equal games stay in registry order.
     voteOrder = [...games].sort((a, b) => {
       const first = tallyOf(a.slug);
