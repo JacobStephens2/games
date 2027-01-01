@@ -278,6 +278,10 @@ test("a thumb casts, flips and clears the player's Vote, and the next visit keep
   await expect(status).toHaveText("Vote saved.");
   // The card stays under the pointer: the new rank shows on the next visit.
   expect(await titles(page)).toEqual(loaded);
+  const order = page.getByRole("combobox", { name: "Order by" });
+  await order.selectOption("az");
+  await order.selectOption("votes");
+  expect(await titles(page)).toEqual(loaded);
   await page.reload();
   await expect(thumbsUp(vote)).toHaveAttribute("aria-pressed", "true");
   await expect(thumbsUp(vote)).toHaveText("👍 1");

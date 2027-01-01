@@ -7,7 +7,8 @@ import { mountSignup } from "./catalog-signup";
 import { type CatalogEntry, type ExternalGame, externalGames, newReleases, playable, previewPath, upcoming } from "./games";
 import { mountCatalogPreviews, mountHoverPreview } from "./catalog-previews";
 import { mountVote } from "./kit/vote-controls";
-import { connectVotes, rankByVotes } from "./kit/votes";
+import { connectVotes } from "./kit/votes";
+import { createCatalogOrder } from "./catalog-order";
 
 const icons = { "Laptop + Mouse": "laptop", Phone: "phone", Either: "either" };
 
@@ -188,34 +189,16 @@ for (const container of [releases, grid, document.getElementById("preview-sheet"
 for (const [game, card] of cards) mountVote(card, game, votes);
 
 const order = document.querySelector<HTMLSelectElement>("#order-by")!;
-let voteOrder = games;
+const ordering = createCatalogOrder(games);
 
-// Keep a single Vote ranking for this visit, even if the player switches orders.
 votes.ready.then(ready => {
   if (!ready) return;
-  voteOrder = rankByVotes(games, votes.tally);
-  if (order.value === "votes") sortCatalog();
+  ordering.loadVotes(votes.tally);
+  sortCatalog();
 });
 
-function orderedGames() {
-  if (order.value === "votes") return voteOrder;
-  // A stable date sort keeps games from the same day in alphabetical order.
-  const sorted = [...games].sort((a, b) => a.title.localeCompare(b.title, "en"));
-  const published = (game: CatalogEntry) => game.published!;
-  const updated = (game: CatalogEntry) => game.updated ?? published(game);
-  switch (order.value) {
-    case "updated": return sorted.sort((a, b) => updated(b).localeCompare(updated(a)));
-    case "least-updated": return sorted.sort((a, b) => updated(a).localeCompare(updated(b)));
-    case "newest": return sorted.sort((a, b) => published(b).localeCompare(published(a)));
-    case "oldest": return sorted.sort((a, b) => published(a).localeCompare(published(b)));
-    case "az": return sorted;
-    case "za": return sorted.reverse();
-    default: return voteOrder;
-  }
-}
-
 function sortCatalog() {
-  const ranked = orderedGames().map(game => cards.get(game)!);
+  const ranked = ordering.ordered(order.value).map(game => cards.get(game)!);
   if (ranked.every((card, index) => card === grid.children[index])) return;
   // Moving a card drops the focus inside it, so give it back.
   const focused = document.activeElement;
@@ -224,28 +207,20 @@ function sortCatalog() {
 }
 
 async function refreshGameDates() {
-  let dates: Record<string, unknown>;
+  let dates: unknown;
   try {
     const response = await fetch("/catalog-data/game-updates.json", { cache: "no-cache" });
     if (!response.ok) return;
     dates = await response.json();
-    if (!dates || typeof dates !== "object" || Array.isArray(dates)) return;
   } catch {
     return;
   }
 
-  let changed = false;
-  for (const [game, card] of cards) {
-    const day = dates[game.slug];
-    if (!game.published || typeof day !== "string" || day <= (game.updated ?? game.published)) continue;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
-    const parsed = new Date(day);
-    if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== day) continue;
-    game.updated = day;
-    card.querySelector(".game-dates")!.outerHTML = gameDates(game);
-    changed = true;
+  for (const { game, day } of ordering.applyUpdates(dates)) {
+    const card = cards.get(game)!;
+    card.querySelector(".game-dates")!.outerHTML = gameDates({ ...game, updated: day });
   }
-  if (changed && (order.value === "updated" || order.value === "least-updated")) sortCatalog();
+  sortCatalog();
 }
 
 const search = document.querySelector<HTMLInputElement>("search input")!;
