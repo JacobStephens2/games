@@ -127,7 +127,7 @@ test("polled dates refresh existing cards and the active update order", async ({
   await page.route("**/catalog-data/game-updates.json", async route => {
     await ready;
     await route.fulfill({ json: {
-      codex: "2026-12-31",
+      codex: "2099-12-31",
       "the-public-city": "2026-12-16",
       thereish: "2027-02-30",
     } });
@@ -140,7 +140,7 @@ test("polled dates refresh existing cards and the active update order", async ({
     await page.getByRole("combobox", { name: "Order by" }).selectOption("updated");
     releaseDates();
     await expect(grid.getByRole("heading", { level: 3 }).first()).toHaveText("Codex: Card-Time Strategy");
-    await expect(codex.locator("time").last()).toHaveAttribute("datetime", "2026-12-31");
+    await expect(codex.locator("time").last()).toHaveAttribute("datetime", "2099-12-31");
     await expect(grid.getByRole("link", { name: "The Public City", exact: true })
       .locator("time").last()).toHaveAttribute("datetime", "2026-12-21");
     await expect(grid.getByRole("link", { name: "Thereish", exact: true })

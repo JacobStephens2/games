@@ -127,6 +127,12 @@ export function previewPath(game: CatalogEntry | ExternalGame) {
 
 export const externalGames: ExternalGame[] = [
   {
+    slug: "card-room", title: "The Card Room", url: "https://cards.stephens.page/",
+    published: "2027-01-01",
+    genre: "Card Game", hook: "Learn and play 100 traditional card games against computer opponents, even offline.",
+    techStack: ["HTML/CSS", "PWA"], profile: "Either",
+  },
+  {
     slug: "horse-poker", title: "HORSE Poker", url: "https://horse.stephens.page/",
     published: "2026-06-17", updated: "2026-12-30",
     genre: "Card Game", hook: "Five poker games in rotation, built three times over. Browser, Mac and Android.",
@@ -211,7 +217,7 @@ export const externalGames: ExternalGame[] = [
 // so prepend newly released or graduated slugs here. Breach Line and Beltline sit last by choice.
 const allReleased: (CatalogEntry | ExternalGame)[] = [...playable, ...externalGames];
 const newSlugs = [
-  "practical-range", "horse-poker", "the-long-night", "until-the-river-freezes", "codex", "copper-vale", "the-public-city", "watchfires", "patzer", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
+  "card-room", "practical-range", "horse-poker", "the-long-night", "until-the-river-freezes", "codex", "copper-vale", "the-public-city", "watchfires", "patzer", "sunset-claim", "ice-cut", "deep-vein", "crown-and-frontier", "rift-blade", "breach-line", "beltline",
 ];
 export const newReleases: (CatalogEntry | ExternalGame)[] = newSlugs.map(
   slug => allReleased.find(game => game.slug === slug)!,

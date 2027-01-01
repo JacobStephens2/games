@@ -13,6 +13,7 @@ const sources = {
   ...Object.fromEntries(localGames.map(slug => [slug, {
     repo: "games", branch: "main", paths: [`src/${slug}`, `public/audio/${slug}`],
   }])),
+  "card-room": { repo: "card-room", branch: "main", paths: ["site", "core", "games", "catalog/ready.json"] },
   "channel-zero-news": { repo: "channel-zero-news", branch: "master", paths: ["src", "static"] },
   clave: { repo: "clave", branch: "master", paths: ["packages"] },
   "clowder-and-crest": { repo: "clowder-and-crest", branch: "main", paths: ["src", "public", "server"] },

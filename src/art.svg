@@ -388,6 +388,21 @@
     <path fill="#101215" d="M78 46h4v5h-2v-3h-2z"/>
   </g>
 
+  <g id="card-room">
+    <path fill="#4a1329" d="M0 0h112v56H0z"/>
+    <path fill="none" stroke="#b37545" d="M4 4h104v48H4z"/>
+    <g fill="#f3b73e">
+      <use href="#shine" x="20" y="29"/><use href="#shine" x="92" y="29"/>
+    </g>
+    <g transform="translate(18 -10) scale(.15)">
+      <g stroke="#24131c" stroke-width="12">
+        <rect x="110" y="120" width="190" height="285" rx="26" fill="#f3b73e" transform="rotate(-14 205 262)"/>
+        <rect x="205" y="112" width="190" height="285" rx="26" fill="#fff8ea" transform="rotate(10 300 254)"/>
+      </g>
+      <path d="M300 330C278 300 236 278 236 240C236 214 254 202 272 202C286 202 296 210 300 222C304 210 316 202 330 202C348 202 364 214 364 240C364 278 322 300 300 330Z" fill="#cb2434" transform="rotate(10 300 254)"/>
+    </g>
+  </g>
+
   <g id="horse-poker">
     <path fill="#0d4721" d="M0 0h112v56H0z"/>
     <path fill="#0a3a1b" d="M0 0h112v3H0zm0 53h112v3H0z"/>
