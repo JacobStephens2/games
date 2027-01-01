@@ -475,3 +475,26 @@ test("a first Run fetches Take A's Adaptive Stems and every Sampled Cue after th
   ].sort());
   await expect(page.getByRole("button", { name: "Music", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
+
+test("Supply Line rotates four synchronized pairs across replays and visits", async ({ page, origin, activate }) => {
+  const tracks = [];
+  page.on("response", response => {
+    const { pathname } = new URL(response.url());
+    if (pathname.startsWith("/audio/supply-line/take-") && response.ok()) tracks.push(pathname);
+  });
+  const replay = page.getByRole("group", { name: "Run controls" }).getByRole("button", { name: "Replay" });
+  for (const [index, take] of ["a", "b", "c", "d", "a"].entries()) {
+    tracks.length = 0;
+    if (index === 0 || index === 3) {
+      await page.goto(origin + "supply-line/?seed=advance");
+      await expect(replay).toBeVisible();
+      await page.keyboard.press("Shift");
+    } else {
+      await activate(replay);
+    }
+    await expect.poll(() => [...tracks].sort()).toEqual([
+      `/audio/supply-line/take-${take}/calm.mp3`,
+      `/audio/supply-line/take-${take}/intense.mp3`,
+    ]);
+  }
+});
