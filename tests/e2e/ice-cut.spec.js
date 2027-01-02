@@ -45,7 +45,7 @@ async function horizontalCut(page, hasTouch) {
   };
 }
 
-test("a canceled drag leaves the Pond intact, then mouse or thumb cuts exactly 20% and Replay resets it", async ({ page, origin, hasTouch, activate }) => {
+test("a canceled drag leaves the Pond intact, then mouse or thumb cuts exactly 20% and Replay resets it", async ({ page, origin, hasTouch }) => {
   await page.goto(origin + route);
   const cut = await horizontalCut(page, hasTouch);
   await cut(20, true);
@@ -57,7 +57,8 @@ test("a canceled drag leaves the Pond intact, then mouse or thumb cuts exactly 2
   await expect(page.locator("#score")).toHaveText(/^(79|80|81)$/);
   await expect(page.locator("#rewards .reward")).toHaveText(/^\d Golden Fish × [\d.]+%\s+\+(79|80|81)$/);
   expect(await page.evaluate(() => scrollY)).toBe(0);
-  await activate(page.getByRole("button", { name: "Replay" }));
+  // Chromium can drop the click from a tap after a swipe. Use Enter for Replay.
+  await page.getByRole("button", { name: "Replay" }).press("Enter");
   await expect(page.locator("#rewards .reward")).toHaveCount(0);
   await expect(page.locator("#score")).toHaveText("0");
   await expect(page.locator("#cleared")).toHaveText("0%");

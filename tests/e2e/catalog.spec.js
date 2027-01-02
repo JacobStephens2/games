@@ -268,7 +268,16 @@ test("clearing an empty Catalog search restores all games and returns focus to s
 });
 
 test("the card opens the original and its Remix link explains the variation", async ({ page, hasTouch, activate }) => {
-  // This test leaves the Catalog twice. Let its background requests finish before navigating.
+  // Returning to the Catalog can abort Ice Cut's Vote load even after lives appear.
+  async function openIceCut(link, url, lives) {
+    await Promise.all([
+      page.waitForEvent("requestfinished", request => request.url() === origin + "api/votes"),
+      activate(link),
+    ]);
+    await expect(page).toHaveURL(url);
+    await expect(page.locator("#lives")).toHaveText(lives);
+  }
+
   await page.goto(origin, { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { name: /Daily pick/i })).toHaveCount(0);
   await expect(page.getByRole("combobox")).toHaveAccessibleName("Order by");
@@ -290,15 +299,12 @@ test("the card opens the original and its Remix link explains the variation", as
     await card.locator(".hook").hover();
     await expect(tip).toBeHidden();
   }
-  await activate(card.locator(".hook"));
-  await expect(page).toHaveURL(origin + "ice-cut/");
-  await expect(page.locator("#lives")).toHaveText("3");
+  await openIceCut(card.locator(".hook"), origin + "ice-cut/", "3");
   if (hasTouch) {
     await page.goto(origin, { waitUntil: "networkidle" });
     await card.getByRole("button", { name: "Preview Ice Cut" }).tap();
-    await page.getByRole("dialog").getByRole("link", { name: "Play remix" }).tap();
-    await expect(page).toHaveURL(/ice-cut\/\?seed=remix:/);
-    await expect(page.locator("#lives")).toHaveText("2");
+    const playRemix = page.getByRole("dialog").getByRole("link", { name: "Play remix" });
+    await openIceCut(playRemix, /ice-cut\/\?seed=remix:/, "2");
   }
 });
 
