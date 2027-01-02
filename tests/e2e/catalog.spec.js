@@ -68,7 +68,7 @@ test("the built Catalog lists playable Genre Slices and External Games with cove
   await expect(grid.locator(".game-link")).toHaveCount(playNowCount);
   const compatible = playable.filter(game => !hasTouch || game.profile !== "Laptop + Mouse");
   await expect(grid.getByRole("link", { name: /^Play remix of / })).toHaveCount(compatible.length);
-  for (const card of await grid.locator(".game-link").all()) await expect(card.locator("svg.art")).toBeVisible();
+  for (const card of await grid.locator(".game-link").all()) await expect(card.locator(".card-cover .art")).toBeVisible();
   for (const { title, profile } of playable) {
     const game = grid.getByRole("link", { name: title, exact: true });
     await expect(game.locator(".genre")).toBeVisible();
@@ -91,7 +91,7 @@ test("small phones and tablets keep the full cover and card actions in view", as
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   const cover = await page.getByRole("region", { name: "Play now" })
-    .getByRole("link", { name: "Copper Vale", exact: true }).locator("svg.art").boundingBox();
+    .getByRole("link", { name: "Copper Vale", exact: true }).locator(".card-cover").boundingBox();
   expect(cover.width / cover.height).toBeCloseTo(2);
   const feedback = await votes.getByRole("button", { name: "Feedback" }).boundingBox();
   const up = await votes.getByRole("button", { name: /^Thumbs up/ }).boundingBox();
@@ -308,13 +308,30 @@ test("the card opens the original and its Remix link explains the variation", as
   }
 });
 
+test("New and Play now share gameplay crops and illustrated covers", async ({ page }) => {
+  await page.goto(origin);
+  for (const section of ["#releases", "#playable"]) {
+    const cover = page.locator(section + ' [data-game-slug="copper-vale"] .card-cover');
+    const photo = cover.locator("img.art");
+    await expect(photo).toHaveAttribute("src", "/previews/slices/copper-vale.webp");
+    await expect(cover).toHaveCSS("overflow", "hidden");
+    await expect(photo).not.toHaveCSS("transform", "none");
+    await expect(page.locator(section + ' [data-game-slug="codex"] svg.art')).toBeVisible();
+  }
+});
+
 test("each Catalog Preview loads on demand through hover, keyboard focus or touch", async ({ page, viewport, hasTouch }) => {
   const requests = [];
   page.on("request", request => {
     if (new URL(request.url()).pathname.endsWith(".webp")) requests.push(request.url());
   });
   await page.goto(origin, { waitUntil: "networkidle" });
-  expect(requests).toEqual([]);
+  // Only the selected gameplay covers may fetch WebP files before interaction.
+  const sources = await page.locator("img.gameplay-cover").evaluateAll(images => images.map(img => img.src));
+  expect(sources.length).toBeGreaterThan(0);
+  expect(requests.length).toBeGreaterThan(0);
+  expect(requests.filter(url => !sources.includes(url))).toEqual([]);
+  await expect(page.locator(".card-preview[src]")).toHaveCount(0);
 
   const cards = page.getByRole("region", { name: "Play now" }).getByRole("listitem");
   await expect(cards).toHaveCount(playNowCount);
@@ -363,7 +380,7 @@ test("each Catalog Preview loads on demand through hover, keyboard focus or touc
     await expect(page).toHaveURL(origin);
   } else {
     for (const card of await cards.all()) {
-      const image = card.locator("img");
+      const image = card.locator(".card-preview");
       await card.hover();
       await expectScreenshot(image);
       await page.mouse.move(0, 0);
@@ -374,7 +391,7 @@ test("each Catalog Preview loads on demand through hover, keyboard focus or touc
     for (const card of await cards.all()) {
       await page.keyboard.press("Tab");
       await expect(card.locator(".game-link")).toBeFocused();
-      await expectScreenshot(card.locator("img"));
+      await expectScreenshot(card.locator(".card-preview"));
       if (await card.locator(".remix-link").count()) {
         await page.keyboard.press("Tab");
         await expect(card.locator(".remix-link")).toBeFocused();
@@ -386,7 +403,7 @@ test("each Catalog Preview loads on demand through hover, keyboard focus or touc
         await expect(board).toBeFocused();
       }
     }
-    await expect(cards.first().locator("img")).toBeHidden();
+    await expect(cards.first().locator(".card-preview")).toBeHidden();
   }
   expect(new Set(requests).size).toBe(playNowCount);
 });
@@ -397,7 +414,7 @@ test("hovering a New cover shows its gameplay Preview, like the Play now cards",
   const covers = page.getByRole("region", { name: "New", exact: true }).getByRole("listitem");
   await expect(covers).toHaveCount(newReleases.length);
   for (const cover of await covers.all()) {
-    const image = cover.locator("img");
+    const image = cover.locator(".card-preview");
     await expect(image).toBeHidden();
     await cover.hover();
     await expect(image).toBeVisible();
@@ -491,7 +508,7 @@ test("Play now lists External Games after the Genre Slices and opens them in a n
     await expect(link).toHaveAttribute("rel", "noopener");
     await expect(link).toHaveAccessibleDescription(/^.+ .+\. Published .+ Built with .+ (Laptop \+ Mouse|Phone|Either) .+new tab/i);
     await expect(link.getByText(new URL(href).host)).toBeVisible();
-    await expect(link.locator("svg.art")).toBeVisible();
+    await expect(link.locator(".card-cover .art")).toBeVisible();
     await expect(link.locator(".genre")).toBeVisible();
     const chipCount = await link.locator(".tech .tech-chip").count();
     expect(chipCount).toBeGreaterThanOrEqual(1);
@@ -893,9 +910,9 @@ test("Arcade Studio links to the collection and search finds individual games", 
 
 test("One arcade thumbs-up adds a ranked Play now card without duplicating its search result", async ({ page }) => {
   const game = { slug: "night-ferry", title: "One Too Many Aboard", genre: "Horror", category: "Adventure",
-    tech: "Three.js", cover: "covers/night-ferry.svg", published: "2027-01-02", pitch: "Four tickets. Five passengers." };
+    tech: "Three.js", cover: "covers/night-ferry.svg", frame: [35, 49, 1], published: "2027-01-02", pitch: "Four tickets. Five passengers." };
   await page.route("**/catalog-data/arcade.json", route => route.fulfill({ json: [game] }));
-  await page.route("https://arcade.stephens.page/covers/**", route => route.fulfill({
+  await page.route("https://arcade.stephens.page/shots/**", route => route.fulfill({
     contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="112" height="56"/>',
   }));
   let up = 1;
@@ -904,6 +921,7 @@ test("One arcade thumbs-up adds a ranked Play now card without duplicating its s
   } }));
   await page.goto(origin);
   const card = page.locator("#playable li").first();
+  await expect(card.locator(".gameplay-cover")).toHaveAttribute("src", "https://arcade.stephens.page/shots/night-ferry.jpg");
   await expect(card.getByRole("link", { name: game.title, exact: true })).toHaveAttribute("href", "https://arcade.stephens.page/night-ferry/");
   await expect(card.getByRole("link", { name: /Vote on/ })).toHaveAttribute("href", "https://arcade.stephens.page/#night-ferry");
   await expect(card).toContainText("3 launches");

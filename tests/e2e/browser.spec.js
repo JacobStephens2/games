@@ -36,3 +36,15 @@ test("browserErrors reports a missing Adaptive Stem", async () => {
   });
   await expect(check).rejects.toThrow(`404 ${stemUrl}`);
 });
+
+test("a cancelled gameplay cover is only expected when leaving the page", async () => {
+  const url = `${origin}/previews/slices/copper-vale.webp`;
+  const errorText = "net::ERR_ABORTED";
+  await expect(checkRequestFailure(url, errorText)).rejects.toThrow(`${url}: ${errorText}`);
+  const page = new EventEmitter();
+  page.mainFrame = () => page;
+  await assertNoBrowserErrors({ page, expectedFailures: [] }, async () => {
+    page.emit("requestfailed", { url: () => url, failure: () => ({ errorText }) });
+    page.emit("framenavigated", page.mainFrame());
+  });
+});

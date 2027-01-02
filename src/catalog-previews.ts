@@ -44,7 +44,7 @@ export function mountCatalogPreviews(cards: ReadonlyMap<CatalogEntry | ExternalG
 
 /**
  * Swaps a card's cover for its gameplay Preview while a mouse rests on it or the link has keyboard focus. The
- * image loads on first hover, so a quick pass over the card fetches nothing.
+ * full view uses the same file as a gameplay cover. Illustrated cards request it on first hover or focus.
  */
 export function mountHoverPreview(card: HTMLElement, source: string) {
   const link = card.querySelector("a")!;

@@ -17,7 +17,7 @@ A standalone game hosted outside this repository and linked from the **Catalog**
 _Avoid_: Off-site game, external link, third-party game
 
 **Preview**:
-A screenshot of a **Catalog** entry's gameplay shown on hover, keyboard focus, or activation of its Preview button. The illustrated cover identifies the game before its **Preview** opens.
+A screenshot of a **Catalog** entry's gameplay shown on hover, keyboard focus, or activation of its Preview button. The cover uses a pixel illustration or a selected crop of the same screenshot. The **Preview** shows the full image.
 
 **Catalog launch**:
 One activation of a **Genre Slice** or **External Game** card in New or Play now, including Play from its **Preview**. The Catalog adds tracked game page loads from outside the Catalog to these clicks to break **Vote** ties in Play now.

@@ -25,18 +25,28 @@ export async function assertNoBrowserErrors({ page, expectedFailures }, use) {
     const error = message.text();
     if (message.type() === "error" && !expected(message.location().url, error)) errors.push(error);
   });
+  // Following a link may cancel lazy Catalog images that just entered the
+  // viewport. Only forgive those cancellations when the document changes.
+  const abandonedCovers = [];
+  page.on("framenavigated", frame => {
+    if (frame === page.mainFrame()) abandonedCovers.length = 0;
+  });
   page.on("requestfailed", request => {
     const url = request.url();
     const error = request.failure().errorText;
     // Leaving on the first gesture abandons the Adaptive Stem fetches that gesture started.
     if (error === "net::ERR_ABORTED" && new URL(url).pathname.includes("/audio/")) return;
+    if (error === "net::ERR_ABORTED" && /^\/previews\/(slices|external)\/[a-z0-9-]+\.webp$/.test(new URL(url).pathname)) {
+      abandonedCovers.push(`${url}: ${error}`);
+      return;
+    }
     if (!expected(url, error)) errors.push(`${url}: ${error}`);
   });
   page.on("response", response => {
     if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
   });
   await use();
-  expect(errors).toEqual([]);
+  expect([...errors, ...abandonedCovers]).toEqual([]);
 }
 
 export const test = base.extend({

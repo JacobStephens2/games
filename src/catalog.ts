@@ -2,6 +2,7 @@ import { hasStar, remixPrefix, remixes } from "./kit/remix";
 import { getSeed } from "./kit/seed";
 import { touchOnly } from "./kit/touch";
 import art from "./art.svg";
+import { coverTransform, gameplayCovers, isFrame } from "./catalog-covers";
 import "./catalog.css";
 import { mountSignup } from "./catalog-signup";
 import { type CatalogEntry, type ExternalGame, externalGames, newReleases, playable, previewPath, upcoming } from "./games";
@@ -14,7 +15,13 @@ import { mountLeaderboard } from "./kit/leaderboard";
 
 const icons = { "Laptop + Mouse": "laptop", Phone: "phone", Either: "either" };
 
-function coverArt(slug: string) {
+function coverArt(game: CatalogEntry | ExternalGame, hasPreview: boolean) {
+  const { slug } = game;
+  const frame = gameplayCovers[slug];
+  if (frame && hasPreview) {
+    return `<img class="art gameplay-cover" alt="" src="${previewPath(game)}"
+      loading="lazy" decoding="async" style="--crop:${coverTransform(frame)}">`;
+  }
   return `
     <svg class="art" viewBox="0 0 112 56" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <use href="${art}#${slug}"/>
@@ -79,7 +86,7 @@ function gameCard(game: CatalogEntry | ExternalGame, hasPreview: boolean) {
     : { link: `href="/${slug}/"`, note: "", host: undefined };
   const dates = game.published ? ` ${slug}-dates` : "";
   const described = `${slug}-genre ${slug}-hook${dates} ${slug}-tech ${slug}-profile${note}`;
-  const cover = coverArt(slug);
+  const cover = coverArt(game, hasPreview);
   return `
     <li>
       <div class="card-main">
@@ -105,7 +112,7 @@ releases.innerHTML = newReleases.map(game => {
   return `
   <li>
     <a ${link} data-game-slug="${slug}" aria-describedby="${slug}-hook ${slug}-profile${note}">
-      <div class="card-cover">${coverArt(slug)}<img class="card-preview" alt="" decoding="async"></div>
+      <div class="card-cover">${coverArt(game, true)}<img class="card-preview" alt="" decoding="async"></div>
       <h3 class="title">${title}</h3>
     </a>
   </li>`;
@@ -280,7 +287,7 @@ function addArcade(entries: unknown[]) {
   let size = 0;
   for (const entry of entries) {
     if (!entry || typeof entry !== "object") continue;
-    const { slug, title, cover, category, genre, tech, pitch, published, updated } = entry as Record<string, unknown>;
+    const { slug, title, cover, frame, category, genre, tech, pitch, published, updated } = entry as Record<string, unknown>;
     if (typeof title !== "string" || typeof slug !== "string" || !/^[a-z0-9-]+$/.test(slug) || seen.has(slug)
       || typeof cover !== "string" || !/^covers\/[a-z0-9-]+\.(png|svg)$/.test(cover)
       || typeof genre !== "string" || typeof category !== "string" || (tech !== "2D Canvas" && tech !== "Three.js")) continue;
@@ -293,13 +300,23 @@ function addArcade(entries: unknown[]) {
     const image = document.createElement("img");
     image.alt = "";
     image.loading = "lazy";
-    image.src = arcadeLink.href + cover;
+    const artwork = document.createElement("span");
+    artwork.className = "arcade-art";
+    artwork.append(image);
+    image.className = "art";
+    if (isFrame(frame)) {
+      image.classList.add("gameplay-cover");
+      image.style.setProperty("--crop", coverTransform(frame));
+      image.src = arcadeLink.href + "shots/" + slug + ".jpg";
+    } else {
+      image.src = arcadeLink.href + cover;
+    }
     const label = document.createElement("span");
     label.textContent = title;
     const detail = document.createElement("small");
     detail.textContent = genre;
     label.append(detail);
-    link.append(image, label);
+    link.append(artwork, label);
     item.append(link);
     item.dataset.search = searchText(["Arcade Studio", title, category, genre, tech].join(" "));
 
@@ -324,7 +341,6 @@ function addArcade(entries: unknown[]) {
     link.rel = "noopener";
     link.setAttribute("aria-label", title);
     link.setAttribute("aria-describedby", "external-note");
-    image.className = "art";
     const info = document.createElement("div");
     info.className = "info";
     // Only validated dates, tech tags and slugs enter the template.

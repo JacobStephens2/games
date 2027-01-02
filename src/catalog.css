@@ -68,7 +68,7 @@ header img { width: 0.94em; }
 #arcade-link span { color: var(--gold); font-size: 0.9rem; }
 #arcade-link span:last-child { font-size: 1.25rem; }
 #arcade-results a { flex-direction: row; align-items: center; gap: 1rem; padding-right: 0.75rem; font-weight: 700; }
-#arcade-results img { width: 38%; height: auto; image-rendering: pixelated; }
+#arcade-results .arcade-art { flex: none; width: 38%; }
 #arcade-results small { display: block; font-weight: 500; color: var(--violet); }
 @media (max-width: 62rem) {
   header { flex-direction: column; gap: 0.75rem; }
@@ -342,6 +342,12 @@ li .arcade-vote a {
 }
 li .arcade-vote a:is(:focus-visible, :hover) { text-decoration: underline; }
 img.art { image-rendering: pixelated; object-fit: cover; }
+.card-cover, .arcade-art { display: block; flex: none; overflow: hidden; background: #10101b; }
+img.gameplay-cover { image-rendering: auto; transform: var(--crop); }
+a:focus-visible .arcade-art .gameplay-cover { transform: none; object-fit: contain; }
+@media (hover: hover) {
+  a:hover .arcade-art .gameplay-cover { transform: none; object-fit: contain; }
+}
 
 .art {
   display: block;
