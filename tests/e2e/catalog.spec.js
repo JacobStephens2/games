@@ -908,6 +908,27 @@ test("Arcade Studio links to the collection and search finds individual games", 
   await expect(matches).toBeHidden();
 });
 
+test("Most recently published sorts promoted games by their release minute", async ({ page }) => {
+  const game = { genre: "Horror", category: "Adventure", tech: "Three.js", pitch: "An adventure.",
+    published: "2027-01-02" };
+  const releases = [
+    { ...game, slug: "night-ferry", title: "A Ferry", cover: "covers/night-ferry.svg", publishedTime: "01:30" },
+    { ...game, slug: "sunk-cost", title: "Sunk Cost", cover: "covers/sunk-cost.svg", publishedTime: "01:31" },
+    { ...game, slug: "phosphor", title: "Phosphor", cover: "covers/phosphor.svg", publishedTime: "24:00" },
+  ];
+  await page.route("**/catalog-data/arcade.json", route => route.fulfill({ json: releases }));
+  await page.route("https://arcade.stephens.page/covers/**", route => route.fulfill({
+    contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="112" height="56"/>',
+  }));
+  await page.route("**/api/votes", route => route.fulfill({
+    json: Object.fromEntries(releases.map(game => [game.slug, { up: 1, down: 0, launches: 0 }])),
+  }));
+  await page.goto(origin);
+  await page.locator("#order-by").selectOption("newest");
+  await page.getByRole("searchbox").fill("horror three.js");
+  await expect(page.locator("#playable li:visible h3")).toHaveText(["Sunk Cost", "A Ferry", "Phosphor"]);
+});
+
 test("One arcade thumbs-up adds a ranked Play now card without duplicating its search result", async ({ page }) => {
   const game = { slug: "night-ferry", title: "One Too Many Aboard", genre: "Horror", category: "Adventure",
     tech: "Three.js", cover: "covers/night-ferry.svg", frame: [35, 49, 1], published: "2027-01-02", pitch: "Four tickets. Five passengers." };

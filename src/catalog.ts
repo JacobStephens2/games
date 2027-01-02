@@ -287,7 +287,7 @@ function addArcade(entries: unknown[]) {
   let size = 0;
   for (const entry of entries) {
     if (!entry || typeof entry !== "object") continue;
-    const { slug, title, cover, frame, category, genre, tech, pitch, published, updated } = entry as Record<string, unknown>;
+    const { slug, title, cover, frame, category, genre, tech, pitch, published, publishedTime, updated } = entry as Record<string, unknown>;
     if (typeof title !== "string" || typeof slug !== "string" || !/^[a-z0-9-]+$/.test(slug) || seen.has(slug)
       || typeof cover !== "string" || !/^covers\/[a-z0-9-]+\.(png|svg)$/.test(cover)
       || typeof genre !== "string" || typeof category !== "string" || (tech !== "2D Canvas" && tech !== "Three.js")) continue;
@@ -333,6 +333,8 @@ function addArcade(entries: unknown[]) {
     const game: CatalogEntry = {
       slug, title, genre: "Arcade", hook: typeof pitch === "string" ? pitch : category,
       techStack: [tech], profile: "Either", published, updated: validDay(updated) ? updated : undefined,
+      publishedTime: typeof publishedTime === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(publishedTime)
+        ? publishedTime : undefined,
     };
     games.push(game);
     cards.set(game, item);

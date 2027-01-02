@@ -59,7 +59,9 @@ export function createCatalogOrder(games: readonly CatalogEntry[]) {
     switch (value) {
       case "updated": return sorted.sort((a, b) => updated(b).localeCompare(updated(a)));
       case "least-updated": return sorted.sort((a, b) => updated(a).localeCompare(updated(b)));
-      case "newest": return sorted.sort((a, b) => published(b).localeCompare(published(a)));
+      case "newest":
+        return sorted.sort((a, b) => published(b).localeCompare(published(a))
+          || (b.publishedTime ?? "").localeCompare(a.publishedTime ?? ""));
       case "oldest": return sorted.sort((a, b) => published(a).localeCompare(published(b)));
       case "az": return sorted;
       case "za": return sorted.reverse();

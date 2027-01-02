@@ -54,6 +54,17 @@ test("publication and update ties keep English title order in both directions", 
   expect(visit.ordered("votes")).toEqual([zebra, apple, berry]);
 });
 
+test("newest breaks same-day ties by release minute, then title, with undated times last", () => {
+  const early = { ...apple, publishedTime: "09:59" };
+  const later = { ...zebra, publishedTime: "10:01" };
+  const together = { ...later, slug: "y", title: "Yak" };
+  const middle = { ...early, slug: "b1", title: "Betty", publishedTime: "10:00" };
+  const unknown = { ...apple, slug: "a1", title: "Aardvark" };
+  const order = createCatalogOrder([early, later, together, unknown, berry, middle]);
+  expect(order.ordered("newest")).toEqual([berry, together, later, middle, early, unknown]);
+  expect(order.ordered("oldest")).toEqual([unknown, early, middle, together, later, berry]);
+});
+
 test("only newer calendar days advance this visit's update order", () => {
   const visit = createCatalogOrder(registry);
   for (const feed of [null, false, 1, "2024-03-01", [], { unknown: "2024-03-01" }]) {

@@ -53,6 +53,7 @@ export interface CatalogEntry {
   profile: InputProfile;
   // Calendar dates of the first playable release and most recent later game update.
   published?: string;
+  publishedTime?: string; // HH:mm in New York when the release minute is known.
   updated?: string;
 }
 
@@ -109,7 +110,7 @@ export const playable: CatalogEntry[] = [
   },
   {
     slug: "copper-vale", title: "Copper Vale", genre: "Real-Time Strategy",
-    published: "2026-12-16", updated: "2026-12-21",
+    published: "2026-12-16", publishedTime: "20:39", updated: "2026-12-21",
     hook: "Power the valley. Cut your rival’s lines.", techStack: ["Three.js", "HTML/CSS"], profile: "Either",
   },
 ];
