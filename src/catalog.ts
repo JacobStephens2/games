@@ -261,6 +261,53 @@ function searchText(text: string) {
   return text.toLowerCase().replaceAll(".", "");
 }
 
+// Arcade Studio ships independently. Keep the header link even without the search feed.
+const arcadeLink = document.querySelector<HTMLAnchorElement>("#arcade-link")!;
+const arcadeResults = document.getElementById("arcade-results")!;
+async function loadArcade() {
+  try {
+    const response = await fetch("/catalog-data/arcade.json", { cache: "no-cache" });
+    if (!response.ok) return;
+    const games = await response.json();
+    if (!Array.isArray(games)) return;
+    for (const game of games) {
+      if (!game || typeof game.title !== "string" || typeof game.slug !== "string" || !/^[a-z0-9-]+$/.test(game.slug)
+        || !/^covers\/[a-z0-9-]+\.(png|svg)$/.test(game.cover)) continue;
+      const item = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = arcadeLink.href + game.slug + "/";
+      const image = document.createElement("img");
+      image.alt = "";
+      image.loading = "lazy";
+      image.src = arcadeLink.href + game.cover;
+      const label = document.createElement("span");
+      label.textContent = game.title;
+      const genre = document.createElement("small");
+      genre.textContent = game.genre;
+      label.append(genre);
+      link.append(image, label);
+      item.append(link);
+      item.dataset.search = searchText(["Arcade Studio", game.title, game.category, game.genre, game.tech].join(" "));
+      arcadeResults.append(item);
+    }
+    const size = arcadeResults.childElementCount;
+    if (size) arcadeLink.querySelector("span")!.textContent = size === 1 ? "1 game" : size + " games";
+    filterCatalog();
+  } catch {
+    // Search still works for games bundled with the Catalog.
+  }
+}
+
+function filterArcade(terms: string[]) {
+  let count = 0;
+  for (const item of arcadeResults.querySelectorAll("li")) {
+    item.hidden = !terms.length || !terms.every(term => item.dataset.search!.includes(term));
+    if (!item.hidden) count++;
+  }
+  arcadeResults.closest("section")!.hidden = !count;
+  return count;
+}
+
 function filterCatalog() {
   const terms = searchText(search.value).split(/\s+/).filter(Boolean);
   const filtering = terms.length > 0;
@@ -281,7 +328,7 @@ function filterCatalog() {
   releases.closest("section")!.hidden = filtering || order.value !== "votes";
   const playableMatches = filterGrid(grid, cards);
   playCount.textContent = filtering ? `${playableMatches} of ${cards.size}` : String(cards.size);
-  const count = playableMatches + filterGrid(upcomingGrid, upcomingCards);
+  const count = playableMatches + filterGrid(upcomingGrid, upcomingCards) + filterArcade(terms);
   const summary = count === 0 ? "No games found" : count === 1 ? "1 game" : `${count} games`;
   results.classList.toggle("visually-hidden", count > 0);
   results.textContent = filtering ? summary : "";
@@ -301,3 +348,4 @@ clearSearch.addEventListener("click", () => {
 sortCatalog();
 filterCatalog();
 void refreshGameDates();
+void loadArcade();

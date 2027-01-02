@@ -4,6 +4,8 @@ Use Node.js 22.12+ and run `npm ci`, then `npm run dev`. Open the local URL Vite
 
 Search the Catalog by title, Genre, Tech Stack or Input Profile. Try `three.js strategy` to find strategy games built with Three.js. Use **Order by** to sort Play now by Votes, launches, catalog clicks, page loads outside the catalog, publication date, last update or title. Activity counts sort highest first with alphabetical ties. Games without page-load data appear last in page-load order. Update order uses the publication date until a game gets its first update. Games with the same date appear alphabetically.
 
+[Arcade Studio](https://arcade.stephens.page/) has its own releases. The header links to the collection. Search also finds individual arcade games by title, genre or technology. Each arcade deployment writes `catalog-data/arcade.json` on the host. The empty local copy lets the Catalog run on its own.
+
 **Clear search** keeps your chosen order. The New row returns when the search is empty and **Top voted** is selected. Swipe through New, use the arrows to move one page at a time, or press Tab to browse individual games.
 
 Play now cards show **Published** for the first playable web release and **Updated** for the latest game change on a later day. Maintain publication dates and bundled update dates in `src/games.ts` as `YYYY-MM-DD` dates in New York time. The Catalog checks for fresher dates for every Play now game.

@@ -47,6 +47,35 @@ header h1 {
 
 header img { width: 0.94em; }
 
+#arcade-link {
+  order: 1;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 44px;
+  padding-inline: 0.9rem;
+  background: #28243e;
+  border: 1px solid #65599b;
+  border-radius: 0.65rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#arcade-link:hover { background: #39305a; border-color: var(--violet); }
+#arcade-link svg { color: #78ffe0; }
+#arcade-link span:empty { display: none; }
+#arcade-link span { color: var(--gold); font-size: 0.9rem; }
+#arcade-link span:last-child { font-size: 1.25rem; }
+#arcade-results a { flex-direction: row; align-items: center; gap: 1rem; padding-right: 0.75rem; font-weight: 700; }
+#arcade-results img { width: 38%; height: auto; image-rendering: pixelated; }
+#arcade-results small { display: block; font-weight: 500; color: var(--violet); }
+@media (max-width: 62rem) {
+  header { flex-direction: column; gap: 0.75rem; }
+  header::after { display: none; }
+  #arcade-link { align-self: stretch; }
+}
+
 search {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

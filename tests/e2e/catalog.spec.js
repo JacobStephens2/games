@@ -860,3 +860,27 @@ test("the Rift Blade HUD keeps all tap targets in view with a long Seed", async 
     expect(height).toBeGreaterThanOrEqual(44);
   }
 });
+
+test("Arcade Studio links to the collection and search finds individual games", async ({ page }) => {
+  await page.route("**/catalog-data/arcade.json", route => route.fulfill({ json: [
+    { slug: "last-lamp", title: "Last Lamp", genre: "Survival action", category: "Action", tech: "2D Canvas", cover: "covers/last-lamp.png" },
+    { slug: "night-ferry", title: "One Too Many Aboard", genre: "Horror", category: "Adventure", tech: "Three.js", cover: "covers/night-ferry.svg" },
+  ] }));
+  await page.route("https://arcade.stephens.page/covers/**", route => route.fulfill({
+    contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="112" height="56"/>',
+  }));
+  await page.goto(origin);
+  const collection = page.getByRole("link", { name: /Arcade Studio.*2 games/ });
+  await expect(collection).toHaveAttribute("href", "https://arcade.stephens.page/");
+  const matches = page.getByRole("region", { name: "Arcade Studio" });
+  await expect(matches).toBeHidden();
+  await page.getByRole("searchbox").fill("arcade");
+  await expect(matches.getByRole("link")).toHaveCount(2);
+  await page.getByRole("searchbox").fill("lamp");
+  await expect(matches.getByRole("link")).toHaveAttribute("href", "https://arcade.stephens.page/last-lamp/");
+  await expect(page.getByText("No games found")).toBeHidden();
+  await page.getByRole("searchbox").fill("horror three.js");
+  await expect(matches.getByRole("link")).toHaveAttribute("href", "https://arcade.stephens.page/night-ferry/");
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(matches).toBeHidden();
+});
