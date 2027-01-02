@@ -22,6 +22,7 @@ const maxBodyBytes = 16 * 1024;
 export interface VoteServerOptions {
   databasePath: string;
   pageViewsPath?: string;
+  arcadeCatalogPath?: string;
   feedbackToken?: string;
   trustProxy?: boolean;
 }
@@ -111,15 +112,35 @@ function pageViews(path?: string): Record<string, number> {
   }
 }
 
+// Arcade Studio publishes the same atomic feed the Catalog uses for search.
+// Reserve bundled slugs even if an arcade listing accidentally reuses one.
+function arcadeSlugs(path?: string) {
+  const slugs = new Set<string>();
+  if (!path) return slugs;
+  try {
+    const data = JSON.parse(readFileSync(path, "utf8"));
+    if (Array.isArray(data)) {
+      for (const game of data) {
+        const slug = game?.slug;
+        if (typeof slug === "string" && /^[a-z0-9-]+$/.test(slug) && !pages.has(slug)) slugs.add(slug);
+      }
+    }
+  } catch {
+    // A missing or malformed optional feed must not interrupt the main Catalog.
+  }
+  return slugs;
+}
+
 export function createVoteServer(options: VoteServerOptions) {
   const votes = openVotes(options.databasePath);
   function summary(slug: string, voterId: string | undefined, views: Record<string, number>) {
     const tally = votes.summary(slug, voterId);
-    const count = views[pages.get(slug)!];
+    const page = pages.get(slug);
+    const count = page ? views[page] : votes.arcadeLoads(slug);
     const loads = Number.isSafeInteger(count) && count >= 0 ? count : undefined;
     const launches = tally.launches + (loads ?? 0);
     // Keep the public four-field summary stable. The Catalog requests a browser tally.
-    if (voterId && options.pageViewsPath) return { ...tally, launches, clicks: tally.launches, loads };
+    if (voterId && (options.pageViewsPath || !page)) return { ...tally, launches, clicks: tally.launches, loads };
     return { ...tally, launches };
   }
 
@@ -170,7 +191,8 @@ export function createVoteServer(options: VoteServerOptions) {
       const voterId = request.headers["x-voter-id"] ?? undefined;
       if (voterId !== undefined && !validVoterId(voterId)) return send(400, { error: "Invalid voterId" });
       const views = pageViews(options.pageViewsPath);
-      return send(200, Object.fromEntries([...pages.keys()].map(slug => [slug, summary(slug, voterId, views)])));
+      const slugs = [...pages.keys(), ...arcadeSlugs(options.arcadeCatalogPath)];
+      return send(200, Object.fromEntries(slugs.map(slug => [slug, summary(slug, voterId, views)])));
     }
     if (request.method === "GET" && path === "/api/leaderboards") {
       return send(200, { games: Object.keys(scoreRules) });
@@ -198,18 +220,22 @@ export function createVoteServer(options: VoteServerOptions) {
       if (!board) return send(409, { error: "This run already has a score" });
       return send(200, board);
     }
-    const launchSlug = path.match(/^\/api\/launches\/([^/]+)$/)?.[1];
-    if (request.method === "POST" && launchSlug) {
+    const activity = path.match(/^\/api\/(launches|loads)\/([^/]+)$/);
+    if (request.method === "POST" && activity) {
+      const [, kind, launchSlug] = activity;
       const wait = launchRetryAfterSeconds(clientIp(request, options.trustProxy));
       if (wait) {
         response.setHeader("Retry-After", wait);
         return send(429, { error: "Too many launches" });
       }
-      if (!pages.has(launchSlug)) return send(404, { error: "Unknown game" });
+      if ((kind === "loads" || !pages.has(launchSlug)) && !arcadeSlugs(options.arcadeCatalogPath).has(launchSlug)) {
+        return send(404, { error: "Unknown game" });
+      }
       const body = await readBody(request);
       if (body === undefined) return send(413, { error: "Request too large" });
       if (body !== "") return send(400, { error: "A launch takes no body" });
-      votes.recordLaunch(launchSlug);
+      if (kind === "loads") votes.recordArcadeLoad(launchSlug);
+      else votes.recordLaunch(launchSlug);
       return response.writeHead(204).end();
     }
     const slug = path.match(/^\/api\/votes\/([^/]+)$/)?.[1];
@@ -219,7 +245,7 @@ export function createVoteServer(options: VoteServerOptions) {
         response.setHeader("Retry-After", wait);
         return send(429, { error: "Too many Vote attempts" });
       }
-      if (!pages.has(slug)) return send(404, { error: "Unknown game" });
+      if (!pages.has(slug) && !arcadeSlugs(options.arcadeCatalogPath).has(slug)) return send(404, { error: "Unknown game" });
       const body = await readBody(request);
       if (body === undefined) return send(413, { error: "Request too large" });
       const vote = parseVote(body);

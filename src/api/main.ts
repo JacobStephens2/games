@@ -6,6 +6,7 @@ import { createVoteServer } from "./server.ts";
 process.umask(0o077);
 const server = createVoteServer({
   databasePath: process.env.VOTES_DB_PATH || join(homedir(), ".games-votes.sqlite"),
+  arcadeCatalogPath: process.env.ARCADE_CATALOG_PATH,
   pageViewsPath: process.env.GAME_VIEWS_PATH,
   feedbackToken: process.env.FEEDBACK_TOKEN,
   trustProxy: process.env.TRUST_PROXY === "1",

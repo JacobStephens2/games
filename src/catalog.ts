@@ -205,12 +205,6 @@ const metrics = {
   loads: ["load", "loads", "Tracked game page loads outside the catalog"],
 } as const;
 
-votes.ready.then(ready => {
-  if (!ready) return;
-  ordering.loadVotes(votes.tally);
-  sortCatalog();
-});
-
 function showActivity(metric: keyof typeof metrics) {
   const [one, many, description] = metrics[metric];
   for (const [slug, label] of activity) {
@@ -261,41 +255,99 @@ function searchText(text: string) {
   return text.toLowerCase().replaceAll(".", "");
 }
 
-// Arcade Studio ships independently. Keep the header link even without the search feed.
+// Arcade Studio ships independently. Its votes live on the arcade origin so
+// the same player can return to their original thumb and private feedback.
 const arcadeLink = document.querySelector<HTMLAnchorElement>("#arcade-link")!;
 const arcadeResults = document.getElementById("arcade-results")!;
+arcadeResults.addEventListener("click", recordCardLaunch);
+arcadeResults.addEventListener("auxclick", recordCardLaunch);
+
 async function loadArcade() {
   try {
-    const response = await fetch("/catalog-data/arcade.json", { cache: "no-cache" });
-    if (!response.ok) return;
-    const games = await response.json();
-    if (!Array.isArray(games)) return;
-    for (const game of games) {
-      if (!game || typeof game.title !== "string" || typeof game.slug !== "string" || !/^[a-z0-9-]+$/.test(game.slug)
-        || !/^covers\/[a-z0-9-]+\.(png|svg)$/.test(game.cover)) continue;
-      const item = document.createElement("li");
-      const link = document.createElement("a");
-      link.href = arcadeLink.href + game.slug + "/";
-      const image = document.createElement("img");
-      image.alt = "";
-      image.loading = "lazy";
-      image.src = arcadeLink.href + game.cover;
-      const label = document.createElement("span");
-      label.textContent = game.title;
-      const genre = document.createElement("small");
-      genre.textContent = game.genre;
-      label.append(genre);
-      link.append(image, label);
-      item.append(link);
-      item.dataset.search = searchText(["Arcade Studio", game.title, game.category, game.genre, game.tech].join(" "));
-      arcadeResults.append(item);
+    const response = await fetch("/catalog-data/arcade.json", { cache: "no-cache", signal: AbortSignal.timeout(5000) });
+    if (response.ok) {
+      const data = await response.json();
+      if (Array.isArray(data)) return data;
     }
-    const size = arcadeResults.childElementCount;
-    if (size) arcadeLink.querySelector("span")!.textContent = size === 1 ? "1 game" : size + " games";
-    filterCatalog();
   } catch {
-    // Search still works for games bundled with the Catalog.
+    // Search and ranking still work for games bundled with the Catalog.
   }
+  return [];
+}
+
+function addArcade(entries: unknown[]) {
+  const seen = new Set([...games, ...upcoming].map(game => game.slug));
+  let size = 0;
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object") continue;
+    const { slug, title, cover, category, genre, tech, pitch, published, updated } = entry as Record<string, unknown>;
+    if (typeof title !== "string" || typeof slug !== "string" || !/^[a-z0-9-]+$/.test(slug) || seen.has(slug)
+      || typeof cover !== "string" || !/^covers\/[a-z0-9-]+\.(png|svg)$/.test(cover)
+      || typeof genre !== "string" || typeof category !== "string" || (tech !== "2D Canvas" && tech !== "Three.js")) continue;
+    seen.add(slug);
+    size++;
+    const item = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = arcadeLink.href + slug + "/";
+    link.dataset.gameSlug = slug;
+    const image = document.createElement("img");
+    image.alt = "";
+    image.loading = "lazy";
+    image.src = arcadeLink.href + cover;
+    const label = document.createElement("span");
+    label.textContent = title;
+    const detail = document.createElement("small");
+    detail.textContent = genre;
+    label.append(detail);
+    link.append(image, label);
+    item.append(link);
+    item.dataset.search = searchText(["Arcade Studio", title, category, genre, tech].join(" "));
+
+    const tally = votes.tally(slug);
+    const validDay = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
+    if (!tally?.up || !validDay(published)) {
+      arcadeResults.append(item);
+      continue;
+    }
+
+    // A single active thumbs-up promotes a game to Play now until the next
+    // ranking snapshot. Use the same card in search to avoid duplicates.
+    const game: CatalogEntry = {
+      slug, title, genre: "Arcade", hook: typeof pitch === "string" ? pitch : category,
+      techStack: [tech], profile: "Either", published, updated: validDay(updated) ? updated : undefined,
+    };
+    games.push(game);
+    cards.set(game, item);
+    link.className = "game-link";
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.setAttribute("aria-label", title);
+    link.setAttribute("aria-describedby", "external-note");
+    image.className = "art";
+    const info = document.createElement("div");
+    info.className = "info";
+    // Only validated dates, tech tags and slugs enter the template.
+    info.innerHTML = `<span class="genre"></span><h3 class="title"></h3><span class="hook"></span>
+      ${gameDates(game)}${techChips(slug, game.techStack)}<span class="host">Arcade Studio</span>`;
+    info.querySelector(".genre")!.textContent = genre;
+    info.querySelector(".title")!.textContent = title;
+    info.querySelector(".hook")!.textContent = game.hook;
+    label.replaceWith(info);
+    const bar = document.createElement("div");
+    bar.className = "vote arcade-vote";
+    const count = document.createElement("span");
+    count.className = "launches";
+    activity.set(slug, count);
+    const voteLink = document.createElement("a");
+    voteLink.href = arcadeLink.href + "#" + slug;
+    voteLink.textContent = "Vote ↗";
+    voteLink.setAttribute("aria-label", "Vote on " + title + " in Arcade Studio");
+    bar.append(`👍 ${tally.up}  👎 ${tally.down}`, count, voteLink);
+    item.append(bar);
+    grid.append(item);
+  }
+  if (size) arcadeLink.querySelector("span")!.textContent = size === 1 ? "1 game" : size + " games";
 }
 
 function filterArcade(terms: string[]) {
@@ -316,7 +368,7 @@ function filterCatalog() {
   function filterGrid(list: HTMLElement, entries: Map<CatalogEntry, HTMLElement>) {
     let count = 0;
     for (const [game, card] of entries) {
-      const text = searchText([game.title, game.genre, ...game.techStack, game.profile].join(" "));
+      const text = card.dataset.search ?? searchText([game.title, game.genre, ...game.techStack, game.profile].join(" "));
       card.hidden = !terms.every(term => text.includes(term));
       if (!card.hidden) count++;
     }
@@ -348,4 +400,9 @@ clearSearch.addEventListener("click", () => {
 sortCatalog();
 filterCatalog();
 void refreshGameDates();
-void loadArcade();
+void Promise.all([votes.ready, loadArcade()]).then(([ready, arcade]) => {
+  addArcade(arcade);
+  if (ready) ordering.loadVotes(votes.tally);
+  sortCatalog();
+  filterCatalog();
+});

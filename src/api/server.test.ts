@@ -381,3 +381,26 @@ test.each(["feedback", "authorName"])("retrying a split emoji in %s keeps the Fe
   expect((await put(api, "clave", body)).status).toBe(200);
   expect(await ownerNotes(api)).toEqual(before);
 });
+
+test("Arcade Studio shares votes and owner feedback, counting catalog clicks and direct loads separately", async () => {
+  const arcadeCatalogPath = join(directory, "arcade.json");
+  const api = await start({ arcadeCatalogPath, feedbackToken: "owner" });
+  const slug = "night-ferry";
+  const vote = { voterId: louId, vote: 1, feedback: "More crossings!" };
+  expect((await put(api, slug, vote)).status).toBe(404);
+  writeFileSync(arcadeCatalogPath, JSON.stringify([{ slug }, { slug: "beltline" }, { slug: "invalid!" }, null]));
+  const post = (path: string) => fetch(api + path, { method: "POST" });
+  expect((await post("/loads/beltline")).status).toBe(404);
+  expect((await post("/loads/invalid!")).status).toBe(404);
+  expect((await post("/loads/night-ferry")).status).toBe(204);
+  expect((await post("/launches/night-ferry")).status).toBe(204);
+  expect(await (await put(api, slug, vote)).json()).toMatchObject({ clicks: 1, loads: 1, launches: 2, vote: 1 });
+  expect((await summaries(api))[slug]).toEqual({ up: 1, down: 0, net: 1, launches: 2 });
+  expect((await summaries(api, kitId))[slug]).toMatchObject({ up: 1, vote: 0, hasFeedback: false });
+  expect((await summaries(api, louId))[slug]).toMatchObject({ hasFeedback: true, loads: 1, clicks: 1 });
+  expect(await ownerNotes(api)).toMatchObject([{ slug, feedback: vote.feedback }]);
+  writeFileSync(arcadeCatalogPath, "broken");
+  const totals = await summaries(api);
+  expect(totals).not.toHaveProperty(slug);
+  expect(totals.beltline).toHaveProperty("launches", 0);
+});

@@ -33,6 +33,10 @@ export function openVotes(databasePath: string) {
       sort_score REAL NOT NULL
     ) STRICT;
     CREATE INDEX IF NOT EXISTS scores_by_game ON scores(slug, mode, won DESC, sort_score DESC, id);
+    CREATE TABLE IF NOT EXISTS arcade_loads (
+      slug TEXT NOT NULL PRIMARY KEY,
+      count INTEGER NOT NULL CHECK (count >= 0)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS launches (
       slug TEXT NOT NULL PRIMARY KEY,
       count INTEGER NOT NULL CHECK (count >= 0)
@@ -70,6 +74,11 @@ export function openVotes(databasePath: string) {
     INSERT INTO launches (slug, count) VALUES (?, 1)
     ON CONFLICT (slug) DO UPDATE SET count = count + 1
   `);
+  const load = db.prepare(`
+    INSERT INTO arcade_loads (slug, count) VALUES (?, 1)
+    ON CONFLICT (slug) DO UPDATE SET count = count + 1
+  `);
+  const loads = db.prepare("SELECT count FROM arcade_loads WHERE slug = ?");
   const clear = db.prepare("DELETE FROM votes WHERE slug = ? AND voter_id = ?");
   const previous = db.prepare(`
     SELECT vote, feedback_text, author_name, feedback_at FROM votes WHERE slug = ? AND voter_id = ?
@@ -118,6 +127,12 @@ export function openVotes(databasePath: string) {
       // Flipping a Vote must not promote an older note in the owner's export.
       const submitted = edited ? now : prior?.feedback_at;
       cast.run(slug, voterId, vote, text, name, text ? submitted : null, now, now);
+    },
+    recordArcadeLoad(slug: string) {
+      load.run(slug);
+    },
+    arcadeLoads(slug: string) {
+      return Number(loads.get(slug)?.count ?? 0);
     },
     recordLaunch(slug: string) {
       launch.run(slug);

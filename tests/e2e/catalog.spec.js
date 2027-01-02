@@ -884,3 +884,31 @@ test("Arcade Studio links to the collection and search finds individual games", 
   await page.getByRole("button", { name: "Clear search" }).click();
   await expect(matches).toBeHidden();
 });
+
+test("One arcade thumbs-up adds a ranked Play now card without duplicating its search result", async ({ page }) => {
+  const game = { slug: "night-ferry", title: "One Too Many Aboard", genre: "Horror", category: "Adventure",
+    tech: "Three.js", cover: "covers/night-ferry.svg", published: "2027-01-02", pitch: "Four tickets. Five passengers." };
+  await page.route("**/catalog-data/arcade.json", route => route.fulfill({ json: [game] }));
+  await page.route("https://arcade.stephens.page/covers/**", route => route.fulfill({
+    contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="112" height="56"/>',
+  }));
+  let up = 1;
+  await page.route("**/api/votes", route => route.fulfill({ json: {
+    "night-ferry": { up, down: 0, launches: 3, clicks: 2, loads: 1 },
+  } }));
+  await page.goto(origin);
+  const card = page.locator("#playable li").first();
+  await expect(card.getByRole("link", { name: game.title, exact: true })).toHaveAttribute("href", "https://arcade.stephens.page/night-ferry/");
+  await expect(card.getByRole("link", { name: /Vote on/ })).toHaveAttribute("href", "https://arcade.stephens.page/#night-ferry");
+  await expect(card).toContainText("3 launches");
+  await expect(page.locator("#play-count")).toHaveText(String(playNowCount + 1));
+  await page.locator("#order-by").selectOption("loads");
+  await expect(card).toContainText("1 load");
+  await page.getByRole("searchbox").fill("horror three.js");
+  await expect(page.locator("#playable li:visible")).toHaveCount(1);
+  await expect(page.locator("#arcade-results li")).toHaveCount(0);
+  up = 0;
+  await page.reload();
+  await expect(page.locator("#arcade-results li")).toHaveCount(1);
+  await expect(page.locator("#playable li")).toHaveCount(playNowCount);
+});

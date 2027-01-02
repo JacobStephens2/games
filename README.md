@@ -6,6 +6,8 @@ Search the Catalog by title, Genre, Tech Stack or Input Profile. Try `three.js s
 
 [Arcade Studio](https://arcade.stephens.page/) has its own releases. The header links to the collection. Search also finds individual arcade games by title, genre or technology. Each arcade deployment writes `catalog-data/arcade.json` on the host. The empty local copy lets the Catalog run on its own.
 
+Set `ARCADE_CATALOG_PATH` on the Vote API to the absolute path to that JSON file. Its game slugs share the Vote database and private owner export. Reserve a unique slug per game. A game with at least one current thumbs-up appears in Play now at the next page load, sorted alongside the other games. Its Vote link opens the arcade card so the browser uses its existing arcade voter ID. Other arcade games stay available in search.
+
 **Clear search** keeps your chosen order. The New row returns when the search is empty and **Top voted** is selected. Swipe through New, use the arrows to move one page at a time, or press Tab to browse individual games.
 
 Play now cards show **Published** for the first playable web release and **Updated** for the latest game change on a later day. Maintain publication dates and bundled update dates in `src/games.ts` as `YYYY-MM-DD` dates in New York time. The Catalog checks for fresher dates for every Play now game.
@@ -248,7 +250,8 @@ The pages treat a 404, a non-JSON answer or a lost connection the same way as th
 | `GET /api/leaderboards` | The `games` array lists the hosted game slugs that accept results. |
 | `GET /api/leaderboards/:slug?mode=original` | The `top` array holds up to ten entries with public `name`, `score` and `won`. Use `mode=remix` for the Remix board. |
 | `POST /api/leaderboards/:slug?mode=original` | Send JSON with a public `name` of 1–20 characters, numeric `score`, boolean `won` and a random 32-character lowercase hexadecimal `runId`. Returns `top` and the player's `rank`. Retry with the same body to recover a lost response. Changing an existing result returns `409`. |
-| `GET /api/votes` | An object keyed by the slugs of playable Genre Slices and External Games. Each entry has `up`, `down`, `net` and `launches`. Send the `X-Voter-Id` header to include `vote` (zero if absent) and `hasFeedback` for that player. With the analytics export configured, this also includes `clicks` and, where measured, `loads`. A `voterId` in the query string is ignored. |
+| `GET /api/votes` | An object keyed by the slugs of playable Genre Slices, External Games and registered arcade games. Each entry has `up`, `down`, `net` and `launches`. Send the `X-Voter-Id` header to include `vote` (zero if absent) and `hasFeedback` for that player. With the analytics export configured, this also includes `clicks` and, where measured, `loads`. A `voterId` in the query string is ignored. |
+| `POST /api/loads/:slug` | Counts one direct arcade page load outside both catalogs. Accepts only arcade slugs and an empty body. Added to clicks to calculate launches. |
 | `PUT /api/votes/:slug` | The updated entry for that game, including the caller's state. Unknown games return `404`, invalid Votes return `400` and request bodies over 16 KiB return `413`. |
 | `POST /api/launches/:slug` | Adds one Catalog launch and returns `204`. Unknown games return `404`. Send no body or voter identifier. A body returns `400`, or `413` over 16 KiB. |
 | `GET /api/feedback` | With `Authorization: Bearer <FEEDBACK_TOKEN>`, an array of notes ordered by most recent edit, each with `slug`, `vote`, `feedback`, `authorName` (nullable) and an ISO `timestamp`. Missing authorization returns `401` and an invalid token returns `403`. |

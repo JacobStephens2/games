@@ -332,6 +332,16 @@ li .vote .launches {
   font-variant-numeric: tabular-nums;
 }
 li .vote .launches:empty { display: none; }
+li .arcade-vote { gap: 0.65rem; min-height: 3.6rem; }
+li .arcade-vote a {
+  flex: none;
+  margin-left: auto;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--lime);
+}
+li .arcade-vote a:is(:focus-visible, :hover) { text-decoration: underline; }
+img.art { image-rendering: pixelated; object-fit: cover; }
 
 .art {
   display: block;
