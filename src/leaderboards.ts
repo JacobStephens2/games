@@ -1,4 +1,4 @@
-/** Only completed games hosted by this catalog can publish results. */
+/** Public score tables for the catalog and Arcade Studio. */
 export const scoreRules = {
   "sunset-claim": "Score",
   "supply-line": "Score",
@@ -11,6 +11,7 @@ export const scoreRules = {
   "breach-line": "Encounters won",
   "watchfires": "Feats",
   "copper-vale": "Points",
+  "sunk-cost": "Dollars",
 } as const;
 
 export type BoardGame = keyof typeof scoreRules;
@@ -40,6 +41,7 @@ export function scoreText(slug: BoardGame, { score, won }: Score, showMetric = f
   const value = metric === "Time"
     ? `${Math.floor(score / 60)}:${String(score % 60).padStart(2, "0")}`
     : score.toLocaleString("en", { maximumFractionDigits: 8 });
+  if (metric === "Dollars") return "$" + value;
   if (showMetric) return `${metric}: ${value}`;
   if (metric === "Turns") return `${value} turns`;
   if (metric === "Contracts") return `${value} contracts`;

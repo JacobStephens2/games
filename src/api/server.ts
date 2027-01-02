@@ -98,6 +98,12 @@ function parseScore(body: string, game: BoardGame) {
   if (typeof data.name !== "string") return;
   const name = data.name.normalize("NFC").trim();
   if (!name || [...name].length > 20 || /[<>\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name)) return;
+  if (game === "sunk-cost") {
+    if (!/^[a-zA-Z0-9]{1,3}$/.test(name)) return;
+    // Pinball has one high-score table. Raising the ship and cashing
+    // out early both rank by dollars, regardless of the win flag.
+    return { name: name.toUpperCase(), score, won: false, runId };
+  }
   return { name, score, won, runId };
 }
 
@@ -202,6 +208,7 @@ export function createVoteServer(options: VoteServerOptions) {
       if (!hasBoard(game)) return send(404, { error: "Unknown leaderboard" });
       const mode = new URL(target, "http://localhost").searchParams.get("mode") ?? "original";
       if (mode !== "original" && mode !== "remix") return send(400, { error: "Unknown mode" });
+      if (game === "sunk-cost" && mode !== "original") return send(400, { error: "Unknown mode" });
       const limit = request.method === "GET" ? boardReadLimit : scoreLimit;
       const wait = limit(clientIp(request, options.trustProxy));
       if (wait) {

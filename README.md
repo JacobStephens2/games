@@ -229,6 +229,8 @@ After finishing a game, enter a public nickname and choose **Post score** to see
 
 Each game uses [its own metric](src/leaderboards.ts). Wins rank first. Beltline and Crown & Frontier reward faster wins, and Breach Line rewards wins in fewer turns. Other results rank by higher totals, including longer defenses in Crown & Frontier. Earlier submissions break ties. Scores come from the game client and use the honor system.
 
+[Sunk Cost](https://arcade.stephens.page/sunk-cost/) has one pinball table shared by early finishes and full games. Enter one to three letters or digits for the public initials. The API stores uppercase initials and ranks everyone by dollars, with earlier entries first on ties. It ignores the win flag for this table. The arcade host forwards only `/api/leaderboards/sunk-cost` to the shared leaderboard service.
+
 Leaderboards use the same service and SQLite database as Votes. Update the service checkout, including `src/leaderboards.ts`, and restart the API to create the scores table before publishing the bundle. The static fallback in `public/api/leaderboards` hides the controls when hosting without the API.
 
 ## Vote, leaderboard and private Feedback API

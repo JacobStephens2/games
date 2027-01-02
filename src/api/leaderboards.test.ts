@@ -28,7 +28,7 @@ function post(url: string, data: unknown) {
 
 test("all in-repo games accept scores, with separate Original and Remix boards", async () => {
   const api = await start();
-  expect(Object.keys(scoreRules).sort()).toEqual(playable.map(game => game.slug).sort());
+  expect(Object.keys(scoreRules).sort()).toEqual([...playable.map(game => game.slug), "sunk-cost"].sort());
   for (const [i, game] of playable.entries()) {
     const url = `${api}/${game.slug}`;
     const result = await post(url, { ...run, runId: String(i).padStart(32, "0"), score: i });
@@ -100,4 +100,26 @@ test("rejects invalid names, games, modes and scores without publishing them", a
   expect((await post(api + "/unknown", run)).status).toBe(404);
   expect((await post(url, { ...run, name: "a".repeat(20_000) })).status).toBe(413);
   expect(await (await fetch(url)).json()).toEqual({ top: [] });
+});
+
+test("Sunk Cost ranks early and completed runs by dollars, with stable ties and safe retries", async () => {
+  const url = (await start()) + "/sunk-cost";
+  const cashOut = { ...run, won: false, name: "jd7", score: 78250 };
+  await post(url, { ...run, name: "WIN", score: 15000, runId: "b".repeat(32) });
+  const first = await (await post(url, cashOut)).json();
+  expect(first).toEqual({ rank: 1, top: [
+    { name: "JD7", score: 78250, won: false }, { name: "WIN", score: 15000, won: false },
+  ] });
+  expect(await (await post(url, cashOut)).json()).toEqual(first);
+  expect((await post(url, { ...cashOut, score: 79250 })).status).toBe(409);
+  const tie = await post(url, { ...run, name: "B", score: 78250, runId: "c".repeat(32) });
+  expect((await tie.json()).rank).toBe(2);
+  for (const name of ["name", "!?", "", "a b"]) {
+    expect((await post(url, { ...run, name })).status).toBe(400);
+  }
+  expect((await post(url, { ...cashOut, score: 5.5 })).status).toBe(400);
+  expect((await fetch(url + "?mode=remix")).status).toBe(400);
+  await server[Symbol.asyncDispose]();
+  const reopened = (await start()) + "/sunk-cost";
+  expect((await (await fetch(reopened)).json()).top.map((r: { name: string }) => r.name)).toEqual(["JD7", "B", "WIN"]);
 });
